@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="brand/icons/web/favicon.svg"><title>LibreMiles · Design review</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; padding:clamp(16px,3vw,52px); background:#eef3f2; color:#102925; font:15px/1.5 Inter,system-ui,sans-serif }
+body.dark { background:#0b1014; color:#e9f6f0; color-scheme:dark }
+header,nav,.group,h2 { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+header,nav,h2 { justify-content:space-between }
+h1 { margin:0; font-size:26px; letter-spacing:-.05em }
+nav { margin:24px 0 }
+h2 { font-size:16px; font-weight:600; letter-spacing:-.015em; margin:0 0 10px }
+a { color:#00664f; text-underline-offset:4px; font-size:14px }
+.dark a { color:#84ebc5 }
+.group { gap:4px; padding:4px; background:#ffffff; border-radius:16px }
+.dark .group { background:#20292e }
+button { font:inherit; font-weight:550; border:0; border-radius:12px; padding:10px 14px; color:inherit; background:transparent; cursor:pointer }
+button[aria-pressed=true] { background:#053d35; color:white }
+.dark button[aria-pressed=true] { background:#85f3ca; color:#12372c }
+main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,550px),1fr)); gap:32px 22px }
+main.mobile { grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr)) }
+article { min-width:0 }
+img { width:100%; height:auto; display:block; border:1px solid #70888645; border-radius:16px }
+@media(max-width:520px){button {font-size:13px;padding:10px} h1{font-size:23px}}
+[hidden] {display:none}
+select {font:inherit;border:1px solid #a4b9b2;background:white;color:#102925;padding:10px;border-radius:12px;max-width:100%}
+main.compare {grid-template-columns:repeat(2,minmax(0,1fr))}
+main.compare article.compact {width:min(100%,390px);justify-self:center}
+@media(max-width:760px){main.compare{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><h1 style="display:flex;align-items:center;gap:9px"><img src="brand/icons/brand/header.png" alt="" style="width:45px;border:none;border-radius:0">LibreMiles</h1><a href="stitch/light-mobile-signin.html">Try sign-in ↗</a><a href="https://stitch.google.com/projects/4921499626189983600">Open in Stitch ↗</a></header>
+<nav aria-label="Design gallery">
+  <div class="group" role="group" aria-label="Surface">
+    <button data-surface="compare" aria-pressed="true">By feature</button>
+    <button data-surface="mobile" aria-pressed="false">Mobile</button>
+  </div>
+  <div class="group" role="group" aria-label="Appearance">
+    <button data-theme="light" aria-pressed="true">Light</button>
+    <button data-theme="dark" aria-pressed="false">Dark</button>
+  </div>
+  <label id="picker">Feature <select aria-label="Feature"></select></label>
+</nav>
+<main aria-live="polite"></main>
+<script>
+const wallet = {
+  welcome:'Welcome', signin:'Sign in', v2:'Portfolio', accounts:'Accounts', details:'Account details',
+  expiries:'Expiries', add:'Add account', sync:'Sync centre', install:'Mobile setup', settings:'Settings'
+};
+const connections = {
+  link:'Link wallet', providers:'Choose provider', consent:'Website consent', enabled:'Sync now',
+  progress:'Sync in progress', success:'Sync complete', login:'In-app sign-in', mismatch:'Account mismatch',
+  unsupported:'Unsupported site', failure:'Sync failure', 'provider-settings':'Provider settings'
+};
+const feed={'feed-latest':'Latest','feed-article':'Article','feed-for-you':'For you','feed-search':'Search & filters','feed-saved':'Saved','feed-notifications':'Feed notifications'};
+const features={...wallet,...connections,...feed};
+const picker=document.querySelector('select');
+for(const [name,items] of [['Wallet',wallet],['Mobile sync',connections],['Feed',feed]]){
+  const group=document.createElement('optgroup');
+  group.label=name;
+  for (const [key,label] of Object.entries(items)) group.append(new Option(label,key));
+  picker.append(group);
+}
+picker.value='signin';
+picker.addEventListener('change',render);
+function preview(surface,theme,key,label){
+  const fileKey=key;
+  const name=[theme,surface,fileKey].join('-');
+  const article=document.createElement('article');
+  article.className='compact';
+  article.innerHTML=`<h2>${label}<a href="stitch/${name}.html" aria-label="Open ${label} HTML">${key==='enabled'?'Try demo':'Open HTML'} ↗</a></h2>
+    <a href="screenshots/${name}.png"><img alt="${features[key]}, ${surface}, ${theme} mode" src="screenshots/${name}.png"></a>`;
+  document.querySelector('main').append(article);
+}
+function render(){
+  const theme=document.querySelector('[data-theme][aria-pressed=true]').dataset.theme;
+  const surface=document.querySelector('[data-surface][aria-pressed=true]').dataset.surface;
+  const compare=surface==='compare';
+  document.querySelector('#picker').hidden=!compare;
+  document.querySelector('[aria-label="Appearance"]').hidden=compare;
+  document.body.className=compare?'light':theme;
+  const main=document.querySelector('main');
+  main.className=surface;
+  main.replaceChildren();
+  if(compare){
+    const platforms=['Mobile'];
+    for(const platform of platforms){
+      for(const mode of ['Light','Dark']){
+        preview(platform.toLowerCase().replace(' ','-'),mode.toLowerCase(),picker.value,platform+' · '+mode);
+      }
+    }
+  }else{
+    const items=features;
+    for(const [key,label] of Object.entries(items)) preview(surface,theme,key,label);
+  }
+}
+for(const button of document.querySelectorAll('button')){
+  button.addEventListener('click',()=>{
+    button.parentElement.querySelector('[aria-pressed=true]').setAttribute('aria-pressed','false');
+    button.setAttribute('aria-pressed','true');
+    render();
+  });
+}
+render();
+</script>
+</body>
+</html>

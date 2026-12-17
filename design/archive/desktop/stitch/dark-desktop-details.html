@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LibreMiles · Dark · Desktop · Account Details</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      --bg: #f3f5f6;
+      --paper: #fff;
+      --ink: #121e26;
+      --dim: #566573;
+      --rule: #e3e8ea;
+      --accent: #007458;
+      --tint: #e3f5ee;
+      --warning: #ab470b;
+      --brand-bg: #003f37;
+      --brand-ink: #86ffd5;
+      --ocean: #07363f;
+      --land: #24635f;
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 450 14px/1.4 Inter, system-ui, sans-serif;
+      letter-spacing: -0.018em;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+    }
+    .dark {
+      color-scheme: dark;
+      --bg: #0b1014;
+      --paper: #161d22;
+      --ink: #f5f8fa;
+      --dim: #a6b5bf;
+      --rule: #29343a;
+      --accent: #61eab9;
+      --tint: #163b32;
+      --warning: #ffb275;
+      --brand-bg: #76edc2;
+      --brand-ink: #0b372b;
+      --ocean: #061422;
+      --land: #1c3b4f;
+    }
+    h1, h2, h3, p { margin: 0; }
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      font: inherit;
+      font-weight: 600;
+      letter-spacing: inherit;
+      background: none;
+      border: 0;
+      color: inherit;
+      padding: 0;
+      cursor: pointer;
+    }
+    svg { display: block; flex: none; }
+    header, .brand, nav, .breadcrumb-bar, .hero-split, .hero-left, .hero-actions, .sectionhead, .batch-row, .activity-row {
+      display: flex;
+      align-items: center;
+    }
+    header {
+      height: 76px;
+      padding: 0 max(5%, calc((100vw - 1232px) / 2));
+      background: var(--paper);
+      border-bottom: 1px solid var(--rule);
+      gap: 12px;
+    }
+    .brand {
+      font-size: 21px;
+      letter-spacing: -0.055em;
+      font-weight: 750;
+      gap: 9px;
+    }
+    .demo {
+      color: var(--dim);
+      border: 1px solid var(--rule);
+      border-radius: 7px;
+      padding: 2px 7px;
+      font-size: 12px;
+      font-weight: 550;
+    }
+    nav { margin: auto; gap: 30px; color: var(--dim); }
+    nav button { height: 44px; font-weight: 550; }
+    nav button.active {
+      color: var(--accent);
+      background: var(--tint);
+      border-radius: 30px;
+      padding: 0 18px;
+      height: 36px;
+    }
+    .add {
+      background: var(--brand-bg);
+      color: white;
+      height: 40px;
+      border-radius: 24px;
+      padding: 0 18px;
+    }
+    .dark .add { color: #0b352d; }
+    main {
+      margin: auto;
+      width: min(90%, 1232px);
+      padding-bottom: 36px;
+    }
+    .breadcrumb-bar {
+      justify-content: space-between;
+      height: 50px;
+    }
+    .back-link {
+      color: var(--dim);
+      font-size: 13px;
+      font-weight: 550;
+    }
+    time, .dim { color: var(--dim); }
+    .hero-card {
+      border-radius: 23px;
+      background: var(--ocean);
+      color: #ffffff;
+      padding: 21px 30px;
+      margin-bottom: 20px;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--rule);
+    }
+    .hero-split {
+      justify-content: space-between;
+      gap: 24px;
+    }
+    .hero-left { gap: 18px; }
+    .favicon-lg {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: #ffffff;
+      padding: 9px;
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+    .favicon-lg img { width: 100%; height: 100%; object-fit: contain; }
+    .hero-title {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.045em;
+    }
+    .hero-meta {
+      font-size: 13px;
+      color: #c6e2e6;
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .hero-badge {
+      background: rgba(133, 248, 196, 0.16);
+      color: #85f8c4;
+      padding: 2px 9px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .hero-balance {
+      text-align: right;
+    }
+    .hero-balance h1 {
+      font-size: 44px;
+      font-weight: 700;
+      letter-spacing: -0.055em;
+      line-height: 1.05;
+    }
+    .hero-balance small {
+      font-size: 18px;
+      font-weight: 500;
+      color: #c6e2e6;
+    }
+    .hero-inr {
+      margin-top: 6px;
+      font-size: 14px;
+      color: #85f8c4;
+      font-weight: 600;
+    }
+    .columns {
+      display: grid;
+      grid-template-columns: minmax(0, 1.65fr) minmax(340px, 1fr);
+      gap: 20px;
+    }
+    .stack { display: flex; flex-direction: column; gap: 18px; }
+    .card {
+      border-radius: 21px;
+      background: var(--paper);
+      padding: 0 24px 22px;
+      box-shadow: 0 2px 4px #10202c05, 0 0 0 1px #13211c09;
+    }
+    .dark .card {
+      border: 1px solid var(--rule);
+      box-shadow: none;
+    }
+    .sectionhead {
+      justify-content: space-between;
+      height: 50px;
+    }
+    h2 {
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: -0.04em;
+    }
+    .textbutton { color: var(--accent); font-size: 13px; }
+    .chart-box { padding-top: 6px; }
+    .chart-box svg { width: 100%; height: auto; }
+    .activity-row {
+      justify-content: space-between;
+      padding: 10px 0;
+      border-top: 1px solid var(--rule);
+    }
+    .activity-row strong { font-size: 14px; font-weight: 600; }
+    .activity-sub { font-size: 12px; color: var(--dim); margin-top: 2px; }
+    .delta-pos { color: var(--accent); font-weight: 650; font-size: 15px; }
+    .delta-neg { color: var(--dim); font-weight: 600; font-size: 15px; }
+    .validated {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .batch-row {
+      justify-content: space-between;
+      padding: 10px 0;
+      border-top: 1px solid var(--rule);
+      gap: 14px;
+    }
+    .batch-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .date-box {
+      border-radius: 12px;
+      border: 1px solid var(--rule);
+      width: 50px;
+      text-align: center;
+      font-weight: 700;
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      color: var(--dim);
+      padding: 6px 0;
+    }
+    .date-box.urgent { color: var(--warning); border-color: var(--warning); }
+    .date-box b {
+      display: block;
+      font-size: 20px;
+      color: var(--ink);
+      letter-spacing: -0.04em;
+      margin-top: 2px;
+    }
+    .batch-miles { font-size: 17px; font-weight: 650; }
+    .batch-note { font-size: 12px; color: var(--dim); margin-top: 2px; }
+    .batch-note.urgent { color: var(--warning); font-weight: 600; }
+    .meta-line {
+      display: flex;
+      justify-content: space-between;
+      padding: 11px 0;
+      border-top: 1px solid var(--rule);
+      font-size: 13px;
+    }
+  </style>
+  <link rel="stylesheet" href="../../../stitch/flight.css">
+</head>
+<body class="dark desktop">
+  <header>
+    <div class="brand">
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="10" fill="var(--brand-bg)"></rect>
+        <path d="M5 17L27 7L18 26L15 18L23 11L12 17L9 21Z" fill="var(--brand-ink)"></path>
+      </svg>LibreMiles
+    </div>
+    <span class="demo">Demo</span>
+    <nav>
+      <button>Portfolio</button>
+      <button class="active">Accounts</button>
+      <button>Expiries</button>
+      <button>Sync</button>
+      <button>Settings</button>
+    </nav>
+    <button class="add" aria-label="Add account">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+      Add account
+    </button>
+  </header>
+
+  <main>
+    <div class="breadcrumb-bar">
+      <button class="back-link">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        Back to Accounts
+      </button>
+      <time>17 Dec 2026</time>
+    </div>
+
+    <section class="hero-card">
+      <div class="hero-split">
+        <div class="hero-left">
+          <div class="favicon-lg">
+            <img src="../../../providers/singapore-airlines.png" alt="Singapore KrisFlyer">
+          </div>
+          <div>
+            <div class="hero-title">Singapore KrisFlyer</div>
+            <div class="hero-meta">
+              <span>Elite Silver · #8841-9204</span>
+              <span class="hero-badge">Synced 10:31</span>
+            </div>
+          </div>
+        </div>
+        <div class="hero-balance">
+          <h1>31,500 <small>miles</small></h1>
+          <div class="hero-inr">Est. value ₹25,200 (₹0.80 / mile) · +18.4% in 6 months</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="columns">
+      <div class="stack">
+        <section class="card">
+          <div class="sectionhead">
+            <h2>Balance history <small class="dim" style="font-weight:450;font-size:13px;">Jun – Dec 2026</small></h2>
+            <button class="textbutton">Refresh balance</button>
+          </div>
+          <div class="chart-box">
+            <svg viewBox="0 0 680 185" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="kfFillDark" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#61eab9" stop-opacity="0.22"/>
+                  <stop offset="100%" stop-color="#61eab9" stop-opacity="0.0"/>
+                </linearGradient>
+              </defs>
+              <g stroke="var(--rule)" stroke-dasharray="3 4" stroke-width="1">
+                <line x1="44" y1="20" x2="660" y2="20"/>
+                <line x1="44" y1="62" x2="660" y2="62"/>
+                <line x1="44" y1="104" x2="660" y2="104"/>
+                <line x1="44" y1="146" x2="660" y2="146"/>
+              </g>
+              <g fill="var(--dim)" font-size="11" font-family="Inter, sans-serif">
+                <text x="0" y="24">35k</text>
+                <text x="0" y="66">30k</text>
+                <text x="0" y="108">25k</text>
+                <text x="0" y="150">20k</text>
+                <text x="44" y="172">Jun</text>
+                <text x="147" y="172">Jul</text>
+                <text x="250" y="172">Aug</text>
+                <text x="352" y="172">Sep</text>
+                <text x="455" y="172">Oct</text>
+                <text x="557" y="172">Nov</text>
+                <text x="640" y="172">Dec</text>
+              </g>
+              <path d="M44 91 L147 91 L250 118 L352 79 L455 79 L557 52 L660 49 L660 146 L44 146 Z" fill="url(#kfFillDark)"/>
+              <path d="M44 91 L147 91 L250 118 L352 79 L455 79 L557 52 L660 49" fill="none" stroke="var(--accent)" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="660" cy="49" r="5" fill="var(--accent)" stroke="var(--paper)" stroke-width="2"/>
+            </svg>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="sectionhead">
+            <h2>Recent activity</h2>
+            <span class="dim" style="font-size:12px;">Last 90 days</span>
+          </div>
+          <div class="activity-row">
+            <div>
+              <strong>SQ421 BOM → SIN Economy Flexi</strong>
+              <div class="activity-sub">11 Dec 2026 · Flight accrual</div>
+            </div>
+            <span class="delta-pos">+3,850 miles</span>
+          </div>
+          <div class="activity-row">
+            <div>
+              <strong>Axis EDGE Miles Transfer (5:4)</strong>
+              <div class="activity-sub">28 Nov 2026 · Partner transfer</div>
+            </div>
+            <span class="delta-pos">+8,000 miles</span>
+          </div>
+          <div class="activity-row">
+            <div>
+              <strong>Kris+ Dining Redemption · Singapore</strong>
+              <div class="activity-sub">14 Oct 2026 · Partner spend</div>
+            </div>
+            <span class="delta-neg">-1,450 miles</span>
+          </div>
+        </section>
+      </div>
+
+      <aside class="stack">
+        <section class="card">
+          <div class="sectionhead">
+            <h2>Expiry batches</h2>
+            <span class="validated">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76"/><path d="m16 9-5.5 5.5L8 12"/></svg>
+              Confirmed
+            </span>
+          </div>
+          <div class="batch-row">
+            <div class="batch-left">
+              <div class="date-box urgent">DEC<b>31</b></div>
+              <div>
+                <div class="batch-miles">4,500 miles</div>
+                <div class="batch-note urgent">31 Dec 2026 · 14 days left</div>
+              </div>
+            </div>
+            <button class="textbutton">Redeem</button>
+          </div>
+          <div class="batch-row">
+            <div class="batch-left">
+              <div class="date-box">MAR<b>31</b></div>
+              <div>
+                <div class="batch-miles">8,200 miles</div>
+                <div class="batch-note">31 Mar 2027 · 104 days left</div>
+              </div>
+            </div>
+          </div>
+          <div class="batch-row">
+            <div class="batch-left">
+              <div class="date-box">SEP<b>30</b></div>
+              <div>
+                <div class="batch-miles">18,800 miles</div>
+                <div class="batch-note">30 Sep 2027 · 287 days left</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="sectionhead">
+            <h2>Sync &amp; valuation</h2>
+          </div>
+          <div class="meta-line"><span class="dim">Source</span><strong>Chrome extension (singaporeair.com)</strong></div>
+          <div class="meta-line"><span class="dim">Last synced</span><strong>Today at 10:31</strong></div>
+          <div class="meta-line"><span class="dim">Valuation rate</span><strong>₹0.80 / mile</strong></div>
+          <div class="meta-line"><span class="dim">Expiry rule</span><strong>Provider dates</strong></div>
+        </section>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>
+

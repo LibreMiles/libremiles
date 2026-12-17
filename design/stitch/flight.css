@@ -1,0 +1,203 @@
+/* LibreMiles travel surfaces */
+body {
+  --bg: #edf1f5;
+  --ink: #111d29;
+  --dim: #536475;
+  --accent: #006d58;
+  --tint: #def5ed;
+  --edge: #122e450f;
+  --lift: 0 2px 4px #132c4505, 0 8px 22px #132c4506;
+  --sky: #123955;
+  --land: #21635f;
+  --ocean: #092944;
+  --brand-bg: #064b40;
+  --brand-ink: #a5ffe3;
+  font-variant-numeric: tabular-nums;
+}
+body.dark {
+  --bg: #080d14;
+  --paper: #151e29;
+  --ink: #f2f7fc;
+  --dim: #b1bfd0;
+  --accent: #77f1ca;
+  --tint: #113d37;
+  --brand-bg: #79ecc7;
+  --brand-ink: #003d33;
+  --edge: #acc5e218;
+  --rule: #2a3645;
+  --ocean: #06132c;
+  --land: #153d50;
+  --lift: 0 4px 20px #0002;
+}
+body :is(.panel,.primary-card,.stat-card,.card,.provider-card,.accounts,.expiry,.sync) {
+  box-shadow: 0 0 0 1px var(--edge), var(--lift);
+}
+body :is(.panel,.card,.stat-card,.provider-card) {border-radius:19px}
+body .brand {font-weight:750;letter-spacing:-.048em}
+body .demo {letter-spacing:.065em;font-size:10px;font-weight:700;text-transform:uppercase}
+body .desktop nav button,body.desktop nav button {font-size:14px}
+body.mobile nav {
+  background:color-mix(in srgb,var(--paper) 92%,transparent);
+  backdrop-filter:blur(22px);
+}
+body.mobile nav button[aria-current],body.mobile nav button:has(svg) {font-weight:600}
+body .mobile .toggle,body .toggle {box-shadow:inset 0 0 0 1px #0000000c}
+body .mark {outline:1px solid var(--edge)}
+body .ticket,body .hero-card,body .provider,body .hero {border-radius:23px}
+body .hero-card,.view-details .ticket,body .companion .ticket,.view-install .ticket,
+body .stat-card:first-child {
+  background-color:#0a2940;
+  background-image:radial-gradient(ellipse at 88% 8%,#2c736a99,transparent 64%),
+    repeating-radial-gradient(ellipse at 102% -25%,transparent 0 15px,#d2e9ff12 16px,transparent 17px 23px),
+    linear-gradient(118deg,#0c2038,#0f474c);
+  color:#fff;
+}
+body .stat-card:first-child .stat-label, body .hero-meta {color:#c6dbe9}
+body .stat-card:first-child .stat-value,body .hero-title {color:white}
+body .stat-card:first-child .stat-sub,body .hero-inr {color:#9df7cc}
+body .stat-label,.caption,.spread,.legend,.context {font-weight:550}
+body .stat-value,.hero-balance,.amount h1,.balance,.stat-value {letter-spacing:-.045em}
+body .cal-weekdays,body .day-num,body .month b {font-weight:650}
+body .day.today {box-shadow:inset 0 0 0 1px var(--accent)}
+body .day.urgent {border-color:#ed9848}
+body .bar {height:8px;border-radius:8px}
+body .validated,body .status-pill {font-weight:650}
+body .date {background:var(--bg);border:0}
+body .date b {letter-spacing:-.04em}
+body .hero .atlas,body .cover .atlas {
+  background:radial-gradient(ellipse at 80% 35%,#19659355,transparent 65%),var(--ocean);
+}
+body .hero .atlas svg,body .cover .atlas svg {filter:drop-shadow(0 3px 9px #03142255)}
+body .hero:before {background:linear-gradient(90deg,#071d35,var(--ocean) 39%,transparent 63%,transparent 92%,var(--ocean))}
+body .cover {background:var(--ocean)}
+body .cover .atlas svg {height:194px;bottom:20px}
+body .route {
+  background:#051c32ba;
+  padding:4px 9px;
+  color:#f1f7ff;
+  border-radius:8px;
+  letter-spacing:.035em;
+  font-weight:550;
+}
+body .cover+main {border-radius:28px 28px 0 0;box-shadow:0 -6px 28px #04152120}
+body .cover+main:before {
+  content:"";display:block;position:absolute;top:7px;left:calc(50% - 18px);
+  width:36px;height:4px;border-radius:5px;background:var(--dim);opacity:.34;
+}
+body .cover+main .amount {padding-top:22px}
+body.view-welcome .view .ticket,body.view-link .companion .ticket {
+  background:linear-gradient(0deg,#03172ff5 0%,#071b30bb 35%,transparent 78%),url('../wing.jpg') center 45%/cover;
+  color:white;
+}
+body.view-welcome .ticket>svg {display:none}
+body.view-welcome .ticket {display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end}
+body.desktop.view-welcome .ticket {min-height:535px}
+body.mobile.view-welcome .ticket {min-height:363px;border-radius:26px}
+body.view-welcome .ticket h1 {text-shadow:0 2px 22px #03142e77;line-height:1.03}
+body.view-welcome .ticket .badges {margin-top:23px;gap:9px}
+body.view-welcome .badges img {box-shadow:0 0 0 2px #ffffff3d}
+body.view-welcome .primary-card h2 {font-size:30px;letter-spacing:-.045em}
+body.view-welcome .primary-card p {font-size:16px}
+body.view-link .companion .ticket {padding-top:86px}
+body.view-link .companion .ticket>svg {display:none}
+body .companion .ticket p {color:#ecf6ff}
+body .companion .primary-card {border-radius:25px}
+body.desktop .companion .context {font-size:14px;letter-spacing:-.01em}
+body.desktop .companion .primary-card {padding:38px}
+body .view .signal {border-radius:50%;width:52px;height:52px}
+body:is(.view-mismatch,.view-login,.view-failure,.view-unsupported) .signal {
+  color:#a1490c;background:#fff1d8;
+}
+body.dark:is(.view-mismatch,.view-login,.view-failure,.view-unsupported) .signal {
+  color:#ffbd77;background:#452d21;
+}
+body .view .action {font-weight:650;letter-spacing:-.02em}
+body .view .notice {font-size:13px}
+.balance-pass,.identity-strip,.link-path {
+  margin:18px 0 8px;
+  border:1px solid var(--rule);
+  border-radius:18px;
+  padding:17px;
+  background:var(--bg);
+}
+.balance-pass {
+  color:#fff;
+  background:radial-gradient(ellipse at 80% -5%,#407f79,transparent 75%),linear-gradient(125deg,#0c2038,#093f41);
+  border:none;
+}
+.balance-pass strong {display:block;font-size:31px;letter-spacing:-.045em;line-height:1.3;margin:4px 0}
+.balance-pass small {color:#c8e4e8;font-size:13px}
+.balance-pass footer {border-top:1px dashed #ffffff55;padding-top:10px;margin-top:12px;font-size:13px}
+.identity-strip,.link-path {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.identity-strip small,.link-path small {display:block;font-size:12px;color:var(--dim)}
+.identity-strip b,.link-path b {font-size:17px;font-weight:650;letter-spacing:-.02em}
+.identity-strip>span {color:var(--warning)}
+.link-path .track {flex:1;height:2px;margin:0 8px;background:repeating-linear-gradient(90deg,var(--accent) 0 4px,transparent 4px 7px)}
+.link-path .track:after {content:"";display:block;margin:-5px auto 0;background:var(--accent);height:12px;width:12px;border-radius:100%;box-shadow:0 0 0 5px var(--tint)}
+body .view .identity-strip+button {margin-top:12px}
+body.chrome-popup .balance-pass {padding:14px;margin:10px 0}
+body.chrome-popup .balance-pass strong {font-size:26px}
+body.chrome-popup .balance-pass footer {font-size:12px;margin-top:7px;padding-top:7px}
+body.chrome-popup.view-success .signal {display:none}
+body.chrome-popup .link-path {margin:12px 0;padding:13px}
+body.chrome-popup .view .action {height:43px}
+body.chrome-popup.view-link .signal {
+  width:100%;height:87px;border-radius:16px;place-items:end start;
+  background:linear-gradient(90deg,#071a33bb,transparent 60%),url('../wing.jpg') center 47%/cover;
+  padding:14px;color:white;margin:0 0 16px;
+}
+.aerial {
+  background:url('../wing.jpg') center 48%/cover;
+  height:146px;
+  border-radius:18px;
+  margin-bottom:22px;
+}
+body.chrome-popup.view-mismatch .identity-strip {margin:8px 0;padding:9px 13px}
+body.chrome-popup.view-mismatch .notice {margin:10px 0;padding-top:10px}
+body.chrome-popup.view-progress progress {margin:0}
+body.chrome-popup.view-progress .signal {margin:8px 0 10px}
+body .view .item .mark,body .row .mark {box-shadow:0 1px 3px #11213a12}
+body .hero-card .hero-badge {background:#14514c;color:#bcffe6}
+body.desktop .hero-card .hero-title {font-size:25px}
+body .companion .ticket h2 {letter-spacing:-.04em}
+body .companion .ticket svg {color:#a5ffe3}
+body.desktop .companion .ticket {border-radius:22px}
+body.desktop .companion .primary-card .account strong {font-size:17px}
+body.desktop .companion .primary-card .account p {font-size:14px}
+body .view .signal svg {width:26px;height:26px}
+/* Continuous sky behind the brand and page heading */
+body.mobile[class*="view-"] {
+ background:radial-gradient(ellipse 85% 165px at 92% 15px,#27887d77,transparent 95%),linear-gradient(#092943,#113c54 110px,var(--bg) 245px) no-repeat,var(--bg);
+ min-height:100vh;
+}
+body.dark.mobile[class*="view-"] {background:radial-gradient(ellipse 95% 185px at 90% 10px,#19656c66,transparent),linear-gradient(#071931,#0d263f 105px,var(--bg) 268px) no-repeat,var(--bg)}
+body.mobile[class*="view-"] header,body.mobile main.view {background:transparent;border:0;box-shadow:none}
+body.mobile[class*="view-"] header,body.mobile header .demo,body.mobile main.view>h1,body.mobile main.view>.context {color:white}
+body.mobile header .demo {border-color:#ffffff60}
+body.mobile header .brand svg rect {fill:#adefd2}
+body.mobile header .brand svg path {fill:#08352f}
+body.mobile header .add {background:#ffffff29;color:white}
+body.mobile main.view>h1 {letter-spacing:-.045em;font-weight:720}
+body.mobile main.view>.context {font-size:13px;font-weight:550;color:#dcf6fa}
+body.mobile main.view>:is(.panel,.primary-card,.search),body.mobile .pair>.primary-card {border:0;border-radius:21px;box-shadow:0 8px 23px #07182b0a,0 1px 3px #07182b08}
+body.mobile .action {border-radius:16px;cursor:pointer}
+body.mobile .action:active {transform:scale(.985)}
+body.mobile:is(.view-welcome,.view-signin,.view-install,.view-link) main.view>.ticket {background:transparent;border:0;box-shadow:none;padding:12px 4px;color:white}
+body.mobile:is(.view-welcome,.view-signin,.view-link)[class*="view-"] {background:linear-gradient(#061b33b3,#061b331a 24%,#071931cc 47%,var(--bg) 61%),url('../wing.jpg') center top/auto 62% no-repeat,var(--bg)}
+body.mobile:is(.view-welcome,.view-signin,.view-link,.view-install) header .add {display:none}
+body.mobile.view-signin .intro {padding:245px 7px 26px;color:white}
+body.mobile.view-signin .intro h1 {font-size:37px;letter-spacing:-.055em;line-height:1.05;margin:0;color:white}
+body.mobile.view-signin .intro p {color:#edf7ff;margin:12px 0 0;font-size:16px}
+body.mobile.view-signin .auth {padding:24px 20px;text-align:center;background:var(--paper);border-radius:24px;box-shadow:var(--lift)}
+.auth h2 {font-size:22px;letter-spacing:-.04em;margin:0 0 20px}
+.auth button {width:100%;height:50px;border-radius:28px;display:flex;align-items:center;justify-content:center;gap:12px;cursor:pointer;font:600 15px system-ui;color:var(--accent);background:transparent;border:none}
+.auth button.google {background:white;color:#1f1f1f;border:1px solid #747775;font-weight:500}
+.auth img {width:20px;height:20px}
+.auth small {display:block;color:var(--dim);line-height:1.5;font-size:13px}
+body.mobile.view-link .aerial {background:url('../wing.jpg') center/cover}
+body.mobile.view-install[class*="view-"] {background:linear-gradient(155deg,#082740,#105559 220px,transparent 360px),var(--bg)}
+body.mobile.view-install main.view>.ticket p {color:#ecffff}
+body.mobile.view-welcome main.view>.ticket+p {background:var(--bg);padding:14px;border-radius:18px}
+body.mobile.view-welcome main.view>.primary-card {background:var(--paper);padding:16px}
+body.mobile.view-accounts .tabs {background:var(--paper);border-radius:18px;padding:4px}
+body.mobile.view-signin .intro {text-shadow:0 1px 8px #00142b}

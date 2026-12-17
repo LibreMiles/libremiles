@@ -1,0 +1,981 @@
+import React, { useMemo, useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BRAND_HEADER_ICON, WING_HERO_IMAGE } from '../data/assets';
+import { DEMO_PORTFOLIO_ESTIMATE } from '../data/fixtures';
+import {
+  BadgeCheckIcon,
+  CheckCircleIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  FilterIcon,
+  FlaskIcon,
+  InfoIcon,
+  LinkIcon,
+  PlusIcon,
+  TrendingUpIcon,
+} from '../components/Icons';
+import { ProviderMark } from '../components/ProviderMark';
+import { RouteMapHero } from '../components/RouteMapHero';
+import { useWallet } from '../state/WalletContext';
+import { FONT_FAMILY } from '../theme/tokens';
+import { AccountCategory, RewardAccount } from '../types/wallet';
+import { formatDisplayDate, formatRelativeDays, getMonthChip } from '../utils/dates';
+import { formatBalance, getNextUpcomingExpiry, summarizeByUnit } from '../utils/format';
+
+type FilterOption = 'all' | AccountCategory;
+
+export function WalletScreen() {
+  const insets = useSafeAreaInsets();
+  const {
+    palette,
+    walletMode,
+    accounts,
+    referenceToday,
+    settings,
+    setModal,
+    setActiveTab,
+    switchWalletMode,
+  } = useWallet();
+
+  const [filter, setFilter] = useState<FilterOption>('all');
+  const [showFilters, setShowFilters] = useState(false);
+  const [showEstimateNote, setShowEstimateNote] = useState(false);
+
+  const isFirstRunEmpty = walletMode === 'personal' && accounts.length === 0;
+
+  const filteredAccounts = useMemo(() => {
+    if (filter === 'all') return accounts;
+    return accounts.filter((a) => a.category === filter);
+  }, [accounts, filter]);
+
+  const nextExpiry = useMemo(
+    () => getNextUpcomingExpiry(accounts, referenceToday),
+    [accounts, referenceToday]
+  );
+
+  const unitSummaries = useMemo(() => summarizeByUnit(accounts), [accounts]);
+
+  if (isFirstRunEmpty) {
+    return (
+      <ScrollView
+        style={[styles.container, { backgroundColor: palette.surface }]}
+        contentContainerStyle={styles.firstRunScroll}
+        bounces={false}
+      >
+        <View style={[styles.firstRunHero, { height: 356 + insets.top, paddingTop: insets.top }]}>
+          <Image
+            source={WING_HERO_IMAGE}
+            style={styles.firstRunImage}
+            resizeMode="cover"
+          />
+          <LinearGradient
+            colors={[
+              'rgba(5, 27, 49, 0.72)',
+              'rgba(13, 37, 41, 0.12)',
+              'rgba(6, 28, 50, 0.90)',
+              '#061C32',
+            ]}
+            locations={[0, 0.42, 0.80, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={styles.firstRunHeader}>
+            <View style={styles.brandRow}>
+              <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
+              <Text style={styles.brandText}>LibreMiles</Text>
+            </View>
+            <View style={styles.modePill}>
+              <Text style={styles.modeText}>PERSONAL</Text>
+            </View>
+          </View>
+
+          <View style={styles.firstRunHeroText}>
+            <Text style={styles.firstRunTitle}>Add your first rewards{'\n'}account</Text>
+            <Text style={styles.firstRunSubtitle}>
+              Keep your miles, points and expiry dates in one place.
+            </Text>
+          </View>
+        </View>
+
+        <View style={[styles.firstRunSheet, { backgroundColor: palette.surface }]}>
+          <Text style={[styles.emptyHeading, { color: palette.ink }]}>Your wallet is empty</Text>
+          <Text style={[styles.emptyBody, { color: palette.dim }]}>
+            Connect a supported program to sync its balance, or enter your points yourself.
+          </Text>
+
+          <View style={styles.emptyActions}>
+            <Pressable
+              onPress={() => setModal({ type: 'add' })}
+              accessibilityRole="button"
+              accessibilityLabel="Connect a program"
+              style={({ pressed }) => [
+                styles.emptyPrimaryBtn,
+                { backgroundColor: palette.accentButton },
+                pressed && { opacity: 0.88 },
+              ]}
+            >
+              <LinkIcon color={palette.accentButtonText} size={18} />
+              <Text style={[styles.emptyPrimaryText, { color: palette.accentButtonText }]}>
+                Connect a program
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setModal({ type: 'manual' })}
+              accessibilityRole="button"
+              accessibilityLabel="Add manually"
+              style={({ pressed }) => [
+                styles.emptySecondaryBtn,
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.rule,
+                },
+                pressed && { opacity: 0.8 },
+              ]}
+            >
+              <PlusIcon color={palette.accent} size={18} />
+              <Text style={[styles.emptySecondaryText, { color: palette.accent }]}>
+                Add manually
+              </Text>
+            </Pressable>
+          </View>
+
+          <Pressable
+            onPress={() => switchWalletMode('demo')}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.demoSwitchCard,
+              { backgroundColor: palette.surfaceSoft, borderColor: palette.rule },
+              pressed && { opacity: 0.82 },
+            ]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.demoSwitchTitle, { color: palette.ink }]}>
+                Want to preview a populated wallet?
+              </Text>
+              <Text style={[styles.demoSwitchSub, { color: palette.dim }]}>
+                Explore the 6-account demo portfolio without affecting your personal wallet.
+              </Text>
+            </View>
+            <ChevronRightIcon color={palette.accent} size={18} />
+          </Pressable>
+        </View>
+      </ScrollView>
+    );
+  }
+
+  return (
+    <ScrollView
+      style={[styles.container, { backgroundColor: palette.bg }]}
+      contentContainerStyle={styles.scrollContent}
+      showsVerticalScrollIndicator={false}
+    >
+      <RouteMapHero
+        topInset={insets.top}
+        onAddPress={() => setModal({ type: 'add' })}
+        onModePress={() => setActiveTab('settings')}
+      />
+
+      <View style={[styles.sheet, { backgroundColor: palette.bg }]}>
+        {/* Grabber */}
+        <View style={styles.grabberWrap}>
+          <View style={[styles.grabber, { backgroundColor: palette.dim }]} />
+        </View>
+
+        {/* Portfolio Summary Header */}
+        <View style={styles.amountSection}>
+          {walletMode === 'demo' ? (
+            <>
+              <View style={styles.amountHeaderRow}>
+                <View style={{ flex: 1 }}>
+                  <Pressable
+                    onPress={() => setShowEstimateNote((v) => !v)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Estimated portfolio value info"
+                    style={styles.captionRow}
+                  >
+                    <Text style={[styles.caption, { color: palette.dim }]}>
+                      Estimated portfolio value
+                    </Text>
+                    <InfoIcon color={palette.dim} size={15} />
+                  </Pressable>
+                  <Text style={[styles.bigBalance, { color: palette.ink }]}>
+                    {settings.hideBalances ? '•••••' : DEMO_PORTFOLIO_ESTIMATE.formattedValue}
+                  </Text>
+                </View>
+
+                <View style={styles.changeWrap}>
+                  <View style={styles.changeRow}>
+                    <TrendingUpIcon color={palette.accent} size={16} />
+                    <Text style={[styles.changePercent, { color: palette.accent }]}>
+                      {DEMO_PORTFOLIO_ESTIMATE.deltaPercent}
+                    </Text>
+                  </View>
+                  <Text style={[styles.changePeriod, { color: palette.dim }]}>
+                    {DEMO_PORTFOLIO_ESTIMATE.periodLabel}
+                  </Text>
+                </View>
+              </View>
+
+              {showEstimateNote && (
+                <View
+                  style={[
+                    styles.infoBanner,
+                    { backgroundColor: palette.surface, borderColor: palette.rule },
+                  ]}
+                >
+                  <Text style={[styles.infoBannerText, { color: palette.dim }]}>
+                    {DEMO_PORTFOLIO_ESTIMATE.note}
+                  </Text>
+                </View>
+              )}
+            </>
+          ) : (
+            <>
+              <View style={styles.amountHeaderRow}>
+                <View style={{ flex: 1 }}>
+                  <Pressable
+                    onPress={() => setShowEstimateNote((v) => !v)}
+                    accessibilityRole="button"
+                    style={styles.captionRow}
+                  >
+                    <Text style={[styles.caption, { color: palette.dim }]}>
+                      Personal wallet · {accounts.length}{' '}
+                      {accounts.length === 1 ? 'account' : 'accounts'}
+                    </Text>
+                    <InfoIcon color={palette.dim} size={15} />
+                  </Pressable>
+
+                  {unitSummaries.length === 1 ? (
+                    <Text style={[styles.bigBalance, { color: palette.ink }]}>
+                      {formatBalance(unitSummaries[0]!.total, settings.hideBalances)}{' '}
+                      <Text style={[styles.bigUnit, { color: palette.dim }]}>
+                        {unitSummaries[0]!.unit}
+                      </Text>
+                    </Text>
+                  ) : (
+                    <View style={styles.unitPillsRow}>
+                      {unitSummaries.map((item) => (
+                        <View
+                          key={item.unit}
+                          style={[
+                            styles.unitPill,
+                            { backgroundColor: palette.surface, borderColor: palette.rule },
+                          ]}
+                        >
+                          <Text style={[styles.unitPillValue, { color: palette.ink }]}>
+                            {formatBalance(item.total, settings.hideBalances)}
+                          </Text>
+                          <Text style={[styles.unitPillLabel, { color: palette.dim }]}>
+                            {item.unit}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              </View>
+
+              {showEstimateNote && (
+                <View
+                  style={[
+                    styles.infoBanner,
+                    { backgroundColor: palette.surface, borderColor: palette.rule },
+                  ]}
+                >
+                  <Text style={[styles.infoBannerText, { color: palette.dim }]}>
+                    Balances are grouped strictly in their own program units so unrelated miles and
+                    points are never combined into a single total.
+                  </Text>
+                </View>
+              )}
+            </>
+          )}
+        </View>
+
+        {/* Next Expiry Card */}
+        <Pressable
+          onPress={() => setActiveTab('expiries')}
+          accessibilityRole="button"
+          accessibilityLabel="Next expiry"
+          style={({ pressed }) => [
+            styles.card,
+            {
+              backgroundColor: palette.surface,
+              borderColor: palette.border,
+            },
+            pressed && { opacity: 0.92 },
+          ]}
+        >
+          <View style={styles.cardHeader}>
+            <Text style={[styles.cardTitleSmall, { color: palette.ink }]}>Next expiry</Text>
+            {nextExpiry ? (
+              <View style={styles.validatedRow}>
+                <BadgeCheckIcon color={palette.accent} size={15} />
+                <Text style={[styles.validatedText, { color: palette.accent }]}>
+                  {nextExpiry.confirmed ? 'Confirmed' : 'Manual date'}
+                </Text>
+              </View>
+            ) : (
+              <Text style={[styles.unknownText, { color: palette.dim }]}>No date set</Text>
+            )}
+          </View>
+
+          {nextExpiry ? (
+            <View style={styles.dueRow}>
+              <View style={[styles.dateChip, { backgroundColor: palette.bg }]}>
+                <Text style={[styles.dateChipMonth, { color: palette.warning }]}>
+                  {getMonthChip(nextExpiry.date).monthUpper}
+                </Text>
+                <Text style={[styles.dateChipDay, { color: palette.ink }]}>
+                  {getMonthChip(nextExpiry.date).day}
+                </Text>
+              </View>
+
+              <View style={styles.dueInfo}>
+                <Text style={[styles.dueAmount, { color: palette.ink }]}>
+                  {formatBalance(nextExpiry.amount, settings.hideBalances)} {nextExpiry.unit}
+                </Text>
+                <Text style={[styles.dueProgram, { color: palette.dim }]} numberOfLines={1}>
+                  {nextExpiry.programName}
+                </Text>
+              </View>
+
+              <View style={styles.dueRight}>
+                <Text style={[styles.daysLeft, { color: palette.warning }]}>
+                  {nextExpiry.daysLeft !== null
+                    ? formatRelativeDays(nextExpiry.daysLeft)
+                    : 'Scheduled'}
+                </Text>
+                <Text style={[styles.dateFormatted, { color: palette.dim }]}>
+                  {formatDisplayDate(nextExpiry.date)}
+                </Text>
+              </View>
+            </View>
+          ) : (
+            <View style={styles.noExpiryBody}>
+              <Text style={[styles.noExpiryText, { color: palette.dim }]}>
+                None of your accounts have an expiry date yet. Edit any manual balance to add a
+                calendar expiry date.
+              </Text>
+            </View>
+          )}
+        </Pressable>
+
+        {/* Accounts List Card */}
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: palette.surface,
+              borderColor: palette.border,
+              marginTop: 12,
+            },
+          ]}
+        >
+          <View style={styles.accountsHeader}>
+            <View style={styles.accountsTitleRow}>
+              <Text style={[styles.cardTitleLarge, { color: palette.ink }]}>Accounts</Text>
+              <Text style={[styles.countText, { color: palette.dim }]}>
+                {filteredAccounts.length}
+              </Text>
+            </View>
+
+            <Pressable
+              onPress={() => setShowFilters((v) => !v)}
+              accessibilityRole="button"
+              accessibilityLabel="Filter accounts"
+              style={({ pressed }) => [styles.filterBtn, pressed && { opacity: 0.72 }]}
+            >
+              <FilterIcon color={palette.accent} size={16} />
+              <Text style={[styles.filterText, { color: palette.accent }]}>
+                {filter === 'all' ? 'Filter' : filter.charAt(0).toUpperCase() + filter.slice(1)}
+              </Text>
+            </Pressable>
+          </View>
+
+          {showFilters && (
+            <View style={styles.filterChipsRow}>
+              {(['all', 'airline', 'hotel', 'card'] as FilterOption[]).map((option) => {
+                const active = filter === option;
+                const label =
+                  option === 'all'
+                    ? 'All'
+                    : option === 'airline'
+                      ? 'Airlines'
+                      : option === 'hotel'
+                        ? 'Hotels'
+                        : 'Cards';
+                return (
+                  <Pressable
+                    key={option}
+                    onPress={() => setFilter(option)}
+                    style={[
+                      styles.filterChip,
+                      {
+                        backgroundColor: active ? palette.tint : palette.surfaceSoft,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.filterChipText,
+                        { color: active ? palette.accent : palette.dim },
+                      ]}
+                    >
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+
+          {filteredAccounts.length === 0 ? (
+            <View style={[styles.emptyFilterRow, { borderTopColor: palette.rule }]}>
+              <Text style={[styles.emptyFilterText, { color: palette.dim }]}>
+                No accounts match this category.
+              </Text>
+            </View>
+          ) : (
+            filteredAccounts.map((account) => (
+              <AccountRow
+                key={account.id}
+                account={account}
+                hideBalances={settings.hideBalances}
+                onPress={() => setModal({ type: 'details', accountId: account.id })}
+              />
+            ))
+          )}
+        </View>
+      </View>
+    </ScrollView>
+  );
+}
+
+function AccountRow({
+  account,
+  hideBalances,
+  onPress,
+}: {
+  account: RewardAccount;
+  hideBalances: boolean;
+  onPress: () => void;
+}) {
+  const { palette } = useWallet();
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${account.programName}, ${formatBalance(account.balance, hideBalances)} ${account.unit}`}
+      style={({ pressed }) => [
+        styles.accountRow,
+        { borderTopColor: palette.rule },
+        pressed && { opacity: 0.72 },
+      ]}
+    >
+      <ProviderMark providerId={account.providerId} programName={account.programName} size={36} />
+
+      <View style={styles.accountCenter}>
+        <Text style={[styles.programName, { color: palette.ink }]} numberOfLines={1}>
+          {account.programName}
+        </Text>
+        <View style={styles.statusRow}>
+          {account.syncStatus === 'stale' ? (
+            <ClockIcon color={palette.warning} size={13} />
+          ) : account.syncStatus === 'demo' ? (
+            <FlaskIcon color={palette.dim} size={13} />
+          ) : (
+            <CheckCircleIcon color={palette.accent} size={13} />
+          )}
+          <Text
+            style={[
+              styles.statusText,
+              {
+                color: account.syncStatus === 'stale' ? palette.warning : palette.dim,
+              },
+            ]}
+            numberOfLines={1}
+          >
+            {account.statusText}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.balanceCol}>
+        <Text style={[styles.balanceValue, { color: palette.ink }]}>
+          {formatBalance(account.balance, hideBalances)}
+        </Text>
+        <Text style={[styles.balanceUnit, { color: palette.dim }]}>{account.unit}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingBottom: 28,
+  },
+  sheet: {
+    marginTop: -22,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 14,
+    paddingTop: 8,
+  },
+  grabberWrap: {
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  grabber: {
+    width: 36,
+    height: 4,
+    borderRadius: 4,
+    opacity: 0.32,
+  },
+  amountSection: {
+    paddingHorizontal: 6,
+    paddingTop: 10,
+    paddingBottom: 14,
+  },
+  amountHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  captionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  caption: {
+    fontSize: 13,
+    fontFamily: FONT_FAMILY.medium,
+    fontWeight: '500',
+  },
+  bigBalance: {
+    fontSize: 36,
+    lineHeight: 42,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -1.6,
+    marginTop: 4,
+    fontVariant: ['tabular-nums'],
+  },
+  bigUnit: {
+    fontSize: 18,
+    fontFamily: FONT_FAMILY.medium,
+    fontWeight: '500',
+    letterSpacing: -0.3,
+  },
+  unitPillsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+  },
+  unitPill: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  unitPillValue: {
+    fontSize: 20,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -0.7,
+    fontVariant: ['tabular-nums'],
+  },
+  unitPillLabel: {
+    fontSize: 13,
+    fontFamily: FONT_FAMILY.medium,
+  },
+  changeWrap: {
+    alignItems: 'flex-end',
+    paddingBottom: 4,
+  },
+  changeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  changePercent: {
+    fontSize: 15,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  changePeriod: {
+    fontSize: 12,
+    fontFamily: FONT_FAMILY.regular,
+    marginTop: 1,
+  },
+  infoBanner: {
+    marginTop: 10,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+  },
+  infoBannerText: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontFamily: FONT_FAMILY.regular,
+  },
+  card: {
+    borderRadius: 19,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    shadowColor: '#0A1C2E',
+    shadowOpacity: 0.05,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 1,
+  },
+  cardHeader: {
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  cardTitleSmall: {
+    fontSize: 15.5,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+  },
+  validatedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  validatedText: {
+    fontSize: 12.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+  },
+  unknownText: {
+    fontSize: 12,
+    fontFamily: FONT_FAMILY.medium,
+  },
+  dueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    paddingBottom: 14,
+  },
+  dateChip: {
+    width: 46,
+    borderRadius: 13,
+    paddingTop: 6,
+    paddingBottom: 6,
+    alignItems: 'center',
+  },
+  dateChipMonth: {
+    fontSize: 10,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: 0.7,
+  },
+  dateChipDay: {
+    fontSize: 21,
+    lineHeight: 24,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -0.8,
+    fontVariant: ['tabular-nums'],
+  },
+  dueInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  dueAmount: {
+    fontSize: 17,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+    fontVariant: ['tabular-nums'],
+  },
+  dueProgram: {
+    fontSize: 12.5,
+    fontFamily: FONT_FAMILY.regular,
+    marginTop: 2,
+  },
+  dueRight: {
+    alignItems: 'flex-end',
+  },
+  daysLeft: {
+    fontSize: 12.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+  },
+  dateFormatted: {
+    fontSize: 12,
+    fontFamily: FONT_FAMILY.regular,
+    marginTop: 2,
+  },
+  noExpiryBody: {
+    paddingBottom: 14,
+  },
+  noExpiryText: {
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  accountsHeader: {
+    height: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  accountsTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 7,
+  },
+  cardTitleLarge: {
+    fontSize: 17,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+  },
+  countText: {
+    fontSize: 14,
+    fontFamily: FONT_FAMILY.medium,
+  },
+  filterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+    paddingLeft: 8,
+  },
+  filterText: {
+    fontSize: 13.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+  },
+  filterChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+    paddingBottom: 12,
+  },
+  filterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
+  filterChipText: {
+    fontSize: 12.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+  },
+  accountRow: {
+    minHeight: 66,
+    paddingVertical: 11,
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+  },
+  accountCenter: {
+    flex: 1,
+    minWidth: 0,
+  },
+  programName: {
+    fontSize: 14.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+    letterSpacing: -0.3,
+  },
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 3,
+  },
+  statusText: {
+    fontSize: 12,
+    fontFamily: FONT_FAMILY.regular,
+  },
+  balanceCol: {
+    alignItems: 'flex-end',
+    flexShrink: 0,
+  },
+  balanceValue: {
+    fontSize: 16,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+    fontVariant: ['tabular-nums'],
+  },
+  balanceUnit: {
+    fontSize: 12,
+    fontFamily: FONT_FAMILY.regular,
+    marginTop: 1,
+  },
+  emptyFilterRow: {
+    borderTopWidth: 1,
+    paddingVertical: 18,
+    alignItems: 'center',
+  },
+  emptyFilterText: {
+    fontSize: 13,
+  },
+  // First-run empty state
+  firstRunScroll: {
+    flexGrow: 1,
+  },
+  firstRunHero: {
+    position: 'relative',
+    justifyContent: 'space-between',
+    paddingBottom: 44,
+    overflow: 'hidden',
+  },
+  firstRunImage: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+  },
+  firstRunHeader: {
+    height: 62,
+    paddingHorizontal: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    zIndex: 2,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  logo: {
+    width: 34,
+    height: 34,
+  },
+  brandText: {
+    color: '#FFFFFF',
+    fontSize: 19,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -0.9,
+  },
+  modePill: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.44)',
+    borderRadius: 7,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  modeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: 0.65,
+  },
+  firstRunHeroText: {
+    marginTop: 24,
+    paddingHorizontal: 20,
+    zIndex: 2,
+  },
+  firstRunTitle: {
+    color: '#FFFFFF',
+    fontSize: 32,
+    lineHeight: 36,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -1.4,
+  },
+  firstRunSubtitle: {
+    color: '#DEEDF7',
+    fontSize: 14.5,
+    lineHeight: 21,
+    marginTop: 10,
+    maxWidth: 280,
+  },
+  firstRunSheet: {
+    flex: 1,
+    marginTop: -22,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    paddingHorizontal: 21,
+    paddingTop: 26,
+    paddingBottom: 24,
+  },
+  emptyHeading: {
+    fontSize: 21,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -0.6,
+  },
+  emptyBody: {
+    fontSize: 14,
+    lineHeight: 21,
+    marginTop: 10,
+  },
+  emptyActions: {
+    gap: 11,
+    marginTop: 22,
+  },
+  emptyPrimaryBtn: {
+    minHeight: 50,
+    borderRadius: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+  },
+  emptyPrimaryText: {
+    fontSize: 14.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+  },
+  emptySecondaryBtn: {
+    minHeight: 50,
+    borderRadius: 15,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+  },
+  emptySecondaryText: {
+    fontSize: 14.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+  },
+  demoSwitchCard: {
+    marginTop: 24,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  demoSwitchTitle: {
+    fontSize: 13.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+  },
+  demoSwitchSub: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    marginTop: 3,
+  },
+});

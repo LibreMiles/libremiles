@@ -1,0 +1,278 @@
+import { AccountCategory, FeedItem, ProviderId, RewardAccount } from '../types/wallet';
+
+export const DEMO_REFERENCE_TODAY = '2026-12-17';
+
+export const DEMO_PORTFOLIO_ESTIMATE = {
+  formattedValue: '₹1,42,800',
+  deltaPercent: '48.8%',
+  periodLabel: 'in 6 months',
+  note: 'Illustrative demo valuation across the 6 sample accounts. Real personal accounts keep balances strictly in their own program units unless a defined conversion method exists.',
+};
+
+export const DEMO_ACCOUNTS: RewardAccount[] = [
+  {
+    id: 'demo-air-india',
+    programName: 'Air India Maharaja Club',
+    providerId: 'air-india',
+    category: 'airline',
+    balance: 42850,
+    unit: 'miles',
+    expiryDate: null,
+    expiryConfirmed: false,
+    source: 'demo',
+    syncStatus: 'synced',
+    statusText: 'Synced 10:42',
+    updatedAt: '2026-12-17T10:42:00',
+    history: [26000, 31200, 29800, 36400, 39100, 42850],
+  },
+  {
+    id: 'demo-hdfc',
+    programName: 'HDFC Infinia',
+    providerId: 'hdfc',
+    category: 'card',
+    balance: 74600,
+    unit: 'points',
+    expiryDate: null,
+    expiryConfirmed: false,
+    source: 'demo',
+    syncStatus: 'stale',
+    statusText: 'Stale · 2 Dec',
+    updatedAt: '2026-12-02T09:15:00',
+    history: [52000, 58400, 61000, 67800, 71200, 74600],
+  },
+  {
+    id: 'demo-krisflyer',
+    programName: 'Singapore KrisFlyer',
+    providerId: 'singapore-airlines',
+    category: 'airline',
+    balance: 31500,
+    unit: 'miles',
+    expiryDate: '2026-12-31',
+    expiryConfirmed: true,
+    batches: [
+      {
+        id: 'kf-1',
+        amount: 4500,
+        unit: 'miles',
+        date: '2026-12-31',
+        confirmed: true,
+        note: 'Expiring batch shown in next expiry reminder.',
+      },
+      {
+        id: 'kf-2',
+        amount: 8200,
+        unit: 'miles',
+        date: '2027-03-31',
+        confirmed: true,
+      },
+      {
+        id: 'kf-3',
+        amount: 18800,
+        unit: 'miles',
+        date: '2027-09-30',
+        confirmed: true,
+      },
+    ],
+    source: 'demo',
+    syncStatus: 'synced',
+    statusText: 'Synced 10:31',
+    updatedAt: '2026-12-17T10:31:00',
+    history: [18000, 21400, 19800, 26100, 25300, 31500],
+  },
+  {
+    id: 'demo-indigo',
+    programName: 'IndiGo BluChip',
+    providerId: 'indigo',
+    category: 'airline',
+    balance: 12400,
+    unit: 'BluChips',
+    expiryDate: null,
+    expiryConfirmed: false,
+    source: 'demo',
+    syncStatus: 'demo',
+    statusText: 'Demo integration',
+    updatedAt: '2026-12-17T10:20:00',
+    history: [4200, 6500, 8100, 9200, 10800, 12400],
+  },
+  {
+    id: 'demo-marriott',
+    programName: 'Marriott Bonvoy',
+    providerId: 'marriott',
+    category: 'hotel',
+    balance: 86200,
+    unit: 'points',
+    expiryDate: null,
+    expiryConfirmed: false,
+    source: 'demo',
+    syncStatus: 'synced',
+    statusText: 'Synced 10:38',
+    updatedAt: '2026-12-17T10:38:00',
+    history: [64000, 68500, 72000, 79500, 83100, 86200],
+  },
+  {
+    id: 'demo-axis',
+    programName: 'Axis EDGE Miles',
+    providerId: 'axis',
+    category: 'card',
+    balance: 28000,
+    unit: 'EDGE Miles',
+    expiryDate: null,
+    expiryConfirmed: false,
+    source: 'demo',
+    syncStatus: 'synced',
+    statusText: 'Synced 10:12',
+    updatedAt: '2026-12-17T10:12:00',
+    history: [12000, 16000, 18500, 22400, 25000, 28000],
+  },
+];
+
+export interface PopularProviderOption {
+  id: Exclude<ProviderId, 'custom'>;
+  programName: string;
+  category: AccountCategory;
+  defaultUnit: string;
+  subtitle?: string;
+}
+
+export const POPULAR_PROVIDERS: PopularProviderOption[] = [
+  {
+    id: 'air-india',
+    programName: 'Air India Maharaja Club',
+    category: 'airline',
+    defaultUnit: 'miles',
+  },
+  {
+    id: 'indigo',
+    programName: 'IndiGo BluChip',
+    category: 'airline',
+    defaultUnit: 'BluChips',
+    subtitle: 'Demo integration',
+  },
+  {
+    id: 'marriott',
+    programName: 'Marriott Bonvoy',
+    category: 'hotel',
+    defaultUnit: 'points',
+  },
+  {
+    id: 'singapore-airlines',
+    programName: 'Singapore KrisFlyer',
+    category: 'airline',
+    defaultUnit: 'miles',
+  },
+  {
+    id: 'hdfc',
+    programName: 'HDFC Infinia',
+    category: 'card',
+    defaultUnit: 'points',
+  },
+  {
+    id: 'axis',
+    programName: 'Axis EDGE Miles',
+    category: 'card',
+    defaultUnit: 'EDGE Miles',
+  },
+  {
+    id: 'emirates',
+    programName: 'Emirates Skywards',
+    category: 'airline',
+    defaultUnit: 'miles',
+  },
+  {
+    id: 'accor',
+    programName: 'ALL - Accor Live Limitless',
+    category: 'hotel',
+    defaultUnit: 'points',
+  },
+  {
+    id: 'amex',
+    programName: 'Amex Membership Rewards',
+    category: 'card',
+    defaultUnit: 'points',
+  },
+];
+
+export const UNIT_OPTIONS = ['points', 'miles', 'BluChips', 'EDGE Miles', 'Avios'] as const;
+
+export const FEED_ITEMS: FeedItem[] = [
+  {
+    id: 'feed-hdfc-ai',
+    title: '20% more Air India miles with HDFC Infinia',
+    summary: 'Limited-window transfer bonus on Infinia Reward Points moved to Maharaja Club before 22 December.',
+    body: [
+      'Example local briefing: Infinia cardholders transferring points to Air India Maharaja Club receive a 20% bonus on qualifying transfers completed during the promotional window.',
+      'Before moving points, confirm seat availability on your target BOM–SIN or domestic itinerary so points are not locked into a single airline unnecessarily.',
+      'This feed entry is a local example included with the LibreMiles prototype. No live feed service is contacted.',
+    ],
+    providerId: 'hdfc',
+    providerName: 'HDFC Bank',
+    tag: 'Transfer bonus',
+    timeLabel: 'Ends 22 Dec',
+    endsLabel: 'Ends 22 Dec',
+    category: 'latest',
+    artType: 'wing',
+    transferNote: '10,000 pts → 12,000 Maharaja miles (illustrative)',
+  },
+  {
+    id: 'feed-axis-edge',
+    title: 'EDGE Miles transfer limits change in January',
+    summary: 'Monthly Group A and Group B partner caps reset on the first calendar day of the month.',
+    body: [
+      'Example local update: Axis EDGE Miles partner redemptions track annual and monthly transfer caps separately across Group A and Group B airlines and hotels.',
+      'Plan large multi-passenger bookings early if you intend to split transfers across calendar months.',
+    ],
+    providerId: 'axis',
+    providerName: 'Axis Bank',
+    tag: 'Program note',
+    timeLabel: '12 min',
+    category: 'latest',
+    artType: 'card-pink',
+    cardLabel: 'AXIS',
+  },
+  {
+    id: 'feed-marriott-weekend',
+    title: 'A new points offer for weekend stays',
+    summary: 'Earn bonus Bonvoy points on two-night weekend stays at participating properties.',
+    body: [
+      'Example local hotel offer: Register before check-in to earn bonus Marriott Bonvoy points on eligible Friday–Sunday stays.',
+      'Compare cash rates against points redemption value in your own wallet before locking a non-refundable booking.',
+    ],
+    providerId: 'marriott',
+    providerName: 'Marriott Bonvoy',
+    tag: 'Hotel offer',
+    timeLabel: '48 min',
+    category: 'latest',
+    artType: 'hotel',
+  },
+  {
+    id: 'feed-hdfc-lounge',
+    title: 'Infinia adds a new airport lounge benefit',
+    summary: 'Updated domestic and international lounge access guide for primary and add-on cardholders.',
+    body: [
+      'Example local card note: Primary and add-on cardholders can review lounge participation directly in the issuer schedule before travel.',
+    ],
+    providerId: 'hdfc',
+    providerName: 'HDFC Bank',
+    tag: 'Card benefit',
+    timeLabel: '2 hr',
+    category: 'latest',
+    artType: 'card-blue',
+    cardLabel: 'INFINIA',
+  },
+  {
+    id: 'feed-krisflyer-bom-sin',
+    title: 'BOM–SIN KrisFlyer Saver awards open for Q1',
+    summary: 'Check Saver Economy and Business availability before your 31 Dec miles batch expires.',
+    body: [
+      'Example personalised alert: Using expiring miles before 31 Dec prevents forfeiture without transferring additional bank points.',
+      'Singapore KrisFlyer miles expire by calendar batch rather than rolling account activity.',
+    ],
+    providerId: 'singapore-airlines',
+    providerName: 'Singapore KrisFlyer',
+    tag: 'Expiry strategy',
+    timeLabel: 'For you',
+    category: 'for-you',
+    artType: 'route',
+    transferNote: 'BOM → SIN · Sample route award guide',
+  },
+];

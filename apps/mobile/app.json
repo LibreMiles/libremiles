@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "LibreMiles",
+    "slug": "libremiles",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/expo/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/expo/ios-dark.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#021429"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "org.libremiles.app",
+      "icon": {
+        "light": "./assets/expo/icon.png",
+        "dark": "./assets/expo/ios-dark.png",
+        "tinted": "./assets/expo/ios-tinted.png"
+      }
+    },
+    "android": {
+      "package": "org.libremiles.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/expo/adaptive-foreground.png",
+        "backgroundColor": "#021429",
+        "monochromeImage": "./assets/expo/adaptive-monochrome.png"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/expo/favicon.png",
+      "name": "LibreMiles",
+      "shortName": "LibreMiles",
+      "backgroundColor": "#082840",
+      "themeColor": "#006D58"
+    },
+    "plugins": [
+      "expo-status-bar",
+      "expo-font"
+    ]
+  }
+}

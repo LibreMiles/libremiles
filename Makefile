@@ -1,0 +1,34 @@
+.DEFAULT_GOAL := help
+
+MOBILE_DIR := apps/mobile
+MOBILE_PORT ?= 8091
+MOBILE_NPM := npm --prefix $(MOBILE_DIR)
+
+.PHONY: help mobile-install mobile-ios mobile-android mobile-web mobile-typecheck mobile-test-unit
+
+help:
+	@echo "make mobile-install    Install locked mobile dependencies"
+	@echo "make mobile-ios        Open LibreMiles in Expo Go on iOS Simulator"
+	@echo "make mobile-android    Open LibreMiles in Expo Go on Android Emulator"
+	@echo "make mobile-web        Open the Expo web preview"
+	@echo "make mobile-typecheck  Check mobile TypeScript"
+	@echo "make mobile-test-unit Run wallet unit tests"
+	@echo "Set MOBILE_PORT to override the default Metro port ($(MOBILE_PORT))."
+
+mobile-install:
+	$(MOBILE_NPM) ci
+
+mobile-ios:
+	$(MOBILE_NPM) run ios -- --go --localhost --port $(MOBILE_PORT)
+
+mobile-android:
+	$(MOBILE_NPM) run android -- --go --localhost --port $(MOBILE_PORT)
+
+mobile-web:
+	$(MOBILE_NPM) run web -- --localhost --port $(MOBILE_PORT)
+
+mobile-typecheck:
+	$(MOBILE_NPM) run typecheck
+
+mobile-test-unit:
+	$(MOBILE_NPM) test

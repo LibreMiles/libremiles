@@ -1,0 +1,208 @@
+import { AccountCategory, ProviderId, RewardAccount } from '../types/wallet';
+import { daysBetweenCalendarDates, formatIsoCalendarDate, parseCalendarDate } from './dates';
+
+export function formatBalance(amount: number, hideBalances = false): string {
+  if (hideBalances) return '•••••';
+  return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(amount);
+}
+
+export function inferProviderAndCategory(programName: string): {
+  providerId: ProviderId;
+  category: AccountCategory;
+} {
+  const lower = programName.toLowerCase();
+  if (lower.includes('air india') || lower.includes('maharaja')) {
+    return { providerId: 'air-india', category: 'airline' };
+  }
+  if (lower.includes('singapore') || lower.includes('krisflyer')) {
+    return { providerId: 'singapore-airlines', category: 'airline' };
+  }
+  if (lower.includes('indigo') || lower.includes('bluchip')) {
+    return { providerId: 'indigo', category: 'airline' };
+  }
+  if (lower.includes('emirates') || lower.includes('skywards')) {
+    return { providerId: 'emirates', category: 'airline' };
+  }
+  if (lower.includes('marriott') || lower.includes('bonvoy')) {
+    return { providerId: 'marriott', category: 'hotel' };
+  }
+  if (lower.includes('accor') || lower.includes('all')) {
+    return { providerId: 'accor', category: 'hotel' };
+  }
+  if (lower.includes('hdfc') || lower.includes('infinia') || lower.includes('diners')) {
+    return { providerId: 'hdfc', category: 'card' };
+  }
+  if (lower.includes('axis') || lower.includes('edge') || lower.includes('magnus')) {
+    return { providerId: 'axis', category: 'card' };
+  }
+  if (lower.includes('amex') || lower.includes('american express') || lower.includes('membership rewards')) {
+    return { providerId: 'amex', category: 'card' };
+  }
+  return { providerId: 'custom', category: 'other' };
+}
+
+export interface ManualEntryInput {
+  programName: string;
+  balanceText: string;
+  unit: string;
+  expiryText: string;
+}
+
+export interface ValidatedManualEntry {
+  programName: string;
+  balance: number;
+  unit: string;
+  expiryDate: string | null;
+}
+
+export interface ManualEntryValidationResult {
+  ok: boolean;
+  data?: ValidatedManualEntry;
+  errors: {
+    programName?: string;
+    balance?: string;
+    unit?: string;
+    expiry?: string;
+  };
+}
+
+export function validateManualEntry(input: ManualEntryInput): ManualEntryValidationResult {
+  const errors: ManualEntryValidationResult['errors'] = {};
+  const programName = input.programName.trim();
+  const unit = input.unit.trim() || 'points';
+
+  if (!programName) {
+    errors.programName = 'Enter a loyalty program name.';
+  } else if (programName.length > 70) {
+    errors.programName = 'Keep the program name under 70 characters.';
+  }
+
+  const normalizedBalance = input.balanceText.replace(/,/g, '').trim();
+  if (!normalizedBalance) {
+    errors.balance = 'Enter your current balance.';
+  } else if (!/^\d+$/.test(normalizedBalance)) {
+    errors.balance = 'Enter a whole number (0 or higher).';
+  } else {
+    const parsed = Number(normalizedBalance);
+    if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > 9_999_999_999) {
+      errors.balance = 'Balance must be between 0 and 9,999,999,999.';
+    }
+  }
+
+  let expiryDate: string | null = null;
+  const trimmedExpiry = input.expiryText.trim();
+  if (trimmedExpiry) {
+    const parsedDate = parseCalendarDate(trimmedExpiry);
+    if (!parsedDate) {
+      errors.expiry = 'Use a valid calendar date (YYYY-MM-DD or DD/MM/YYYY).';
+    } else {
+      expiryDate = formatIsoCalendarDate(parsedDate);
+    }
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { ok: false, errors };
+  }
+
+  return {
+    ok: true,
+    errors: {},
+    data: {
+      programName,
+      balance: Number(normalizedBalance),
+      unit,
+      expiryDate,
+    },
+  };
+}
+
+export interface FlattenedExpiryItem {
+  id: string;
+  accountId: string;
+  programName: string;
+  providerId: ProviderId;
+  amount: number;
+  unit: string;
+  date: string;
+  confirmed: boolean;
+  isManual: boolean;
+  totalAccountBalance: number;
+  daysLeft: number | null;
+}
+
+export function extractExpiries(accounts: RewardAccount[], referenceIsoDate: string): FlattenedExpiryItem[] {
+  const items: FlattenedExpiryItem[] = [];
+
+  for (const account of accounts) {
+    if (account.batches && account.batches.length > 0) {
+      for (const batch of account.batches) {
+        items.push({
+          id: `${account.id}:${batch.id}`,
+          accountId: account.id,
+          programName: account.programName,
+          providerId: account.providerId,
+          amount: batch.amount,
+          unit: batch.unit,
+          date: batch.date,
+          confirmed: batch.confirmed,
+          isManual: account.source === 'manual',
+          totalAccountBalance: account.balance,
+          daysLeft: daysBetweenCalendarDates(referenceIsoDate, batch.date),
+        });
+      }
+    } else if (account.expiryDate) {
+      items.push({
+        id: `${account.id}:whole`,
+        accountId: account.id,
+        programName: account.programName,
+        providerId: account.providerId,
+        amount: account.balance,
+        unit: account.unit,
+        date: account.expiryDate,
+        confirmed: account.expiryConfirmed,
+        isManual: account.source === 'manual',
+        totalAccountBalance: account.balance,
+        daysLeft: daysBetweenCalendarDates(referenceIsoDate, account.expiryDate),
+      });
+    }
+  }
+
+  return items.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function getNextUpcomingExpiry(
+  accounts: RewardAccount[],
+  referenceIsoDate: string
+): FlattenedExpiryItem | null {
+  const all = extractExpiries(accounts, referenceIsoDate);
+  const upcoming = all.filter((item) => item.daysLeft === null || item.daysLeft >= 0);
+  return upcoming[0] ?? all[0] ?? null;
+}
+
+export interface UnitSummary {
+  unit: string;
+  total: number;
+  accountCount: number;
+}
+
+/**
+ * Group balances strictly by their own unit so miles and points are never added together.
+ */
+export function summarizeByUnit(accounts: RewardAccount[]): UnitSummary[] {
+  const map = new Map<string, UnitSummary>();
+  for (const account of accounts) {
+    const key = account.unit;
+    const existing = map.get(key);
+    if (existing) {
+      existing.total += account.balance;
+      existing.accountCount += 1;
+    } else {
+      map.set(key, {
+        unit: account.unit,
+        total: account.balance,
+        accountCount: 1,
+      });
+    }
+  }
+  return Array.from(map.values());
+}

@@ -1,5 +1,17 @@
 # Mobile implementation handoff
 
+## Run the app locally
+
+From the repository root, run `make mobile-install` once. Use `make mobile-ios`
+with Xcode and an installed simulator runtime, or `make mobile-android` with
+Android Studio and a configured emulator. Both launch LibreMiles in Expo Go.
+Use `make mobile-web` for the browser preview. Run `make mobile-typecheck` and
+`make mobile-test-unit` for the local checks, or `make help` to see all commands.
+
+Metro listens on localhost port 8091 by default. To launch both simulators
+from the same Metro session, press `i` or `a` in the running Expo terminal.
+Set `MOBILE_PORT` when starting a separate session.
+
 ## Product decisions
 
 Build LibreMiles for iOS and Android with Expo and React Native. Start with the phone wallet. A desktop app, browser extension and separate web dashboard are outside the current phase. The HTML files under `design/` are reference prototypes.

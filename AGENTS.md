@@ -1,0 +1,7 @@
+# LibreMiles
+
+- This checkout holds the design references and the planned Expo mobile app. See [the mobile handoff](docs/mobile.md) for scope. Keep design tooling separate from application dependencies.
+- For UI tasks, find the relevant key in `design/screens.js`. Inspect both theme references under `design/screenshots/` and the matching HTML under `design/stitch/`. Open only the screens needed for the task.
+- Use the smooth teal wallet with two mint cards and a silver plane. See `design/brand/icons/expo/` for launcher assets and `design/brand/icons/ui/` for interface SVGs. Keep the logo and page background continuous.
+- Keep the prototype's example balances and simulated sign-in separate from production integrations. Never put real credentials, cookies or session exports in fixtures.
+- For changes to the references, follow [the design guide](design/README.md). Run `python3 design/stitch_preview.py --check` to check the snapshot. For demo or gallery changes, run `npm --prefix design test` after installing design dependencies. App-only work does not require rebuilding every design.

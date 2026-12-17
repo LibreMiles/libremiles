@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LibreMiles · Icon library</title>
+<link rel="icon" href="web/favicon.svg">
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,Inter,Arial,sans-serif;background:#eff4f6;color:#112b40}main{width:min(1152px,95%);margin:24px auto 30px}a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}a:focus-visible{outline:3px solid #038d7c}
+.hero{color:#ebf9ff;background:radial-gradient(ellipse at 85% 45%,#14575d,transparent 52%),linear-gradient(120deg,#021429,#082940);border-radius:30px;display:flex;align-items:center;justify-content:space-between;padding:24px 6%;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;inset:0;background:repeating-radial-gradient(ellipse 430px 250px at 92% 109%,transparent 0 21px,#8bd9e215 22px,transparent 23px 28px);mask-image:linear-gradient(90deg,transparent 32%,#000);pointer-events:none}
+.hero>*{z-index:1}.hero img{width:34%;max-width:295px;filter:drop-shadow(0 20px 18px #00163170)}h1{font-size:clamp(38px,6vw,80px);line-height:1;letter-spacing:-.064em;margin:14px 0}p{margin:5px 0 0;color:#b9d3dd}.kicker{font-size:11px;letter-spacing:.19em;font-weight:650;color:#83f2ce;text-transform:uppercase}.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:28px}.row a{font-size:13px;border-radius:40px;font-weight:600;background:#ffffff18;padding:10px 16px}.row a:first-child{background:#89f3d3;color:#00252a}h2{margin:24px 0 12px;font-size:20px;letter-spacing:-.035em}.gallery{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.tile{border-radius:21px;background:white;display:flex;flex-direction:column;align-items:center;padding:22px 5px 18px;font-weight:600;letter-spacing:-.02em;font-size:14px}.tile small{font-weight:450;letter-spacing:.01em;font-size:12px;color:#5a7185}.tile img{width:90px;height:90px;object-fit:contain;margin-bottom:14px}.night{background:#0a1d31;color:#edfaff}.night small{color:#a4bfcd}.app img{border-radius:23%}.round img{border-radius:50%;background:#021429}.round.green img{background:#006452}.mono img{padding:12px}.strip{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;border-radius:18px;padding:19px 12px;margin-bottom:10px;background:white}.strip.night{background:#0a1d31}.strip a{text-align:center;font-size:12px;letter-spacing:-.01em}.strip img{display:block;width:26px;height:26px;margin:0 auto 6px}footer{color:#50667b;font-size:13px;margin-top:20px}footer a{text-decoration:underline}
+@media(max-width:850px){.gallery{grid-template-columns:repeat(3,minmax(0,1fr))}.strip{grid-template-columns:repeat(6,minmax(0,1fr));row-gap:18px}.hero{padding:30px}.hero img{width:34%}}
+@media(max-width:560px){.hero{padding:24px;display:block}.hero img{position:absolute;top:16px;right:14px;width:25%}.hero p{font-size:13px;max-width:75%}.gallery{grid-template-columns:repeat(2,minmax(0,1fr))}.strip{grid-template-columns:repeat(3,minmax(0,1fr))}.row{margin-top:15px}.row a{padding:9px 12px}h1{font-size:34px}.tile{font-size:13px}}
+</style>
+<main>
+<section class="hero"><div><div class="kicker">App icon &amp; identity</div><h1>LibreMiles</h1><p>Your miles. Your freedom.</p><div class="row"><a href="brand/wallet-original.png" download>Original PNG ↓</a><a href="brand/wallet-cutout.png" download>Transparent PNG ↓</a></div></div><img src="brand/wallet-cutout.png" alt="Mint rewards cards and a silver jet on a teal wallet"></section>
+<h2>App icons</h2><div class="gallery">
+<a class="tile app" href="ios/AppIcon.appiconset/default.png"><img src="ios/AppIcon.appiconset/default.png" alt="">iOS<small>Default</small></a>
+<a class="tile night app" href="ios/AppIcon.appiconset/dark.png"><img src="ios/AppIcon.appiconset/dark.png" alt="">iOS Dark<small>Transparent</small></a>
+<a class="tile app" href="ios/AppIcon.appiconset/tinted.png"><img src="ios/AppIcon.appiconset/tinted.png" alt="">iOS Tinted<small>Grayscale</small></a>
+<a class="tile round" href="expo/adaptive-foreground.png"><img src="expo/adaptive-foreground.png" alt="">Android<small>Adaptive foreground</small></a>
+<a class="tile round green" href="expo/adaptive-monochrome.png"><img src="expo/adaptive-monochrome.png" alt="">Android Themed<small>Monochrome</small></a>
+<a class="tile night mono" href="brand/wallet-mark-mint.svg"><img src="brand/wallet-mark-mint.svg" alt="">Wallet mark<small>Vector</small></a>
+</div>
+<h2>Interface icons</h2>
+<section id="controls" aria-label="Light and dark icons"></section>
+<h2>Small sizes and shortcuts</h2>
+<div class="gallery">
+<a class="tile" href="web/favicon.svg"><img src="web/favicon.svg" style="width:32px" alt="">Favicon<small>SVG</small></a>
+<a class="tile night" href="expo/notification.png"><img src="expo/notification.png" style="width:24px" alt="">Notification<small>White on alpha</small></a>
+<a class="tile" href="brand/header.png"><img src="brand/header.png" style="width:38px" alt="">Mobile header<small>Transparent</small></a>
+<a class="tile round" href="web/maskable-512.png"><img src="web/maskable-512.png" alt="">Web app<small>Maskable</small></a>
+<a class="tile" href="desktop/LibreMiles.icns" download><img src="desktop/LibreMiles.iconset/icon_128x128.png" alt="">macOS<small>ICNS ↓</small></a>
+<a class="tile night app" href="desktop/LibreMiles.ico" download><img src="brand/app.png" alt="">Windows<small>ICO ↓</small></a></div>
+<footer>Select a preview to open its asset. The <a href="README.md">file guide</a> includes native resources and Expo setup.</footer>
+</main>
+<script>
+for(const theme of ['light','dark-active']){
+const row=document.createElement('div')
+row.className='strip'+(theme==='light'?'':' night')
+for(const label of ['Wallet','Accounts','Feed','Expiries','Sync','Settings','Flight','Hotel','Card','Rewards','Saved','Notifications']){
+ const src='ui/'+theme+'/'+label.toLowerCase()+'.svg'
+ row.insertAdjacentHTML('beforeend','<a href="'+src+'"><img src="'+src+'" alt="">'+label+'</a>')
+}
+document.querySelector('#controls').append(row)
+}
+</script></html>

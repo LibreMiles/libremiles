@@ -1,0 +1,10 @@
+.DS_Store
+.idea/
+node_modules/
+.expo/
+.env
+.env.*
+!.env.example
+__pycache__/
+design/brand/dist/
+design/brand/*.zip

@@ -33,7 +33,7 @@ main.compare article.compact {width:min(100%,390px);justify-self:center}
 </style>
 </head>
 <body>
-<header><h1 style="display:flex;align-items:center;gap:9px"><img src="brand/icons/brand/header.png" alt="" style="width:45px;border:none;border-radius:0">LibreMiles</h1><a href="stitch/light-mobile-signin.html">Try sign-in ↗</a><a href="https://stitch.google.com/projects/4921499626189983600">Open in Stitch ↗</a></header>
+<header><h1 style="display:flex;align-items:center;gap:9px"><img src="brand/icons/brand/header.png" alt="" style="width:45px;border:none;border-radius:0">LibreMiles</h1><a href="stitch/light-mobile-signin.html">Try sign-in ↗</a><a href="wallet-flows.html">Wallet flows ↗</a><a href="https://stitch.google.com/projects/4921499626189983600">Open in Stitch ↗</a></header>
 <nav aria-label="Design gallery">
   <div class="group" role="group" aria-label="Surface">
     <button data-surface="compare" aria-pressed="true">By feature</button>
@@ -46,30 +46,27 @@ main.compare article.compact {width:min(100%,390px);justify-self:center}
   <label id="picker">Feature <select aria-label="Feature"></select></label>
 </nav>
 <main aria-live="polite"></main>
+<script src="screens.js"></script>
 <script>
-const wallet = {
-  welcome:'Welcome', signin:'Sign in', v2:'Portfolio', accounts:'Accounts', details:'Account details',
-  expiries:'Expiries', add:'Add account', sync:'Sync centre', install:'Mobile setup', settings:'Settings'
-};
-const connections = {
-  link:'Link wallet', providers:'Choose provider', consent:'Website consent', enabled:'Sync now',
-  progress:'Sync in progress', success:'Sync complete', login:'In-app sign-in', mismatch:'Account mismatch',
-  unsupported:'Unsupported site', failure:'Sync failure', 'provider-settings':'Provider settings'
-};
-const feed={'feed-latest':'Latest','feed-article':'Article','feed-for-you':'For you','feed-search':'Search & filters','feed-saved':'Saved','feed-notifications':'Feed notifications'};
-const features={...wallet,...connections,...feed};
 const picker=document.querySelector('select');
-for(const [name,items] of [['Wallet',wallet],['Mobile sync',connections],['Feed',feed]]){
-  const group=document.createElement('optgroup');
-  group.label=name;
-  for (const [key,label] of Object.entries(items)) group.append(new Option(label,key));
-  picker.append(group);
+const features=Object.fromEntries(screens.map(({key,title})=>[key,title]));
+const groups=new Map();
+for(const {key,title} of screens){
+  const groupName=key.startsWith('notification-')?'Notifications':
+    key.startsWith('feed-')?'Feed':
+    ['portfolio','welcome','signin','first-run','accounts','details','expiries','settings','add','manual'].includes(key)?'Wallet':'Connections';
+  if(!groups.has(groupName)){
+    const group=document.createElement('optgroup');
+    group.label=groupName;
+    groups.set(groupName,group);
+    picker.append(group);
+  }
+  groups.get(groupName).append(new Option(title,key));
 }
 picker.value='signin';
 picker.addEventListener('change',render);
 function preview(surface,theme,key,label){
-  const fileKey=key;
-  const name=[theme,surface,fileKey].join('-');
+  const name=[theme,surface,key].join('-');
   const article=document.createElement('article');
   article.className='compact';
   article.innerHTML=`<h2>${label}<a href="stitch/${name}.html" aria-label="Open ${label} HTML">${key==='enabled'?'Try demo':'Open HTML'} ↗</a></h2>
@@ -87,11 +84,8 @@ function render(){
   main.className=surface;
   main.replaceChildren();
   if(compare){
-    const platforms=['Mobile'];
-    for(const platform of platforms){
-      for(const mode of ['Light','Dark']){
-        preview(platform.toLowerCase().replace(' ','-'),mode.toLowerCase(),picker.value,platform+' · '+mode);
-      }
+    for(const mode of ['Light','Dark']){
+      preview('mobile',mode.toLowerCase(),picker.value,'Mobile · '+mode);
     }
   }else{
     const items=features;

@@ -1,0 +1,14 @@
+{
+  "name": "libremiles-design-tools",
+  "private": true,
+  "scripts": {
+    "check": "python3 stitch_preview.py --check",
+    "render": "node render.cjs",
+    "icons": "node brand/build-icons.cjs && node brand/build-ui.cjs",
+    "test": "npm run check && node verify.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.61.1",
+    "sharp": "0.34.5"
+  }
+}

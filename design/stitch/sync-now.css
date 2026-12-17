@@ -1,0 +1,9 @@
+
+          #sync { cursor:pointer; gap:9px }
+          #sync:disabled { opacity:.85; cursor:wait }
+          @media(prefers-reduced-motion:no-preference) {
+            #sync:disabled svg { animation:spinning 1s linear infinite }
+            @keyframes spinning { to { transform:rotate(360deg) } }
+          }
+          .permission button[aria-checked=false] { background:#71818b; justify-content:flex-start }
+        

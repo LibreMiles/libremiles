@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "icon": "./icon.png",
+    "ios": {
+      "icon": {
+        "light": "./icon.png",
+        "dark": "./ios-dark.png",
+        "tinted": "./ios-tinted.png"
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./adaptive-foreground.png",
+        "backgroundColor": "#021429",
+        "monochromeImage": "./adaptive-monochrome.png"
+      }
+    },
+    "web": {
+      "favicon": "./favicon.png"
+    }
+  }
+}

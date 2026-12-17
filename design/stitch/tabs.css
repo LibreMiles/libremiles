@@ -1,0 +1,1 @@
+body.mobile nav[aria-label] button{color:var(--dim);font-size:11px;letter-spacing:0}body.mobile nav[aria-label] button[aria-current]{color:var(--accent);font-weight:750}body.mobile nav[aria-label] svg{height:22px;width:22px}

@@ -1,0 +1,11 @@
+
+body .journey-action { min-height:44px; display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--rule,var(--line)); border-radius:12px; padding:8px 10px; background:var(--tint); color:var(--accent,var(--ac)); font:650 13px/1.3 Inter,system-ui,sans-serif; cursor:pointer; flex:none; }
+body .journey-action.article { width:100%; margin-top:12px; }
+body .journey-panel { width:min(354px,calc(100% - 32px)); max-height:calc(100% - 30px); box-sizing:border-box; border:1px solid var(--rule,var(--line)); background:var(--paper); color:var(--ink); padding:20px; border-radius:22px; box-shadow:0 18px 50px #020e2580; font:15px/1.4 Inter,system-ui,sans-serif; }
+body .journey-panel::backdrop { background:#0613228c; }
+body .journey-panel h2 { font-size:21px; line-height:1.2; margin:0 0 12px; }
+body .journey-panel p { color:var(--dim,var(--sub)); margin:6px 0; font-size:14px; }
+body .journey-panel strong { display:block; font-size:27px; letter-spacing:-.06em; margin-top:14px; }
+body .journey-panel .journey-action { margin-top:17px; width:100%; }
+body .journey-panel .batch-balance { background:var(--tint); color:var(--accent,var(--ac)); border-radius:14px; padding:13px; margin-top:13px; }
+body .journey-panel .batch-balance strong { margin:0; }

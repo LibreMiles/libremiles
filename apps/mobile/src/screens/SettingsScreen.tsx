@@ -22,7 +22,11 @@ import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { ThemePreference } from '../types/wallet';
 
-export function SettingsScreen() {
+interface SettingsScreenProps {
+  onClose: () => void;
+}
+
+export function SettingsScreen({ onClose }: SettingsScreenProps) {
   const insets = useSafeAreaInsets();
   const {
     palette,
@@ -31,7 +35,6 @@ export function SettingsScreen() {
     setThemePreference,
     isGuestMode,
     exitGuestToSignIn,
-    setModal,
     personalAccounts,
     clearPersonalWallet,
     settings,
@@ -43,15 +46,15 @@ export function SettingsScreen() {
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: palette.bg }]}
-      contentContainerStyle={styles.scrollContent}
+      contentContainerStyle={{ paddingBottom: Math.max(32, insets.bottom + 24) }}
       showsVerticalScrollIndicator={false}
     >
       <ContinuousHeader
         topInset={insets.top}
         title="Settings"
         subtitle={isGuestMode ? 'Appearance for guest preview' : undefined}
-        showAdd={!isGuestMode}
-        onAddPress={() => setModal({ type: 'add' })}
+        backLabel="Back"
+        onBack={onClose}
         rightActionLabel={isGuestMode ? 'Sign in' : undefined}
         onRightActionPress={isGuestMode ? exitGuestToSignIn : undefined}
         compactBottom
@@ -284,9 +287,6 @@ function ToggleSwitch({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 32,
   },
   body: {
     paddingHorizontal: 18,

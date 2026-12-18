@@ -2,7 +2,7 @@ export type SessionKind = 'signed_out' | 'guest' | 'authenticated';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
-export type TabRoute = 'wallet' | 'feed' | 'expiries' | 'settings';
+export type TabRoute = 'wallet' | 'feed' | 'expiries' | 'profile';
 
 export type AccountCategory = 'airline' | 'hotel' | 'card' | 'other';
 
@@ -116,6 +116,6 @@ export type ActiveModalScreen =
       prefillUnit?: string;
     }
   | { type: 'details'; accountId: string }
-  | { type: 'profile' }
+  | { type: 'settings' }
   | { type: 'article'; articleId: string }
   | { type: 'expiry-batch'; entryId: string };

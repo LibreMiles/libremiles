@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { GOOGLE_MARK_ICON } from '../data/assets';
 import { useWallet } from '../state/WalletContext';
 import { resolveProfileAvatarDisplay } from '../utils/profileAvatar';
@@ -98,29 +98,7 @@ export function ProfileAvatar({ variant = 'header', size = 36 }: ProfileAvatarPr
   );
 }
 
-export function HeaderProfileButton({ size = 36 }: { size?: number }) {
-  const { isGuestMode, setModal } = useWallet();
-
-  return (
-    <Pressable
-      onPress={() => setModal({ type: 'profile' })}
-      accessibilityRole="button"
-      accessibilityLabel={isGuestMode ? 'Guest profile and sign in' : 'Profile and account'}
-      hitSlop={4}
-      style={({ pressed }) => [styles.buttonWrap, pressed && { opacity: 0.78 }]}
-    >
-      <ProfileAvatar variant="header" size={size} />
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  buttonWrap: {
-    minWidth: 36,
-    minHeight: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   avatarFrame: {
     alignItems: 'center',
     justifyContent: 'center',

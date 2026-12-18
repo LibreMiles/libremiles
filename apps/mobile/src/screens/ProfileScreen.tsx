@@ -22,16 +22,16 @@ import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 
 interface ProfileScreenProps {
-  onClose: () => void;
   onOpenSettings: () => void;
 }
 
-export function ProfileScreen({ onClose, onOpenSettings }: ProfileScreenProps) {
+export function ProfileScreen({ onOpenSettings }: ProfileScreenProps) {
   const insets = useSafeAreaInsets();
   const {
     palette,
     isGuestMode,
     exitGuestToSignIn,
+    setModal,
     authUser,
     authBusy,
     authError,
@@ -43,15 +43,17 @@ export function ProfileScreen({ onClose, onOpenSettings }: ProfileScreenProps) {
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: palette.bg }]}
-      contentContainerStyle={{ paddingBottom: Math.max(32, insets.bottom + 24) }}
+      contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}
     >
       <ContinuousHeader
         topInset={insets.top}
         title="Profile"
         subtitle={isGuestMode ? 'Read-only guest preview' : undefined}
-        backLabel="Back"
-        onBack={onClose}
+        showAdd={!isGuestMode}
+        onAddPress={() => setModal({ type: 'add' })}
+        rightActionLabel={isGuestMode ? 'Sign in' : undefined}
+        onRightActionPress={isGuestMode ? exitGuestToSignIn : undefined}
         compactBottom
       />
 
@@ -220,6 +222,9 @@ export function ProfileScreen({ onClose, onOpenSettings }: ProfileScreenProps) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  scrollContent: {
+    paddingBottom: 32,
   },
   body: {
     paddingHorizontal: 18,

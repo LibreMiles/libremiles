@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND_HEADER_ICON, WING_HERO_IMAGE } from '../data/assets';
 import { DEMO_PORTFOLIO_ESTIMATE } from '../data/fixtures';
-import { HeaderProfileButton } from '../components/HeaderProfileButton';
+import { ExpirySummaryRow } from '../components/ExpirySummaryRow';
 import {
   BadgeCheckIcon,
   CheckCircleIcon,
@@ -22,13 +22,6 @@ import { TierBadge } from '../components/TierBadge';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { AccountCategory, RewardAccount } from '../types/wallet';
-import {
-  formatDisplayDate,
-  formatMonthYearExpiry,
-  formatRelativeDays,
-  getMonthChip,
-  getMonthYearChip,
-} from '../utils/dates';
 import {
   formatBalance,
   formatPersonalGreeting,
@@ -119,7 +112,6 @@ export function WalletScreen() {
                 <Text style={styles.modeText}>PERSONAL</Text>
               </View>
             </View>
-            <HeaderProfileButton />
           </View>
 
           <View style={styles.firstRunHeroText}>
@@ -172,7 +164,7 @@ export function WalletScreen() {
         topInset={insets.top}
         showAdd={!isGuestMode}
         onAddPress={() => setModal({ type: 'add' })}
-        onModePress={() => setModal({ type: 'profile' })}
+        onModePress={() => setActiveTab('profile')}
         badgeLabel={isGuestMode ? 'Sample route' : greeting}
       />
 
@@ -322,17 +314,11 @@ export function WalletScreen() {
 
         {/* Next Expiry Card */}
         <Pressable
-          onPress={() => {
-            if (nextExpiry?.precision === 'month-year') {
-              setModal({ type: 'details', accountId: nextExpiry.accountId });
-              return;
-            }
-            setActiveTab('expiries');
-          }}
+          onPress={() => setActiveTab('expiries')}
           accessibilityRole="button"
           accessibilityLabel={
-            nextExpiry?.precision === 'month-year'
-              ? `Next expiry, ${nextExpiry.programName}, open account details`
+            nextExpiry
+              ? `Next expiry, ${nextExpiry.programName}, view all expiries`
               : 'Next expiry'
           }
           style={({ pressed }) => [
@@ -363,62 +349,13 @@ export function WalletScreen() {
           </View>
 
           {nextExpiry ? (
-            <View style={styles.dueRow}>
-              <View style={[styles.dateChip, { backgroundColor: palette.bg }]}>
-                {nextExpiry.precision === 'month-year' ? (
-                  <>
-                    <Text style={[styles.dateChipMonth, { color: palette.warning }]}>
-                      {getMonthYearChip(nextExpiry.month, nextExpiry.year).monthUpper}
-                    </Text>
-                    <Text style={[styles.dateChipYear, { color: palette.ink }]}>
-                      {getMonthYearChip(nextExpiry.month, nextExpiry.year).yearText}
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    <Text style={[styles.dateChipMonth, { color: palette.warning }]}>
-                      {getMonthChip(nextExpiry.date).monthUpper}
-                    </Text>
-                    <Text style={[styles.dateChipDay, { color: palette.ink }]}>
-                      {getMonthChip(nextExpiry.date).day}
-                    </Text>
-                  </>
-                )}
-              </View>
-
-              <View style={styles.dueInfo}>
-                <Text style={[styles.dueAmount, { color: palette.ink }]}>
-                  {formatBalance(nextExpiry.amount, settings.hideBalances)} {nextExpiry.unit}
-                </Text>
-                <Text style={[styles.dueProgram, { color: palette.dim }]} numberOfLines={1}>
-                  {nextExpiry.programName}
-                </Text>
-              </View>
-
-              <View style={styles.dueRight}>
-                {nextExpiry.precision === 'month-year' ? (
-                  <>
-                    <Text style={[styles.daysLeft, { color: palette.warning }]}>
-                      {formatMonthYearExpiry(nextExpiry.month, nextExpiry.year)}
-                    </Text>
-                    <Text style={[styles.dateFormatted, { color: palette.dim }]}>
-                      Account details ›
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    <Text style={[styles.daysLeft, { color: palette.warning }]}>
-                      {nextExpiry.daysLeft !== null
-                        ? formatRelativeDays(nextExpiry.daysLeft)
-                        : 'Scheduled'}
-                    </Text>
-                    <Text style={[styles.dateFormatted, { color: palette.dim }]}>
-                      {formatDisplayDate(nextExpiry.date)}
-                    </Text>
-                  </>
-                )}
-              </View>
-            </View>
+            <ExpirySummaryRow
+              item={nextExpiry}
+              hideBalances={settings.hideBalances}
+              palette={palette}
+              monthYearSubtitle="View expiries ›"
+              style={styles.nextExpiryRow}
+            />
           ) : (
             <View style={styles.noExpiryBody}>
               <Text style={[styles.noExpiryText, { color: palette.dim }]}>
@@ -753,69 +690,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: FONT_FAMILY.medium,
   },
-  dueRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
+  nextExpiryRow: {
     paddingBottom: 14,
-  },
-  dateChip: {
-    width: 46,
-    borderRadius: 13,
-    paddingTop: 6,
-    paddingBottom: 6,
-    alignItems: 'center',
-  },
-  dateChipMonth: {
-    fontSize: 10,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: 0.7,
-  },
-  dateChipDay: {
-    fontSize: 21,
-    lineHeight: 24,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: -0.8,
-    fontVariant: ['tabular-nums'],
-  },
-  dateChipYear: {
-    fontSize: 13.5,
-    lineHeight: 20,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: -0.4,
-    fontVariant: ['tabular-nums'],
-  },
-  dueInfo: {
-    flex: 1,
-    minWidth: 0,
-  },
-  dueAmount: {
-    fontSize: 17,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-    fontVariant: ['tabular-nums'],
-  },
-  dueProgram: {
-    fontSize: 12.5,
-    fontFamily: FONT_FAMILY.regular,
-    marginTop: 2,
-  },
-  dueRight: {
-    alignItems: 'flex-end',
-  },
-  daysLeft: {
-    fontSize: 12.5,
-    fontFamily: FONT_FAMILY.semiBold,
-    fontWeight: '600',
-  },
-  dateFormatted: {
-    fontSize: 12,
-    fontFamily: FONT_FAMILY.regular,
-    marginTop: 2,
   },
   noExpiryBody: {
     paddingBottom: 14,

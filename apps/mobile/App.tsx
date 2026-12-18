@@ -33,23 +33,19 @@ function AppShell() {
     palette,
     resolvedTheme,
     activeTab,
-    setActiveTab,
     modal,
     setModal,
   } = useWallet();
 
   const closeScreen = useCallback(() => setModal({ type: 'none' }), [setModal]);
-  const openSettingsTab = useCallback(() => {
-    setModal({ type: 'none' });
-    setActiveTab('settings');
-  }, [setActiveTab, setModal]);
+  const openSettings = useCallback(() => setModal({ type: 'settings' }), [setModal]);
   const isSwipeBackModal =
     (sessionKind === 'authenticated' &&
       (modal.type === 'manual' ||
         modal.type === 'add' ||
         modal.type === 'details' ||
-        modal.type === 'profile')) ||
-    (sessionKind === 'guest' && (modal.type === 'details' || modal.type === 'profile'));
+        modal.type === 'settings')) ||
+    (sessionKind === 'guest' && (modal.type === 'details' || modal.type === 'settings'));
   const swipeBack = useSwipeBack(hydrated && authHydrated && isSwipeBackModal, closeScreen);
 
   if (!hydrated || !authHydrated) {
@@ -85,8 +81,8 @@ function AppShell() {
         onClose={closeScreen}
       />
     );
-  } else if (modal.type === 'profile') {
-    content = <ProfileScreen onClose={closeScreen} onOpenSettings={openSettingsTab} />;
+  } else if (modal.type === 'settings') {
+    content = <SettingsScreen onClose={closeScreen} />;
   } else {
     showTabBar = true;
     switch (activeTab) {
@@ -99,8 +95,8 @@ function AppShell() {
       case 'expiries':
         content = <ExpiriesScreen />;
         break;
-      case 'settings':
-        content = <SettingsScreen />;
+      case 'profile':
+        content = <ProfileScreen onOpenSettings={openSettings} />;
         break;
     }
   }

@@ -14,7 +14,6 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { BRAND_HEADER_ICON, WING_HERO_IMAGE } from '../data/assets';
 import { FEED_ITEMS } from '../data/fixtures';
 import { ContinuousHeader } from '../components/ContinuousHeader';
-import { HeaderProfileButton } from '../components/HeaderProfileButton';
 import {
   BellIcon,
   ChevronLeftIcon,
@@ -243,7 +242,7 @@ export function FeedScreen() {
           <View style={styles.header}>
             <View style={styles.brandRow}>
               <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
-              <Text style={styles.brandText}>LibreMiles</Text>
+              <Text style={styles.brandText}>Feed</Text>
               <View style={styles.demoTag}>
                 <Text style={styles.demoTagText}>GUEST DEMO</Text>
               </View>
@@ -266,7 +265,6 @@ export function FeedScreen() {
               >
                 <BellIcon color="#FFFFFF" size={19} />
               </Pressable>
-              <HeaderProfileButton />
             </View>
           </View>
 

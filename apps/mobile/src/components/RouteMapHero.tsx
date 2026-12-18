@@ -16,7 +16,6 @@ import { BRAND_HEADER_ICON } from '../data/assets';
 import { NATURAL_EARTH_LAND_PATH } from '../data/worldMapPath';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
-import { HeaderProfileButton } from './HeaderProfileButton';
 import { PlusIcon } from './Icons';
 
 interface RouteMapHeroProps {
@@ -66,8 +65,8 @@ export function RouteMapHero({
           </Pressable>
         </View>
 
-        <View style={styles.topRightActions}>
-          {canShowAdd && onAddPress ? (
+        {canShowAdd && onAddPress ? (
+          <View style={styles.topRightActions}>
             <Pressable
               onPress={onAddPress}
               accessibilityRole="button"
@@ -76,9 +75,8 @@ export function RouteMapHero({
             >
               <PlusIcon color="#FFFFFF" size={18} />
             </Pressable>
-          ) : null}
-          <HeaderProfileButton />
-        </View>
+          </View>
+        ) : null}
       </View>
 
       {/* Full-width map SVG explicitly placed below the top bar */}

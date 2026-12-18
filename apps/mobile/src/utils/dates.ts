@@ -106,10 +106,15 @@ export function formatMonthHeading(year: number, month: number): string {
   return `${MONTH_LONG[month - 1] ?? ''} ${year}`;
 }
 
-export function formatMonthYearExpiry(month: number, year: number): string {
+export function formatMonthYear(month: number, year: number): string {
   const monthLabel = MONTH_SHORT[month - 1];
   if (!monthLabel || !Number.isInteger(year) || year < 2000 || year > 2100) return '';
-  return `In ${monthLabel} ${year}`;
+  return `${monthLabel} ${year}`;
+}
+
+export function formatMonthYearExpiry(month: number, year: number): string {
+  const label = formatMonthYear(month, year);
+  return label ? `In ${label}` : '';
 }
 
 export function sanitizePointsExpiry(

@@ -504,6 +504,7 @@ import {
   buildMonthGrid,
   daysBetweenCalendarDates,
   formatDisplayDate,
+  formatMonthYear,
   formatMonthYearExpiry,
   formatRelativeSyncTime,
   getMonthYearChip,
@@ -515,6 +516,7 @@ import {
   formatPersonalGreeting,
   formatWalletAccountStatus,
   getNextUpcomingExpiry,
+  getUpcomingExpiries,
   inferProviderAndCategory,
   summarizeByUnit,
   validateManualEntry,
@@ -1040,8 +1042,12 @@ test('getNextUpcomingExpiry handles synced Air India month/year alongside exact-
   });
   assert.ok(syncedOnly);
 
-  // Expiries calendar keeps exact-day items only; Wallet next expiry picks up month/year without inventing a day
+  // Expiries calendar keeps exact-day items only; Expiries & Wallet upcoming lists pick up month/year without inventing a day
   assert.equal(extractExpiries(syncedOnly.state.personalAccounts, '2026-12-18').length, 0);
+  const upcomingSyncedOnly = getUpcomingExpiries(syncedOnly.state.personalAccounts, '2026-12-18');
+  assert.equal(upcomingSyncedOnly.length, 1);
+  assert.equal(upcomingSyncedOnly[0]?.precision, 'month-year');
+  assert.equal(formatMonthYear(11, 2028), 'Nov 2028');
   const nextMonthYear = getNextUpcomingExpiry(syncedOnly.state.personalAccounts, '2026-12-18');
   assert.equal(nextMonthYear?.precision, 'month-year');
   assert.equal(nextMonthYear?.accountId, syncedOnly.account.id);
@@ -1080,6 +1086,10 @@ test('getNextUpcomingExpiry handles synced Air India month/year alongside exact-
   const earlierMonthYearWins = getNextUpcomingExpiry(withLaterExactDay, '2026-12-18');
   assert.equal(earlierMonthYearWins?.precision, 'month-year');
   assert.equal(earlierMonthYearWins?.programName, 'Air India Maharaja Club');
+  const mixedUpcoming = getUpcomingExpiries(withLaterExactDay, '2026-12-18');
+  assert.equal(mixedUpcoming.length, 2);
+  assert.equal(mixedUpcoming[0]?.programName, 'Air India Maharaja Club');
+  assert.equal(mixedUpcoming[1]?.programName, 'HDFC Infinia');
 
   const withEarlierExactDay = upsertPersonalAccount(syncedOnly.state.personalAccounts, {
     programName: 'Singapore KrisFlyer',
@@ -1350,6 +1360,11 @@ test('demo fixtures stay read-only and user sanitization strips demo accounts an
   assert.equal(nextDemoExpiry?.amount, 4500);
   assert.equal(nextDemoExpiry?.date, '2026-12-31');
   assert.equal(nextDemoExpiry?.daysLeft, 14);
+  const demoUpcoming = getUpcomingExpiries(DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY);
+  assert.deepEqual(
+    demoUpcoming.map((item) => item.daysLeft),
+    [14, 104, 287]
+  );
 
   assert.ok(FEED_ITEMS.length >= 4);
 

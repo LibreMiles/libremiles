@@ -231,10 +231,10 @@ function getCandidateYearMonth(item: NextExpiryItem): number | null {
   return parts ? parts.year * 12 + parts.month : null;
 }
 
-export function getNextUpcomingExpiry(
+export function getUpcomingExpiries(
   accounts: RewardAccount[],
   referenceIsoDate: string
-): NextExpiryItem | null {
+): NextExpiryItem[] {
   const refParts = parseCalendarDate(referenceIsoDate);
   const refYearMonth = refParts ? refParts.year * 12 + refParts.month : null;
 
@@ -270,7 +270,7 @@ export function getNextUpcomingExpiry(
     });
   }
 
-  const upcoming = [...upcomingDays, ...upcomingMonthYears].sort((a, b) => {
+  return [...upcomingDays, ...upcomingMonthYears].sort((a, b) => {
     const aYM = getCandidateYearMonth(a);
     const bYM = getCandidateYearMonth(b);
     if (aYM !== null && bYM !== null && aYM !== bYM) {
@@ -284,8 +284,18 @@ export function getNextUpcomingExpiry(
     }
     return a.id.localeCompare(b.id);
   });
+}
 
-  return upcoming[0] ?? dayItems[0] ?? null;
+export function getNextUpcomingExpiry(
+  accounts: RewardAccount[],
+  referenceIsoDate: string
+): NextExpiryItem | null {
+  const upcoming = getUpcomingExpiries(accounts, referenceIsoDate);
+  if (upcoming.length > 0) {
+    return upcoming[0]!;
+  }
+  const fallbackDay = extractExpiries(accounts, referenceIsoDate)[0];
+  return fallbackDay ? { ...fallbackDay, precision: 'day' } : null;
 }
 
 export interface UnitSummary {

@@ -6,7 +6,7 @@ import { TabRoute } from '../types/wallet';
 import {
   ExpiriesTabIcon,
   FeedTabIcon,
-  SettingsTabIcon,
+  ProfileTabIcon,
   WalletTabIcon,
 } from './Icons';
 
@@ -18,7 +18,7 @@ const TABS: { key: TabRoute; label: string }[] = [
   { key: 'wallet', label: 'Wallet' },
   { key: 'feed', label: 'Feed' },
   { key: 'expiries', label: 'Expiries' },
-  { key: 'settings', label: 'Settings' },
+  { key: 'profile', label: 'Profile' },
 ];
 
 export function BottomTabBar({ bottomInset }: BottomTabBarProps) {
@@ -52,7 +52,7 @@ export function BottomTabBar({ bottomInset }: BottomTabBarProps) {
             {tab.key === 'wallet' && <WalletTabIcon color={color} size={22} />}
             {tab.key === 'feed' && <FeedTabIcon color={color} size={22} />}
             {tab.key === 'expiries' && <ExpiriesTabIcon color={color} size={22} />}
-            {tab.key === 'settings' && <SettingsTabIcon color={color} size={22} />}
+            {tab.key === 'profile' && <ProfileTabIcon color={color} size={22} />}
             <Text
               numberOfLines={1}
               style={[

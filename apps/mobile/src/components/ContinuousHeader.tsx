@@ -4,7 +4,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { BRAND_HEADER_ICON } from '../data/assets';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
-import { HeaderProfileButton } from './HeaderProfileButton';
 import { ChevronLeftIcon, PlusIcon } from './Icons';
 
 interface ContinuousHeaderProps {
@@ -65,17 +64,12 @@ export function ContinuousHeader({
         ) : (
           <View style={styles.brandRow}>
             <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
-            <Text style={styles.brandText}>LibreMiles</Text>
+            <Text style={styles.brandText} numberOfLines={1}>
+              {title}
+            </Text>
             <View style={styles.modePill}>
               <Text style={styles.modeText}>{modeLabel}</Text>
             </View>
-          </View>
-        )}
-
-        {onBack && (
-          <View style={styles.centerBrand}>
-            <Image source={BRAND_HEADER_ICON} style={styles.logoSmall} resizeMode="contain" />
-            <Text style={styles.brandText}>LibreMiles</Text>
           </View>
         )}
 
@@ -83,39 +77,55 @@ export function ContinuousHeader({
           <View style={styles.modePill}>
             <Text style={styles.modeText}>{modeLabel}</Text>
           </View>
-        ) : (
+        ) : canShowAdd && onAddPress ? (
           <View style={styles.topRightActions}>
-            {canShowAdd && onAddPress ? (
-              <Pressable
-                onPress={onAddPress}
-                accessibilityRole="button"
-                accessibilityLabel="Add account"
-                style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
-              >
-                <PlusIcon color="#FFFFFF" size={18} />
-              </Pressable>
-            ) : null}
-            <HeaderProfileButton />
+            <Pressable
+              onPress={onAddPress}
+              accessibilityRole="button"
+              accessibilityLabel="Add account"
+              style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
+            >
+              <PlusIcon color="#FFFFFF" size={18} />
+            </Pressable>
           </View>
-        )}
+        ) : null}
       </View>
 
-      {/* Title Row */}
-      <View style={[styles.titleBlock, compactBottom && styles.titleBlockCompact]}>
-        <View style={styles.titleRow}>
-          <Text style={styles.title}>{title}</Text>
-          {rightActionLabel && onRightActionPress ? (
-            <Pressable
-              onPress={onRightActionPress}
-              accessibilityRole="button"
-              style={({ pressed }) => [pressed && { opacity: 0.75 }]}
-            >
-              <Text style={styles.rightAction}>{rightActionLabel}</Text>
-            </Pressable>
-          ) : null}
+      {/* Title / Subtitle Block */}
+      {onBack ? (
+        <View style={[styles.titleBlock, compactBottom && styles.titleBlockCompact]}>
+          <View style={styles.titleRow}>
+            <Text style={styles.title}>{title}</Text>
+            {rightActionLabel && onRightActionPress ? (
+              <Pressable
+                onPress={onRightActionPress}
+                accessibilityRole="button"
+                style={({ pressed }) => [pressed && { opacity: 0.75 }]}
+              >
+                <Text style={styles.rightAction}>{rightActionLabel}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
         </View>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-      </View>
+      ) : subtitle || (rightActionLabel && onRightActionPress) ? (
+        <View style={[styles.titleBlock, compactBottom && styles.titleBlockCompact]}>
+          <View style={styles.titleRow}>
+            {subtitle ? <Text style={[styles.subtitle, styles.subtitleFlush]}>{subtitle}</Text> : <View />}
+            {rightActionLabel && onRightActionPress ? (
+              <Pressable
+                onPress={onRightActionPress}
+                accessibilityRole="button"
+                style={({ pressed }) => [pressed && { opacity: 0.75 }]}
+              >
+                <Text style={styles.rightAction}>{rightActionLabel}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      ) : (
+        <View style={styles.topLevelSpacer} />
+      )}
     </View>
   );
 }
@@ -135,19 +145,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  centerBrand: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
+    flexShrink: 1,
   },
   logo: {
     width: 34,
     height: 34,
-  },
-  logoSmall: {
-    width: 30,
-    height: 30,
   },
   brandText: {
     color: '#FFFFFF',
@@ -155,6 +157,7 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.bold,
     fontWeight: '700',
     letterSpacing: -0.9,
+    flexShrink: 1,
   },
   backBtn: {
     flexDirection: 'row',
@@ -233,5 +236,12 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     marginTop: 6,
     maxWidth: 320,
+  },
+  subtitleFlush: {
+    marginTop: 0,
+    flex: 1,
+  },
+  topLevelSpacer: {
+    height: 28,
   },
 });

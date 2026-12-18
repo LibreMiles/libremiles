@@ -3,6 +3,7 @@ import { ProviderId } from '../types/wallet';
 import { accorIntegration } from './accor';
 import { airIndiaIntegration } from './air-india';
 import { indigoIntegration } from './indigo';
+import { marriottIntegration } from './marriott';
 import {
   PartnerIntegrationAdapter,
   PartnerTierIconKind,
@@ -13,6 +14,7 @@ const PARTNER_INTEGRATIONS: Partial<Record<ProviderId, PartnerIntegrationAdapter
   accor: accorIntegration,
   'air-india': airIndiaIntegration,
   indigo: indigoIntegration,
+  marriott: marriottIntegration,
 };
 
 export function getPartnerIntegration(

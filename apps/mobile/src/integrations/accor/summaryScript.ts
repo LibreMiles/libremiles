@@ -41,7 +41,7 @@ export function buildAccorPilotScript(allowedOrigin = 'https://all.accor.com'): 
 
   const SUMMARY_PATH_RE = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:account|my-account|loyalty|profile)(?:\/|$|\.)/i;
   const MARKETING_PATH_RE = /\/loyalty-program(?:\/|$|\.|-)/i;
-  const SUMMARY_HEADING_RE = /^(?:My Account|Account summary|Account|My ALL|ALL Account|Loyalty account|Profile|My profile|ALL - Accor Live Limitless|Accor Live Limitless)$/i;
+  const SUMMARY_HEADING_RE = /^(?:My Account|Account summary|Account|My ALL|ALL Account|Your loyalty account|Your rewards|Loyalty account|Contact details|Identity|Personal information|Profile|My profile|ALL - Accor Live Limitless|Accor Live Limitless)$/i;
   const MEMBER_LABEL_ONLY_RE = /^(?:(?:ALL|Accor)\s+)?(?:Membership|Member|Loyalty)(?:\s+card)?\s*(?:number|no\.?|id|#)\s*:?$/i;
   const MEMBER_INLINE_RE = /^(?:(?:ALL|Accor)\s+)?(?:Membership|Member|Loyalty)(?:\s+card)?\s*(?:number|no\.?|id|#)\s*:?\s*(\d[\d\s-]{8,22}\d)$/i;
   const CARD_LABEL_ONLY_RE = /^(?:(?:ALL|Accor)\s+)?(?:Loyalty\s+)?Card\s*(?:number|no\.?|id|#)\s*:?$/i;
@@ -55,6 +55,7 @@ export function buildAccorPilotScript(allowedOrigin = 'https://all.accor.com'): 
   const REJECT_RE = /\b(?:status\s+points?|status\s+nights?|next\s+tier|upgrade|target|unlock|qualify|retain|maintain|needed|required|away\s+from|to\s+reach|benefits?|earn\s+up\s+to|per\s*€|per\s*eur|retro)\b/i;
   const STATUS_LABEL_RE = /\bstatus\s+(?:points?|nights?)\b/i;
   const TIER_INLINE_RE = /^(?:Membership tier|Current tier|Your current tier|Your tier|ALL tier|Tier status|Your status|Current status)\s*:?\s*(?:ALL\s+)?(Classic|Silver|Gold|Platinum|Diamond|Limitless)(?:\s+(?:member|status|tier))?$/i;
+  const TIER_SENTENCE_RE = /^You are an?\s+(Classic|Silver|Gold|Platinum|Diamond|Limitless)(?:\s+member)?$/i;
   const TIER_LABEL_ONLY_RE = /^(?:Membership tier|Current tier|Your current tier|Your tier|ALL tier|Tier status|Your status|Current status)\s*:?$/i;
   const TIER_VALUE_RE = /^(?:ALL\s+)?(Classic|Silver|Gold|Platinum|Diamond|Limitless)(?:\s+(?:member|status|tier))?$/i;
   const TIER_BADGE_RE = /^ALL\s+(Classic|Silver|Gold|Platinum|Diamond|Limitless)$/i;
@@ -65,6 +66,7 @@ export function buildAccorPilotScript(allowedOrigin = 'https://all.accor.com'): 
   const EXPIRY_AMOUNT_RE = /^(\d{1,3}(?:[\s.,]\d{3})+|\d+)(?:\s+reward\s+points?)?$/i;
   const EXPIRY_INLINE_RE = /^(\d{1,3}(?:[\s.,]\d{3})+|\d+)\s+reward\s+points?\s+(?:will\s+)?expir(?:e|es|ing|y|ation)?(?:\s+(?:in|on|by))?(?:\s+\d{1,2})?\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(20\d{2})$/i;
   const EXPIRY_MONTH_YEAR_RE = /^(?:in|on|by)?\s*(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(20\d{2})$/i;
+  const VALID_UNTIL_DMY_RE = /^Valid\s+(?:until|till)\s+(\d{1,2})\/(\d{1,2})\/(20\d{2})$/i;
   const MONTH_MAP = {
     jan: 1, january: 1,
     feb: 2, february: 2,
@@ -90,8 +92,8 @@ export function buildAccorPilotScript(allowedOrigin = 'https://all.accor.com'): 
   }
 
   function normalizeMemberId(raw) {
-    const digits = String(raw || '').replace(/[\s-]/g, '');
-    return /^\d{10,16}$/.test(digits) ? digits : null;
+    const cleaned = String(raw || '').replace(/[\s-]/g, '').toUpperCase();
+    return /^[A-Z0-9]{10,16}$/.test(cleaned) ? cleaned : null;
   }
 
   function memberIdFromLine(line, next) {
@@ -193,6 +195,11 @@ export function buildAccorPilotScript(allowedOrigin = 'https://all.accor.com'): 
     }
 
     let hasIdentity = false;
+    if (typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('.member-number-field__number').forEach((el) => {
+        if (normalizeMemberId(el.textContent)) hasIdentity = true;
+      });
+    }
     for (let i = 0; i < lines.length; i += 1) {
       if (memberIdFromLine(lines[i], lines[i + 1] || '')) hasIdentity = true;
     }
@@ -225,6 +232,58 @@ export function buildAccorPilotScript(allowedOrigin = 'https://all.accor.com'): 
       if (amount !== null) balances.add(amount);
     }
 
+    if (typeof document.querySelectorAll === 'function') {
+      // Exact member number on /account/en/my-information
+      document.querySelectorAll('.member-number-field__number').forEach((el) => {
+        const id = normalizeMemberId(el.textContent);
+        if (id) memberIds.add(id);
+      });
+
+      // Exact Reward points & tier in the persistent .user-card sidebar (present on /account/en/* even on mobile)
+      document.querySelectorAll('.user-card-b2c__stat').forEach((el) => {
+        const text = normalize(el.textContent);
+        if (STATUS_LABEL_RE.test(text) || !/\breward\s+points\b/i.test(text)) return;
+        const valEl = el.querySelector && el.querySelector('.user-card-b2c__stat-value');
+        if (valEl) addBalance(valEl.textContent);
+      });
+      document.querySelectorAll('.user-card-b2c__tier-value').forEach((el) => {
+        const tierName = canonicalTier(el.textContent);
+        if (tierName) tiers.add(tierName);
+      });
+
+      // Exact Reward points card on /account/en/my-loyalty-program
+      document.querySelectorAll('[data-testid="reward-card"]').forEach((card) => {
+        const titleEl = card.querySelector && card.querySelector('.reward-card-block__title');
+        if (!titleEl || !/^reward\s+points$/i.test(normalize(titleEl.textContent))) return;
+        const strongEl = card.querySelector && card.querySelector('strong');
+        const amount = strongEl ? parseSafeAmount(strongEl.textContent) : null;
+        if (amount !== null) balances.add(amount);
+        const emEl = card.querySelector && card.querySelector('em');
+        const validUntil = emEl ? normalize(emEl.textContent).match(VALID_UNTIL_DMY_RE) : null;
+        if (amount !== null && validUntil && validUntil[1] && validUntil[2] && validUntil[3]) {
+          const day = Number(validUntil[1]);
+          const month = Number(validUntil[2]);
+          const year = Number(validUntil[3]);
+          if (
+            Number.isInteger(day) && day >= 1 && day <= 31 &&
+            Number.isInteger(month) && month >= 1 && month <= 12 &&
+            Number.isInteger(year) && year >= 2000 && year <= 2100
+          ) {
+            expiries.push({ amount, month, year });
+          }
+        }
+      });
+
+      // Exact tier heading on /account/en/my-loyalty-program
+      document.querySelectorAll('.status-block__content-heading').forEach((el) => {
+        const m = normalize(el.textContent).match(TIER_SENTENCE_RE);
+        if (m && m[1]) {
+          const tierName = canonicalTier(m[1]);
+          if (tierName) tiers.add(tierName);
+        }
+      });
+    }
+
     for (let i = 0; i < lines.length; i += 1) {
       const line = lines[i];
       const prev = lines[i - 1] || '';
@@ -235,7 +294,7 @@ export function buildAccorPilotScript(allowedOrigin = 'https://all.accor.com'): 
 
       if (REJECT_RE.test(line)) continue;
 
-      const inlineTier = line.match(TIER_INLINE_RE);
+      const inlineTier = line.match(TIER_INLINE_RE) || line.match(TIER_SENTENCE_RE);
       if (inlineTier && inlineTier[1]) {
         const tierName = canonicalTier(inlineTier[1]);
         if (tierName) tiers.add(tierName);
@@ -259,6 +318,7 @@ export function buildAccorPilotScript(allowedOrigin = 'https://all.accor.com'): 
       if (NUMBER_ONLY_RE.test(line)) {
         const prevIsReward = isRewardLabel(prev);
         const nextIsReward = isRewardLabel(next);
+        let capturedRewardAmount = null;
         if (STATUS_LABEL_RE.test(prev)) {
           // Status points and Status nights are never Reward points.
         } else if (prevIsReward) {
@@ -266,13 +326,40 @@ export function buildAccorPilotScript(allowedOrigin = 'https://all.accor.com'): 
           if (nextIsStatus || REJECT_RE.test(next)) {
             if (nextIsStatus) {
               const statusValue = lines[i + 2] || '';
-              if (NUMBER_ONLY_RE.test(statusValue) && !REJECT_RE.test(statusValue)) addBalance(line);
+              if (NUMBER_ONLY_RE.test(statusValue) && !REJECT_RE.test(statusValue)) {
+                capturedRewardAmount = parseSafeAmount(line);
+                if (capturedRewardAmount !== null) balances.add(capturedRewardAmount);
+              }
             }
           } else {
-            addBalance(line);
+            capturedRewardAmount = parseSafeAmount(line);
+            if (capturedRewardAmount !== null) balances.add(capturedRewardAmount);
           }
         } else if (nextIsReward && !STATUS_LABEL_RE.test(prev)) {
-          addBalance(line);
+          capturedRewardAmount = parseSafeAmount(line);
+          if (capturedRewardAmount !== null) balances.add(capturedRewardAmount);
+        }
+
+        if (capturedRewardAmount !== null) {
+          const expiryWindow = lines.slice(i + 1, i + 4);
+          for (let n = 0; n < expiryWindow.length; n += 1) {
+            const candidate = expiryWindow[n];
+            if (STATUS_LABEL_RE.test(candidate)) break;
+            const validUntil = candidate.match(VALID_UNTIL_DMY_RE);
+            if (validUntil && validUntil[1] && validUntil[2] && validUntil[3]) {
+              const day = Number(validUntil[1]);
+              const month = Number(validUntil[2]);
+              const year = Number(validUntil[3]);
+              if (
+                Number.isInteger(day) && day >= 1 && day <= 31 &&
+                Number.isInteger(month) && month >= 1 && month <= 12 &&
+                Number.isInteger(year) && year >= 2000 && year <= 2100
+              ) {
+                expiries.push({ amount: capturedRewardAmount, month, year });
+                break;
+              }
+            }
+          }
         }
       }
 

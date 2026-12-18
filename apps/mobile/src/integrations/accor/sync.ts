@@ -3,7 +3,7 @@ import { isValidIsoTimestamp, sanitizePointsExpiry } from '../../utils/dates';
 import { appendBalanceHistoryEntry } from '../../utils/format';
 
 const MAX_BALANCE = 50_000_000;
-const MEMBER_ID_RE = /^\d{10,16}$/;
+const MEMBER_ID_RE = /^[A-Z0-9]{10,16}$/;
 const MEMBER_KEY_RE = /^[a-f0-9]{64}$/;
 
 export type AccorTier = 'Classic' | 'Silver' | 'Gold' | 'Platinum' | 'Diamond' | 'Limitless';

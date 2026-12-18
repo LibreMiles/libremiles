@@ -160,7 +160,7 @@ test('Accor adapter registry, origin gate, and summary route gate fail closed', 
   assert.equal(accorDestination('https://api.accor.com/'), 'blocked');
   assert.equal(accorDestination('about:blank'), 'blocked');
 
-  assert.equal(ACCOR_ACCOUNT_URL, `${ACCOR_OFFICIAL_ORIGIN}/account/en/my-loyalty-program`);
+  assert.equal(ACCOR_ACCOUNT_URL, `${ACCOR_OFFICIAL_ORIGIN}/account/en/my-information`);
   assert.equal(isAccorSummaryPath(ACCOR_ACCOUNT_URL), true);
   assert.equal(isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/en/account/index.en.shtml`), true);
   assert.equal(isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/fr-fr/my-account/`), true);
@@ -600,6 +600,27 @@ test('ACCOR_SUMMARY_SCRIPT reads Reward points only and fails closed everywhere 
     ].join('\n'),
   });
   assert.deepEqual(ambiguousBalance.messages, ['accor-checking']);
+
+  const liveShape = runAccorScript({
+    origin: ACCOR_OFFICIAL_ORIGIN,
+    pathname: '/account/en/my-loyalty-program',
+    innerText: [
+      'Your loyalty account',
+      'Your rewards',
+      'Reward points',
+      '75,940',
+      'Or 1,480€ discount on your next stay',
+      'Valid until 27/10/2027',
+      'Card number',
+      '3081 0300 0000 0001',
+    ].join('\n'),
+  });
+  assert.equal(liveShape.messages[0], 'accor-checking');
+  assert.deepEqual(readAccorSummary(liveShape.messages[1]!), {
+    memberId: '3081030000000001',
+    balance: 75940,
+    pointsExpiry: { amount: 75940, month: 10, year: 2027 },
+  });
 });
 
 test('applyAccorSync creates, updates, caps history, and rejects mismatches', async () => {

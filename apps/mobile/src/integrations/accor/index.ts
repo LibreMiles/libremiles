@@ -7,7 +7,8 @@ export const ACCOR_ROOT_DOMAIN = 'accor.com';
 export const ACCOR_LOGIN_ORIGIN = 'https://login.accor.com';
 export const ACCOR_AUTH_ORIGIN = 'https://authentication.accor.com';
 export const ACCOR_PERMALINK_ORIGIN = 'https://permalink.accor.com';
-export const ACCOR_ACCOUNT_URL = `${ACCOR_OFFICIAL_ORIGIN}/account/en/my-loyalty-program`;
+export const ACCOR_ACCOUNT_URL = `${ACCOR_OFFICIAL_ORIGIN}/account/en/my-information`;
+export const ACCOR_LOYALTY_PROGRAM_URL = `${ACCOR_OFFICIAL_ORIGIN}/account/en/my-loyalty-program`;
 /** Public loyalty marketing page. Never a summary route and never used for extraction. */
 export const ACCOR_LOYALTY_URL = `${ACCOR_OFFICIAL_ORIGIN}/loyalty-program/reasonstostay/index.en.shtml`;
 

@@ -692,117 +692,99 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               )}
             </View>
 
-            {/* Current Membership Tier */}
+            {/* Membership (ID above Tier) */}
             <View
               style={[
                 styles.panel,
                 { backgroundColor: palette.surface, borderColor: palette.border },
               ]}
             >
-              {tierBadge ? (
-                <View style={styles.tierSingleRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
-                      Membership tier
+              <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
+                Membership
+              </Text>
+
+              {/* Row 1: Membership ID */}
+              <View style={styles.membershipRow}>
+                <View style={[styles.membershipIconTile, { backgroundColor: palette.tint }]}>
+                  <LinkIcon color={palette.accent} size={17} />
+                </View>
+                <View style={styles.detailTextCol}>
+                  <Text style={[styles.membershipLabel, { color: palette.ink }]}>
+                    Membership ID
+                  </Text>
+                  <Text style={[styles.membershipSub, { color: palette.dim }]}>
+                    {isConnectedMarriott
+                      ? 'Marriott Bonvoy member number'
+                      : isConnectedIndiGo
+                        ? 'IndiGo BluChip ID'
+                        : isConnectedAccor
+                          ? 'ALL Accor member number'
+                          : 'Maharaja Club member number'}
+                  </Text>
+                </View>
+                {account.membershipId ? (
+                  <View
+                    style={[
+                      styles.memberIdChip,
+                      {
+                        backgroundColor: palette.surfaceSoft,
+                        borderColor: palette.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      selectable={!settings.hideBalances}
+                      style={[
+                        styles.memberIdText,
+                        {
+                          color: palette.ink,
+                          letterSpacing: settings.hideBalances ? 1.2 : 0.6,
+                        },
+                      ]}
+                    >
+                      {settings.hideBalances
+                        ? `•••••${account.membershipId.slice(-4)}`
+                        : account.membershipId}
                     </Text>
-                    <Text style={[styles.detailSub, { color: palette.dim }]}>
-                      {isConnectedMarriott
+                  </View>
+                ) : (
+                  <View style={[styles.statusPill, { backgroundColor: palette.surfaceSoft }]}>
+                    <Text style={[styles.statusPillText, { color: palette.dim }]}>Unavailable</Text>
+                  </View>
+                )}
+              </View>
+
+              <View style={[styles.membershipDivider, { backgroundColor: palette.border }]} />
+
+              {/* Row 2: Membership tier */}
+              <View style={styles.membershipRow}>
+                <View style={[styles.membershipIconTile, { backgroundColor: palette.surfaceSoft }]}>
+                  <BadgeCheckIcon color={tierBadge ? palette.ink : palette.dim} size={17} />
+                </View>
+                <View style={styles.detailTextCol}>
+                  <Text style={[styles.membershipLabel, { color: palette.ink }]}>
+                    Membership tier
+                  </Text>
+                  <Text style={[styles.membershipSub, { color: palette.dim }]}>
+                    {tierBadge
+                      ? isConnectedMarriott
                         ? 'Current Marriott Bonvoy tier'
                         : isConnectedIndiGo
                           ? 'Current IndiGo BluChip tier'
                           : isConnectedAccor
                             ? 'Current ALL Accor tier'
-                            : 'Current Maharaja Club tier'}
-                    </Text>
-                  </View>
+                            : 'Current Maharaja Club tier'
+                      : 'Not shown on last sync'}
+                  </Text>
+                </View>
+                {tierBadge ? (
                   <TierBadge providerId={account.providerId} tier={account.membershipTier} size="md" />
-                </View>
-              ) : (
-                <>
-                  <View style={styles.detailCardHeader}>
-                    <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
-                      Membership tier
-                    </Text>
-                    <View style={[styles.statusPill, { backgroundColor: palette.surfaceSoft }]}>
-                      <Text style={[styles.statusPillText, { color: palette.dim }]}>Unavailable</Text>
-                    </View>
+                ) : (
+                  <View style={[styles.statusPill, { backgroundColor: palette.surfaceSoft }]}>
+                    <Text style={[styles.statusPillText, { color: palette.dim }]}>Unavailable</Text>
                   </View>
-                  <View style={styles.detailRow}>
-                    <View style={[styles.symbolTile, { backgroundColor: palette.surfaceSoft }]}>
-                      <BadgeCheckIcon color={palette.dim} size={18} />
-                    </View>
-                    <View style={styles.detailTextCol}>
-                      <Text style={[styles.unknownTitle, { color: palette.ink }]}>
-                        Tier unavailable
-                      </Text>
-                      <Text style={[styles.unknownSub, { color: palette.dim }]}>
-                        {isConnectedMarriott
-                          ? 'Marriott Bonvoy did not provide a current tier during your last sync.'
-                          : isConnectedIndiGo
-                            ? 'IndiGo did not provide a current tier during your last sync.'
-                            : isConnectedAccor
-                              ? 'ALL Accor did not provide a current tier during your last sync.'
-                              : 'Air India didn’t display an explicit current tier on Account Summary or Tier Status during your last sync.'}
-                      </Text>
-                    </View>
-                  </View>
-                </>
-              )}
-            </View>
-            {/* Membership ID */}
-            <View
-              style={[
-                styles.panel,
-                { backgroundColor: palette.surface, borderColor: palette.border },
-              ]}
-            >
-              {account.membershipId ? (
-                <View style={styles.tierSingleRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
-                      Membership ID
-                    </Text>
-                    <Text style={[styles.detailSub, { color: palette.dim }]}>
-                      {isConnectedMarriott
-                        ? 'Marriott Bonvoy member number'
-                        : isConnectedIndiGo
-                          ? 'IndiGo BluChip ID'
-                          : isConnectedAccor
-                            ? 'ALL Accor member number'
-                            : 'Maharaja Club member number'}
-                    </Text>
-                  </View>
-                  <Text
-                    selectable={!settings.hideBalances}
-                    style={[
-                      styles.panelTitle,
-                      {
-                        color: palette.ink,
-                        fontVariant: ['tabular-nums'],
-                        letterSpacing: settings.hideBalances ? 1 : 0.4,
-                      },
-                    ]}
-                  >
-                    {settings.hideBalances
-                      ? `•••••${account.membershipId.slice(-4)}`
-                      : account.membershipId}
-                  </Text>
-                </View>
-              ) : (
-                <>
-                  <View style={styles.detailCardHeader}>
-                    <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
-                      Membership ID
-                    </Text>
-                    <View style={[styles.statusPill, { backgroundColor: palette.surfaceSoft }]}>
-                      <Text style={[styles.statusPillText, { color: palette.dim }]}>Unavailable</Text>
-                    </View>
-                  </View>
-                  <Text style={[styles.unknownSub, { color: palette.dim }]}>
-                    Sync this account again to save your membership ID on this device.
-                  </Text>
-                </>
-              )}
+                )}
+              </View>
             </View>
           </>
         )}
@@ -1688,5 +1670,46 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: FONT_FAMILY.regular,
     marginTop: 2,
+  },
+  membershipRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 6,
+  },
+  membershipIconTile: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  membershipLabel: {
+    fontSize: 15,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  membershipSub: {
+    fontSize: 12.5,
+    fontFamily: FONT_FAMILY.regular,
+    marginTop: 2,
+  },
+  membershipDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginVertical: 8,
+    marginLeft: 48,
+  },
+  memberIdChip: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  memberIdText: {
+    fontSize: 13.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
 });

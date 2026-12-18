@@ -11,16 +11,17 @@ import {
   Text,
   View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, Line, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
 import { ContinuousHeader } from '../components/ContinuousHeader';
+import { ExpirySummaryRow } from '../components/ExpirySummaryRow';
+import {
+  getPartnerBackdropBaseColor,
+  PartnerHeroBackdrop,
+} from '../components/PartnerHeroBackdrop';
 import { PortfolioOverviewCard } from '../components/PortfolioOverviewCard';
-import { RouteMapBackdrop } from '../components/RouteMapHero';
 import {
   BadgeCheckIcon,
   ChevronLeftIcon,
-  ClockIcon,
   EditIcon,
   ExpiriesTabIcon,
   LinkIcon,
@@ -28,7 +29,7 @@ import {
   TrashIcon,
 } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
-import { TierBadge, TierBadgeIcon } from '../components/TierBadge';
+import { TierBadge } from '../components/TierBadge';
 import { openPartnerPortalInAppBrowser } from '../integrations/browserTransport';
 import { AirIndiaBrowserPilot, airIndiaBrowserPilotEnabled } from '../integrations/air-india/AirIndiaBrowserPilot';
 import {
@@ -37,15 +38,20 @@ import {
   resolvePartnerTierBadge,
 } from '../integrations/registry';
 import {
-  formatInrValue,
   getPartnerInrRate,
   PARTNER_INR_VALUATIONS,
-  summarizePortfolioInr,
+  PortfolioInrSummary,
 } from '../data/valuations';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
-import { formatDisplayDate, formatMonthYearExpiry, getMonthChip, parseSyncTimestamp } from '../utils/dates';
-import { formatBalance } from '../utils/format';
+import {
+  daysBetweenCalendarDates,
+  formatDisplayDate,
+  formatMonthYearExpiry,
+  getMonthChip,
+  parseSyncTimestamp,
+} from '../utils/dates';
+import { formatBalance, NextExpiryItem } from '../utils/format';
 
 interface AccountDetailsScreenProps {
   accountId: string;
@@ -60,6 +66,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     palette,
     resolvedTheme,
     accounts,
+    referenceToday,
     authUser,
     settings,
     sessionKind,
@@ -202,10 +209,47 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   }, []);
 
   const account = accounts.find((a) => a.id === accountId);
-  const partnerSummary = useMemo(
-    () => summarizePortfolioInr(account ? [account] : []),
-    [account]
-  );
+  const partnerSummary = useMemo<PortfolioInrSummary>(() => {
+    if (!account) {
+      return {
+        totalInr: 0,
+        valuedAccountCount: 0,
+        unvaluedAccountCount: 0,
+        historyPoints: [],
+        lowInr: 0,
+        highInr: 0,
+        deltaInr: 0,
+        deltaPercent: null,
+        firstDate: null,
+        lastDate: null,
+      };
+    }
+    const points =
+      account.historyEntries && account.historyEntries.length > 0
+        ? account.historyEntries.map((entry) => ({ valueInr: entry.balance, date: entry.date }))
+        : (account.history && account.history.length > 0 ? account.history : [account.balance]).map(
+            (balance) => ({ valueInr: balance, date: null })
+          );
+    const values = points.map((pt) => pt.valueInr);
+    const lowInr = Math.min(...values);
+    const highInr = Math.max(...values);
+    const firstVal = values[0]!;
+    const lastVal = values[values.length - 1]!;
+    const deltaInr = lastVal - firstVal;
+    const deltaPercent = points.length >= 2 && firstVal > 0 ? (deltaInr / firstVal) * 100 : null;
+    return {
+      totalInr: account.balance,
+      valuedAccountCount: 1,
+      unvaluedAccountCount: 0,
+      historyPoints: points,
+      lowInr,
+      highInr,
+      deltaInr,
+      deltaPercent,
+      firstDate: points[0]?.date ?? null,
+      lastDate: points[points.length - 1]?.date ?? null,
+    };
+  }, [account]);
   const canSyncAirIndia = airIndiaBrowserPilotEnabled && sessionKind === 'authenticated' &&
     account?.providerId === 'air-india' && account.source === 'synced' && authUser;
   const partnerIntegration = account ? getPartnerIntegration(account.providerId) : undefined;
@@ -310,27 +354,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       if (mountedRef.current) setRemoving(false);
     }
   };
-  const hasTrend = recordedHistory.length >= 2;
-  const minVal = Math.min(...recordedHistory);
-  const maxVal = Math.max(...recordedHistory);
-  const isFlat = maxVal === minVal;
-  const range = Math.max(1, maxVal - minVal);
-
-  const points =
-    recordedHistory.length >= 2
-      ? recordedHistory.map((val, idx) => {
-          const x = 6 + (idx / (recordedHistory.length - 1)) * 308;
-          const y = isFlat ? 43 : 74 - ((val - minVal) / range) * 62;
-          return { x, y };
-        })
-      : [{ x: 160, y: 43 }];
-
-  const linePath =
-    recordedHistory.length >= 2
-      ? points.map((pt, idx) => `${idx === 0 ? 'M' : 'L'}${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ')
-      : 'M6 43 L314 43';
-  const areaPath = `${linePath} L314 88 L6 88 Z`;
-
   const batches =
     account.batches && account.batches.length > 0
       ? account.batches
@@ -372,15 +395,17 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   return (
     <>
     <View
-      style={[styles.container, { backgroundColor: palette.ocean }]}
+      style={[
+        styles.container,
+        { backgroundColor: getPartnerBackdropBaseColor(account.providerId) },
+      ]}
       onLayout={(e) => setContainerHeight(e.nativeEvent.layout.height)}
     >
-      {/* Top Ocean/Map Backdrop & Back/Sync Header */}
-      <LinearGradient
-        colors={[palette.ocean, palette.ocean]}
-        style={[styles.heroBackdrop, { height: Math.max(300, overviewTop + 28) }]}
+      {/* Partner-specific themed backdrop */}
+      <PartnerHeroBackdrop
+        providerId={account.providerId}
+        height={Math.max(320, overviewTop + 36)}
       />
-      <RouteMapBackdrop topInset={insets.top} height={Math.max(300, overviewTop + 28)} />
 
       <View style={[styles.fixedTopBar, { paddingTop: insets.top }]}>
         <View style={styles.topBarRow}>
@@ -437,7 +462,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           hideBalances={settings.hideBalances}
           onInfoPress={() => setShowValuationNote((v) => !v)}
           eyebrowLabel={account.programName.toUpperCase()}
-          badgeText={`${formatBalance(account.balance, settings.hideBalances)} ${account.unit}`}
+          displayMode="units"
+          unitLabel={account.unit}
+          badgeText={tierBadge ? tierBadge.label : account.category.toUpperCase()}
           thirdStat={{
             label: 'AVG. RATE',
             value:
@@ -493,11 +520,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                 <Text style={[styles.compactPartnerBalance, { color: palette.ink }]}>
                   {formatBalance(account.balance, settings.hideBalances)} {account.unit}
                 </Text>
-                {partnerInrRate !== null && (
-                  <Text style={[styles.compactPartnerInr, { color: palette.accent }]}>
-                    {formatInrValue(account.balance * partnerInrRate, settings.hideBalances)} est.
-                  </Text>
-                )}
               </View>
             </View>
           </Animated.View>
@@ -532,58 +554,36 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                 <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
                   Points expiry
                 </Text>
-                <View
-                  style={[
-                    styles.statusPill,
-                    {
-                      backgroundColor:
-                        account.pointsExpiry && pointsExpiryMonthYear
-                          ? palette.tint
-                          : palette.surfaceSoft,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.statusPillText,
-                      {
-                        color:
-                          account.pointsExpiry && pointsExpiryMonthYear
-                            ? palette.accent
-                            : palette.dim,
-                      },
-                    ]}
-                  >
-                    {account.pointsExpiry && pointsExpiryMonthYear ? 'Month & year' : 'Unavailable'}
-                  </Text>
-                </View>
+                {!(account.pointsExpiry && pointsExpiryMonthYear) && (
+                  <View style={[styles.statusPill, { backgroundColor: palette.surfaceSoft }]}>
+                    <Text style={[styles.statusPillText, { color: palette.dim }]}>Unavailable</Text>
+                  </View>
+                )}
               </View>
 
               {account.pointsExpiry && pointsExpiryMonthYear ? (
-                <View style={styles.detailBody}>
-                  <View
-                    accessible
-                    accessibilityLabel={`Points expiry, ${formatBalance(account.pointsExpiry.amount, settings.hideBalances)} ${account.unit}, ${pointsExpiryMonthYear}`}
-                    style={styles.detailRow}
-                  >
-                    <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
-                      <ExpiriesTabIcon color={palette.accent} size={18} />
-                    </View>
-                    <View style={styles.detailTextCol}>
-                      <Text style={[styles.detailValue, { color: palette.ink }]}>
-                        {formatBalance(account.pointsExpiry.amount, settings.hideBalances)}{' '}
-                        {account.unit}
-                      </Text>
-                      <Text style={[styles.detailSub, { color: palette.accent }]}>
-                        {pointsExpiryMonthYear}
-                      </Text>
-                    </View>
-                  </View>
-                  <Text style={[styles.unknownSub, { color: palette.dim }]}>
-                    Expiring amount shown by Air India by month and year. Exact day is not
-                    provided, and this amount may differ from your total balance.
-                  </Text>
-                </View>
+                <ExpirySummaryRow
+                  item={
+                    {
+                      precision: 'month-year',
+                      id: `${account.id}:points-expiry`,
+                      accountId: account.id,
+                      programName: account.programName,
+                      providerId: account.providerId,
+                      amount: account.pointsExpiry.amount,
+                      unit: account.unit,
+                      month: account.pointsExpiry.month,
+                      year: account.pointsExpiry.year,
+                      confirmed: account.source === 'synced',
+                      isManual: false,
+                      totalAccountBalance: account.balance,
+                      daysLeft: null,
+                    } satisfies NextExpiryItem
+                  }
+                  hideBalances={settings.hideBalances}
+                  palette={palette}
+                  monthYearSubtitle="Month & year"
+                />
               ) : (
                 <View style={styles.detailRow}>
                   <View style={[styles.symbolTile, { backgroundColor: palette.surfaceSoft }]}>
@@ -609,57 +609,43 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                 { backgroundColor: palette.surface, borderColor: palette.border },
               ]}
             >
-              <View style={styles.detailCardHeader}>
-                <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
-                  Membership tier
-                </Text>
-                {tierBadge ? (
-                  <TierBadge providerId={account.providerId} tier={account.membershipTier} size="md" />
-                ) : (
-                  <View style={[styles.statusPill, { backgroundColor: palette.surfaceSoft }]}>
-                    <Text style={[styles.statusPillText, { color: palette.dim }]}>Unavailable</Text>
-                  </View>
-                )}
-              </View>
-
               {tierBadge ? (
-                <View style={styles.detailRow}>
-                  <View
-                    style={[
-                      styles.symbolTile,
-                      { backgroundColor: tierBadge.colors?.bg ?? palette.tint },
-                    ]}
-                  >
-                    <TierBadgeIcon
-                      icon={tierBadge.icon}
-                      color={tierBadge.colors?.text ?? palette.accent}
-                      size={18}
-                    />
-                  </View>
-                  <View style={styles.detailTextCol}>
-                    <Text style={[styles.detailValue, { color: palette.ink }]}>
-                      {tierBadge.label}
+                <View style={styles.tierSingleRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
+                      Membership tier
                     </Text>
                     <Text style={[styles.detailSub, { color: palette.dim }]}>
                       Current Maharaja Club tier
                     </Text>
                   </View>
+                  <TierBadge providerId={account.providerId} tier={account.membershipTier} size="md" />
                 </View>
               ) : (
-                <View style={styles.detailRow}>
-                  <View style={[styles.symbolTile, { backgroundColor: palette.surfaceSoft }]}>
-                    <BadgeCheckIcon color={palette.dim} size={18} />
-                  </View>
-                  <View style={styles.detailTextCol}>
-                    <Text style={[styles.unknownTitle, { color: palette.ink }]}>
-                      Tier unavailable
+                <>
+                  <View style={styles.detailCardHeader}>
+                    <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
+                      Membership tier
                     </Text>
-                    <Text style={[styles.unknownSub, { color: palette.dim }]}>
-                      Air India didn’t display an explicit current tier on Account Summary or Tier
-                      Status during your last sync.
-                    </Text>
+                    <View style={[styles.statusPill, { backgroundColor: palette.surfaceSoft }]}>
+                      <Text style={[styles.statusPillText, { color: palette.dim }]}>Unavailable</Text>
+                    </View>
                   </View>
-                </View>
+                  <View style={styles.detailRow}>
+                    <View style={[styles.symbolTile, { backgroundColor: palette.surfaceSoft }]}>
+                      <BadgeCheckIcon color={palette.dim} size={18} />
+                    </View>
+                    <View style={styles.detailTextCol}>
+                      <Text style={[styles.unknownTitle, { color: palette.ink }]}>
+                        Tier unavailable
+                      </Text>
+                      <Text style={[styles.unknownSub, { color: palette.dim }]}>
+                        Air India didn’t display an explicit current tier on Account Summary or Tier
+                        Status during your last sync.
+                      </Text>
+                    </View>
+                  </View>
+                </>
               )}
             </View>
           </>
@@ -846,63 +832,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               {historyRows.length}
             </Text>
           </View>
-          <View
-            accessible
-            accessibilityLabel={
-              hasTrend
-                ? `Balance history from ${formatBalance(recordedHistory[0]!, settings.hideBalances)} to ${formatBalance(recordedHistory[recordedHistory.length - 1]!, settings.hideBalances)} ${account.unit}`
-                : `Balance history ${formatBalance(recordedHistory[0]!, settings.hideBalances)} ${account.unit}`
-            }
-          >
-            <Svg viewBox="0 0 320 92" width="100%" height={112} style={styles.spark}>
-              <Defs>
-                <SvgLinearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0%" stopColor={palette.accent} stopOpacity="0.22" />
-                  <Stop offset="100%" stopColor={palette.accent} stopOpacity="0.02" />
-                </SvgLinearGradient>
-              </Defs>
-              <Line x1="6" y1="74" x2="314" y2="74" stroke={palette.dim} strokeOpacity="0.22" strokeDasharray="4 4" />
-              <Line x1="6" y1="42" x2="314" y2="42" stroke={palette.dim} strokeOpacity="0.22" strokeDasharray="4 4" />
-              <Line x1="6" y1="12" x2="314" y2="12" stroke={palette.dim} strokeOpacity="0.22" strokeDasharray="4 4" />
-              <Path d={areaPath} fill="url(#sparkFill)" />
-              <Path d={linePath} fill="none" stroke={palette.accent} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
-              {points.map((pt, idx) => (
-                <Circle
-                  key={idx}
-                  cx={pt.x}
-                  cy={pt.y}
-                  r={idx === points.length - 1 ? 4.5 : 3.5}
-                  fill={palette.accent}
-                  stroke={palette.surface}
-                  strokeWidth={1.5}
-                />
-              ))}
-            </Svg>
-          </View>
-          {account.source === 'demo' ? (
-            <View style={styles.spreadRow}>
-              <Text style={[styles.spreadLabel, { color: palette.dim }]}>Jun</Text>
-              <Text style={[styles.spreadLabel, { color: palette.dim }]}>Sep</Text>
-              <Text style={[styles.spreadLabel, { color: palette.dim }]}>Dec</Text>
-            </View>
-          ) : (
-            <View style={styles.spreadRow}>
-              <Text style={[styles.spreadLabel, { color: palette.dim }]}>
-                {historyRows[historyRows.length - 1]?.date
-                  ? formatDisplayDate(historyRows[historyRows.length - 1]!.date!)
-                  : 'Initial'}
-              </Text>
-              {hasTrend && historyRows[0]?.date ? (
-                <Text style={[styles.spreadLabel, { color: palette.dim }]}>
-                  {formatDisplayDate(historyRows[0]!.date!)}
-                </Text>
-              ) : (
-                <Text style={[styles.spreadLabel, { color: palette.dim }]}>Current</Text>
-              )}
-            </View>
-          )}
-
-          <View style={styles.historyListAfterSpark}>
+          <View style={styles.historyList}>
             {historyRows.map((row, idx) => {
               const chip = row.date ? getMonthChip(row.date) : null;
               const delta = row.prevBalance !== null ? row.balance - row.prevBalance : null;
@@ -986,30 +916,30 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               <View
                 key={batch.id}
                 style={[
-                  styles.batchRow,
+                  styles.expirySummaryWrap,
                   idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule },
                 ]}
               >
-                <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
-                  {idx < 2 ? (
-                    <ExpiriesTabIcon color={palette.accent} size={18} />
-                  ) : (
-                    <ClockIcon color={palette.accent} size={18} />
-                  )}
-                </View>
-
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.batchDate, { color: palette.ink }]}>
-                    {formatDisplayDate(batch.date)}
-                  </Text>
-                  <Text style={[styles.batchMeta, { color: palette.dim }]}>
-                    {batch.confirmed ? 'Confirmed' : 'Manual calendar date'}
-                  </Text>
-                </View>
-
-                <Text style={[styles.batchAmount, { color: palette.ink }]}>
-                  {formatBalance(batch.amount, settings.hideBalances)} {batch.unit}
-                </Text>
+                <ExpirySummaryRow
+                  item={
+                    {
+                      precision: 'day',
+                      id: `${account.id}:${batch.id}`,
+                      accountId: account.id,
+                      programName: account.programName,
+                      providerId: account.providerId,
+                      amount: batch.amount,
+                      unit: batch.unit,
+                      date: batch.date,
+                      confirmed: batch.confirmed,
+                      isManual: account.source === 'manual',
+                      totalAccountBalance: account.balance,
+                      daysLeft: daysBetweenCalendarDates(referenceToday, batch.date),
+                    } satisfies NextExpiryItem
+                  }
+                  hideBalances={settings.hideBalances}
+                  palette={palette}
+                />
               </View>
             ))
           )}
@@ -1116,12 +1046,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     marginTop: -20,
     gap: 14,
-  },
-  heroBackdrop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
   },
   fixedTopBar: {
     zIndex: 4,
@@ -1530,6 +1454,15 @@ const styles = StyleSheet.create({
   historyCount: {
     fontSize: 13.5,
     fontFamily: FONT_FAMILY.medium,
+  },
+  tierSingleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  expirySummaryWrap: {
+    paddingVertical: 10,
   },
   historyList: {
     marginTop: 4,

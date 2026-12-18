@@ -10,7 +10,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ContinuousHeader } from '../components/ContinuousHeader';
 import {
   BellIcon,
-  EyeOffIcon,
   MailIcon,
   MoonIcon,
   RefreshIcon,
@@ -190,23 +189,6 @@ export function SettingsScreen({ onClose }: SettingsScreenProps) {
               <Text style={[styles.panelTitle, { color: palette.ink }]}>Privacy</Text>
 
               <View style={styles.itemRow}>
-                <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
-                  <EyeOffIcon color={palette.accent} size={18} />
-                </View>
-                <View style={styles.itemCenter}>
-                  <Text style={[styles.itemTitle, { color: palette.ink }]}>Hide balances</Text>
-                  <Text style={[styles.itemSub, { color: palette.dim }]}>
-                    Mask values across wallet and accounts
-                  </Text>
-                </View>
-                <ToggleSwitch
-                  value={settings.hideBalances}
-                  onToggle={() => updateSettings({ hideBalances: !settings.hideBalances })}
-                  label="Hide balances"
-                />
-              </View>
-
-              <View style={[styles.itemRow, { borderTopWidth: 1, borderTopColor: palette.rule }]}>
                 <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
                   <ShieldCheckIcon color={palette.accent} size={18} />
                 </View>

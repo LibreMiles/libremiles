@@ -59,7 +59,7 @@ export function RouteMapBackdrop({ topInset, height }: { topInset: number; heigh
         <Path d={NATURAL_EARTH_LAND_PATH} fill="url(#dots)" />
         <Rect x="-100" y="-120" width="1060" height="560" fill="url(#grid)" />
 
-        <G fill="#e5fffb" opacity={0.58}>
+        <G fill="#e5fffb" opacity={0.2}>
           <SvgText x={292} y={52} fontSize={10} letterSpacing={1.7}>
             INDIA
           </SvgText>
@@ -90,18 +90,19 @@ export function RouteMapBackdrop({ topInset, height }: { topInset: number; heigh
           d="M244 105 Q487 -24 648 291"
           fill="none"
           stroke="#f5ffff"
-          strokeWidth={2}
+          strokeWidth={1.6}
           strokeDasharray="5 5"
-          opacity={0.82}
+          opacity={0.42}
         />
         <Path
           d="M244 105 Q366 40 467 87"
           fill="none"
           stroke={palette.mintRoute}
-          strokeWidth={3.2}
+          strokeWidth={2.4}
+          opacity={0.55}
         />
 
-        <G transform="translate(467 87) rotate(115)">
+        <G transform="translate(467 87) rotate(115)" opacity={0.62}>
           <Path
             d="M0 -19 Q3 -19 3 -5 L18 5 V8 L3 4 L2 13 L7 17 V19 L0 17 L-7 19 V17 L-2 13 L-3 4 L-18 8 V5 L-3 -5 Q-3 -19 0 -19"
             fill="#FFFFFF"
@@ -110,20 +111,9 @@ export function RouteMapBackdrop({ topInset, height }: { topInset: number; heigh
           />
         </G>
 
-        <G fill="#002E2D" stroke="#9BFFD1" strokeWidth={3}>
-          <Circle cx={244} cy={105} r={6} />
-          <Circle cx={648} cy={291} r={6} />
-        </G>
-
-        <G>
-          <Rect x={169} y={89} width={58} height={31} rx={9} fill="#082527" />
-          <SvgText x={179} y={110} fill="#FFFFFF" fontSize={15} fontWeight="700" letterSpacing={0.8}>
-            BOM
-          </SvgText>
-          <Rect x={665} y={275} width={52} height={31} rx={9} fill="#082527" />
-          <SvgText x={676} y={296} fill="#FFFFFF" fontSize={15} fontWeight="700" letterSpacing={0.8}>
-            SIN
-          </SvgText>
+        <G fill="#002E2D" stroke="#9BFFD1" strokeWidth={2.5} opacity={0.55}>
+          <Circle cx={244} cy={105} r={5} />
+          <Circle cx={648} cy={291} r={5} />
         </G>
       </Svg>
       <LinearGradient

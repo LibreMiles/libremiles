@@ -9,6 +9,7 @@ import {
 } from '../data/valuations';
 import { FONT_FAMILY } from '../theme/tokens';
 import { formatDayMonth } from '../utils/dates';
+import { formatBalance } from '../utils/format';
 import { InfoIcon, TrendingUpIcon } from './Icons';
 
 interface PortfolioOverviewCardProps {
@@ -20,6 +21,8 @@ interface PortfolioOverviewCardProps {
   eyebrowLabel?: string;
   badgeText?: string;
   thirdStat?: { label: string; value: string };
+  displayMode?: 'inr' | 'units';
+  unitLabel?: string;
 }
 
 const CHART_WIDTH = 308;
@@ -60,11 +63,25 @@ export function PortfolioOverviewCard({
   eyebrowLabel = 'ESTIMATED PORTFOLIO VALUE',
   badgeText,
   thirdStat,
+  displayMode = 'inr',
+  unitLabel,
 }: PortfolioOverviewCardProps) {
   const { palette } = useWallet();
   const isDark = palette.mode === 'dark';
   const dotStroke = isDark ? '#06132C' : '#092944';
-  const hasValuedAccounts = summary.valuedAccountCount > 0;
+  const isUnitsMode = displayMode === 'units';
+  const hasValuedAccounts = isUnitsMode || summary.valuedAccountCount > 0;
+  const formatVal = (val: number) =>
+    isUnitsMode ? formatBalance(val, hideBalances) : formatInrValue(val, hideBalances);
+  const formatDelta = (delta: number) => {
+    if (isUnitsMode) {
+      if (hideBalances) return '•••••';
+      const rounded = Math.round(delta);
+      if (rounded === 0) return '0';
+      return `${rounded > 0 ? '+' : '-'}${formatBalance(Math.abs(rounded))}`;
+    }
+    return formatSignedInrDelta(delta, hideBalances);
+  };
   const values = hasValuedAccounts ? summary.historyPoints.map((pt) => pt.valueInr) : [0];
   const chart = buildChartGeometry(values);
   const endPoint = chart.points[chart.points.length - 1]!;
@@ -120,7 +137,10 @@ export function PortfolioOverviewCard({
       {/* Main Value Row */}
       <View style={styles.valueRow}>
         <Text style={styles.bigValue}>
-          {hasValuedAccounts ? formatInrValue(summary.totalInr, hideBalances) : '—'}
+          {hasValuedAccounts ? formatVal(summary.totalInr) : '—'}
+          {isUnitsMode && unitLabel ? (
+            <Text style={styles.bigUnit}> {unitLabel}</Text>
+          ) : null}
         </Text>
         <View style={styles.valueRight}>
           {!hasValuedAccounts ? (
@@ -131,7 +151,7 @@ export function PortfolioOverviewCard({
           ) : hasMultiplePoints ? (
             <>
               <Text style={[styles.deltaValue, { color: deltaColor }]}>
-                {formatSignedInrDelta(summary.deltaInr, hideBalances)}
+                {formatDelta(summary.deltaInr)}
               </Text>
               <Text style={styles.deltaPeriod}>
                 {isGuestMode ? 'in 6 months' : `since ${firstDateLabel}`}
@@ -221,13 +241,13 @@ export function PortfolioOverviewCard({
         <View style={styles.statCol}>
           <Text style={styles.statLabel}>{isGuestMode ? '6M LOW' : 'LOW'}</Text>
           <Text style={styles.statValue}>
-            {hasValuedAccounts ? formatInrValue(summary.lowInr, hideBalances) : '—'}
+            {hasValuedAccounts ? formatVal(summary.lowInr) : '—'}
           </Text>
         </View>
         <View style={styles.statCol}>
           <Text style={styles.statLabel}>{isGuestMode ? '6M HIGH' : 'HIGH'}</Text>
           <Text style={styles.statValue}>
-            {hasValuedAccounts ? formatInrValue(summary.highInr, hideBalances) : '—'}
+            {hasValuedAccounts ? formatVal(summary.highInr) : '—'}
           </Text>
         </View>
         <View style={styles.statCol}>
@@ -304,6 +324,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: -1.1,
     fontVariant: ['tabular-nums'],
+  },
+  bigUnit: {
+    color: '#CBE0ED',
+    fontSize: 15,
+    fontFamily: FONT_FAMILY.medium,
+    fontWeight: '500',
+    letterSpacing: -0.2,
   },
   valueRight: {
     alignItems: 'flex-end',

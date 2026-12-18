@@ -11,8 +11,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ContinuousHeader } from '../components/ContinuousHeader';
-import { InfoIcon, TrashIcon } from '../components/Icons';
-import { POPULAR_PROVIDERS, UNIT_OPTIONS } from '../data/fixtures';
+import { CheckIcon, ChevronDownIcon, TrashIcon } from '../components/Icons';
+import { UNIT_OPTIONS } from '../data/providers';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { AccountCategory, ProviderId } from '../types/wallet';
@@ -27,11 +27,13 @@ interface ManualEntryScreenProps {
   onClose: () => void;
 }
 
-const EXPIRY_PRESETS = [
-  { label: '31 Dec 2026', value: '2026-12-31' },
-  { label: '31 Mar 2027', value: '2027-03-31' },
-  { label: '30 Sep 2027', value: '2027-09-30' },
-];
+function formatUnitLabel(value: string): string {
+  if (!value) return 'Points';
+  if (value === 'points' || value === 'miles') {
+    return value.charAt(0).toUpperCase() + value.slice(1);
+  }
+  return value;
+}
 
 export function ManualEntryScreen({
   accountId,
@@ -45,7 +47,7 @@ export function ManualEntryScreen({
   const {
     palette,
     personalAccounts,
-    walletMode,
+    sessionKind,
     saveManualAccount,
     removePersonalAccount,
     setActiveTab,
@@ -57,6 +59,7 @@ export function ManualEntryScreen({
   );
 
   const isEditing = Boolean(existingAccount);
+  const initialProgramName = (existingAccount?.programName ?? prefillProgram ?? '').trim();
 
   const [programName, setProgramName] = useState(
     existingAccount?.programName ?? prefillProgram ?? ''
@@ -65,19 +68,22 @@ export function ManualEntryScreen({
     existingAccount ? String(existingAccount.balance) : ''
   );
   const [unit, setUnit] = useState(existingAccount?.unit ?? prefillUnit ?? 'points');
+  const [unitPickerOpen, setUnitPickerOpen] = useState(false);
   const [expiryText, setExpiryText] = useState(existingAccount?.expiryDate ?? '');
-  const [selectedProviderId, setSelectedProviderId] = useState<ProviderId | undefined>(
-    existingAccount?.providerId ?? prefillProviderId
-  );
-  const [selectedCategory, setSelectedCategory] = useState<AccountCategory | undefined>(
-    existingAccount?.category ?? prefillCategory
-  );
   const [errors, setErrors] = useState<{
     programName?: string;
     balance?: string;
     expiry?: string;
   }>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const unitChoices = useMemo(() => {
+    const base = [...UNIT_OPTIONS] as string[];
+    if (unit && !base.includes(unit)) {
+      base.push(unit);
+    }
+    return base;
+  }, [unit]);
 
   const handleSave = () => {
     const result = validateManualEntry({
@@ -92,6 +98,10 @@ export function ManualEntryScreen({
       return;
     }
 
+    const keepSeededProvider =
+      initialProgramName.length > 0 &&
+      result.data.programName.toLowerCase() === initialProgramName.toLowerCase();
+
     setErrors({});
     saveManualAccount({
       id: existingAccount?.id,
@@ -99,8 +109,12 @@ export function ManualEntryScreen({
       balance: result.data.balance,
       unit: result.data.unit,
       expiryDate: result.data.expiryDate,
-      providerId: selectedProviderId,
-      category: selectedCategory,
+      providerId: keepSeededProvider
+        ? (existingAccount?.providerId ?? prefillProviderId)
+        : undefined,
+      category: keepSeededProvider
+        ? (existingAccount?.category ?? prefillCategory)
+        : undefined,
     });
 
     setActiveTab('wallet');
@@ -117,263 +131,239 @@ export function ManualEntryScreen({
     onClose();
   };
 
+  if (sessionKind !== 'authenticated') {
+    return null;
+  }
+
   return (
     <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: palette.bg }]}
+      style={[styles.container, { backgroundColor: palette.surface }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: Math.max(32, insets.bottom + 24), flexGrow: 1 }}
+        bounces={false}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: Math.max(32, insets.bottom + 24) }}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
         <ContinuousHeader
           topInset={insets.top}
-          title={isEditing ? 'Edit manual balance' : 'Add manual balance'}
+          title={isEditing ? 'Edit balance' : 'Add manual balance'}
           subtitle="Use the balance shown in your rewards account."
           backLabel="Back"
           onBack={onClose}
+          seamlessSheet
         />
 
-        <View
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: palette.surface,
-              borderColor: palette.border,
-            },
-          ]}
-        >
-          {walletMode === 'demo' && !isEditing && (
-            <View
-              style={[
-                styles.modeBanner,
-                { backgroundColor: palette.tint, borderColor: palette.border },
-              ]}
-            >
-              <Text style={[styles.modeBannerText, { color: palette.accent }]}>
-                Saving here stores the balance in your Personal wallet, separate from the Demo
-                portfolio.
-              </Text>
-            </View>
-          )}
-
-          {/* Program Name */}
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: palette.ink }]}>Program name</Text>
-            <TextInput
-              value={programName}
-              onChangeText={(text) => {
-                setProgramName(text);
-                if (errors.programName) setErrors((e) => ({ ...e, programName: undefined }));
-              }}
-              placeholder="e.g. Singapore KrisFlyer"
-              placeholderTextColor={palette.dim}
-              maxLength={70}
-              style={[
-                styles.input,
-                {
-                  backgroundColor: palette.surfaceSoft,
-                  borderColor: errors.programName ? palette.warning : palette.rule,
-                  color: palette.ink,
-                },
-              ]}
-              accessibilityLabel="Program name"
-            />
-            {errors.programName ? (
-              <Text style={[styles.errorText, { color: palette.warning }]}>
-                {errors.programName}
-              </Text>
-            ) : null}
-
-            {!isEditing && (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.quickRow}
-              >
-                {POPULAR_PROVIDERS.slice(0, 6).map((prov) => (
-                  <Pressable
-                    key={prov.id}
-                    onPress={() => {
-                      setProgramName(prov.programName);
-                      setUnit(prov.defaultUnit);
-                      setSelectedProviderId(prov.id);
-                      setSelectedCategory(prov.category);
-                      setErrors((e) => ({ ...e, programName: undefined }));
-                    }}
-                    style={[
-                      styles.quickChip,
-                      {
-                        backgroundColor:
-                          programName === prov.programName ? palette.tint : palette.surfaceSoft,
-                        borderColor: palette.rule,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.quickChipText,
-                        {
-                          color:
-                            programName === prov.programName ? palette.accent : palette.dim,
-                        },
-                      ]}
-                    >
-                      {prov.programName}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            )}
-          </View>
-
-          {/* Current Balance & Unit */}
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: palette.ink }]}>Current balance</Text>
-            <TextInput
-              value={balanceText}
-              onChangeText={(text) => {
-                setBalanceText(text);
-                if (errors.balance) setErrors((e) => ({ ...e, balance: undefined }));
-              }}
-              placeholder="e.g. 12500"
-              placeholderTextColor={palette.dim}
-              keyboardType="number-pad"
-              style={[
-                styles.input,
-                {
-                  backgroundColor: palette.surfaceSoft,
-                  borderColor: errors.balance ? palette.warning : palette.rule,
-                  color: palette.ink,
-                },
-              ]}
-              accessibilityLabel="Current balance"
-            />
-            {errors.balance ? (
-              <Text style={[styles.errorText, { color: palette.warning }]}>{errors.balance}</Text>
-            ) : null}
-          </View>
-
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: palette.ink }]}>Unit</Text>
-            <View style={styles.unitGrid}>
-              {UNIT_OPTIONS.map((option) => {
-                const selected = unit === option;
-                return (
-                  <Pressable
-                    key={option}
-                    onPress={() => setUnit(option)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    style={[
-                      styles.unitOption,
-                      {
-                        backgroundColor: selected ? palette.tint : palette.surfaceSoft,
-                        borderColor: selected ? palette.accent : palette.rule,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.unitOptionText,
-                        { color: selected ? palette.accent : palette.ink },
-                      ]}
-                    >
-                      {option.charAt(0).toUpperCase() + option.slice(1)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-
-          {/* Optional Expiry Date */}
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: palette.ink }]}>Expiry date</Text>
-            <Text style={[styles.hint, { color: palette.dim }]}>
-              Optional. Use if this entire balance expires on the same calendar date (YYYY-MM-DD or
-              DD/MM/YYYY). Leave blank if unknown.
-            </Text>
-            <View style={styles.dateInputRow}>
+        <View style={[styles.sheet, { backgroundColor: palette.surface }]}>
+          {/* Essentials Group */}
+          <View style={styles.section}>
+            <View style={styles.field}>
+              <Text style={[styles.label, { color: palette.ink }]}>Program name</Text>
               <TextInput
-                value={expiryText}
+                value={programName}
                 onChangeText={(text) => {
-                  setExpiryText(text);
-                  if (errors.expiry) setErrors((e) => ({ ...e, expiry: undefined }));
+                  setProgramName(text);
+                  if (errors.programName) setErrors((e) => ({ ...e, programName: undefined }));
                 }}
-                placeholder="YYYY-MM-DD or DD/MM/YYYY"
+                placeholder="e.g. Singapore KrisFlyer"
                 placeholderTextColor={palette.dim}
-                autoCapitalize="none"
+                autoCapitalize="words"
+                maxLength={70}
                 style={[
                   styles.input,
-                  styles.dateInput,
                   {
                     backgroundColor: palette.surfaceSoft,
-                    borderColor: errors.expiry ? palette.warning : palette.rule,
+                    borderColor: errors.programName ? palette.warning : palette.rule,
                     color: palette.ink,
                   },
                 ]}
-                accessibilityLabel="Expiry date"
+                accessibilityLabel="Program name"
               />
-              {expiryText.length > 0 && (
-                <Pressable
-                  onPress={() => {
-                    setExpiryText('');
-                    setErrors((e) => ({ ...e, expiry: undefined }));
-                  }}
+              {errors.programName ? (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={[styles.errorText, { color: palette.warning }]}
+                >
+                  {errors.programName}
+                </Text>
+              ) : null}
+            </View>
+
+            <View style={styles.field}>
+              <View style={styles.splitRow}>
+                <View style={styles.balanceCol}>
+                  <Text style={[styles.label, { color: palette.ink }]}>Current balance</Text>
+                  <TextInput
+                    value={balanceText}
+                    onChangeText={(text) => {
+                      setBalanceText(text);
+                      if (errors.balance) setErrors((e) => ({ ...e, balance: undefined }));
+                    }}
+                    placeholder="e.g. 12500"
+                    placeholderTextColor={palette.dim}
+                    keyboardType="number-pad"
+                    style={[
+                      styles.input,
+                      {
+                        backgroundColor: palette.surfaceSoft,
+                        borderColor: errors.balance ? palette.warning : palette.rule,
+                        color: palette.ink,
+                      },
+                    ]}
+                    accessibilityLabel="Current balance"
+                  />
+                </View>
+
+                <View style={styles.unitCol}>
+                  <Text style={[styles.label, { color: palette.ink }]}>Unit</Text>
+                  <Pressable
+                    onPress={() => setUnitPickerOpen((open) => !open)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Unit, ${formatUnitLabel(unit)}`}
+                    accessibilityState={{ expanded: unitPickerOpen }}
+                    style={({ pressed }) => [
+                      styles.unitTrigger,
+                      {
+                        backgroundColor: palette.surfaceSoft,
+                        borderColor: unitPickerOpen ? palette.accent : palette.rule,
+                      },
+                      pressed && { opacity: 0.8 },
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.unitTriggerText, { color: palette.ink }]}
+                    >
+                      {formatUnitLabel(unit)}
+                    </Text>
+                    <ChevronDownIcon
+                      color={unitPickerOpen ? palette.accent : palette.dim}
+                      size={16}
+                    />
+                  </Pressable>
+                </View>
+              </View>
+
+              {errors.balance ? (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={[styles.errorText, { color: palette.warning }]}
+                >
+                  {errors.balance}
+                </Text>
+              ) : null}
+
+              {unitPickerOpen && (
+                <View
+                  accessibilityRole="radiogroup"
+                  accessibilityLabel="Select unit"
                   style={[
-                    styles.clearBtn,
+                    styles.unitMenu,
                     { backgroundColor: palette.surfaceSoft, borderColor: palette.rule },
                   ]}
                 >
-                  <Text style={[styles.clearBtnText, { color: palette.dim }]}>Clear</Text>
-                </Pressable>
+                  {unitChoices.map((option, idx) => {
+                    const selected = unit === option;
+                    return (
+                      <Pressable
+                        key={option}
+                        onPress={() => {
+                          setUnit(option);
+                          setUnitPickerOpen(false);
+                        }}
+                        accessibilityRole="radio"
+                        accessibilityLabel={formatUnitLabel(option)}
+                        accessibilityState={{ selected }}
+                        style={({ pressed }) => [
+                          styles.unitMenuRow,
+                          idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule },
+                          selected && { backgroundColor: palette.tint },
+                          pressed && { opacity: 0.78 },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.unitMenuText,
+                            {
+                              color: selected ? palette.accent : palette.ink,
+                              fontFamily: selected ? FONT_FAMILY.semiBold : FONT_FAMILY.regular,
+                              fontWeight: selected ? '600' : '400',
+                            },
+                          ]}
+                        >
+                          {formatUnitLabel(option)}
+                        </Text>
+                        {selected ? <CheckIcon color={palette.accent} size={16} /> : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
               )}
             </View>
-            {errors.expiry ? (
-              <Text style={[styles.errorText, { color: palette.warning }]}>{errors.expiry}</Text>
-            ) : null}
+          </View>
 
-            <View style={styles.presetRow}>
-              {EXPIRY_PRESETS.map((preset) => (
-                <Pressable
-                  key={preset.value}
-                  onPress={() => {
-                    setExpiryText(preset.value);
-                    setErrors((e) => ({ ...e, expiry: undefined }));
+          <View style={[styles.divider, { backgroundColor: palette.rule }]} />
+
+          {/* Optional Group */}
+          <View style={styles.section}>
+            <View style={styles.field}>
+              <Text style={[styles.label, { color: palette.ink }]}>Expiry date (optional)</Text>
+              <Text style={[styles.hint, { color: palette.dim }]}>
+                Use when the full balance expires on the same date.
+              </Text>
+              <View style={styles.dateInputRow}>
+                <TextInput
+                  value={expiryText}
+                  onChangeText={(text) => {
+                    setExpiryText(text);
+                    if (errors.expiry) setErrors((e) => ({ ...e, expiry: undefined }));
                   }}
+                  placeholder="YYYY-MM-DD or DD/MM/YYYY"
+                  placeholderTextColor={palette.dim}
+                  autoCapitalize="none"
+                  keyboardType="numbers-and-punctuation"
                   style={[
-                    styles.quickChip,
+                    styles.input,
+                    styles.dateInput,
                     {
-                      backgroundColor:
-                        expiryText === preset.value ? palette.tint : palette.surfaceSoft,
-                      borderColor: palette.rule,
+                      backgroundColor: palette.surfaceSoft,
+                      borderColor: errors.expiry ? palette.warning : palette.rule,
+                      color: palette.ink,
                     },
                   ]}
-                >
-                  <Text
-                    style={[
-                      styles.quickChipText,
-                      { color: expiryText === preset.value ? palette.accent : palette.dim },
+                  accessibilityLabel="Expiry date"
+                />
+                {expiryText.length > 0 && (
+                  <Pressable
+                    onPress={() => {
+                      setExpiryText('');
+                      setErrors((e) => ({ ...e, expiry: undefined }));
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear expiry date"
+                    style={({ pressed }) => [
+                      styles.clearBtn,
+                      { backgroundColor: palette.surfaceSoft, borderColor: palette.rule },
+                      pressed && { opacity: 0.78 },
                     ]}
                   >
-                    {preset.label}
-                  </Text>
-                </Pressable>
-              ))}
+                    <Text style={[styles.clearBtnText, { color: palette.dim }]}>Clear</Text>
+                  </Pressable>
+                )}
+              </View>
+              {errors.expiry ? (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={[styles.errorText, { color: palette.warning }]}
+                >
+                  {errors.expiry}
+                </Text>
+              ) : null}
             </View>
           </View>
 
-          {/* Info Notice */}
-          <View style={[styles.noticeBox, { backgroundColor: palette.surfaceSoft }]}>
-            <InfoIcon color={palette.accent} size={18} />
-            <Text style={[styles.noticeText, { color: palette.dim }]}>
-              You can edit manual balances whenever they change.
-            </Text>
-          </View>
-
-          {/* Save CTA */}
           <Pressable
             onPress={handleSave}
             accessibilityRole="button"
@@ -421,25 +411,19 @@ const styles = StyleSheet.create({
   },
   sheet: {
     flex: 1,
-    marginTop: -20,
+    marginTop: -22,
     borderTopLeftRadius: 25,
     borderTopRightRadius: 25,
-    borderTopWidth: 1,
     paddingHorizontal: 20,
     paddingTop: 22,
-    paddingBottom: 28,
+    paddingBottom: 24,
     gap: 18,
   },
-  modeBanner: {
-    borderRadius: 14,
-    padding: 12,
-    borderWidth: 1,
+  section: {
+    gap: 14,
   },
-  modeBannerText: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontFamily: FONT_FAMILY.medium,
-    fontWeight: '500',
+  divider: {
+    height: 1,
   },
   field: {
     gap: 7,
@@ -459,51 +443,63 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     borderWidth: 1,
     paddingHorizontal: 13,
+    paddingVertical: 11,
     fontSize: 16,
     fontFamily: FONT_FAMILY.regular,
     fontVariant: ['tabular-nums'],
+  },
+  splitRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  balanceCol: {
+    flex: 1,
+    minWidth: 160,
+    gap: 7,
+  },
+  unitCol: {
+    minWidth: 122,
+    gap: 7,
+  },
+  unitTrigger: {
+    minHeight: 49,
+    borderRadius: 13,
+    borderWidth: 1,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  unitTriggerText: {
+    fontSize: 15,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  unitMenu: {
+    borderRadius: 14,
+    borderWidth: 1,
+    overflow: 'hidden',
+    marginTop: 2,
+  },
+  unitMenuRow: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  unitMenuText: {
+    fontSize: 14.5,
   },
   errorText: {
     fontSize: 12.5,
     fontFamily: FONT_FAMILY.medium,
     fontWeight: '500',
-  },
-  quickRow: {
-    gap: 7,
-    paddingTop: 4,
-  },
-  presetRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 7,
-    paddingTop: 4,
-  },
-  quickChip: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 14,
-    borderWidth: 1,
-  },
-  quickChipText: {
-    fontSize: 12,
-    fontFamily: FONT_FAMILY.medium,
-    fontWeight: '500',
-  },
-  unitGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  unitOption: {
-    paddingHorizontal: 13,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  unitOptionText: {
-    fontSize: 13.5,
-    fontFamily: FONT_FAMILY.semiBold,
-    fontWeight: '600',
   },
   dateInputRow: {
     flexDirection: 'row',
@@ -514,7 +510,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   clearBtn: {
-    height: 49,
+    minHeight: 49,
     paddingHorizontal: 14,
     borderRadius: 13,
     borderWidth: 1,
@@ -525,23 +521,12 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.semiBold,
     fontWeight: '600',
   },
-  noticeBox: {
-    borderRadius: 15,
-    padding: 13,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  noticeText: {
-    flex: 1,
-    fontSize: 13,
-    lineHeight: 19,
-  },
   saveBtn: {
     minHeight: 50,
     borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 16,
   },
   saveBtnText: {
     fontSize: 15,
@@ -549,13 +534,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   deleteBtn: {
-    minHeight: 46,
+    minHeight: 48,
     borderRadius: 15,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    paddingHorizontal: 16,
   },
   deleteBtnText: {
     fontSize: 14,

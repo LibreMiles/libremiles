@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LibreMiles Prototype Sync</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <main class="popup">
+    <header class="header">
+      <div class="badge-row">
+        <span class="pill">Isolated Prototype</span>
+        <span class="pill pill-scope" id="mode-pill">Waiting</span>
+      </div>
+      <h1>LibreMiles Sync</h1>
+      <p class="subtitle">Read-only Maharaja Points bridge to Prototype Wallet</p>
+    </header>
+
+    <section class="balance-card" id="balance-card">
+      <div class="label">Last Captured Balance</div>
+      <div class="value" id="balance-value">No sync yet</div>
+      <div class="meta" id="balance-meta">
+        Open the localhost fixture or sign in manually on Air India Account Summary.
+      </div>
+    </section>
+
+    <section class="rules">
+      <p>
+        <strong>Zero credentials:</strong> No passwords, OTPs, cookies, or tokens are captured or sent. Only the validated Maharaja Points number is shared.
+      </p>
+    </section>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

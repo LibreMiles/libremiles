@@ -4,11 +4,12 @@ MOBILE_DIR := apps/mobile
 MOBILE_PORT ?= 8091
 MOBILE_NPM := npm --prefix $(MOBILE_DIR)
 
-.PHONY: help mobile-install mobile-ios mobile-android mobile-web mobile-typecheck mobile-test-unit
+.PHONY: help mobile-install mobile-ios mobile-ios-install mobile-android mobile-web mobile-typecheck mobile-test-unit
 
 help:
 	@echo "make mobile-install    Install locked mobile dependencies"
 	@echo "make mobile-ios        Open LibreMiles in Expo Go on iOS Simulator"
+	@echo "make mobile-ios-install Build, install, and open LibreMiles on a USB-connected iPhone"
 	@echo "make mobile-android    Open LibreMiles in Expo Go on Android Emulator"
 	@echo "make mobile-web        Open the Expo web preview"
 	@echo "make mobile-typecheck  Check mobile TypeScript"
@@ -20,6 +21,9 @@ mobile-install:
 
 mobile-ios:
 	$(MOBILE_NPM) run ios -- --go --localhost --port $(MOBILE_PORT)
+
+mobile-ios-install:
+	node $(MOBILE_DIR)/scripts/install-ios-device.cjs
 
 mobile-android:
 	$(MOBILE_NPM) run android -- --go --localhost --port $(MOBILE_PORT)

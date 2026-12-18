@@ -1,4 +1,4 @@
-import { AccountCategory, FeedItem, ProviderId, RewardAccount } from '../types/wallet';
+import { FeedItem, RewardAccount } from '../types/wallet';
 
 export const DEMO_REFERENCE_TODAY = '2026-12-17';
 
@@ -125,74 +125,6 @@ export const DEMO_ACCOUNTS: RewardAccount[] = [
     history: [12000, 16000, 18500, 22400, 25000, 28000],
   },
 ];
-
-export interface PopularProviderOption {
-  id: Exclude<ProviderId, 'custom'>;
-  programName: string;
-  category: AccountCategory;
-  defaultUnit: string;
-  subtitle?: string;
-}
-
-export const POPULAR_PROVIDERS: PopularProviderOption[] = [
-  {
-    id: 'air-india',
-    programName: 'Air India Maharaja Club',
-    category: 'airline',
-    defaultUnit: 'miles',
-  },
-  {
-    id: 'indigo',
-    programName: 'IndiGo BluChip',
-    category: 'airline',
-    defaultUnit: 'BluChips',
-    subtitle: 'Demo integration',
-  },
-  {
-    id: 'marriott',
-    programName: 'Marriott Bonvoy',
-    category: 'hotel',
-    defaultUnit: 'points',
-  },
-  {
-    id: 'singapore-airlines',
-    programName: 'Singapore KrisFlyer',
-    category: 'airline',
-    defaultUnit: 'miles',
-  },
-  {
-    id: 'hdfc',
-    programName: 'HDFC Infinia',
-    category: 'card',
-    defaultUnit: 'points',
-  },
-  {
-    id: 'axis',
-    programName: 'Axis EDGE Miles',
-    category: 'card',
-    defaultUnit: 'EDGE Miles',
-  },
-  {
-    id: 'emirates',
-    programName: 'Emirates Skywards',
-    category: 'airline',
-    defaultUnit: 'miles',
-  },
-  {
-    id: 'accor',
-    programName: 'ALL - Accor Live Limitless',
-    category: 'hotel',
-    defaultUnit: 'points',
-  },
-  {
-    id: 'amex',
-    programName: 'Amex Membership Rewards',
-    category: 'card',
-    defaultUnit: 'points',
-  },
-];
-
-export const UNIT_OPTIONS = ['points', 'miles', 'BluChips', 'EDGE Miles', 'Avios'] as const;
 
 export const FEED_ITEMS: FeedItem[] = [
   {

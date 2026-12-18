@@ -9,21 +9,27 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "tsc --ignoreConfig --ignoreDeprecations 6.0 --types node --outDir .expo/test-dist --module commonjs --moduleResolution node --esModuleInterop --target es2022 --skipLibCheck --strict src/__tests__/walletLogic.test.ts && node --test .expo/test-dist/__tests__/walletLogic.test.js"
+    "test": "tsc --ignoreConfig --ignoreDeprecations 6.0 --types node --outDir .expo/test-dist --module commonjs --moduleResolution node --esModuleInterop --target es2022 --skipLibCheck --strict src/__tests__/walletLogic.test.ts src/__tests__/googleAuth.test.ts && node --test .expo/test-dist/__tests__/walletLogic.test.js .expo/test-dist/__tests__/googleAuth.test.js"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.3",
     "@expo/metro-runtime": "~58.0.19",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@supabase/supabase-js": "^2.120.1",
     "expo": "~58.1.4",
+    "expo-crypto": "~58.0.9",
     "expo-font": "~58.0.12",
     "expo-linear-gradient": "~58.0.4",
+    "expo-linking": "~58.0.17",
+    "expo-secure-store": "~58.0.4",
     "expo-status-bar": "~58.0.6",
+    "expo-web-browser": "~58.1.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-svg": "15.16.0",
+    "react-native-url-polyfill": "^4.0.0",
     "react-native-web": "^0.21.4"
   },
   "devDependencies": {

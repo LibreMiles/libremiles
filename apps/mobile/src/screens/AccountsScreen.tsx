@@ -13,7 +13,7 @@ type TabFilter = 'all' | AccountCategory;
 
 export function AccountsScreen() {
   const insets = useSafeAreaInsets();
-  const { palette, accounts, walletMode, settings, setModal } = useWallet();
+  const { palette, accounts, isGuestMode, exitGuestToSignIn, settings, setModal } = useWallet();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<TabFilter>('all');
 
@@ -54,12 +54,11 @@ export function AccountsScreen() {
       <ContinuousHeader
         topInset={insets.top}
         title="Rewards wallet"
-        showAdd
+        subtitle={isGuestMode ? 'Read-only sample accounts in guest preview' : undefined}
+        showAdd={!isGuestMode}
         onAddPress={() => setModal({ type: 'add' })}
-        rightActionLabel={walletMode === 'demo' ? 'Demo mode' : 'Add manual +'}
-        onRightActionPress={() =>
-          setModal(walletMode === 'demo' ? { type: 'add' } : { type: 'manual' })
-        }
+        rightActionLabel={isGuestMode ? 'Sign in' : undefined}
+        onRightActionPress={isGuestMode ? exitGuestToSignIn : undefined}
         compactBottom
       />
 
@@ -136,17 +135,37 @@ export function AccountsScreen() {
               </Text>
               <Text style={[styles.emptySub, { color: palette.dim }]}>
                 {accounts.length === 0
-                  ? 'Add a rewards program manually to track its balance and expiry date.'
+                  ? 'Choose a rewards program to check availability or keep a balance on this device.'
                   : 'Try clearing your search or switching category.'}
               </Text>
-              {accounts.length === 0 && (
+              {accounts.length === 0 ? (
                 <Pressable
-                  onPress={() => setModal({ type: 'manual' })}
-                  style={[styles.emptyBtn, { backgroundColor: palette.tint }]}
+                  onPress={() => setModal({ type: 'add' })}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add account"
+                  style={({ pressed }) => [
+                    styles.emptyBtn,
+                    { backgroundColor: palette.accentButton },
+                    pressed && { opacity: 0.88 },
+                  ]}
                 >
-                  <PlusIcon color={palette.accent} size={16} />
+                  <PlusIcon color={palette.accentButtonText} size={16} />
+                  <Text style={[styles.emptyBtnText, { color: palette.accentButtonText }]}>
+                    Add account
+                  </Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  onPress={() => {
+                    setQuery('');
+                    setCategory('all');
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear filters"
+                  style={({ pressed }) => [styles.clearFilterBtn, pressed && { opacity: 0.72 }]}
+                >
                   <Text style={[styles.emptyBtnText, { color: palette.accent }]}>
-                    Add manual balance
+                    Clear filters
                   </Text>
                 </Pressable>
               )}
@@ -304,12 +323,19 @@ const styles = StyleSheet.create({
   },
   emptyBtn: {
     marginTop: 8,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 20,
+    borderRadius: 22,
+  },
+  clearFilterBtn: {
+    marginTop: 4,
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingVertical: 6,
   },
   emptyBtnText: {
     fontSize: 13.5,

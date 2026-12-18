@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "LibreMiles Prototype Sync",
+  "version": "0.1.0",
+  "description": "Isolated prototype Safari Web Extension for synthetic localhost Maharaja Club fixture and strictly gated read-only Air India Maharaja Points detection.",
+  "icons": {
+    "48": "images/icon-48.png",
+    "96": "images/icon-96.png",
+    "128": "images/icon-128.png"
+  },
+  "permissions": [
+    "nativeMessaging",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "https://www.airindia.com/*"
+  ],
+  "background": {
+    "scripts": [
+      "integrations/air-india/parser.js",
+      "background.js"
+    ],
+    "persistent": false
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://localhost/maharaja-club-fixture*",
+        "http://127.0.0.1/maharaja-club-fixture*",
+        "https://www.airindia.com/*"
+      ],
+      "all_frames": false,
+      "js": [
+        "integrations/air-india/parser.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "LibreMiles Prototype"
+  }
+}

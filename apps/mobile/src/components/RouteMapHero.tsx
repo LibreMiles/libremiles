@@ -16,16 +16,14 @@ import { BRAND_HEADER_ICON } from '../data/assets';
 import { NATURAL_EARTH_LAND_PATH } from '../data/worldMapPath';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
-import { PlusIcon } from './Icons';
-
+import { HeaderProfileButton } from './HeaderProfileButton';
 interface RouteMapHeroProps {
   topInset: number;
-  onAddPress: () => void;
   onModePress?: () => void;
 }
 
-export function RouteMapHero({ topInset, onAddPress, onModePress }: RouteMapHeroProps) {
-  const { palette, walletMode } = useWallet();
+export function RouteMapHero({ topInset, onModePress }: RouteMapHeroProps) {
+  const { palette } = useWallet();
 
   return (
     <View
@@ -46,21 +44,14 @@ export function RouteMapHero({ topInset, onAddPress, onModePress }: RouteMapHero
           <Pressable
             onPress={onModePress}
             accessibilityRole="button"
-            accessibilityLabel={walletMode === 'demo' ? 'Demo portfolio mode' : 'Personal wallet mode'}
+            accessibilityLabel="Guest demo preview"
             style={({ pressed }) => [styles.modePill, pressed && { opacity: 0.75 }]}
           >
-            <Text style={styles.modeText}>{walletMode === 'demo' ? 'DEMO' : 'PERSONAL'}</Text>
+            <Text style={styles.modeText}>GUEST DEMO</Text>
           </Pressable>
         </View>
 
-        <Pressable
-          onPress={onAddPress}
-          accessibilityRole="button"
-          accessibilityLabel="Add account"
-          style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
-        >
-          <PlusIcon color="#FFFFFF" size={18} />
-        </Pressable>
+        <HeaderProfileButton />
       </View>
 
       {/* Full-width map SVG explicitly placed below the top bar */}
@@ -245,14 +236,6 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.bold,
     fontWeight: '700',
     letterSpacing: 0.65,
-  },
-  addButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   routeBadgeWrap: {
     paddingHorizontal: 18,

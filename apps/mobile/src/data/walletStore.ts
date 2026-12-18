@@ -1,7 +1,8 @@
 import { AppSettings, PersistedWalletState, RewardAccount } from '../types/wallet';
 import { inferProviderAndCategory } from '../utils/format';
 
-export const STORAGE_KEY = 'libremiles.wallet.state.v1';
+export const LEGACY_UNOWNED_STORAGE_KEY = 'libremiles.wallet.state.v1';
+export const USER_STORAGE_KEY_PREFIX = 'libremiles.wallet.user.v1:';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
@@ -11,14 +12,34 @@ export const DEFAULT_SETTINGS: AppSettings = {
   monthlySummary: false,
 };
 
-export const DEFAULT_PERSISTED_STATE: PersistedWalletState = {
-  version: 1,
-  hasCompletedOnboarding: false,
-  walletMode: 'personal',
-  personalAccounts: [],
-  settings: DEFAULT_SETTINGS,
-  savedFeedIds: ['feed-marriott-weekend'],
-};
+export function normalizeOwnerUserId(userId: string | null | undefined): string | null {
+  if (typeof userId !== 'string') return null;
+  const trimmed = userId.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function getUserWalletStorageKey(userId: string): string {
+  const normalized = normalizeOwnerUserId(userId);
+  if (!normalized) {
+    throw new Error('Cannot derive wallet storage key without a verified user ID.');
+  }
+  return `${USER_STORAGE_KEY_PREFIX}${encodeURIComponent(normalized)}`;
+}
+
+export function createDefaultUserWalletState(ownerUserId: string): PersistedWalletState {
+  const normalized = normalizeOwnerUserId(ownerUserId);
+  if (!normalized) {
+    throw new Error('Cannot create wallet state without a verified user ID.');
+  }
+  return {
+    version: 2,
+    ownerUserId: normalized,
+    hasCompletedOnboarding: true,
+    personalAccounts: [],
+    settings: { ...DEFAULT_SETTINGS },
+    savedFeedIds: [],
+  };
+}
 
 export interface KeyValueStore {
   getItem(key: string): Promise<string | null>;
@@ -29,6 +50,7 @@ export interface LoadWalletResult {
   state: PersistedWalletState;
   ok: boolean;
   error?: string;
+  stale?: boolean;
 }
 
 export interface SaveWalletResult {
@@ -46,11 +68,33 @@ export interface ManualAccountInput {
   category?: RewardAccount['category'];
 }
 
-export function sanitizePersistedState(raw: unknown): PersistedWalletState {
-  if (!raw || typeof raw !== 'object') {
-    return DEFAULT_PERSISTED_STATE;
+export interface SanitizedUserStateResult {
+  state: PersistedWalletState;
+  ownerMismatch: boolean;
+}
+
+export function sanitizeUserWalletState(
+  raw: unknown,
+  expectedUserId: string
+): SanitizedUserStateResult {
+  const normalizedOwner = normalizeOwnerUserId(expectedUserId);
+  if (!normalizedOwner) {
+    throw new Error('Expected user ID is required to sanitize wallet state.');
   }
+
+  const fallback = createDefaultUserWalletState(normalizedOwner);
+  if (!raw || typeof raw !== 'object') {
+    return { state: fallback, ownerMismatch: false };
+  }
+
   const obj = raw as Partial<PersistedWalletState>;
+  if (typeof obj.ownerUserId === 'string') {
+    const storedOwner = normalizeOwnerUserId(obj.ownerUserId);
+    if (!storedOwner || storedOwner !== normalizedOwner) {
+      return { state: fallback, ownerMismatch: true };
+    }
+  }
+
   const settingsObj = (obj.settings ?? {}) as Partial<AppSettings>;
 
   const personalAccounts: RewardAccount[] = Array.isArray(obj.personalAccounts)
@@ -63,35 +107,42 @@ export function sanitizePersistedState(raw: unknown): PersistedWalletState {
               typeof acc.programName === 'string' &&
               typeof acc.balance === 'number' &&
               Number.isFinite(acc.balance) &&
-              typeof acc.unit === 'string'
+              typeof acc.unit === 'string' &&
+              acc.source === 'manual'
           )
       )
     : [];
 
   return {
-    version: 1,
-    hasCompletedOnboarding: Boolean(obj.hasCompletedOnboarding),
-    walletMode: obj.walletMode === 'demo' ? 'demo' : 'personal',
-    personalAccounts,
-    settings: {
-      theme:
-        settingsObj.theme === 'dark' || settingsObj.theme === 'light' || settingsObj.theme === 'system'
-          ? settingsObj.theme
-          : DEFAULT_SETTINGS.theme,
-      hideBalances: Boolean(settingsObj.hideBalances),
-      expiryReminders:
-        typeof settingsObj.expiryReminders === 'boolean'
-          ? settingsObj.expiryReminders
-          : DEFAULT_SETTINGS.expiryReminders,
-      syncIssues:
-        typeof settingsObj.syncIssues === 'boolean'
-          ? settingsObj.syncIssues
-          : DEFAULT_SETTINGS.syncIssues,
-      monthlySummary: Boolean(settingsObj.monthlySummary),
+    ownerMismatch: false,
+    state: {
+      version: 2,
+      ownerUserId: normalizedOwner,
+      hasCompletedOnboarding:
+        typeof obj.hasCompletedOnboarding === 'boolean' ? obj.hasCompletedOnboarding : true,
+      personalAccounts,
+      settings: {
+        theme:
+          settingsObj.theme === 'dark' ||
+          settingsObj.theme === 'light' ||
+          settingsObj.theme === 'system'
+            ? settingsObj.theme
+            : DEFAULT_SETTINGS.theme,
+        hideBalances: Boolean(settingsObj.hideBalances),
+        expiryReminders:
+          typeof settingsObj.expiryReminders === 'boolean'
+            ? settingsObj.expiryReminders
+            : DEFAULT_SETTINGS.expiryReminders,
+        syncIssues:
+          typeof settingsObj.syncIssues === 'boolean'
+            ? settingsObj.syncIssues
+            : DEFAULT_SETTINGS.syncIssues,
+        monthlySummary: Boolean(settingsObj.monthlySummary),
+      },
+      savedFeedIds: Array.isArray(obj.savedFeedIds)
+        ? obj.savedFeedIds.filter((id): id is string => typeof id === 'string')
+        : [],
     },
-    savedFeedIds: Array.isArray(obj.savedFeedIds)
-      ? obj.savedFeedIds.filter((id): id is string => typeof id === 'string')
-      : DEFAULT_PERSISTED_STATE.savedFeedIds,
   };
 }
 
@@ -100,29 +151,76 @@ function toErrorMessage(error: unknown): string {
   return 'Storage unavailable';
 }
 
-export async function loadWalletStateWithStore(store: KeyValueStore): Promise<LoadWalletResult> {
+export async function loadUserWalletStateWithStore(
+  userId: string,
+  store: KeyValueStore
+): Promise<LoadWalletResult> {
+  const normalizedUserId = normalizeOwnerUserId(userId);
+  if (!normalizedUserId) {
+    return {
+      state: {
+        version: 2,
+        ownerUserId: '',
+        hasCompletedOnboarding: false,
+        personalAccounts: [],
+        settings: { ...DEFAULT_SETTINGS },
+        savedFeedIds: [],
+      },
+      ok: false,
+      error: 'Missing authenticated user ID.',
+    };
+  }
+
+  const fallback = createDefaultUserWalletState(normalizedUserId);
   try {
-    const raw = await store.getItem(STORAGE_KEY);
+    const key = getUserWalletStorageKey(normalizedUserId);
+    const raw = await store.getItem(key);
     if (!raw) {
-      return { state: DEFAULT_PERSISTED_STATE, ok: true };
+      return { state: fallback, ok: true };
     }
     const parsed: unknown = JSON.parse(raw);
-    return { state: sanitizePersistedState(parsed), ok: true };
+    const sanitized = sanitizeUserWalletState(parsed, normalizedUserId);
+    if (sanitized.ownerMismatch) {
+      return {
+        state: fallback,
+        ok: false,
+        error: 'Saved wallet belongs to a different account.',
+      };
+    }
+    return { state: sanitized.state, ok: true };
   } catch (error) {
     return {
-      state: DEFAULT_PERSISTED_STATE,
+      state: fallback,
       ok: false,
       error: toErrorMessage(error),
     };
   }
 }
 
-export async function saveWalletStateWithStore(
+export async function saveUserWalletStateWithStore(
+  userId: string,
   state: PersistedWalletState,
   store: KeyValueStore
 ): Promise<SaveWalletResult> {
+  const normalizedUserId = normalizeOwnerUserId(userId);
+  const stateOwner = normalizeOwnerUserId(state.ownerUserId);
+  if (!normalizedUserId || !stateOwner || normalizedUserId !== stateOwner) {
+    return {
+      ok: false,
+      error: 'Refusing to write wallet state without matching owner identity.',
+    };
+  }
+
+  const sanitizedState: PersistedWalletState = {
+    ...state,
+    version: 2,
+    ownerUserId: normalizedUserId,
+    personalAccounts: state.personalAccounts.filter((acc) => acc.source === 'manual'),
+  };
+
   try {
-    await store.setItem(STORAGE_KEY, JSON.stringify(state));
+    const key = getUserWalletStorageKey(normalizedUserId);
+    await store.setItem(key, JSON.stringify(sanitizedState));
     return { ok: true };
   } catch (error) {
     return {
@@ -132,18 +230,39 @@ export async function saveWalletStateWithStore(
   }
 }
 
-export function createPersistenceQueue(
+export function createScopedPersistenceQueue(
   store: KeyValueStore,
   onError?: (error: string | null) => void
 ) {
   let pending: Promise<SaveWalletResult> = Promise.resolve({ ok: true });
 
   return {
-    enqueue(state: PersistedWalletState): Promise<SaveWalletResult> {
+    enqueue(userId: string, state: PersistedWalletState): Promise<SaveWalletResult> {
+      const normalizedUserId = normalizeOwnerUserId(userId);
+      const stateOwner = normalizeOwnerUserId(state.ownerUserId);
+      if (!normalizedUserId || !stateOwner || normalizedUserId !== stateOwner) {
+        const failure: SaveWalletResult = {
+          ok: false,
+          error: 'Refusing to queue write for mismatched wallet owner.',
+        };
+        if (onError) {
+          onError(failure.error ?? null);
+        }
+        return Promise.resolve(failure);
+      }
+
+      const snapshot: PersistedWalletState = {
+        ...state,
+        ownerUserId: normalizedUserId,
+        personalAccounts: [...state.personalAccounts],
+        settings: { ...state.settings },
+        savedFeedIds: [...state.savedFeedIds],
+      };
+
       pending = pending
         .catch((): SaveWalletResult => ({ ok: true }))
         .then(async () => {
-          const result = await saveWalletStateWithStore(state, store);
+          const result = await saveUserWalletStateWithStore(normalizedUserId, snapshot, store);
           if (onError) {
             onError(result.ok ? null : (result.error ?? 'Could not save changes locally.'));
           }
@@ -187,6 +306,8 @@ export function upsertPersonalAccount(
         unit: draft.unit,
         expiryDate: draft.expiryDate,
         expiryConfirmed: Boolean(draft.expiryDate),
+        source: 'manual',
+        syncStatus: 'manual',
         statusText: 'Manual · Updated locally',
         updatedAt: nowIso,
         history,
@@ -249,7 +370,6 @@ export function applySaveManualAccount(
     nextState: {
       ...prevState,
       hasCompletedOnboarding: true,
-      walletMode: 'personal',
       personalAccounts: result.accounts,
     },
     saved: result.saved,
@@ -258,4 +378,126 @@ export function applySaveManualAccount(
 
 export function deletePersonalAccount(accounts: RewardAccount[], accountId: string): RewardAccount[] {
   return accounts.filter((acc) => acc.id !== accountId);
+}
+
+export interface ScopedWalletSnapshot {
+  activeUserId: string | null;
+  hydratedUserId: string | null;
+  state: PersistedWalletState | null;
+}
+
+/**
+ * Coordinates fail-closed, race-safe hydration and owner-scoped writes across sign-in,
+ * sign-out, and account switches.
+ */
+export class ScopedWalletSessionCoordinator {
+  private activeUserId: string | null = null;
+  private hydratedUserId: string | null = null;
+  private hydrationSeq = 0;
+  private state: PersistedWalletState | null = null;
+  private readonly store: KeyValueStore;
+  private readonly queue: ReturnType<typeof createScopedPersistenceQueue>;
+
+  constructor(store: KeyValueStore, onWriteError?: (error: string | null) => void) {
+    this.store = store;
+    this.queue = createScopedPersistenceQueue(store, onWriteError);
+  }
+
+  getSnapshot(): ScopedWalletSnapshot {
+    return {
+      activeUserId: this.activeUserId,
+      hydratedUserId: this.hydratedUserId,
+      state: this.state,
+    };
+  }
+
+  setAuthenticatedUser(userId: string | null): { changed: boolean; snapshot: ScopedWalletSnapshot } {
+    const nextUserId = normalizeOwnerUserId(userId);
+    if (nextUserId === this.activeUserId) {
+      return { changed: false, snapshot: this.getSnapshot() };
+    }
+
+    this.hydrationSeq += 1;
+    this.activeUserId = nextUserId;
+    this.hydratedUserId = null;
+    this.state = nextUserId ? createDefaultUserWalletState(nextUserId) : null;
+
+    return { changed: true, snapshot: this.getSnapshot() };
+  }
+
+  async hydrateActiveUser(): Promise<LoadWalletResult & { snapshot: ScopedWalletSnapshot }> {
+    const seq = this.hydrationSeq;
+    const targetUserId = this.activeUserId;
+
+    if (!targetUserId) {
+      return {
+        state: {
+          version: 2,
+          ownerUserId: '',
+          hasCompletedOnboarding: false,
+          personalAccounts: [],
+          settings: { ...DEFAULT_SETTINGS },
+          savedFeedIds: [],
+        },
+        ok: false,
+        stale: true,
+        snapshot: this.getSnapshot(),
+      };
+    }
+
+    const result = await loadUserWalletStateWithStore(targetUserId, this.store);
+
+    if (seq !== this.hydrationSeq || this.activeUserId !== targetUserId) {
+      return {
+        ...result,
+        ok: false,
+        stale: true,
+        snapshot: this.getSnapshot(),
+      };
+    }
+
+    this.state = result.state;
+    this.hydratedUserId = targetUserId;
+
+    return {
+      ...result,
+      stale: false,
+      snapshot: this.getSnapshot(),
+    };
+  }
+
+  commitForActiveUser(
+    expectedUserId: string | null,
+    updater: (prev: PersistedWalletState) => PersistedWalletState
+  ): { ok: true; state: PersistedWalletState; writePromise: Promise<SaveWalletResult> } | { ok: false; error: string } {
+    const normalizedExpected = normalizeOwnerUserId(expectedUserId);
+    if (
+      !this.activeUserId ||
+      !normalizedExpected ||
+      this.activeUserId !== normalizedExpected ||
+      this.hydratedUserId !== this.activeUserId ||
+      !this.state ||
+      this.state.ownerUserId !== this.activeUserId
+    ) {
+      return {
+        ok: false,
+        error: 'Wallet is not ready for the active authenticated user.',
+      };
+    }
+
+    const nextRaw = updater(this.state);
+    const nextState: PersistedWalletState = {
+      ...nextRaw,
+      version: 2,
+      ownerUserId: this.activeUserId,
+    };
+
+    this.state = nextState;
+    const writePromise = this.queue.enqueue(this.activeUserId, nextState);
+    return { ok: true, state: nextState, writePromise };
+  }
+
+  flushWrites(): Promise<SaveWalletResult> {
+    return this.queue.flush();
+  }
 }

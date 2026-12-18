@@ -1,10 +1,18 @@
 import React from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND_HEADER_ICON, GOOGLE_MARK_ICON, WING_HERO_IMAGE } from '../data/assets';
 import { ProviderMark } from '../components/ProviderMark';
-import { ArrowRightIcon, CompassIcon, ShieldCheckIcon } from '../components/Icons';
+import { CompassIcon, ShieldCheckIcon } from '../components/Icons';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { ProviderId } from '../types/wallet';
@@ -20,7 +28,20 @@ const FEATURED_PROVIDERS: Exclude<ProviderId, 'custom'>[] = [
 
 export function WelcomeScreen() {
   const insets = useSafeAreaInsets();
-  const { palette, enterPersonalWallet, enterDemoPortfolio, personalAccounts } = useWallet();
+  const {
+    palette,
+    enterGuestMode,
+    authUser,
+    authBusy,
+    authError,
+    clearAuthError,
+    signInWithGoogle,
+  } = useWallet();
+
+  const handleExploreAsGuest = () => {
+    clearAuthError();
+    enterGuestMode();
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: palette.bg }]}>
@@ -55,7 +76,7 @@ export function WelcomeScreen() {
               <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
               <Text style={styles.brandText}>LibreMiles</Text>
               <View style={styles.guestPill}>
-                <Text style={styles.guestPillText}>GUEST</Text>
+                <Text style={styles.guestPillText}>SIGN IN</Text>
               </View>
             </View>
           </View>
@@ -87,71 +108,66 @@ export function WelcomeScreen() {
               Sign in to your wallet
             </Text>
             <Text style={[styles.introText, { color: palette.dim }]}>
-              See your miles, points and expiry dates together. Start with a manual balance or
-              explore the sample portfolio.
+              Sign in with Google to see your miles, points and expiry dates together.
             </Text>
 
             <Pressable
-              onPress={enterPersonalWallet}
+              onPress={() => {
+                void signInWithGoogle();
+              }}
+              disabled={authBusy}
               accessibilityRole="button"
-              accessibilityLabel="Continue with Google (test entry)"
+              accessibilityLabel="Continue with Google"
+              accessibilityState={{ disabled: authBusy, busy: authBusy }}
               style={({ pressed }) => [
                 styles.googleBtn,
-                pressed && { opacity: 0.88, transform: [{ scale: 0.99 }] },
+                authBusy && { opacity: 0.72 },
+                !authBusy && pressed && { opacity: 0.88, transform: [{ scale: 0.99 }] },
               ]}
             >
-              <Image source={GOOGLE_MARK_ICON} style={styles.googleIcon} resizeMode="contain" />
-              <Text style={styles.googleBtnText}>Continue with Google</Text>
-            </Pressable>
-
-            <Text style={[styles.testEntryNote, { color: palette.dim }]}>
-              Test entry · Opens your local personal wallet without collecting credentials or
-              accessing a Google account.
-            </Text>
-
-            <Pressable
-              onPress={enterPersonalWallet}
-              accessibilityRole="button"
-              accessibilityLabel={
-                personalAccounts.length > 0 ? 'Open personal wallet' : 'Continue as guest'
-              }
-              style={({ pressed }) => [
-                styles.primaryBtn,
-                { backgroundColor: palette.accentButton },
-                pressed && { opacity: 0.88, transform: [{ scale: 0.99 }] },
-              ]}
-            >
-              <Text style={[styles.primaryBtnText, { color: palette.accentButtonText }]}>
-                {personalAccounts.length > 0 ? 'Open personal wallet' : 'Continue as guest'}
+              {authBusy ? (
+                <ActivityIndicator size="small" color="#1F1F1F" />
+              ) : (
+                <Image source={GOOGLE_MARK_ICON} style={styles.googleIcon} resizeMode="contain" />
+              )}
+              <Text style={styles.googleBtnText}>
+                {authBusy ? 'Signing in with Google…' : 'Continue with Google'}
               </Text>
-              <ArrowRightIcon color={palette.accentButtonText} size={17} />
             </Pressable>
 
-            <Pressable
-              onPress={enterDemoPortfolio}
-              accessibilityRole="button"
-              accessibilityLabel="Explore demo portfolio"
-              style={({ pressed }) => [
-                styles.secondaryBtn,
-                {
-                  backgroundColor: palette.tint,
-                  borderColor: palette.border,
-                },
-                pressed && { opacity: 0.85 },
-              ]}
-            >
-              <Text style={[styles.secondaryBtnText, { color: palette.accent }]}>
-                Explore demo portfolio
-              </Text>
-              <CompassIcon color={palette.accent} size={18} />
-            </Pressable>
+            {authError ? (
+              <View style={[styles.authErrorBox, { backgroundColor: palette.warningTint }]}>
+                <Text style={[styles.authErrorText, { color: palette.warning }]}>{authError}</Text>
+              </View>
+            ) : null}
+
+            {!authUser && (
+              <Pressable
+                onPress={handleExploreAsGuest}
+                disabled={authBusy}
+                accessibilityRole="button"
+                accessibilityLabel="Explore as guest"
+                accessibilityState={{ disabled: authBusy }}
+                style={({ pressed }) => [
+                  styles.secondaryBtn,
+                  { backgroundColor: palette.tint, borderColor: palette.border },
+                  authBusy && { opacity: 0.6 },
+                  !authBusy && pressed && { opacity: 0.85 },
+                ]}
+              >
+                <Text style={[styles.secondaryBtnText, { color: palette.accent }]}>
+                  Explore as guest
+                </Text>
+                <CompassIcon color={palette.accent} size={18} />
+              </Pressable>
+            )}
           </View>
 
           <View style={styles.noticeRow}>
             <ShieldCheckIcon color={palette.accent} size={18} />
             <Text style={[styles.noticeText, { color: palette.dim }]}>
-              Guest mode stores your manual accounts only on this device. Enter any provider
-              password or verification code only on the provider’s website.
+              Manual balances stay stored only on this device for your signed-in account. Enter
+              loyalty passwords only on each provider’s website.
             </Text>
           </View>
         </View>
@@ -288,6 +304,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,
+    marginBottom: 10,
   },
   googleIcon: {
     width: 20,
@@ -300,27 +317,17 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: -0.1,
   },
-  testEntryNote: {
-    fontSize: 12,
-    lineHeight: 17,
-    fontFamily: FONT_FAMILY.regular,
-    textAlign: 'center',
-    marginTop: 9,
-    marginBottom: 14,
-  },
-  primaryBtn: {
-    height: 48,
-    borderRadius: 24,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
+  authErrorBox: {
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     marginBottom: 10,
   },
-  primaryBtnText: {
-    fontSize: 15,
-    fontFamily: FONT_FAMILY.semiBold,
-    fontWeight: '600',
+  authErrorText: {
+    fontSize: 12.5,
+    lineHeight: 17.5,
+    fontFamily: FONT_FAMILY.medium,
+    textAlign: 'center',
   },
   secondaryBtn: {
     height: 48,

@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { BRAND_HEADER_ICON } from '../data/assets';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
+import { HeaderProfileButton } from './HeaderProfileButton';
 import { ChevronLeftIcon, PlusIcon } from './Icons';
 
 interface ContinuousHeaderProps {
@@ -17,6 +18,7 @@ interface ContinuousHeaderProps {
   rightActionLabel?: string;
   onRightActionPress?: () => void;
   compactBottom?: boolean;
+  seamlessSheet?: boolean;
 }
 
 export function ContinuousHeader({
@@ -30,14 +32,21 @@ export function ContinuousHeader({
   rightActionLabel,
   onRightActionPress,
   compactBottom = false,
+  seamlessSheet = false,
 }: ContinuousHeaderProps) {
-  const { palette, walletMode } = useWallet();
+  const { palette, isGuestMode } = useWallet();
+  const modeLabel = isGuestMode ? 'GUEST DEMO' : 'PERSONAL';
+  const canShowAdd = showAdd && !isGuestMode && Boolean(onAddPress);
 
   return (
     <View style={[styles.container, { paddingTop: topInset }]}>
       <LinearGradient
-        colors={[palette.skyTop, palette.skyBottom, palette.skyBottom, palette.bg]}
-        locations={[0, 0.54, 0.78, 1]}
+        colors={
+          seamlessSheet
+            ? [palette.skyTop, palette.skyBottom]
+            : [palette.skyTop, palette.skyBottom, palette.skyBottom, palette.bg]
+        }
+        locations={seamlessSheet ? [0, 1] : [0, 0.54, 0.78, 1]}
         style={StyleSheet.absoluteFill}
       />
 
@@ -58,7 +67,7 @@ export function ContinuousHeader({
             <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
             <Text style={styles.brandText}>LibreMiles</Text>
             <View style={styles.modePill}>
-              <Text style={styles.modeText}>{walletMode === 'demo' ? 'DEMO' : 'PERSONAL'}</Text>
+              <Text style={styles.modeText}>{modeLabel}</Text>
             </View>
           </View>
         )}
@@ -70,18 +79,23 @@ export function ContinuousHeader({
           </View>
         )}
 
-        {showAdd && onAddPress ? (
-          <Pressable
-            onPress={onAddPress}
-            accessibilityRole="button"
-            accessibilityLabel="Add account"
-            style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
-          >
-            <PlusIcon color="#FFFFFF" size={18} />
-          </Pressable>
-        ) : (
+        {onBack ? (
           <View style={styles.modePill}>
-            <Text style={styles.modeText}>{walletMode === 'demo' ? 'DEMO' : 'PERSONAL'}</Text>
+            <Text style={styles.modeText}>{modeLabel}</Text>
+          </View>
+        ) : (
+          <View style={styles.topRightActions}>
+            {canShowAdd && onAddPress ? (
+              <Pressable
+                onPress={onAddPress}
+                accessibilityRole="button"
+                accessibilityLabel="Add account"
+                style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
+              >
+                <PlusIcon color="#FFFFFF" size={18} />
+              </Pressable>
+            ) : null}
+            <HeaderProfileButton />
           </View>
         )}
       </View>
@@ -168,6 +182,11 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.bold,
     fontWeight: '700',
     letterSpacing: 0.65,
+  },
+  topRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   addButton: {
     width: 36,

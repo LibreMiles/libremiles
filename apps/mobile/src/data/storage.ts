@@ -2,36 +2,43 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { PersistedWalletState } from '../types/wallet';
 import {
   applySaveManualAccount,
-  createPersistenceQueue,
-  DEFAULT_PERSISTED_STATE,
+  createDefaultUserWalletState,
+  createScopedPersistenceQueue,
   DEFAULT_SETTINGS,
   deletePersonalAccount,
+  getUserWalletStorageKey,
   LoadWalletResult,
-  loadWalletStateWithStore,
+  loadUserWalletStateWithStore,
   ManualAccountInput,
   SaveWalletResult,
-  saveWalletStateWithStore,
+  saveUserWalletStateWithStore,
+  ScopedWalletSessionCoordinator,
   upsertPersonalAccount,
 } from './walletStore';
 
 export {
   applySaveManualAccount,
-  createPersistenceQueue,
-  DEFAULT_PERSISTED_STATE,
+  createDefaultUserWalletState,
+  createScopedPersistenceQueue,
   DEFAULT_SETTINGS,
   deletePersonalAccount,
+  getUserWalletStorageKey,
+  ScopedWalletSessionCoordinator,
   upsertPersonalAccount,
 };
 export type { LoadWalletResult, ManualAccountInput, SaveWalletResult };
 
-export async function loadWalletState(): Promise<LoadWalletResult> {
-  return loadWalletStateWithStore(AsyncStorage);
+export async function loadUserWalletState(userId: string): Promise<LoadWalletResult> {
+  return loadUserWalletStateWithStore(userId, AsyncStorage);
 }
 
-export async function saveWalletState(state: PersistedWalletState): Promise<SaveWalletResult> {
-  return saveWalletStateWithStore(state, AsyncStorage);
+export async function saveUserWalletState(
+  userId: string,
+  state: PersistedWalletState
+): Promise<SaveWalletResult> {
+  return saveUserWalletStateWithStore(userId, state, AsyncStorage);
 }
 
-export function createDevicePersistenceQueue(onError?: (error: string | null) => void) {
-  return createPersistenceQueue(AsyncStorage, onError);
+export function createDeviceWalletCoordinator(onError?: (error: string | null) => void) {
+  return new ScopedWalletSessionCoordinator(AsyncStorage, onError);
 }

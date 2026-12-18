@@ -20,7 +20,8 @@ const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 export function ExpiriesScreen() {
   const insets = useSafeAreaInsets();
-  const { palette, accounts, referenceToday, settings, setModal, setActiveTab } = useWallet();
+  const { palette, accounts, isGuestMode, exitGuestToSignIn, referenceToday, settings, setModal, setActiveTab } =
+    useWallet();
 
   const allExpiries = useMemo(
     () => extractExpiries(accounts, referenceToday),
@@ -82,8 +83,11 @@ export function ExpiriesScreen() {
       <ContinuousHeader
         topInset={insets.top}
         title="Expiries"
-        showAdd
+        subtitle={isGuestMode ? 'Sample expiry batches in guest preview' : undefined}
+        showAdd={!isGuestMode}
         onAddPress={() => setModal({ type: 'add' })}
+        rightActionLabel={isGuestMode ? 'Sign in' : undefined}
+        onRightActionPress={isGuestMode ? exitGuestToSignIn : undefined}
         compactBottom
       />
 
@@ -267,7 +271,7 @@ export function ExpiriesScreen() {
               <Text style={[styles.emptySub, { color: palette.dim }]}>
                 {selectedDayIso
                   ? 'Tap Show all or select a highlighted date on the calendar.'
-                  : 'Add an optional calendar expiry date when saving or editing any manual balance.'}
+                  : 'Add an optional calendar expiry date when editing any account.'}
               </Text>
             </View>
           ) : (

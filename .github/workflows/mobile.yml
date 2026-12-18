@@ -1,0 +1,45 @@
+name: Mobile
+
+on:
+  push:
+    branches: [main, develop]
+    paths: &mobile_paths
+      - apps/mobile/**
+      - Makefile
+      - .github/workflows/mobile.yml
+  pull_request:
+    paths: *mobile_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPO_NO_DOTENV: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: make mobile-install
+      - name: Check Expo dependency compatibility
+        working-directory: apps/mobile
+        run: npx --no-install expo install --check
+      - run: make mobile-typecheck
+      - run: make mobile-test-unit
+      - name: Bundle iOS, Android and web
+        working-directory: apps/mobile
+        run: npx --no-install expo export --platform ios --platform android --platform web --output-dir .expo/ci-export --max-workers 2

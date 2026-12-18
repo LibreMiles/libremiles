@@ -1,0 +1,41 @@
+name: Design
+
+on:
+  push:
+    branches: [main, develop]
+    paths: &design_paths
+      - design/**
+      - .github/workflows/design.yml
+  pull_request:
+    paths: *design_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: design-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: design
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: design/package-lock.json
+      - run: npm ci
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Check Stitch exports, gallery and demo flows
+        env:
+          CHROME_CHANNEL: chromium
+        run: npm test

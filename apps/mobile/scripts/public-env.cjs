@@ -1,0 +1,195 @@
+const fs = require('node:fs');
+const path = require('node:path');
+
+const PUBLIC_SUPABASE_ENV_KEYS = Object.freeze([
+  'EXPO_PUBLIC_SUPABASE_URL',
+  'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+]);
+
+function stripInlineComment(raw) {
+  let out = '';
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (ch === '#' && (i === 0 || /\s/.test(raw[i - 1]))) {
+      break;
+    }
+    out += ch;
+  }
+  return out.trim();
+}
+
+function parseDotEnvContent(content) {
+  const result = {};
+  if (!content) return result;
+
+  for (const rawLine of String(content).split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('#')) {
+      continue;
+    }
+
+    const line = trimmed.startsWith('export ') ? trimmed.slice(7).trimStart() : trimmed;
+    const eqIndex = line.indexOf('=');
+    if (eqIndex <= 0) {
+      continue;
+    }
+
+    const key = line.slice(0, eqIndex).trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
+      continue;
+    }
+
+    let rawValue = line.slice(eqIndex + 1).trim();
+    if (
+      (rawValue.startsWith('"') && rawValue.endsWith('"') && rawValue.length >= 2) ||
+      (rawValue.startsWith("'") && rawValue.endsWith("'") && rawValue.length >= 2)
+    ) {
+      rawValue = rawValue.slice(1, -1);
+    } else {
+      rawValue = stripInlineComment(rawValue);
+    }
+
+    result[key] = rawValue;
+  }
+
+  return result;
+}
+
+function inspectJwtRole(token) {
+  const parts = token.split('.');
+  if (parts.length !== 3 || !parts[1]) {
+    return null;
+  }
+  try {
+    const normalized = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+    const parsed = JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
+    return parsed && typeof parsed.role === 'string' ? parsed.role : null;
+  } catch {
+    return null;
+  }
+}
+
+function assertSafePublicEnvValue(key, value) {
+  if (/[\r\n\0]/.test(value)) {
+    throw new Error(`${key} contains unsupported control or newline characters.`);
+  }
+
+  if (key === 'EXPO_PUBLIC_SUPABASE_URL') {
+    if (!/^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/.*)?$/i.test(value)) {
+      throw new Error('EXPO_PUBLIC_SUPABASE_URL must be an https:// URL.');
+    }
+    return value.replace(/\/+$/, '');
+  }
+
+  if (key === 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY') {
+    if (value.startsWith('sb_secret_')) {
+      throw new Error('Refusing to bundle a Supabase secret key into the iOS app.');
+    }
+    if (value.startsWith('GOCSPX-')) {
+      throw new Error('Refusing to bundle a Google OAuth client secret into the iOS app.');
+    }
+    const role = inspectJwtRole(value);
+    if (role && role !== 'anon') {
+      throw new Error(`Refusing to bundle non-public Supabase key role "${role}" into the iOS app.`);
+    }
+  }
+
+  return value;
+}
+
+function formatDotEnvLine(key, value) {
+  if (/[\s#"'$`\\]/.test(value)) {
+    const escaped = value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    return `${key}="${escaped}"`;
+  }
+  return `${key}=${value}`;
+}
+
+function resolveSanitizedPublicSupabaseEnv({ sourceDir, env = process.env }) {
+  const fromFiles = {};
+  for (const filename of ['.env', '.env.local']) {
+    const filePath = path.join(sourceDir, filename);
+    if (!fs.existsSync(filePath)) continue;
+    const parsed = parseDotEnvContent(fs.readFileSync(filePath, 'utf8'));
+    for (const key of PUBLIC_SUPABASE_ENV_KEYS) {
+      if (typeof parsed[key] === 'string' && parsed[key].trim()) {
+        fromFiles[key] = parsed[key].trim();
+      }
+    }
+  }
+
+  const values = {};
+  const presentKeys = [];
+  const missingKeys = [];
+
+  for (const key of PUBLIC_SUPABASE_ENV_KEYS) {
+    const envOverride = env && typeof env[key] === 'string' ? env[key].trim() : '';
+    const raw = envOverride || fromFiles[key] || '';
+    if (!raw) {
+      missingKeys.push(key);
+      continue;
+    }
+    values[key] = assertSafePublicEnvValue(key, raw);
+    presentKeys.push(key);
+  }
+
+  return { values, presentKeys, missingKeys };
+}
+
+function buildSanitizedXcodeEnv(baseEnv, publicValues) {
+  const cleanEnv = {};
+  for (const [key, value] of Object.entries(baseEnv || {})) {
+    if (key.startsWith('EXPO_PUBLIC_') || key.startsWith('SUPABASE_')) {
+      continue;
+    }
+    if (typeof value === 'string') {
+      cleanEnv[key] = value;
+    }
+  }
+  for (const key of PUBLIC_SUPABASE_ENV_KEYS) {
+    if (typeof publicValues[key] === 'string' && publicValues[key]) {
+      cleanEnv[key] = publicValues[key];
+    }
+  }
+  return cleanEnv;
+}
+
+function stageSanitizedPublicEnv({ sourceDir, targetDir, env = process.env }) {
+  const { values, presentKeys, missingKeys } = resolveSanitizedPublicSupabaseEnv({
+    sourceDir,
+    env,
+  });
+
+  if (fs.existsSync(targetDir)) {
+    for (const entry of fs.readdirSync(targetDir)) {
+      if (/^\.env(\.|$)/.test(entry)) {
+        fs.rmSync(path.join(targetDir, entry), { force: true });
+      }
+    }
+  } else {
+    fs.mkdirSync(targetDir, { recursive: true });
+  }
+
+  const envFilePath = path.join(targetDir, '.env.local');
+  if (presentKeys.length > 0) {
+    const lines = presentKeys.map((key) => formatDotEnvLine(key, values[key]));
+    fs.writeFileSync(envFilePath, `${lines.join('\n')}\n`, { encoding: 'utf8', mode: 0o600 });
+  }
+
+  return {
+    envFilePath: presentKeys.length > 0 ? envFilePath : null,
+    presentKeys,
+    missingKeys,
+    xcodeEnv: buildSanitizedXcodeEnv(env, values),
+  };
+}
+
+module.exports = {
+  PUBLIC_SUPABASE_ENV_KEYS,
+  assertSafePublicEnvValue,
+  buildSanitizedXcodeEnv,
+  parseDotEnvContent,
+  resolveSanitizedPublicSupabaseEnv,
+  stageSanitizedPublicEnv,
+};

@@ -4,15 +4,15 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND_HEADER_ICON, WING_HERO_IMAGE } from '../data/assets';
 import { DEMO_PORTFOLIO_ESTIMATE } from '../data/fixtures';
+import { ContinuousHeader } from '../components/ContinuousHeader';
+import { HeaderProfileButton } from '../components/HeaderProfileButton';
 import {
   BadgeCheckIcon,
   CheckCircleIcon,
-  ChevronRightIcon,
   ClockIcon,
   FilterIcon,
   FlaskIcon,
   InfoIcon,
-  LinkIcon,
   PlusIcon,
   TrendingUpIcon,
 } from '../components/Icons';
@@ -22,7 +22,12 @@ import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { AccountCategory, RewardAccount } from '../types/wallet';
 import { formatDisplayDate, formatRelativeDays, getMonthChip } from '../utils/dates';
-import { formatBalance, getNextUpcomingExpiry, summarizeByUnit } from '../utils/format';
+import {
+  formatBalance,
+  formatPersonalGreeting,
+  getNextUpcomingExpiry,
+  summarizeByUnit,
+} from '../utils/format';
 
 type FilterOption = 'all' | AccountCategory;
 
@@ -30,20 +35,22 @@ export function WalletScreen() {
   const insets = useSafeAreaInsets();
   const {
     palette,
-    walletMode,
+    isGuestMode,
+    authUser,
     accounts,
     referenceToday,
     settings,
     setModal,
     setActiveTab,
-    switchWalletMode,
+    exitGuestToSignIn,
   } = useWallet();
 
   const [filter, setFilter] = useState<FilterOption>('all');
   const [showFilters, setShowFilters] = useState(false);
   const [showEstimateNote, setShowEstimateNote] = useState(false);
 
-  const isFirstRunEmpty = walletMode === 'personal' && accounts.length === 0;
+  const isFirstRunEmpty = !isGuestMode && accounts.length === 0;
+  const greeting = formatPersonalGreeting(authUser?.fullName);
 
   const filteredAccounts = useMemo(() => {
     if (filter === 'all') return accounts;
@@ -64,7 +71,7 @@ export function WalletScreen() {
         contentContainerStyle={styles.firstRunScroll}
         bounces={false}
       >
-        <View style={[styles.firstRunHero, { height: 356 + insets.top, paddingTop: insets.top }]}>
+        <View style={[styles.firstRunHero, { minHeight: 356 + insets.top, paddingTop: insets.top }]}>
           <Image
             source={WING_HERO_IMAGE}
             style={styles.firstRunImage}
@@ -84,13 +91,15 @@ export function WalletScreen() {
             <View style={styles.brandRow}>
               <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
               <Text style={styles.brandText}>LibreMiles</Text>
+              <View style={styles.modePill}>
+                <Text style={styles.modeText}>PERSONAL</Text>
+              </View>
             </View>
-            <View style={styles.modePill}>
-              <Text style={styles.modeText}>PERSONAL</Text>
-            </View>
+            <HeaderProfileButton />
           </View>
 
           <View style={styles.firstRunHeroText}>
+            <Text style={styles.firstRunGreeting}>{greeting}</Text>
             <Text style={styles.firstRunTitle}>Add your first rewards{'\n'}account</Text>
             <Text style={styles.firstRunSubtitle}>
               Keep your miles, points and expiry dates in one place.
@@ -101,65 +110,26 @@ export function WalletScreen() {
         <View style={[styles.firstRunSheet, { backgroundColor: palette.surface }]}>
           <Text style={[styles.emptyHeading, { color: palette.ink }]}>Your wallet is empty</Text>
           <Text style={[styles.emptyBody, { color: palette.dim }]}>
-            Connect a supported program to sync its balance, or enter your points yourself.
+            Choose a rewards program to check availability or keep a balance on this device.
           </Text>
 
           <View style={styles.emptyActions}>
             <Pressable
               onPress={() => setModal({ type: 'add' })}
               accessibilityRole="button"
-              accessibilityLabel="Connect a program"
+              accessibilityLabel="Add account"
               style={({ pressed }) => [
                 styles.emptyPrimaryBtn,
                 { backgroundColor: palette.accentButton },
                 pressed && { opacity: 0.88 },
               ]}
             >
-              <LinkIcon color={palette.accentButtonText} size={18} />
+              <PlusIcon color={palette.accentButtonText} size={18} />
               <Text style={[styles.emptyPrimaryText, { color: palette.accentButtonText }]}>
-                Connect a program
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => setModal({ type: 'manual' })}
-              accessibilityRole="button"
-              accessibilityLabel="Add manually"
-              style={({ pressed }) => [
-                styles.emptySecondaryBtn,
-                {
-                  backgroundColor: palette.surface,
-                  borderColor: palette.rule,
-                },
-                pressed && { opacity: 0.8 },
-              ]}
-            >
-              <PlusIcon color={palette.accent} size={18} />
-              <Text style={[styles.emptySecondaryText, { color: palette.accent }]}>
-                Add manually
+                Add account
               </Text>
             </Pressable>
           </View>
-
-          <Pressable
-            onPress={() => switchWalletMode('demo')}
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.demoSwitchCard,
-              { backgroundColor: palette.surfaceSoft, borderColor: palette.rule },
-              pressed && { opacity: 0.82 },
-            ]}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.demoSwitchTitle, { color: palette.ink }]}>
-                Want to preview a populated wallet?
-              </Text>
-              <Text style={[styles.demoSwitchSub, { color: palette.dim }]}>
-                Explore the 6-account demo portfolio without affecting your personal wallet.
-              </Text>
-            </View>
-            <ChevronRightIcon color={palette.accent} size={18} />
-          </Pressable>
         </View>
       </ScrollView>
     );
@@ -169,23 +139,65 @@ export function WalletScreen() {
     <ScrollView
       style={[styles.container, { backgroundColor: palette.bg }]}
       contentContainerStyle={styles.scrollContent}
+      bounces={false}
       showsVerticalScrollIndicator={false}
     >
-      <RouteMapHero
-        topInset={insets.top}
-        onAddPress={() => setModal({ type: 'add' })}
-        onModePress={() => setActiveTab('settings')}
-      />
+      {isGuestMode ? (
+        <RouteMapHero
+          topInset={insets.top}
+          onModePress={() => setModal({ type: 'profile' })}
+        />
+      ) : (
+        <ContinuousHeader
+          topInset={insets.top}
+          title={greeting}
+          subtitle="Personal wallet"
+          showAdd
+          onAddPress={() => setModal({ type: 'add' })}
+          seamlessSheet
+        />
+      )}
 
       <View style={[styles.sheet, { backgroundColor: palette.bg }]}>
-        {/* Grabber */}
-        <View style={styles.grabberWrap}>
-          <View style={[styles.grabber, { backgroundColor: palette.dim }]} />
-        </View>
+        {isGuestMode ? (
+          <View style={styles.grabberWrap}>
+            <View style={[styles.grabber, { backgroundColor: palette.dim }]} />
+          </View>
+        ) : (
+          <View style={styles.personalTopSpacer} />
+        )}
+
+        {isGuestMode && (
+          <View
+            style={[
+              styles.guestBanner,
+              { backgroundColor: palette.tint, borderColor: palette.border },
+            ]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.guestBannerTitle, { color: palette.accent }]}>
+                Guest preview · Read-only
+              </Text>
+              <Text style={[styles.guestBannerSub, { color: palette.dim }]}>
+                Sample balances only. Sign in to track your own accounts.
+              </Text>
+            </View>
+            <Pressable
+              onPress={exitGuestToSignIn}
+              accessibilityRole="button"
+              accessibilityLabel="Sign in"
+              style={[styles.guestSignInPill, { backgroundColor: palette.accentButton }]}
+            >
+              <Text style={[styles.guestSignInText, { color: palette.accentButtonText }]}>
+                Sign in
+              </Text>
+            </Pressable>
+          </View>
+        )}
 
         {/* Portfolio Summary Header */}
         <View style={styles.amountSection}>
-          {walletMode === 'demo' ? (
+          {isGuestMode ? (
             <>
               <View style={styles.amountHeaderRow}>
                 <View style={{ flex: 1 }}>
@@ -356,7 +368,7 @@ export function WalletScreen() {
           ) : (
             <View style={styles.noExpiryBody}>
               <Text style={[styles.noExpiryText, { color: palette.dim }]}>
-                None of your accounts have an expiry date yet. Edit any manual balance to add a
+                None of your accounts have an expiry date yet. Open an account to add an optional
                 calendar expiry date.
               </Text>
             </View>
@@ -887,9 +899,20 @@ const styles = StyleSheet.create({
     letterSpacing: 0.65,
   },
   firstRunHeroText: {
-    marginTop: 24,
+    marginTop: 18,
     paddingHorizontal: 20,
     zIndex: 2,
+  },
+  firstRunGreeting: {
+    color: '#A4FFDA',
+    fontSize: 15,
+    lineHeight: 20,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+    marginBottom: 6,
+    textShadowColor: 'rgba(3, 20, 46, 0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
   },
   firstRunTitle: {
     color: '#FFFFFF',
@@ -944,38 +967,40 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.semiBold,
     fontWeight: '600',
   },
-  emptySecondaryBtn: {
-    minHeight: 50,
-    borderRadius: 15,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
+  personalTopSpacer: {
+    height: 8,
   },
-  emptySecondaryText: {
-    fontSize: 14.5,
-    fontFamily: FONT_FAMILY.semiBold,
-    fontWeight: '600',
-  },
-  demoSwitchCard: {
-    marginTop: 24,
+  guestBanner: {
+    marginTop: 6,
+    marginBottom: 4,
     borderRadius: 16,
     borderWidth: 1,
-    padding: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
-  demoSwitchTitle: {
-    fontSize: 13.5,
+  guestBannerTitle: {
+    fontSize: 13,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+  },
+  guestBannerSub: {
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 2,
+  },
+  guestSignInPill: {
+    height: 34,
+    paddingHorizontal: 14,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guestSignInText: {
+    fontSize: 13,
     fontFamily: FONT_FAMILY.semiBold,
     fontWeight: '600',
-  },
-  demoSwitchSub: {
-    fontSize: 12.5,
-    lineHeight: 18,
-    marginTop: 3,
   },
 });

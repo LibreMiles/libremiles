@@ -1,4 +1,4 @@
-export type WalletMode = 'personal' | 'demo';
+export type SessionKind = 'signed_out' | 'guest' | 'authenticated';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
@@ -74,19 +74,34 @@ export interface AppSettings {
 }
 
 export interface PersistedWalletState {
-  version: 1;
+  version: 2;
+  ownerUserId: string;
   hasCompletedOnboarding: boolean;
-  walletMode: WalletMode;
   personalAccounts: RewardAccount[];
   settings: AppSettings;
   savedFeedIds: string[];
 }
 
+export interface AuthSessionUser {
+  id: string;
+  email: string | null;
+  fullName: string | null;
+  avatarUrl: string | null;
+  provider: 'google';
+}
+
 export type ActiveModalScreen =
   | { type: 'none' }
-  | { type: 'welcome' }
   | { type: 'add' }
-  | { type: 'manual'; accountId?: string; prefillProgram?: string; prefillProviderId?: ProviderId; prefillCategory?: AccountCategory; prefillUnit?: string }
+  | {
+      type: 'manual';
+      accountId?: string;
+      prefillProgram?: string;
+      prefillProviderId?: ProviderId;
+      prefillCategory?: AccountCategory;
+      prefillUnit?: string;
+    }
   | { type: 'details'; accountId: string }
+  | { type: 'profile' }
   | { type: 'article'; articleId: string }
   | { type: 'expiry-batch'; entryId: string };

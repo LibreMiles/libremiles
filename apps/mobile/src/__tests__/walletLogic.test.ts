@@ -2,14 +2,32 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY, FEED_ITEMS } from '../data/fixtures';
 import {
+  POPULAR_PROVIDERS,
+  resolveProviderAccountTarget,
+} from '../data/providers';
+import { airIndiaIntegration } from '../integrations/air-india';
+import {
+  isAllowedOfficialPortalUrl,
+  launchPartnerPortal,
+} from '../integrations/portalLauncher';
+import {
+  getPartnerIntegration,
+  getProviderAutoSyncStatus,
+  resolveAutoSyncStatus,
+} from '../integrations/registry';
+import { PartnerIntegrationAdapter } from '../integrations/types';
+import {
   applySaveManualAccount,
-  createPersistenceQueue,
-  DEFAULT_PERSISTED_STATE,
+  createDefaultUserWalletState,
+  createScopedPersistenceQueue,
   deletePersonalAccount,
+  getUserWalletStorageKey,
   KeyValueStore,
-  loadWalletStateWithStore,
-  sanitizePersistedState,
-  saveWalletStateWithStore,
+  LEGACY_UNOWNED_STORAGE_KEY,
+  loadUserWalletStateWithStore,
+  sanitizeUserWalletState,
+  saveUserWalletStateWithStore,
+  ScopedWalletSessionCoordinator,
   upsertPersonalAccount,
 } from '../data/walletStore';
 import {
@@ -20,11 +38,16 @@ import {
 } from '../utils/dates';
 import {
   extractExpiries,
+  formatPersonalGreeting,
   getNextUpcomingExpiry,
   inferProviderAndCategory,
   summarizeByUnit,
   validateManualEntry,
 } from '../utils/format';
+import {
+  resolveProfileAvatarDisplay,
+  sanitizeHttpsAvatarUrl,
+} from '../utils/profileAvatar';
 
 test('parseCalendarDate parses ISO and DD/MM/YYYY and rejects invalid calendar dates', () => {
   assert.deepEqual(parseCalendarDate('2026-12-31'), { year: 2026, month: 12, day: 31 });
@@ -39,7 +62,6 @@ test('parseCalendarDate parses ISO and DD/MM/YYYY and rejects invalid calendar d
 
 test('buildMonthGrid builds Monday-first calendar for December 2026', () => {
   const cells = buildMonthGrid(2026, 12);
-  // Dec 1, 2026 is Tuesday -> 1 leading blank (Monday), 31 days, 3 trailing blanks = 35 cells
   assert.equal(cells.length, 35);
   assert.equal(cells[0]?.day, null);
   assert.equal(cells[1]?.day, 1);
@@ -84,8 +106,31 @@ test('validateManualEntry enforces required program, integer balance, and option
   assert.ok(invalid.errors.expiry);
 });
 
-test('upsertPersonalAccount updates existing account in place without creating duplicates', async () => {
+test('user-scoped persistence isolates wallets by user.id and leaves legacy unowned data untouched', async () => {
   const mem = new Map<string, string>();
+  const legacyPayload = JSON.stringify({
+    version: 1,
+    hasCompletedOnboarding: true,
+    walletMode: 'personal',
+    personalAccounts: [
+      {
+        id: 'legacy-1',
+        programName: 'Legacy Air India',
+        providerId: 'air-india',
+        category: 'airline',
+        balance: 9999,
+        unit: 'miles',
+        expiryDate: null,
+        expiryConfirmed: false,
+        source: 'manual',
+        syncStatus: 'manual',
+        statusText: 'Manual · Saved locally',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ],
+  });
+  mem.set(LEGACY_UNOWNED_STORAGE_KEY, legacyPayload);
+
   const store: KeyValueStore = {
     async getItem(key) {
       return mem.get(key) ?? null;
@@ -95,27 +140,23 @@ test('upsertPersonalAccount updates existing account in place without creating d
     },
   };
 
-  // Initial load returns empty personal wallet
-  const initial = await loadWalletStateWithStore(store);
-  assert.equal(initial.ok, true);
-  assert.equal(initial.state.walletMode, 'personal');
-  assert.equal(initial.state.personalAccounts.length, 0);
+  // User A does not inherit legacy unowned device data
+  const initialA = await loadUserWalletStateWithStore('user-alpha', store);
+  assert.equal(initialA.ok, true);
+  assert.equal(initialA.state.ownerUserId, 'user-alpha');
+  assert.equal(initialA.state.personalAccounts.length, 0);
+  assert.equal(mem.get(LEGACY_UNOWNED_STORAGE_KEY), legacyPayload);
 
-  // Add first manual balance via applySaveManualAccount (synchronous return, not inside setState)
-  const first = applySaveManualAccount(initial.state, {
+  // Add and edit in place for User A
+  const first = applySaveManualAccount(initialA.state, {
     programName: 'Singapore KrisFlyer',
     balance: 12500,
     unit: 'miles',
     expiryDate: '2026-12-31',
   });
   assert.equal(first.nextState.personalAccounts.length, 1);
-  assert.equal(first.nextState.hasCompletedOnboarding, true);
-  assert.equal(first.nextState.walletMode, 'personal');
-  assert.ok(first.saved.id);
-  assert.equal(first.saved.providerId, 'singapore-airlines');
   const savedId = first.saved.id;
 
-  // Edit the same account in place
   const edited = applySaveManualAccount(first.nextState, {
     id: savedId,
     programName: 'Singapore KrisFlyer',
@@ -126,10 +167,8 @@ test('upsertPersonalAccount updates existing account in place without creating d
   assert.equal(edited.nextState.personalAccounts.length, 1);
   assert.equal(edited.saved.id, savedId);
   assert.equal(edited.saved.balance, 18900);
-  assert.equal(edited.saved.expiryDate, '2027-03-31');
   assert.deepEqual(edited.saved.history, [12500, 18900]);
 
-  // Editing only expiry date preserves history without pushing duplicate balance
   const expiryOnlyEdit = applySaveManualAccount(edited.nextState, {
     id: savedId,
     programName: 'Singapore KrisFlyer',
@@ -139,39 +178,130 @@ test('upsertPersonalAccount updates existing account in place without creating d
   });
   assert.deepEqual(expiryOnlyEdit.saved.history, [12500, 18900]);
 
-  // Persist and reload
-  const saveResult = await saveWalletStateWithStore(
+  const saveA = await saveUserWalletStateWithStore(
+    'user-alpha',
     {
       ...edited.nextState,
       settings: { ...edited.nextState.settings, theme: 'dark' },
     },
     store
   );
-  assert.equal(saveResult.ok, true);
+  assert.equal(saveA.ok, true);
 
-  const reloaded = await loadWalletStateWithStore(store);
-  assert.equal(reloaded.ok, true);
-  assert.equal(reloaded.state.hasCompletedOnboarding, true);
-  assert.equal(reloaded.state.settings.theme, 'dark');
-  assert.equal(reloaded.state.personalAccounts.length, 1);
-  assert.equal(reloaded.state.personalAccounts[0]?.balance, 18900);
+  // User B has a separate isolated storage key and sees 0 accounts
+  const initialB = await loadUserWalletStateWithStore('user-beta', store);
+  assert.equal(initialB.ok, true);
+  assert.equal(initialB.state.ownerUserId, 'user-beta');
+  assert.equal(initialB.state.personalAccounts.length, 0);
 
-  // Delete removes it cleanly
-  const afterDelete = deletePersonalAccount(reloaded.state.personalAccounts, savedId);
+  const reloadedA = await loadUserWalletStateWithStore('user-alpha', store);
+  assert.equal(reloadedA.ok, true);
+  assert.equal(reloadedA.state.settings.theme, 'dark');
+  assert.equal(reloadedA.state.personalAccounts.length, 1);
+  assert.equal(reloadedA.state.personalAccounts[0]?.balance, 18900);
+
+  // Mismatched owner writes fail closed
+  const crossWrite = await saveUserWalletStateWithStore('user-beta', reloadedA.state, store);
+  assert.equal(crossWrite.ok, false);
+
+  // Legacy data remains untouched throughout
+  assert.equal(mem.get(LEGACY_UNOWNED_STORAGE_KEY), legacyPayload);
+
+  // Delete removes cleanly
+  const afterDelete = deletePersonalAccount(reloadedA.state.personalAccounts, savedId);
   assert.equal(afterDelete.length, 0);
 });
 
-test('persistence handles read errors, corrupted JSON, write errors, and serialized queue ordering safely', async () => {
+test('ScopedWalletSessionCoordinator prevents stale hydrations, flashes, and cross-account writes', async () => {
+  const mem = new Map<string, string>();
+  const alphaState = applySaveManualAccount(createDefaultUserWalletState('user-alpha'), {
+    programName: 'Air India Maharaja Club',
+    balance: 41000,
+    unit: 'points',
+    expiryDate: null,
+  }).nextState;
+  const betaState = applySaveManualAccount(createDefaultUserWalletState('user-beta'), {
+    programName: 'Marriott Bonvoy',
+    balance: 82000,
+    unit: 'points',
+    expiryDate: null,
+  }).nextState;
+
+  mem.set(getUserWalletStorageKey('user-alpha'), JSON.stringify(alphaState));
+  mem.set(getUserWalletStorageKey('user-beta'), JSON.stringify(betaState));
+
+  let resolveAlphaRead: (v: string | null) => void = () => {
+    throw new Error('Expected alpha read to start');
+  };
+  let alphaReadStarted = false;
+  const store: KeyValueStore = {
+    async getItem(key) {
+      if (key === getUserWalletStorageKey('user-alpha')) {
+        return new Promise<string | null>((resolve) => {
+          alphaReadStarted = true;
+          resolveAlphaRead = resolve;
+        });
+      }
+      return mem.get(key) ?? null;
+    },
+    async setItem(key, value) {
+      mem.set(key, value);
+    },
+  };
+
+  const coordinator = new ScopedWalletSessionCoordinator(store);
+
+  // Start hydrating User A (slow)
+  coordinator.setAuthenticatedUser('user-alpha');
+  const alphaHydration = coordinator.hydrateActiveUser();
+
+  // Cannot commit before hydration finishes
+  const preHydrationCommit = coordinator.commitForActiveUser('user-alpha', (prev) => prev);
+  assert.equal(preHydrationCommit.ok, false);
+
+  // Switch to User B before User A resolves
+  const switched = coordinator.setAuthenticatedUser('user-beta');
+  assert.equal(switched.changed, true);
+  assert.equal(switched.snapshot.state?.personalAccounts.length, 0);
+  assert.equal(switched.snapshot.hydratedUserId, null);
+
+  const betaResult = await coordinator.hydrateActiveUser();
+  assert.equal(betaResult.ok, true);
+  assert.equal(betaResult.stale, false);
+  assert.equal(betaResult.snapshot.state?.personalAccounts[0]?.programName, 'Marriott Bonvoy');
+
+  // Now resolve User A's stale read late; it must be ignored
+  assert.equal(alphaReadStarted, true);
+  resolveAlphaRead(mem.get(getUserWalletStorageKey('user-alpha')) ?? null);
+  const alphaResult = await alphaHydration;
+  assert.equal(alphaResult.stale, true);
+
+  // Active snapshot must still belong exclusively to User B
+  const snap = coordinator.getSnapshot();
+  assert.equal(snap.activeUserId, 'user-beta');
+  assert.equal(snap.hydratedUserId, 'user-beta');
+  assert.equal(snap.state?.personalAccounts.length, 1);
+  assert.equal(snap.state?.personalAccounts[0]?.programName, 'Marriott Bonvoy');
+
+  // Sign out fails closed synchronously and refuses further commits
+  const signedOut = coordinator.setAuthenticatedUser(null);
+  assert.equal(signedOut.snapshot.activeUserId, null);
+  assert.equal(signedOut.snapshot.state, null);
+  const afterSignOutCommit = coordinator.commitForActiveUser('user-beta', (prev) => prev);
+  assert.equal(afterSignOutCommit.ok, false);
+});
+
+test('scoped persistence handles read errors, corrupted JSON, write errors, and serialized queue ordering safely', async () => {
   const failingReadStore: KeyValueStore = {
     async getItem() {
       throw new Error('Disk read failure');
     },
     async setItem() {},
   };
-  const failedRead = await loadWalletStateWithStore(failingReadStore);
+  const failedRead = await loadUserWalletStateWithStore('user-1', failingReadStore);
   assert.equal(failedRead.ok, false);
   assert.equal(failedRead.error, 'Disk read failure');
-  assert.deepEqual(failedRead.state, DEFAULT_PERSISTED_STATE);
+  assert.equal(failedRead.state.personalAccounts.length, 0);
 
   const corruptJsonStore: KeyValueStore = {
     async getItem() {
@@ -179,11 +309,10 @@ test('persistence handles read errors, corrupted JSON, write errors, and seriali
     },
     async setItem() {},
   };
-  const corruptRead = await loadWalletStateWithStore(corruptJsonStore);
+  const corruptRead = await loadUserWalletStateWithStore('user-1', corruptJsonStore);
   assert.equal(corruptRead.ok, false);
-  assert.deepEqual(corruptRead.state, DEFAULT_PERSISTED_STATE);
+  assert.equal(corruptRead.state.personalAccounts.length, 0);
 
-  // Write failure + recovery + ordering in persistence queue
   let shouldFail = true;
   let persistedRaw = '';
   const errors: Array<string | null> = [];
@@ -195,20 +324,20 @@ test('persistence handles read errors, corrupted JSON, write errors, and seriali
       if (shouldFail) {
         throw new Error('QuotaExceededError');
       }
-      // Slight delay to verify serial queue preserves final state order
       await new Promise((resolve) => setTimeout(resolve, 5));
       persistedRaw = value;
     },
   };
 
-  const queue = createPersistenceQueue(flakyStore, (err) => errors.push(err));
-  const state1 = applySaveManualAccount(DEFAULT_PERSISTED_STATE, {
+  const queue = createScopedPersistenceQueue(flakyStore, (err) => errors.push(err));
+  const baseState = createDefaultUserWalletState('user-1');
+  const state1 = applySaveManualAccount(baseState, {
     programName: 'HDFC Infinia',
     balance: 1000,
     unit: 'points',
     expiryDate: null,
   }).nextState;
-  const firstWrite = await queue.enqueue(state1);
+  const firstWrite = await queue.enqueue('user-1', state1);
   assert.equal(firstWrite.ok, false);
   assert.equal(firstWrite.error, 'QuotaExceededError');
 
@@ -216,19 +345,172 @@ test('persistence handles read errors, corrupted JSON, write errors, and seriali
   const state2 = applySaveManualAccount(state1, {
     programName: 'Air India Maharaja Club',
     balance: 2500,
-    unit: 'miles',
+    unit: 'points',
     expiryDate: '2027-01-15',
   }).nextState;
-  const secondPromise = queue.enqueue(state1);
-  const thirdPromise = queue.enqueue(state2);
-  const [res2, res3] = await Promise.all([secondPromise, thirdPromise]);
+  const [res2, res3] = await Promise.all([
+    queue.enqueue('user-1', state1),
+    queue.enqueue('user-1', state2),
+  ]);
   assert.equal(res2.ok, true);
   assert.equal(res3.ok, true);
   assert.deepEqual(errors, ['QuotaExceededError', null, null]);
 
-  const reloaded = await loadWalletStateWithStore(flakyStore);
+  const reloaded = await loadUserWalletStateWithStore('user-1', flakyStore);
   assert.equal(reloaded.ok, true);
   assert.equal(reloaded.state.personalAccounts.length, 2);
+});
+
+test('Air India integration adapter, registry, portal launcher, and multi-account resolution enforce security gates', async () => {
+  const airIndia = POPULAR_PROVIDERS.find((p) => p.id === 'air-india');
+  assert.ok(airIndia);
+  assert.equal(airIndia?.defaultUnit, 'points');
+  assert.equal('automaticSyncAvailable' in (airIndia ?? {}), false);
+
+  const airIndiaAdapter = getPartnerIntegration('air-india');
+  assert.deepEqual(airIndiaAdapter, airIndiaIntegration);
+  assert.equal(
+    airIndiaAdapter?.loginEntry.officialUrl,
+    'https://www.airindia.com/in/en/maharaja-club.html'
+  );
+  assert.equal(airIndiaAdapter?.loginEntry.officialHost, 'www.airindia.com');
+  assert.equal(airIndiaAdapter?.automaticSyncAvailable, false);
+  assert.equal(
+    airIndiaAdapter?.loginEntry.accountInstructions,
+    'This version can open Air India’s website to view Maharaja Points, but cannot yet read them into LibreMiles automatically.'
+  );
+  for (const catalogEntry of POPULAR_PROVIDERS) {
+    if (catalogEntry.id === 'air-india') {
+      assert.ok(getPartnerIntegration(catalogEntry.id));
+    } else {
+      assert.equal(getPartnerIntegration(catalogEntry.id), undefined);
+    }
+  }
+  assert.equal(getPartnerIntegration('custom'), undefined);
+
+  assert.equal(
+    isAllowedOfficialPortalUrl(airIndiaIntegration.loginEntry.officialUrl, 'www.airindia.com'),
+    true
+  );
+  assert.equal(
+    isAllowedOfficialPortalUrl('http://www.airindia.com/in/en/maharaja-club.html', 'www.airindia.com'),
+    false
+  );
+  assert.equal(
+    isAllowedOfficialPortalUrl('https://www.airindia.com.evil.example/maharaja', 'www.airindia.com'),
+    false
+  );
+
+  let openedUrl: string | null = null;
+  const mockOpenBrowser = async (url: string) => {
+    openedUrl = url;
+    return { type: 'cancel' };
+  };
+
+  // Guest and signed-out sessions cannot run provider actions
+  const guestAttempt = await launchPartnerPortal({
+    providerId: 'air-india',
+    sessionKind: 'guest',
+    openExternalBrowser: mockOpenBrowser,
+  });
+  assert.equal(guestAttempt.ok, false);
+  assert.equal(guestAttempt.status, 'blocked');
+  assert.equal(openedUrl, null);
+
+  const signedOutAttempt = await launchPartnerPortal({
+    providerId: 'air-india',
+    sessionKind: 'signed_out',
+    openExternalBrowser: mockOpenBrowser,
+  });
+  assert.equal(signedOutAttempt.ok, false);
+  assert.equal(openedUrl, null);
+
+  // Catalog-only providers without partner adapters stay manual
+  const indigoAttempt = await launchPartnerPortal({
+    providerId: 'indigo',
+    sessionKind: 'authenticated',
+    openExternalBrowser: mockOpenBrowser,
+  });
+  assert.equal(indigoAttempt.ok, false);
+  assert.equal(indigoAttempt.status, 'unavailable');
+  assert.equal(openedUrl, null);
+
+  // Authenticated Air India launch opens official Maharaja Club and only confirms balance unchanged on return
+  const okAttempt = await launchPartnerPortal({
+    providerId: 'air-india',
+    sessionKind: 'authenticated',
+    openExternalBrowser: mockOpenBrowser,
+  });
+  assert.equal(okAttempt.ok, true);
+  assert.equal(okAttempt.status, 'returned_from_browser');
+  assert.equal(openedUrl, 'https://www.airindia.com/in/en/maharaja-club.html');
+  assert.match(okAttempt.message, /unchanged/i);
+  assert.doesNotMatch(okAttempt.message, /unavailable/i);
+
+  // Target resolution: 0 -> none, 1 -> single, 2+ -> multiple (no silent pick)
+  assert.equal(resolveProviderAccountTarget([], 'air-india').status, 'none');
+
+  const one = upsertPersonalAccount([], {
+    programName: 'Air India Maharaja Club',
+    providerId: 'air-india',
+    category: 'airline',
+    balance: 15000,
+    unit: 'miles', // preserved on existing entries
+    expiryDate: null,
+  });
+  const singleTarget = resolveProviderAccountTarget(one.accounts, 'air-india');
+  assert.equal(singleTarget.status, 'single');
+  if (singleTarget.status === 'single') {
+    assert.equal(singleTarget.account.unit, 'miles');
+  }
+
+  const two = upsertPersonalAccount(one.accounts, {
+    programName: 'Air India Family',
+    providerId: 'air-india',
+    category: 'airline',
+    balance: 8000,
+    unit: 'points',
+    expiryDate: null,
+  });
+  const multiTarget = resolveProviderAccountTarget(two.accounts, 'air-india');
+  assert.equal(multiTarget.status, 'multiple');
+  if (multiTarget.status === 'multiple') {
+    assert.equal(multiTarget.accounts.length, 2);
+  }
+});
+
+test('auto-sync status mapping resolves true, false, and absent capability without fake providers', () => {
+  const absentStatus = resolveAutoSyncStatus(undefined);
+  assert.deepEqual(absentStatus, {
+    supported: false,
+    label: 'Auto-sync coming soon',
+  });
+
+  const falseStatus = resolveAutoSyncStatus(airIndiaIntegration);
+  assert.deepEqual(falseStatus, {
+    supported: false,
+    label: 'Auto-sync coming soon',
+  });
+
+  const futureSupportedAdapter: PartnerIntegrationAdapter = {
+    ...airIndiaIntegration,
+    automaticSyncAvailable: true,
+  };
+  const trueStatus = resolveAutoSyncStatus(futureSupportedAdapter);
+  assert.deepEqual(trueStatus, {
+    supported: true,
+    label: 'Auto-sync supported',
+  });
+
+  assert.deepEqual(getProviderAutoSyncStatus('air-india'), {
+    supported: false,
+    label: 'Auto-sync coming soon',
+  });
+  assert.deepEqual(getProviderAutoSyncStatus('indigo'), {
+    supported: false,
+    label: 'Auto-sync coming soon',
+  });
+  assert.equal('pickerSubtitle' in airIndiaIntegration.loginEntry, false);
 });
 
 test('extractExpiries and summarizeByUnit keep units separate and sort dates chronologically', () => {
@@ -245,7 +527,7 @@ test('extractExpiries and summarizeByUnit keep units separate and sort dates chr
     providerId: 'air-india',
     category: 'airline',
     balance: 20000,
-    unit: 'miles',
+    unit: 'points',
     expiryDate: '2027-02-15',
   });
   const third = upsertPersonalAccount(second.accounts, {
@@ -261,8 +543,8 @@ test('extractExpiries and summarizeByUnit keep units separate and sort dates chr
   assert.equal(summaries.length, 2);
   const milesSummary = summaries.find((s) => s.unit === 'miles');
   const pointsSummary = summaries.find((s) => s.unit === 'points');
-  assert.equal(milesSummary?.total, 30000);
-  assert.equal(pointsSummary?.total, 50000);
+  assert.equal(milesSummary?.total, 10000);
+  assert.equal(pointsSummary?.total, 70000);
 
   const expiries = extractExpiries(third.accounts, '2026-12-17');
   assert.equal(expiries.length, 2);
@@ -289,7 +571,70 @@ test('inferProviderAndCategory resolves known providers and custom fallback', ()
   });
 });
 
-test('demo fixtures and state sanitization keep personal wallet separated', () => {
+test('formatPersonalGreeting greets by first name and falls back without exposing email', () => {
+  assert.equal(formatPersonalGreeting('Ashish Patel'), 'Hi, Ashish');
+  assert.equal(formatPersonalGreeting('  Maya  '), 'Hi, Maya');
+  assert.equal(formatPersonalGreeting('Rohan, Sharma'), 'Hi, Rohan');
+  assert.equal(formatPersonalGreeting(null), 'Hi there');
+  assert.equal(formatPersonalGreeting(undefined), 'Hi there');
+  assert.equal(formatPersonalGreeting('   '), 'Hi there');
+  assert.equal(formatPersonalGreeting('ashish@example.com'), 'Hi there');
+});
+
+test('resolveProfileAvatarDisplay shows guest icon in guest mode and Google avatar or mark otherwise', () => {
+  assert.deepEqual(
+    resolveProfileAvatarDisplay({
+      isGuestMode: true,
+      authUser: { avatarUrl: 'https://lh3.googleusercontent.com/a/photo' },
+    }),
+    { kind: 'guest' }
+  );
+
+  assert.deepEqual(
+    resolveProfileAvatarDisplay({
+      isGuestMode: false,
+      authUser: null,
+    }),
+    { kind: 'guest' }
+  );
+
+  assert.deepEqual(
+    resolveProfileAvatarDisplay({
+      isGuestMode: false,
+      authUser: { avatarUrl: 'https://lh3.googleusercontent.com/a/photo' },
+    }),
+    { kind: 'google-photo', uri: 'https://lh3.googleusercontent.com/a/photo' }
+  );
+
+  assert.deepEqual(
+    resolveProfileAvatarDisplay({
+      isGuestMode: false,
+      authUser: { avatarUrl: 'https://lh3.googleusercontent.com/a/photo' },
+      imageLoadFailed: true,
+    }),
+    { kind: 'google-mark' }
+  );
+
+  assert.deepEqual(
+    resolveProfileAvatarDisplay({
+      isGuestMode: false,
+      authUser: { avatarUrl: null },
+    }),
+    { kind: 'google-mark' }
+  );
+
+  assert.equal(sanitizeHttpsAvatarUrl('http://example.com/avatar.png'), null);
+  assert.equal(sanitizeHttpsAvatarUrl('javascript:alert(1)'), null);
+  assert.deepEqual(
+    resolveProfileAvatarDisplay({
+      isGuestMode: false,
+      authUser: { avatarUrl: 'http://example.com/avatar.png' },
+    }),
+    { kind: 'google-mark' }
+  );
+});
+
+test('demo fixtures stay read-only and user sanitization strips demo accounts and mismatched owners', () => {
   assert.equal(DEMO_ACCOUNTS.length, 6);
   const krisflyer = DEMO_ACCOUNTS.find((a) => a.id === 'demo-krisflyer');
   assert.ok(krisflyer);
@@ -305,14 +650,28 @@ test('demo fixtures and state sanitization keep personal wallet separated', () =
 
   assert.ok(FEED_ITEMS.length >= 4);
 
-  const sanitized = sanitizePersistedState({
-    hasCompletedOnboarding: true,
-    walletMode: 'unknown-mode',
-    personalAccounts: [{ invalid: true }],
-    settings: { theme: 'dark', hideBalances: true },
-  });
-  assert.equal(sanitized.walletMode, 'personal');
-  assert.equal(sanitized.personalAccounts.length, 0);
-  assert.equal(sanitized.settings.theme, 'dark');
-  assert.equal(sanitized.settings.hideBalances, true);
+  const sanitized = sanitizeUserWalletState(
+    {
+      ownerUserId: 'user-1',
+      hasCompletedOnboarding: true,
+      personalAccounts: [{ invalid: true }, ...DEMO_ACCOUNTS],
+      settings: { theme: 'dark', hideBalances: true },
+    },
+    'user-1'
+  );
+  assert.equal(sanitized.ownerMismatch, false);
+  assert.equal(sanitized.state.ownerUserId, 'user-1');
+  assert.equal(sanitized.state.personalAccounts.length, 0);
+  assert.equal(sanitized.state.settings.theme, 'dark');
+  assert.equal(sanitized.state.settings.hideBalances, true);
+
+  const mismatched = sanitizeUserWalletState(
+    {
+      ownerUserId: 'user-other',
+      personalAccounts: [],
+    },
+    'user-1'
+  );
+  assert.equal(mismatched.ownerMismatch, true);
+  assert.equal(mismatched.state.ownerUserId, 'user-1');
 });

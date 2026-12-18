@@ -6,6 +6,18 @@ export function formatBalance(amount: number, hideBalances = false): string {
   return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(amount);
 }
 
+/**
+ * Formats a short personal Wallet greeting from a Google display name without ever exposing email.
+ */
+export function formatPersonalGreeting(fullName: string | null | undefined): string {
+  if (typeof fullName !== 'string') return 'Hi there';
+  const trimmed = fullName.trim();
+  if (!trimmed || trimmed.includes('@')) return 'Hi there';
+  const firstToken = (trimmed.split(/\s+/)[0] ?? '').replace(/,+$/, '');
+  if (!firstToken || firstToken.includes('@')) return 'Hi there';
+  return `Hi, ${firstToken}`;
+}
+
 export function inferProviderAndCategory(programName: string): {
   providerId: ProviderId;
   category: AccountCategory;

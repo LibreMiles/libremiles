@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -13,35 +13,38 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { BRAND_HEADER_ICON, WING_HERO_IMAGE } from '../data/assets';
 import { FEED_ITEMS } from '../data/fixtures';
+import { ContinuousHeader } from '../components/ContinuousHeader';
+import { HeaderProfileButton } from '../components/HeaderProfileButton';
 import {
   BellIcon,
-  BookmarkIcon,
   ChevronLeftIcon,
   InfoIcon,
   SearchIcon,
 } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
+import { useSwipeBack } from '../components/useSwipeBack';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { FeedItem } from '../types/wallet';
 
 export function FeedScreen() {
   const insets = useSafeAreaInsets();
-  const { palette, walletMode, savedFeedIds, toggleSavedFeed, setActiveTab } = useWallet();
+  const { palette, isGuestMode, exitGuestToSignIn, setModal, setActiveTab } = useWallet();
 
   const [subTab, setSubTab] = useState<'for-you' | 'latest'>('latest');
-  const [savedOnly, setSavedOnly] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [query, setQuery] = useState('');
   const [openArticle, setOpenArticle] = useState<FeedItem | null>(null);
+  const closeArticle = useCallback(() => setOpenArticle(null), []);
+  const swipeBack = useSwipeBack(isGuestMode && openArticle !== null, closeArticle);
 
   const featured = FEED_ITEMS[0]!;
 
   const listItems = useMemo(() => {
+    if (!isGuestMode) return [];
     const base = FEED_ITEMS.slice(1);
     return base.filter((item) => {
-      if (savedOnly && !savedFeedIds.includes(item.id)) return false;
-      if (subTab === 'for-you' && item.category !== 'for-you' && !savedFeedIds.includes(item.id)) {
+      if (subTab === 'for-you' && item.category !== 'for-you') {
         return item.providerId === 'singapore-airlines' || item.providerId === 'hdfc';
       }
       if (query.trim()) {
@@ -54,11 +57,77 @@ export function FeedScreen() {
       }
       return true;
     });
-  }, [query, savedFeedIds, savedOnly, subTab]);
+  }, [isGuestMode, query, subTab]);
+
+  if (!isGuestMode) {
+    return (
+      <ScrollView
+        style={[styles.container, { backgroundColor: palette.bg }]}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        <ContinuousHeader
+          topInset={insets.top}
+          title="Feed"
+          subtitle="Live partner updates are not connected yet"
+          showAdd
+          onAddPress={() => setModal({ type: 'add' })}
+          compactBottom
+        />
+
+        <View style={styles.personalBody}>
+          <View
+            style={[
+              styles.personalCard,
+              { backgroundColor: palette.surface, borderColor: palette.border },
+            ]}
+          >
+            <View style={styles.personalCardHead}>
+              <InfoIcon color={palette.accent} size={18} />
+              <Text style={[styles.personalCardTitle, { color: palette.ink }]}>
+                No live feed connected
+              </Text>
+            </View>
+            <Text style={[styles.personalCardBody, { color: palette.dim }]}>
+              Your signed-in personal wallet does not show sample stories or simulated route guides.
+              Track your real balances in Wallet and upcoming dates in Expiries.
+            </Text>
+            <View style={styles.personalActionsRow}>
+              <Pressable
+                onPress={() => setActiveTab('expiries')}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.personalBtn,
+                  { backgroundColor: palette.tint },
+                  pressed && { opacity: 0.84 },
+                ]}
+              >
+                <Text style={[styles.personalBtnText, { color: palette.accent }]}>
+                  View expiries
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setModal({ type: 'add' })}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.personalBtn,
+                  { backgroundColor: palette.accentButton },
+                  pressed && { opacity: 0.88 },
+                ]}
+              >
+                <Text style={[styles.personalBtnText, { color: palette.accentButtonText }]}>
+                  Add account
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </ScrollView>
+    );
+  }
 
   if (openArticle) {
-    const isSaved = savedFeedIds.includes(openArticle.id);
-    return (
+    const articleContent = (
       <ScrollView
         style={[styles.container, { backgroundColor: palette.surface }]}
         contentContainerStyle={{ paddingBottom: 32 }}
@@ -76,24 +145,24 @@ export function FeedScreen() {
           />
           <View style={styles.articleTopBar}>
             <Pressable
-              onPress={() => setOpenArticle(null)}
+              onPress={closeArticle}
               accessibilityRole="button"
               style={styles.articleBack}
             >
               <ChevronLeftIcon color="#FFFFFF" size={20} />
               <Text style={styles.articleBackText}>Feed</Text>
               <View style={styles.demoTag}>
-                <Text style={styles.demoTagText}>LOCAL</Text>
+                <Text style={styles.demoTagText}>GUEST DEMO</Text>
               </View>
             </Pressable>
 
             <Pressable
-              onPress={() => toggleSavedFeed(openArticle.id)}
+              onPress={exitGuestToSignIn}
               accessibilityRole="button"
-              accessibilityLabel={isSaved ? 'Remove bookmark' : 'Save article'}
-              style={styles.iconBtn}
+              accessibilityLabel="Sign in"
+              style={styles.guestSignInTopBtn}
             >
-              <BookmarkIcon color="#FFFFFF" size={20} filled={isSaved} />
+              <Text style={styles.guestSignInTopText}>Sign in</Text>
             </Pressable>
           </View>
 
@@ -143,6 +212,7 @@ export function FeedScreen() {
         </View>
       </ScrollView>
     );
+    return <View style={styles.container} {...swipeBack}>{articleContent}</View>;
   }
 
   return (
@@ -175,9 +245,7 @@ export function FeedScreen() {
               <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
               <Text style={styles.brandText}>LibreMiles</Text>
               <View style={styles.demoTag}>
-                <Text style={styles.demoTagText}>
-                  {walletMode === 'demo' ? 'DEMO' : 'LOCAL'}
-                </Text>
+                <Text style={styles.demoTagText}>GUEST DEMO</Text>
               </View>
             </View>
 
@@ -191,18 +259,6 @@ export function FeedScreen() {
                 <SearchIcon color={showSearch ? '#A4FFDA' : '#FFFFFF'} size={19} />
               </Pressable>
               <Pressable
-                onPress={() => setSavedOnly((s) => !s)}
-                accessibilityRole="button"
-                accessibilityLabel="Saved items"
-                style={styles.iconBtn}
-              >
-                <BookmarkIcon
-                  color={savedOnly ? '#A4FFDA' : '#FFFFFF'}
-                  size={19}
-                  filled={savedOnly}
-                />
-              </Pressable>
-              <Pressable
                 onPress={() => setActiveTab('expiries')}
                 accessibilityRole="button"
                 accessibilityLabel="Expiry alerts"
@@ -210,6 +266,7 @@ export function FeedScreen() {
               >
                 <BellIcon color="#FFFFFF" size={19} />
               </Pressable>
+              <HeaderProfileButton />
             </View>
           </View>
 
@@ -270,7 +327,7 @@ export function FeedScreen() {
 
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: palette.ink }]}>
-            {savedOnly ? 'Saved examples' : subTab === 'for-you' ? 'For your wallet' : 'Today'}
+            {subTab === 'for-you' ? 'For your wallet' : 'Today'}
           </Text>
           <Text style={[styles.sectionDate, { color: palette.dim }]}>18 December</Text>
         </View>
@@ -283,7 +340,6 @@ export function FeedScreen() {
           </View>
         ) : (
           listItems.map((item, idx) => {
-            const isSaved = savedFeedIds.includes(item.id);
             return (
               <Pressable
                 key={item.id}
@@ -311,20 +367,6 @@ export function FeedScreen() {
                     {item.title}
                   </Text>
                 </View>
-
-                <Pressable
-                  onPress={() => toggleSavedFeed(item.id)}
-                  accessibilityRole="button"
-                  accessibilityLabel={isSaved ? 'Unsave article' : 'Save article'}
-                  hitSlop={10}
-                  style={styles.bookmarkBtn}
-                >
-                  <BookmarkIcon
-                    color={isSaved ? palette.accent : palette.dim}
-                    size={19}
-                    filled={isSaved}
-                  />
-                </Pressable>
               </Pressable>
             );
           })
@@ -724,5 +766,64 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 23,
     marginTop: 14,
+  },
+  personalBody: {
+    paddingHorizontal: 18,
+    marginTop: -20,
+  },
+  personalCard: {
+    borderRadius: 21,
+    borderWidth: 1,
+    padding: 18,
+    gap: 10,
+  },
+  personalCardHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  personalCardTitle: {
+    fontSize: 16.5,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+  },
+  personalCardBody: {
+    fontSize: 13.5,
+    lineHeight: 20,
+  },
+  personalActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  personalBtn: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  personalBtnText: {
+    fontSize: 13.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+  },
+  guestSignInTopBtn: {
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    marginLeft: 4,
+  },
+  guestSignInTopText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
   },
 });

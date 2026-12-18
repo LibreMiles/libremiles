@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Synthetic Maharaja Club Fixture · LibreMiles Local Mock</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #eef2f6;
+      --surface: #ffffff;
+      --surface-soft: #f5f8fa;
+      --ink: #111d29;
+      --dim: #536475;
+      --accent: #006d58;
+      --accent-ink: #ffffff;
+      --tint: #def5ed;
+      --warn-bg: #fff3d6;
+      --warn-ink: #7a4100;
+      --border: rgba(17, 29, 41, 0.12);
+      --tier-bg: #f6efe9;
+      --tier-ink: #6e351c;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #080d14;
+        --surface: #151e29;
+        --surface-soft: #1b2736;
+        --ink: #f2f7fc;
+        --dim: #b1bfd0;
+        --accent: #77f1ca;
+        --accent-ink: #06382e;
+        --tint: #113d37;
+        --warn-bg: #3b2a14;
+        --warn-ink: #ffd18a;
+        --border: rgba(172, 197, 226, 0.16);
+        --tier-bg: #2a1d19;
+        --tier-ink: #f5b69a;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.45;
+      padding: 16px;
+    }
+
+    .shell {
+      max-width: 520px;
+      margin: 0 auto;
+      display: grid;
+      gap: 14px;
+    }
+
+    .fixture-banner {
+      background: var(--warn-bg);
+      color: var(--warn-ink);
+      border: 1px solid rgba(122, 65, 0, 0.25);
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 8px 24px rgba(9, 41, 68, 0.06);
+    }
+
+    .eyebrow {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      line-height: 1.2;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--dim);
+      font-size: 14px;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    button {
+      appearance: none;
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 16px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-ink);
+      width: 100%;
+    }
+
+    .btn-secondary {
+      background: var(--surface-soft);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      flex: 1 1 180px;
+      font-size: 13px;
+      padding: 10px 12px;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    @media (max-width: 420px) {
+      .metrics-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .metric-card {
+      border-radius: 14px;
+      padding: 14px;
+      border: 1px solid var(--border);
+    }
+
+    .metric-card--maharaja {
+      background: var(--tint);
+    }
+
+    .metric-card--tier {
+      background: var(--tier-bg);
+    }
+
+    .metric-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: var(--dim);
+      margin-bottom: 6px;
+    }
+
+    .metric-card--maharaja .metric-label {
+      color: var(--accent);
+    }
+
+    .metric-card--tier .metric-label {
+      color: var(--tier-ink);
+    }
+
+    .metric-value {
+      display: block;
+      font-size: 28px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+
+    .metric-unit {
+      display: block;
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--dim);
+    }
+
+    .meta-row {
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--dim);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <main
+    class="shell"
+    id="fixture-root"
+    data-fixture-marker="libremiles-synthetic-maharaja-fixture-v1"
+    data-fixture-auth-state="signed-out"
+  >
+    <div class="fixture-banner" role="status">
+      SYNTHETIC LOCALHOST FIXTURE — Local mock page only. No real airline login, passwords, OTP, cookies, or live tokens are used.
+    </div>
+
+    <section class="card" id="signed-out-view">
+      <div class="eyebrow">Maharaja Club · Local Fixture</div>
+      <h1>Sign in to Synthetic Fixture</h1>
+      <p class="subtitle">
+        Tap the simulated sign-in button below to reveal synthetic Account Summary points. The LibreMiles Safari Web Extension should detect the balance automatically after sign-in.
+      </p>
+      <div class="btn-row">
+        <button type="button" class="btn-primary" id="fake-signin-btn">
+          Simulate Sign-In (Synthetic Fixture)
+        </button>
+      </div>
+    </section>
+
+    <section class="card" id="account-summary-view" hidden>
+      <div class="eyebrow">Maharaja Club · Account Summary</div>
+      <h1>Synthetic Member Overview</h1>
+      <p class="subtitle">
+        Clearly labeled fixture Maharaja Points beside a distinct Tier Points counter.
+      </p>
+
+      <div class="metrics-grid">
+        <article class="metric-card metric-card--maharaja" data-fixture-card="maharaja-points">
+          <span class="metric-label">Fixture Maharaja Points</span>
+          <strong class="metric-value" id="fixture-maharaja-points">42,850</strong>
+          <span class="metric-unit">Redeemable reward points (fixture)</span>
+        </article>
+
+        <article class="metric-card metric-card--tier" data-fixture-card="tier-points">
+          <span class="metric-label">Fixture Tier Points</span>
+          <strong class="metric-value" id="fixture-tier-points">6,400</strong>
+          <span class="metric-unit">Status tier points (must not sync as balance)</span>
+        </article>
+      </div>
+
+      <div class="meta-row">
+        <span>Status: Synthetic Demo Silver</span>
+        <span id="fixture-updated-label">Initial synthetic login</span>
+      </div>
+
+      <div class="btn-row">
+        <button type="button" class="btn-secondary" id="simulate-credit-btn">
+          Simulate Flight Credit (+3,350)
+        </button>
+        <button type="button" class="btn-secondary" id="simulate-redeem-btn">
+          Simulate Redemption (-5,000)
+        </button>
+        <button type="button" class="btn-secondary" id="fake-signout-btn">
+          Simulate Sign-Out
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var root = document.getElementById('fixture-root');
+      var signedOutView = document.getElementById('signed-out-view');
+      var summaryView = document.getElementById('account-summary-view');
+      var maharajaEl = document.getElementById('fixture-maharaja-points');
+      var tierEl = document.getElementById('fixture-tier-points');
+      var updatedEl = document.getElementById('fixture-updated-label');
+
+      var state = {
+        signedIn: false,
+        maharajaPoints: 42850,
+        tierPoints: 6400,
+        note: 'Initial synthetic login'
+      };
+
+      function formatInt(n) {
+        return n.toLocaleString('en-US');
+      }
+
+      function render() {
+        root.setAttribute('data-fixture-auth-state', state.signedIn ? 'signed-in' : 'signed-out');
+        signedOutView.hidden = state.signedIn;
+        summaryView.hidden = !state.signedIn;
+        maharajaEl.textContent = formatInt(state.maharajaPoints);
+        tierEl.textContent = formatInt(state.tierPoints);
+        updatedEl.textContent = state.note;
+      }
+
+      document.getElementById('fake-signin-btn').addEventListener('click', function () {
+        state.signedIn = true;
+        state.maharajaPoints = 42850;
+        state.tierPoints = 6400;
+        state.note = 'Signed in to synthetic fixture';
+        render();
+      });
+
+      document.getElementById('simulate-credit-btn').addEventListener('click', function () {
+        state.maharajaPoints += 3350;
+        state.tierPoints += 700;
+        state.note = 'Synthetic flight credit applied';
+        render();
+      });
+
+      document.getElementById('simulate-redeem-btn').addEventListener('click', function () {
+        state.maharajaPoints = Math.max(0, state.maharajaPoints - 5000);
+        state.note = 'Synthetic award redemption applied';
+        render();
+      });
+
+      document.getElementById('fake-signout-btn').addEventListener('click', function () {
+        state.signedIn = false;
+        state.note = 'Signed out';
+        render();
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

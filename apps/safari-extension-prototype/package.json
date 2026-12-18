@@ -1,0 +1,11 @@
+{
+  "name": "libremiles-safari-extension-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Isolated iOS Safari Web Extension prototype and synthetic localhost Maharaja Club fixture for LibreMiles.",
+  "scripts": {
+    "fixture": "node fixture/server.mjs",
+    "test": "node --test tests/parser.test.mjs tests/fixture-integration.test.mjs",
+    "test:swift": "mkdir -p /tmp/swift-module-cache && swiftc -module-cache-path /tmp/swift-module-cache -parse-as-library -module-name SyntheticWalletKitTest ios/Shared/SyntheticWalletKit.swift ios/Tests/SyntheticWalletKitTests.swift -o /tmp/libremiles-prototype-swift-tests && /tmp/libremiles-prototype-swift-tests"
+  }
+}

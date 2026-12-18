@@ -1,0 +1,206 @@
+{
+  "default-configuration": "Debug",
+  "configurations": [
+    "Debug",
+    "Release",
+  ],
+  "localizations": {
+    "development": "en",
+    "supported": [
+      "Base",
+    ],
+  },
+  "files": [
+    {
+      "kind": "group",
+      "path": "Shared",
+      "children": [
+        {
+          "path": "SyntheticWalletKit.swift",
+          "target-membership": [
+            "LibreMilesPrototypeApp/compile-sources",
+            "LibreMilesPrototypeExtension/compile-sources",
+          ],
+        },
+      ],
+    },
+    {
+      "kind": "group",
+      "path": "LibreMilesPrototypeApp",
+      "children": [
+        { "path": "AppDelegate.swift", "target-membership": [ "LibreMilesPrototypeApp/compile-sources" ] },
+        { "path": "SceneDelegate.swift", "target-membership": [ "LibreMilesPrototypeApp/compile-sources" ] },
+        { "path": "WalletViewModel.swift", "target-membership": [ "LibreMilesPrototypeApp/compile-sources" ] },
+        { "path": "PrototypeWalletView.swift", "target-membership": [ "LibreMilesPrototypeApp/compile-sources" ] },
+        {
+          "kind": "variant-group",
+          "name": "LaunchScreen.storyboard",
+          "target-membership": [
+            "LibreMilesPrototypeApp/resources",
+          ],
+          "children": [
+            {
+              "path": "Base.lproj/LaunchScreen.storyboard",
+            },
+          ],
+        },
+        { "path": "Assets.xcassets", "target-membership": [ "LibreMilesPrototypeApp/resources" ] },
+        { "path": "Info.plist" },
+        { "path": "LibreMilesPrototypeApp.entitlements" },
+      ],
+    },
+    {
+      "kind": "group",
+      "path": "LibreMilesPrototypeExtension",
+      "children": [
+        {
+          "kind": "group",
+          "path": "<PROJECT>/../extension",
+          "name": "Resources",
+          "children": [
+            { "path": "manifest.json", "target-membership": [ "LibreMilesPrototypeExtension/resources" ] },
+            { "path": "integrations", "type": "folder", "target-membership": [ "LibreMilesPrototypeExtension/resources" ] },
+            { "path": "content.js", "target-membership": [ "LibreMilesPrototypeExtension/resources" ] },
+            { "path": "background.js", "target-membership": [ "LibreMilesPrototypeExtension/resources" ] },
+            { "path": "popup.html", "target-membership": [ "LibreMilesPrototypeExtension/resources" ] },
+            { "path": "popup.css", "target-membership": [ "LibreMilesPrototypeExtension/resources" ] },
+            { "path": "popup.js", "target-membership": [ "LibreMilesPrototypeExtension/resources" ] },
+            { "path": "images", "type": "folder", "target-membership": [ "LibreMilesPrototypeExtension/resources" ] },
+          ],
+        },
+        { "path": "SafariWebExtensionHandler.swift", "target-membership": [ "LibreMilesPrototypeExtension/compile-sources" ] },
+        { "path": "Info.plist" },
+        { "path": "LibreMilesPrototypeExtension.entitlements" },
+      ],
+    },
+    {
+      "kind": "group",
+      "name": "Products",
+      "children": [
+        {
+          "path": "<PRODUCTS>/LibreMilesPrototypeApp.app",
+          "id": "A1B2C3D40001000100000001",
+          "type": "wrapper.application",
+          "index": false,
+        },
+        {
+          "path": "<PRODUCTS>/LibreMilesPrototypeExtension.appex",
+          "id": "A1B2C3D40001000100000002",
+          "type": "wrapper.app-extension",
+          "index": false,
+          "target-membership": [
+            {
+              "build-phase": "LibreMilesPrototypeApp/copy/Embed Foundation Extensions",
+              "header-preservation": "remove-on-copy",
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  "targets": [
+    {
+      "name": "LibreMilesPrototypeApp",
+      "id": "A1B2C3D40002000100000001",
+      "product": "Products/LibreMilesPrototypeApp.app",
+      "product-type": "application",
+      "dependencies": [
+        "LibreMilesPrototypeExtension",
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+        {
+          "kind": "copy",
+          "name": "Embed Foundation Extensions",
+          "bundle-base-path": "plugins-directory",
+        },
+      ],
+      "build-settings": {
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+        "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
+        "CODE_SIGN_ENTITLEMENTS": "LibreMilesPrototypeApp/LibreMilesPrototypeApp.entitlements",
+        "CODE_SIGN_STYLE": "Automatic",
+        "CURRENT_PROJECT_VERSION": "1",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "LibreMilesPrototypeApp/Info.plist",
+        "INFOPLIST_KEY_CFBundleDisplayName": "LibreMiles Prototype",
+        "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents": "YES",
+        "INFOPLIST_KEY_UILaunchStoryboardName": "LaunchScreen",
+        "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad": "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
+        "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone": "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
+        "IPHONEOS_DEPLOYMENT_TARGET": "17.0",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/Frameworks",
+        ],
+        "MARKETING_VERSION": "0.1.0",
+        "OTHER_LDFLAGS": [
+          "-framework",
+          "SafariServices",
+          "-framework",
+          "WebKit",
+        ],
+        "PRODUCT_BUNDLE_IDENTIFIER": "org.libremiles.prototype.safari-wallet",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SWIFT_VERSION": "5.0",
+        "TARGETED_DEVICE_FAMILY": "1,2",
+      },
+    },
+    {
+      "name": "LibreMilesPrototypeExtension",
+      "id": "A1B2C3D40002000100000002",
+      "product": "Products/LibreMilesPrototypeExtension.appex",
+      "product-type": "app-extension",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "build-settings": {
+        "CODE_SIGN_ENTITLEMENTS": "LibreMilesPrototypeExtension/LibreMilesPrototypeExtension.entitlements",
+        "CODE_SIGN_STYLE": "Automatic",
+        "CURRENT_PROJECT_VERSION": "1",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "LibreMilesPrototypeExtension/Info.plist",
+        "INFOPLIST_KEY_CFBundleDisplayName": "LibreMiles Prototype Sync",
+        "IPHONEOS_DEPLOYMENT_TARGET": "17.0",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/Frameworks",
+          "@executable_path/../../Frameworks",
+        ],
+        "MARKETING_VERSION": "0.1.0",
+        "OTHER_LDFLAGS": [
+          "-framework",
+          "SafariServices",
+        ],
+        "PRODUCT_BUNDLE_IDENTIFIER": "org.libremiles.prototype.safari-wallet.Extension",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SKIP_INSTALL": "YES",
+        "SWIFT_VERSION": "5.0",
+        "TARGETED_DEVICE_FAMILY": "1,2",
+      },
+    },
+  ],
+  "build-settings": {
+    "ALWAYS_SEARCH_USER_PATHS": "NO",
+    "CLANG_ENABLE_MODULES": "YES",
+    "CLANG_ENABLE_OBJC_ARC": "YES",
+    "CLANG_ENABLE_OBJC_WEAK": "YES",
+    "COPY_PHASE_STRIP": "NO",
+    "DEBUG_INFORMATION_FORMAT[config=Debug]": "dwarf",
+    "DEBUG_INFORMATION_FORMAT[config=Release]": "dwarf-with-dsym",
+    "ENABLE_USER_SCRIPT_SANDBOXING": "YES",
+    "IPHONEOS_DEPLOYMENT_TARGET": "17.0",
+    "LOCALIZATION_PREFERS_STRING_CATALOGS": "YES",
+    "ONLY_ACTIVE_ARCH[config=Debug]": "YES",
+    "SDKROOT": "iphoneos",
+    "SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug]": "DEBUG $(inherited)",
+    "SWIFT_COMPILATION_MODE[config=Release]": "wholemodule",
+    "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone",
+  },
+  "last-upgrade": "27.3",
+  "last-swift-update": "27.3",
+}

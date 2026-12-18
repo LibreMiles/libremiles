@@ -1,0 +1,28 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /apps/mobile
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      expo:
+        patterns: ["expo", "expo-*", "@expo/*"]
+        update-types: [minor, patch]
+      react:
+        patterns: ["react", "react-dom", "react-native", "@types/react"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /design
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

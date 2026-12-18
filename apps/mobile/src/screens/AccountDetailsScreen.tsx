@@ -1,11 +1,16 @@
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Line, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
 import { ContinuousHeader } from '../components/ContinuousHeader';
-import { ClockIcon, EditIcon, ExpiriesTabIcon } from '../components/Icons';
+import { ClockIcon, EditIcon, ExpiriesTabIcon, LinkIcon } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
+import { openPartnerPortalInAppBrowser } from '../integrations/browserTransport';
+import {
+  getPartnerIntegration,
+  getProviderAutoSyncStatus,
+} from '../integrations/registry';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { formatDisplayDate } from '../utils/dates';
@@ -18,9 +23,73 @@ interface AccountDetailsScreenProps {
 
 export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScreenProps) {
   const insets = useSafeAreaInsets();
-  const { palette, accounts, settings, setModal } = useWallet();
+  const {
+    palette,
+    accounts,
+    authUser,
+    settings,
+    sessionKind,
+    isGuestMode,
+    exitGuestToSignIn,
+    setModal,
+  } = useWallet();
+  const [browserBusy, setBrowserBusy] = useState(false);
+  const [browserNotice, setBrowserNotice] = useState<{
+    isError: boolean;
+    text: string;
+  } | null>(null);
+
+  const mountedRef = useRef(true);
+  const sessionSnapshotRef = useRef({
+    sessionKind,
+    userId: authUser?.id ?? null,
+    accounts,
+  });
+  sessionSnapshotRef.current = {
+    sessionKind,
+    userId: authUser?.id ?? null,
+    accounts,
+  };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const account = accounts.find((a) => a.id === accountId);
+  const partnerIntegration = account ? getPartnerIntegration(account.providerId) : undefined;
+  const canCheckOfficialPortal =
+    !isGuestMode &&
+    sessionKind === 'authenticated' &&
+    Boolean(authUser?.id) &&
+    account?.source === 'manual' &&
+    Boolean(partnerIntegration);
+
+  const handleOpenOfficialPortal = async () => {
+    const capturedUserId = authUser?.id ?? null;
+    if (!account || !canCheckOfficialPortal || !capturedUserId || browserBusy) return;
+    setBrowserBusy(true);
+    setBrowserNotice(null);
+    try {
+      const result = await openPartnerPortalInAppBrowser(account.providerId, sessionKind);
+      const current = sessionSnapshotRef.current;
+      if (
+        !mountedRef.current ||
+        current.sessionKind !== 'authenticated' ||
+        current.userId !== capturedUserId
+      ) {
+        return;
+      }
+
+      setBrowserNotice({ isError: !result.ok, text: result.message });
+    } finally {
+      if (mountedRef.current) {
+        setBrowserBusy(false);
+      }
+    }
+  };
 
   if (!account) {
     return (
@@ -75,6 +144,12 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           ]
         : [];
 
+  const isCustomProgram = account.providerId === 'custom';
+  const providerSyncStatus =
+    !isGuestMode && account.source === 'manual' && !isCustomProgram
+      ? getProviderAutoSyncStatus(account.providerId)
+      : null;
+
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: palette.bg }]}
@@ -110,46 +185,169 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           </Text>
         </LinearGradient>
 
-        {/* Edit / Save CTA */}
-        {account.source === 'manual' ? (
-          <Pressable
-            onPress={() => setModal({ type: 'manual', accountId: account.id })}
-            accessibilityRole="button"
-            accessibilityLabel="Edit balance"
-            style={({ pressed }) => [
-              styles.editBtn,
-              { backgroundColor: palette.accentButton },
-              pressed && { opacity: 0.88 },
+        {/* Provider Status / Official Action / Quiet Edit Fallback */}
+        {!isGuestMode && account.source === 'manual' ? (
+          <View
+            style={[
+              styles.statusCard,
+              { backgroundColor: palette.surface, borderColor: palette.border },
             ]}
           >
-            <EditIcon color={palette.accentButtonText} size={17} />
-            <Text style={[styles.editBtnText, { color: palette.accentButtonText }]}>
-              Edit manual balance
-            </Text>
-          </Pressable>
+            <View style={styles.statusPillRow}>
+              <View
+                style={[
+                  styles.statusPill,
+                  {
+                    backgroundColor: providerSyncStatus?.supported
+                      ? palette.tint
+                      : palette.surfaceSoft,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statusPillText,
+                    {
+                      color: providerSyncStatus?.supported ? palette.accent : palette.dim,
+                    },
+                  ]}
+                >
+                  {providerSyncStatus ? providerSyncStatus.label : 'Custom program'}
+                </Text>
+              </View>
+              {!providerSyncStatus?.supported ? (
+                <Text style={[styles.statusInlineNote, { color: palette.dim }]}>
+                  Saved locally
+                </Text>
+              ) : null}
+            </View>
+
+            {canCheckOfficialPortal && partnerIntegration ? (
+              <>
+                <Text style={[styles.statusBody, { color: palette.dim }]}>
+                  {partnerIntegration.loginEntry.accountInstructions}
+                </Text>
+
+                {browserNotice ? (
+                  <View
+                    accessibilityLiveRegion="polite"
+                    style={[
+                      styles.browserNoticeBox,
+                      {
+                        backgroundColor: browserNotice.isError
+                          ? palette.warningTint
+                          : palette.surfaceSoft,
+                        borderColor: palette.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.browserNoticeText,
+                        { color: browserNotice.isError ? palette.warning : palette.dim },
+                      ]}
+                    >
+                      {browserNotice.text}
+                    </Text>
+                  </View>
+                ) : null}
+
+                <Pressable
+                  onPress={() => {
+                    void handleOpenOfficialPortal();
+                  }}
+                  disabled={browserBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open ${account.programName} website`}
+                  accessibilityState={{ disabled: browserBusy, busy: browserBusy }}
+                  style={({ pressed }) => [
+                    styles.primaryPortalBtn,
+                    { backgroundColor: palette.accentButton },
+                    browserBusy && { opacity: 0.65 },
+                    !browserBusy && pressed && { opacity: 0.88 },
+                  ]}
+                >
+                  {browserBusy ? (
+                    <ActivityIndicator size="small" color={palette.accentButtonText} />
+                  ) : (
+                    <LinkIcon color={palette.accentButtonText} size={17} />
+                  )}
+                  <Text style={[styles.primaryPortalBtnText, { color: palette.accentButtonText }]}>
+                    {browserBusy ? 'Opening website…' : 'Open official website'}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => setModal({ type: 'manual', accountId: account.id })}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit or delete saved balance"
+                  style={({ pressed }) => [
+                    styles.quietEditBtn,
+                    { borderColor: palette.rule, backgroundColor: palette.surfaceSoft },
+                    pressed && { opacity: 0.78 },
+                  ]}
+                >
+                  <EditIcon color={palette.ink} size={15} />
+                  <Text style={[styles.quietEditText, { color: palette.ink }]}>
+                    Edit saved balance
+                  </Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Text style={[styles.statusBody, { color: palette.dim }]}>
+                  {isCustomProgram
+                    ? 'Stored on this device. Update the balance, optional expiry date, or remove this account anytime.'
+                    : 'You can update or remove this saved balance anytime.'}
+                </Text>
+
+                <Pressable
+                  onPress={() => setModal({ type: 'manual', accountId: account.id })}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit or delete saved balance"
+                  style={({ pressed }) => [
+                    styles.quietEditBtn,
+                    { borderColor: palette.rule, backgroundColor: palette.surfaceSoft },
+                    pressed && { opacity: 0.78 },
+                  ]}
+                >
+                  <EditIcon color={palette.ink} size={15} />
+                  <Text style={[styles.quietEditText, { color: palette.ink }]}>
+                    Edit balance
+                  </Text>
+                </Pressable>
+              </>
+            )}
+          </View>
         ) : (
-          <Pressable
-            onPress={() =>
-              setModal({
-                type: 'manual',
-                prefillProgram: account.programName,
-                prefillProviderId: account.providerId,
-                prefillCategory: account.category,
-                prefillUnit: account.unit,
-              })
-            }
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.editBtn,
-              { backgroundColor: palette.tint },
-              pressed && { opacity: 0.84 },
+          <View
+            style={[
+              styles.guestNoticeCard,
+              { backgroundColor: palette.tint, borderColor: palette.border },
             ]}
           >
-            <EditIcon color={palette.accent} size={17} />
-            <Text style={[styles.editBtnText, { color: palette.accent }]}>
-              Copy to personal wallet manually
+            <Text style={[styles.guestNoticeTitle, { color: palette.accent }]}>
+              Read-only guest preview
             </Text>
-          </Pressable>
+            <Text style={[styles.guestNoticeSub, { color: palette.dim }]}>
+              Sample accounts cannot be edited or copied. Sign in with Google to save your own
+              balances.
+            </Text>
+            <Pressable
+              onPress={exitGuestToSignIn}
+              accessibilityRole="button"
+              accessibilityLabel="Sign in"
+              style={({ pressed }) => [
+                styles.primaryPortalBtn,
+                { backgroundColor: palette.accentButton, marginTop: 4 },
+                pressed && { opacity: 0.88 },
+              ]}
+            >
+              <Text style={[styles.primaryPortalBtnText, { color: palette.accentButtonText }]}>
+                Back to sign-in
+              </Text>
+            </Pressable>
+          </View>
         )}
 
         {/* Balance History Sparkline */}
@@ -162,19 +360,24 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           <Text style={[styles.panelTitle, { color: palette.ink }]}>Balance history</Text>
           {hasTrend ? (
             <>
-              <Svg viewBox="0 0 320 92" width="100%" height={112} style={styles.spark}>
-                <Defs>
-                  <SvgLinearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0%" stopColor={palette.accent} stopOpacity="0.22" />
-                    <Stop offset="100%" stopColor={palette.accent} stopOpacity="0.02" />
-                  </SvgLinearGradient>
-                </Defs>
-                <Line x1="6" y1="74" x2="314" y2="74" stroke={palette.dim} strokeOpacity="0.22" strokeDasharray="4 4" />
-                <Line x1="6" y1="42" x2="314" y2="42" stroke={palette.dim} strokeOpacity="0.22" strokeDasharray="4 4" />
-                <Line x1="6" y1="12" x2="314" y2="12" stroke={palette.dim} strokeOpacity="0.22" strokeDasharray="4 4" />
-                <Path d={areaPath} fill="url(#sparkFill)" />
-                <Path d={linePath} fill="none" stroke={palette.accent} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
-              </Svg>
+              <View
+                accessible
+                accessibilityLabel={`Balance history from ${formatBalance(recordedHistory[0]!, settings.hideBalances)} to ${formatBalance(recordedHistory[recordedHistory.length - 1]!, settings.hideBalances)} ${account.unit}`}
+              >
+                <Svg viewBox="0 0 320 92" width="100%" height={112} style={styles.spark}>
+                  <Defs>
+                    <SvgLinearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
+                      <Stop offset="0%" stopColor={palette.accent} stopOpacity="0.22" />
+                      <Stop offset="100%" stopColor={palette.accent} stopOpacity="0.02" />
+                    </SvgLinearGradient>
+                  </Defs>
+                  <Line x1="6" y1="74" x2="314" y2="74" stroke={palette.dim} strokeOpacity="0.22" strokeDasharray="4 4" />
+                  <Line x1="6" y1="42" x2="314" y2="42" stroke={palette.dim} strokeOpacity="0.22" strokeDasharray="4 4" />
+                  <Line x1="6" y1="12" x2="314" y2="12" stroke={palette.dim} strokeOpacity="0.22" strokeDasharray="4 4" />
+                  <Path d={areaPath} fill="url(#sparkFill)" />
+                  <Path d={linePath} fill="none" stroke={palette.accent} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+                </Svg>
+              </View>
               {account.source === 'demo' ? (
                 <View style={styles.spreadRow}>
                   <Text style={[styles.spreadLabel, { color: palette.dim }]}>Jun</Text>
@@ -197,7 +400,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                 Initial balance recorded
               </Text>
               <Text style={[styles.unknownSub, { color: palette.dim }]}>
-                Your balance trend will plot here as you update this manual account over time.
+                Your balance trend will plot here as you update this account over time.
               </Text>
             </View>
           )}
@@ -291,7 +494,48 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontFamily: FONT_FAMILY.medium,
   },
-  editBtn: {
+  statusCard: {
+    borderRadius: 21,
+    borderWidth: 1,
+    padding: 16,
+    gap: 10,
+  },
+  statusPillRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  statusPill: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  statusPillText: {
+    fontSize: 12,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+  },
+  statusInlineNote: {
+    fontSize: 12.5,
+    fontFamily: FONT_FAMILY.regular,
+  },
+  statusBody: {
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  browserNoticeBox: {
+    borderRadius: 13,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  browserNoticeText: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontFamily: FONT_FAMILY.medium,
+  },
+  primaryPortalBtn: {
     minHeight: 48,
     borderRadius: 24,
     flexDirection: 'row',
@@ -299,11 +543,27 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     paddingHorizontal: 18,
+    marginTop: 2,
   },
-  editBtnText: {
+  primaryPortalBtnText: {
     fontSize: 14.5,
     fontFamily: FONT_FAMILY.semiBold,
     fontWeight: '600',
+  },
+  quietEditBtn: {
+    minHeight: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingHorizontal: 14,
+  },
+  quietEditText: {
+    fontSize: 13.5,
+    fontFamily: FONT_FAMILY.medium,
+    fontWeight: '500',
   },
   panel: {
     borderRadius: 21,
@@ -369,6 +629,21 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   unknownSub: {
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  guestNoticeCard: {
+    borderRadius: 21,
+    borderWidth: 1,
+    padding: 16,
+    gap: 8,
+  },
+  guestNoticeTitle: {
+    fontSize: 14.5,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+  },
+  guestNoticeSub: {
     fontSize: 13,
     lineHeight: 19,
   },

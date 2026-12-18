@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,12 +10,14 @@ import {
   useFonts,
 } from '@expo-google-fonts/inter';
 import { BottomTabBar } from './src/components/BottomTabBar';
+import { useSwipeBack } from './src/components/useSwipeBack';
 import { AccountDetailsScreen } from './src/screens/AccountDetailsScreen';
 import { AccountsScreen } from './src/screens/AccountsScreen';
 import { AddAccountScreen } from './src/screens/AddAccountScreen';
 import { ExpiriesScreen } from './src/screens/ExpiriesScreen';
 import { FeedScreen } from './src/screens/FeedScreen';
 import { ManualEntryScreen } from './src/screens/ManualEntryScreen';
+import { ProfileScreen } from './src/screens/ProfileScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { WalletScreen } from './src/screens/WalletScreen';
 import { WelcomeScreen } from './src/screens/WelcomeScreen';
@@ -25,17 +27,33 @@ function AppShell() {
   const insets = useSafeAreaInsets();
   const {
     hydrated,
+    authHydrated,
+    sessionKind,
     storageError,
     dismissStorageError,
     palette,
     resolvedTheme,
-    hasCompletedOnboarding,
     activeTab,
+    setActiveTab,
     modal,
     setModal,
   } = useWallet();
 
-  if (!hydrated) {
+  const closeScreen = useCallback(() => setModal({ type: 'none' }), [setModal]);
+  const openSettingsTab = useCallback(() => {
+    setModal({ type: 'none' });
+    setActiveTab('settings');
+  }, [setActiveTab, setModal]);
+  const isSwipeBackModal =
+    (sessionKind === 'authenticated' &&
+      (modal.type === 'manual' ||
+        modal.type === 'add' ||
+        modal.type === 'details' ||
+        modal.type === 'profile')) ||
+    (sessionKind === 'guest' && (modal.type === 'details' || modal.type === 'profile'));
+  const swipeBack = useSwipeBack(hydrated && authHydrated && isSwipeBackModal, closeScreen);
+
+  if (!hydrated || !authHydrated) {
     return (
       <View style={[styles.loadingScreen, { backgroundColor: palette.ocean }]}>
         <StatusBar style="light" />
@@ -46,9 +64,9 @@ function AppShell() {
   let content: React.ReactNode;
   let showTabBar = false;
 
-  if (!hasCompletedOnboarding || modal.type === 'welcome') {
+  if (sessionKind === 'signed_out') {
     content = <WelcomeScreen />;
-  } else if (modal.type === 'manual') {
+  } else if (sessionKind === 'authenticated' && modal.type === 'manual') {
     content = (
       <ManualEntryScreen
         accountId={modal.accountId}
@@ -56,18 +74,20 @@ function AppShell() {
         prefillProviderId={modal.prefillProviderId}
         prefillCategory={modal.prefillCategory}
         prefillUnit={modal.prefillUnit}
-        onClose={() => setModal({ type: 'none' })}
+        onClose={closeScreen}
       />
     );
-  } else if (modal.type === 'add') {
-    content = <AddAccountScreen onClose={() => setModal({ type: 'none' })} />;
+  } else if (sessionKind === 'authenticated' && modal.type === 'add') {
+    content = <AddAccountScreen onClose={closeScreen} />;
   } else if (modal.type === 'details') {
     content = (
       <AccountDetailsScreen
         accountId={modal.accountId}
-        onClose={() => setModal({ type: 'none' })}
+        onClose={closeScreen}
       />
     );
+  } else if (modal.type === 'profile') {
+    content = <ProfileScreen onClose={closeScreen} onOpenSettings={openSettingsTab} />;
   } else {
     showTabBar = true;
     switch (activeTab) {
@@ -92,7 +112,7 @@ function AppShell() {
   const inner = (
     <View style={[styles.phoneFrame, { backgroundColor: palette.bg }]}>
       <StatusBar style="light" />
-      <View style={styles.screenArea}>{content}</View>
+      <View style={styles.screenArea} {...swipeBack}>{content}</View>
       {storageError && (
         <View
           style={[

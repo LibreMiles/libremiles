@@ -885,7 +885,7 @@ test('Air India integration adapter, registry, portal launcher, and multi-accoun
     'This version can open Air India’s website to view Maharaja Points, but cannot yet read them into LibreMiles automatically.'
   );
   for (const catalogEntry of POPULAR_PROVIDERS) {
-    if (catalogEntry.id === 'air-india' || catalogEntry.id === 'indigo') {
+    if (catalogEntry.id === 'air-india' || catalogEntry.id === 'indigo' || catalogEntry.id === 'accor') {
       assert.ok(getPartnerIntegration(catalogEntry.id));
     } else {
       assert.equal(getPartnerIntegration(catalogEntry.id), undefined);

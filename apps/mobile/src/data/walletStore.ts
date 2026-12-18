@@ -77,7 +77,9 @@ export interface SanitizedUserStateResult {
 function isLinkedSyncedAccount(account: RewardAccount): boolean {
   return (
     account.source === 'synced' &&
-    (account.providerId === 'air-india' || account.providerId === 'indigo') &&
+    (account.providerId === 'air-india' ||
+      account.providerId === 'indigo' ||
+      account.providerId === 'accor') &&
     typeof account.syncMemberKey === 'string' &&
     /^[a-f0-9]{64}$/.test(account.syncMemberKey)
   );

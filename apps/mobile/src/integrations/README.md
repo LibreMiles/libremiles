@@ -1,6 +1,6 @@
 # LibreMiles Mobile Partner Integrations
 
-Each supported partner adapter lives under `apps/mobile/src/integrations/<partner-id>/` using the canonical `ProviderId` from `src/types/wallet.ts` (currently `air-india` and `indigo`). Catalog-only programs stay in `src/data/providers.ts` without placeholder adapter folders.
+Each supported partner adapter lives under `apps/mobile/src/integrations/<partner-id>/` using the canonical `ProviderId` from `src/types/wallet.ts` (currently `air-india`, `indigo`, and `accor`). Catalog-only programs stay in `src/data/providers.ts` without placeholder adapter folders.
 
 ## Layout
 
@@ -12,6 +12,7 @@ Each supported partner adapter lives under `apps/mobile/src/integrations/<partne
 - `partnerSession.ts` — Shared wrapper around the local iOS native module (`AirIndiaSession`) for domain-scoped WebView session/cookie clearing on account removal (without reading or exposing cookie values to JS).
 - `air-india/` — Air India Maharaja Club adapter (`www.airindia.com`), tier badges, sync rules, read-only observer script, and browser pilot.
 - `indigo/` — IndiGo BluChip adapter (`www.goindigo.in`), tier badges (`Blu 3`/`Blu 2`/`Blu 1`), sync rules, read-only observer script, and browser pilot.
+- `accor/` — ALL - Accor Live Limitless adapter (`all.accor.com`), tier badges (Classic through Limitless), sync rules, read-only observer script, and browser pilot. Summary extraction stays on `https://all.accor.com` account routes. `https://login.accor.com` is sign-in navigation only.
 
 ## Adapter Responsibilities (Active vs. Future)
 

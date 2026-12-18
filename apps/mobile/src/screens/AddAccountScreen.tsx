@@ -35,6 +35,10 @@ import {
   indigoBrowserPilotEnabled,
 } from '../integrations/indigo/IndiGoBrowserPilot';
 import {
+  AccorBrowserPilot,
+  accorBrowserPilotEnabled,
+} from '../integrations/accor/AccorBrowserPilot';
+import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
 } from '../integrations/registry';
@@ -59,7 +63,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
   const [selectedPreview, setSelectedPreview] = useState<ProviderCatalogEntry | null>(null);
   const [browserBusy, setBrowserBusy] = useState(false);
   const [pilotSession, setPilotSession] = useState<{
-    providerId: 'air-india' | 'indigo';
+    providerId: 'air-india' | 'indigo' | 'accor';
     userId: string;
   } | null>(null);
   const [browserNotice, setBrowserNotice] = useState<{
@@ -108,7 +112,13 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
     );
     const rank = (p: ProviderCatalogEntry): number => {
       if (syncedByProvider.has(p.id)) return 0;
-      if (p.id === 'air-india' || (indigoBrowserPilotEnabled && p.id === 'indigo')) return 1;
+      if (
+        p.id === 'air-india' ||
+        (indigoBrowserPilotEnabled && p.id === 'indigo') ||
+        (accorBrowserPilotEnabled && p.id === 'accor')
+      ) {
+        return 1;
+      }
       return 2;
     };
     return [...filtered].sort((a, b) => {
@@ -129,6 +139,18 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
     if (pilotSession.providerId === 'indigo') {
       return (
         <IndiGoBrowserPilot
+          ownerId={pilotSession.userId}
+          onClose={() => setPilotSession(null)}
+          onSynced={() => {
+            setActiveTab('wallet');
+            onClose();
+          }}
+        />
+      );
+    }
+    if (pilotSession.providerId === 'accor') {
+      return (
+        <AccorBrowserPilot
           ownerId={pilotSession.userId}
           onClose={() => setPilotSession(null)}
           onSynced={() => {
@@ -161,6 +183,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
     : null;
   const showAirIndiaConnect = airIndiaBrowserPilotEnabled && selectedPreview?.id === 'air-india' && authUser;
   const showIndiGoConnect = indigoBrowserPilotEnabled && selectedPreview?.id === 'indigo' && authUser;
+  const showAccorConnect = accorBrowserPilotEnabled && selectedPreview?.id === 'accor' && authUser;
 
   const handleSelectProvider = (provider: ProviderCatalogEntry) => {
     setSelectedPreview(provider);
@@ -304,6 +327,8 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
                 ? 'Sign in to Air India to update your Maharaja Points.'
                 : showIndiGoConnect
                 ? 'Sign in to IndiGo to check your IndiGo BluChips balance.'
+                : showAccorConnect
+                ? 'Sign in to ALL Accor to check your Reward points balance.'
                 : selectedIntegration
                 ? selectedIntegration.loginEntry.accountInstructions
                 : 'Add or update this balance manually on this device.'}
@@ -356,6 +381,16 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
               >
                 <Text style={[styles.primaryBtnText, { color: palette.accentButtonText }]}>
                   Connect IndiGo
+                </Text>
+              </Pressable>
+            ) : showAccorConnect ? (
+              <Pressable
+                onPress={() => setPilotSession({ providerId: 'accor', userId: showAccorConnect.id })}
+                accessibilityRole="button"
+                style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
+              >
+                <Text style={[styles.primaryBtnText, { color: palette.accentButtonText }]}>
+                  Connect ALL Accor
                 </Text>
               </Pressable>
             ) : selectedIntegration ? (
@@ -554,7 +589,9 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
           ) : (
             providers.map((provider, idx) => {
               const available =
-                provider.id === 'air-india' || (indigoBrowserPilotEnabled && provider.id === 'indigo');
+                provider.id === 'air-india' ||
+                (indigoBrowserPilotEnabled && provider.id === 'indigo') ||
+                (accorBrowserPilotEnabled && provider.id === 'accor');
               const syncedAccount = personalAccounts.find(
                 (entry) => entry.providerId === provider.id && entry.source === 'synced'
               );

@@ -17,6 +17,11 @@ struct AirIndiaSessionTest {
       "airindia.com.example.org",
       "notgoindigo.in",
       "goindigo.in.example.org",
+      ".accor.com",
+      "all.accor.com",
+      "login.accor.com",
+      "evil-accor.com",
+      "accor.com.evil.com",
     ]
     for (index, domain) in domains.enumerated() {
       let cookie = HTTPCookie(properties: [
@@ -34,20 +39,35 @@ struct AirIndiaSessionTest {
     let afterUnknown = await cookies.allCookies()
     precondition(afterUnknown.count == domains.count)
 
-    // Clear IndiGo only; Air India, unrelated, and lookalike domains remain.
+    // Clear IndiGo only; Air India, Accor, unrelated, and lookalike domains remain.
     let indigoCleared = await AirIndiaWebsiteData.clear(providerId: "indigo", in: store)
     precondition(indigoCleared)
     let afterIndiGo = Set((await cookies.allCookies()).map(\.name))
-    precondition(afterIndiGo == ["test0", "test1", "test4", "test5", "test6", "test7", "test8"])
+    precondition(afterIndiGo == [
+      "test0", "test1", "test4", "test5", "test6", "test7", "test8",
+      "test9", "test10", "test11", "test12", "test13",
+    ])
 
-    // Clear Air India via legacy helper twice; unrelated and lookalike domains remain.
+    // Clear Air India via legacy helper twice; unrelated, Accor, and lookalike domains remain.
     for _ in 1...2 {
       let cleared = await AirIndiaWebsiteData.clear(in: store)
       precondition(cleared)
       let remaining = Set((await cookies.allCookies()).map(\.name))
-      precondition(remaining == ["test4", "test5", "test6", "test7", "test8"])
+      precondition(remaining == [
+        "test4", "test5", "test6", "test7", "test8",
+        "test9", "test10", "test11", "test12", "test13",
+      ])
     }
 
-    print("Air India and IndiGo cookies cleared cleanly. Unknown provider rejected. Unrelated and lookalike domains preserved.")
+    // Clear ALL Accor (accor.com, all.accor.com, login.accor.com). Lookalikes stay.
+    let accorCleared = await AirIndiaWebsiteData.clear(providerId: "accor", in: store)
+    precondition(accorCleared)
+    let afterAccor = Set((await cookies.allCookies()).map(\.name))
+    precondition(afterAccor == ["test4", "test5", "test6", "test7", "test8", "test12", "test13"])
+    precondition(!afterAccor.contains("test9"))
+    precondition(!afterAccor.contains("test10"))
+    precondition(!afterAccor.contains("test11"))
+
+    print("Air India, IndiGo, and ALL Accor cookies cleared cleanly. Unknown provider rejected. Unrelated and lookalike domains preserved.")
   }
 }

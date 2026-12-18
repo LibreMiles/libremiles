@@ -1,5 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Animated,
+  Image,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND_HEADER_ICON, WING_HERO_IMAGE } from '../data/assets';
@@ -81,6 +91,77 @@ export function WalletScreen() {
 
   const unitSummaries = useMemo(() => summarizeByUnit(accounts), [accounts]);
 
+  const expandedTop = insets.top + 58;
+  const defaultTop = insets.top + 252;
+  const sheetTopAnim = useRef(new Animated.Value(defaultTop)).current;
+  const sheetTopRef = useRef(defaultTop);
+  const dragStartTopRef = useRef(defaultTop);
+  const isExpandedRef = useRef(false);
+  const boundsRef = useRef({ expandedTop, defaultTop });
+  boundsRef.current = { expandedTop, defaultTop };
+
+  useEffect(() => {
+    const target = isExpandedRef.current ? expandedTop : defaultTop;
+    sheetTopRef.current = target;
+    sheetTopAnim.setValue(target);
+  }, [defaultTop, expandedTop, sheetTopAnim]);
+
+  const snapSheetTo = useCallback(
+    (expanded: boolean) => {
+      isExpandedRef.current = expanded;
+      const { expandedTop: exp, defaultTop: def } = boundsRef.current;
+      const target = expanded ? exp : def;
+      sheetTopRef.current = target;
+      Animated.spring(sheetTopAnim, {
+        toValue: target,
+        useNativeDriver: false,
+        damping: 22,
+        stiffness: 210,
+        mass: 0.9,
+      }).start();
+    },
+    [sheetTopAnim]
+  );
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 3,
+      onPanResponderGrant: () => {
+        sheetTopAnim.stopAnimation((val) => {
+          sheetTopRef.current = val;
+          dragStartTopRef.current = val;
+        });
+      },
+      onPanResponderMove: (_, gesture) => {
+        const { expandedTop: exp, defaultTop: def } = boundsRef.current;
+        const next = Math.max(exp - 16, Math.min(def + 28, dragStartTopRef.current + gesture.dy));
+        sheetTopRef.current = next;
+        sheetTopAnim.setValue(next);
+      },
+      onPanResponderRelease: (_, gesture) => {
+        if (Math.abs(gesture.dy) < 6 && Math.abs(gesture.vy) < 0.15) {
+          snapSheetTo(!isExpandedRef.current);
+          return;
+        }
+        if (gesture.vy < -0.35) {
+          snapSheetTo(true);
+          return;
+        }
+        if (gesture.vy > 0.35) {
+          snapSheetTo(false);
+          return;
+        }
+        const { expandedTop: exp, defaultTop: def } = boundsRef.current;
+        snapSheetTo(sheetTopRef.current < (exp + def) / 2);
+      },
+      onPanResponderTerminate: () => {
+        const { expandedTop: exp, defaultTop: def } = boundsRef.current;
+        snapSheetTo(sheetTopRef.current < (exp + def) / 2);
+      },
+    })
+  ).current;
+
   if (isFirstRunEmpty) {
     return (
       <ScrollView
@@ -152,14 +233,7 @@ export function WalletScreen() {
   }
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: palette.bg }]}
-      contentContainerStyle={styles.scrollContent}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      bounces={false}
-      showsVerticalScrollIndicator={false}
-    >
+    <View style={[styles.container, { backgroundColor: palette.ocean }]}>
       <RouteMapHero
         topInset={insets.top}
         showAdd={!isGuestMode}
@@ -168,10 +242,25 @@ export function WalletScreen() {
         badgeLabel={isGuestMode ? 'Sample route' : greeting}
       />
 
-      <View style={[styles.sheet, { backgroundColor: palette.bg }]}>
-        <View style={styles.grabberWrap}>
+      <Animated.View style={[styles.sheet, { backgroundColor: palette.bg, top: sheetTopAnim }]}>
+        <View
+          {...panResponder.panHandlers}
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel="Drag or tap to expand or collapse wallet sheet"
+          style={styles.grabberWrap}
+        >
           <View style={[styles.grabber, { backgroundColor: palette.dim }]} />
         </View>
+
+        <ScrollView
+          style={styles.sheetScroll}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          bounces={false}
+          showsVerticalScrollIndicator={false}
+        >
 
         {isGuestMode && (
           <View
@@ -468,8 +557,9 @@ export function WalletScreen() {
             ))
           )}
         </View>
-      </View>
-    </ScrollView>
+        </ScrollView>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -545,25 +635,33 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
   },
   sheet: {
-    marginTop: -22,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: 14,
-    paddingTop: 8,
+    zIndex: 3,
+    overflow: 'hidden',
+  },
+  sheetScroll: {
+    flex: 1,
   },
   grabberWrap: {
     alignItems: 'center',
-    paddingVertical: 4,
+    paddingTop: 10,
+    paddingBottom: 8,
   },
   grabber: {
-    width: 36,
-    height: 4,
+    width: 38,
+    height: 4.5,
     borderRadius: 4,
-    opacity: 0.32,
+    opacity: 0.36,
   },
   amountSection: {
     paddingHorizontal: 6,
-    paddingTop: 10,
+    paddingTop: 4,
     paddingBottom: 14,
   },
   amountHeaderRow: {

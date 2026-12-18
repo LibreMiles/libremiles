@@ -16,6 +16,7 @@ interface ContinuousHeaderProps {
   onAddPress?: () => void;
   rightActionLabel?: string;
   onRightActionPress?: () => void;
+  rightHeaderSlot?: React.ReactNode;
   compactBottom?: boolean;
   seamlessSheet?: boolean;
 }
@@ -30,6 +31,7 @@ export function ContinuousHeader({
   onAddPress,
   rightActionLabel,
   onRightActionPress,
+  rightHeaderSlot,
   compactBottom = false,
   seamlessSheet = false,
 }: ContinuousHeaderProps) {
@@ -74,9 +76,11 @@ export function ContinuousHeader({
         )}
 
         {onBack ? (
-          <View style={styles.modePill}>
-            <Text style={styles.modeText}>{modeLabel}</Text>
-          </View>
+          rightHeaderSlot ?? (
+            <View style={styles.modePill}>
+              <Text style={styles.modeText}>{modeLabel}</Text>
+            </View>
+          )
         ) : canShowAdd && onAddPress ? (
           <View style={styles.topRightActions}>
             <Pressable

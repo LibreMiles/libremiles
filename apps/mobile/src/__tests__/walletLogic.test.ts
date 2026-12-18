@@ -449,26 +449,43 @@ test('Air India tier extraction reads explicit tier on Account Summary and Tier 
 test('Air India sync preserves pointsExpiry and tier on incomplete refresh and formats privacy-masked values', () => {
   const original = createDefaultUserWalletState('test-owner');
   const key = 'c'.repeat(64);
-  const first = applyAirIndiaSync(original, key, {
-    balance: 42850,
-    tier: 'Silver',
-    pointsExpiry: { amount: 4500, month: 11, year: 2028 },
-  });
+  const first = applyAirIndiaSync(
+    original,
+    key,
+    {
+      balance: 42850,
+      tier: 'Silver',
+      pointsExpiry: { amount: 4500, month: 11, year: 2028 },
+    },
+    undefined,
+    '2026-12-17T10:00:00Z'
+  );
   assert.ok(first);
   assert.equal(first.account.balance, 42850);
   assert.equal(first.account.expiryDate, null);
   assert.equal(first.account.expiryConfirmed, false);
   assert.deepEqual(first.account.pointsExpiry, { amount: 4500, month: 11, year: 2028 });
+  assert.deepEqual(first.account.historyEntries, [{ balance: 42850, date: '2026-12-17' }]);
   assert.equal(formatMonthYearExpiry(11, 2028), 'In Nov 2028');
   assert.equal(formatBalance(4500, true), '•••••');
 
   // Incomplete refresh (only new balance) preserves prior tier and pointsExpiry
-  const refresh = applyAirIndiaSync(first.state, key, { balance: 43100 }, first.account.id);
+  const refresh = applyAirIndiaSync(
+    first.state,
+    key,
+    { balance: 43100 },
+    first.account.id,
+    '2026-12-18T10:00:00Z'
+  );
   assert.ok(refresh);
   assert.equal(refresh.account.balance, 43100);
   assert.equal(refresh.account.membershipTier, 'Silver');
   assert.deepEqual(refresh.account.pointsExpiry, { amount: 4500, month: 11, year: 2028 });
   assert.deepEqual(refresh.account.history, [42850, 43100]);
+  assert.deepEqual(refresh.account.historyEntries, [
+    { balance: 42850, date: '2026-12-17' },
+    { balance: 43100, date: '2026-12-18' },
+  ]);
 
   // Different member key is rejected without mutating saved fields
   assert.equal(
@@ -485,6 +502,10 @@ test('Air India sync preserves pointsExpiry and tier on incomplete refresh and f
 
   const validPersisted = sanitizeUserWalletState(JSON.parse(JSON.stringify(refresh.state)), 'test-owner').state;
   assert.deepEqual(validPersisted.personalAccounts[0]?.pointsExpiry, { amount: 4500, month: 11, year: 2028 });
+  assert.deepEqual(validPersisted.personalAccounts[0]?.historyEntries, [
+    { balance: 42850, date: '2026-12-17' },
+    { balance: 43100, date: '2026-12-18' },
+  ]);
 });
 import {
   applySaveManualAccount,
@@ -1363,7 +1384,7 @@ test('demo fixtures stay read-only and user sanitization strips demo accounts an
   const demoUpcoming = getUpcomingExpiries(DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY);
   assert.deepEqual(
     demoUpcoming.map((item) => item.daysLeft),
-    [14, 104, 287]
+    [14, 104, 287, null]
   );
 
   assert.ok(FEED_ITEMS.length >= 4);

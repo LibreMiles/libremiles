@@ -1,5 +1,6 @@
 import type { PersistedWalletState, PointsExpiryMonthYear, RewardAccount } from '../../types/wallet';
 import { isValidIsoTimestamp, sanitizePointsExpiry } from '../../utils/dates';
+import { appendBalanceHistoryEntry } from '../../utils/format';
 
 const TIERS = ['Red', 'Silver', 'Gold', 'Platinum'] as const;
 export type AirIndiaTier = (typeof TIERS)[number];
@@ -103,6 +104,11 @@ export function applyAirIndiaSync(
   const updatedAt = preserveSyncTimestamp
     ? (linked?.updatedAt ?? validSyncedAt)
     : validSyncedAt;
+  const historyEntries = appendBalanceHistoryEntry(
+    linked?.historyEntries,
+    summary.balance,
+    lastSyncedAt ?? updatedAt
+  );
 
   const account: RewardAccount = {
     ...linked,
@@ -123,6 +129,7 @@ export function applyAirIndiaSync(
     syncMemberKey: memberKey,
     membershipTier: summary.tier ?? linked?.membershipTier,
     history,
+    historyEntries,
   };
   return {
     account,

@@ -1,11 +1,54 @@
-import { AccountCategory, ProviderId, RewardAccount } from '../types/wallet';
+import { AccountCategory, BalanceHistoryEntry, ProviderId, RewardAccount } from '../types/wallet';
 import {
   daysBetweenCalendarDates,
   formatIsoCalendarDate,
   formatRelativeSyncTime,
+  getTodayCalendarDate,
   parseCalendarDate,
+  parseSyncTimestamp,
   sanitizePointsExpiry,
 } from './dates';
+
+export function sanitizeHistoryEntries(raw: unknown): BalanceHistoryEntry[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const cleaned: BalanceHistoryEntry[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const candidate = item as { balance?: unknown; date?: unknown };
+    if (
+      typeof candidate.balance !== 'number' ||
+      !Number.isSafeInteger(candidate.balance) ||
+      candidate.balance < 0 ||
+      candidate.balance > 9_999_999_999 ||
+      typeof candidate.date !== 'string'
+    ) {
+      continue;
+    }
+    const parsedDate = parseCalendarDate(candidate.date);
+    if (!parsedDate) continue;
+    cleaned.push({
+      balance: candidate.balance,
+      date: formatIsoCalendarDate(parsedDate),
+    });
+  }
+  return cleaned.length > 0 ? cleaned.slice(-6) : undefined;
+}
+
+export function appendBalanceHistoryEntry(
+  prevEntries: BalanceHistoryEntry[] | undefined,
+  balance: number,
+  timestampOrDate: unknown
+): BalanceHistoryEntry[] {
+  const date = parseSyncTimestamp(timestampOrDate)?.isoDate ?? getTodayCalendarDate();
+  if (!prevEntries || prevEntries.length === 0) {
+    return [{ balance, date }];
+  }
+  const last = prevEntries[prevEntries.length - 1]!;
+  if (last.balance === balance) {
+    return prevEntries;
+  }
+  return [...prevEntries.slice(-5), { balance, date }];
+}
 
 export function formatBalance(amount: number, hideBalances = false): string {
   if (hideBalances) return '•••••';

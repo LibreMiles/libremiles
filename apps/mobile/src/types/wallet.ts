@@ -38,6 +38,12 @@ export interface PointsExpiryMonthYear {
   year: number;
 }
 
+export interface BalanceHistoryEntry {
+  balance: number;
+  /** Calendar date in YYYY-MM-DD format */
+  date: string;
+}
+
 export interface RewardAccount {
   id: string;
   programName: string;
@@ -61,6 +67,7 @@ export interface RewardAccount {
   /** Explicit ISO-8601 UTC/offset timestamp recorded when a provider sync completes */
   lastSyncedAt?: string;
   history?: number[];
+  historyEntries?: BalanceHistoryEntry[];
 }
 
 export interface FeedItem {

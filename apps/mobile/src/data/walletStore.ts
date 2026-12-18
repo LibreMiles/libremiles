@@ -1,6 +1,6 @@
 import { AppSettings, PersistedWalletState, RewardAccount } from '../types/wallet';
 import { isValidIsoTimestamp, sanitizePointsExpiry } from '../utils/dates';
-import { inferProviderAndCategory } from '../utils/format';
+import { appendBalanceHistoryEntry, inferProviderAndCategory, sanitizeHistoryEntries } from '../utils/format';
 
 export const LEGACY_UNOWNED_STORAGE_KEY = 'libremiles.wallet.state.v1';
 export const USER_STORAGE_KEY_PREFIX = 'libremiles.wallet.user.v1:';
@@ -80,7 +80,10 @@ function isLinkedAirIndiaAccount(account: RewardAccount): boolean {
 }
 
 function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
-  if (acc.source !== 'synced') return acc;
+  const historyEntries = sanitizeHistoryEntries(acc.historyEntries);
+  if (acc.source !== 'synced') {
+    return historyEntries ? { ...acc, historyEntries } : { ...acc, historyEntries: undefined };
+  }
   const pointsExpiry = sanitizePointsExpiry(acc.pointsExpiry);
   const membershipTier =
     typeof acc.membershipTier === 'string' && acc.membershipTier.trim().length > 0
@@ -94,6 +97,7 @@ function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
     pointsExpiry,
     membershipTier,
     lastSyncedAt,
+    historyEntries,
   };
 }
 
@@ -325,6 +329,7 @@ export function upsertPersonalAccount(
       const lastRecorded = prevHistory[prevHistory.length - 1];
       const history =
         lastRecorded === draft.balance ? prevHistory : [...prevHistory.slice(-5), draft.balance];
+      const historyEntries = appendBalanceHistoryEntry(acc.historyEntries, draft.balance, nowIso);
       updatedAccount = {
         ...acc,
         programName: draft.programName,
@@ -339,6 +344,7 @@ export function upsertPersonalAccount(
         statusText: 'Manual · Updated locally',
         updatedAt: nowIso,
         history,
+        historyEntries,
       };
       return updatedAccount;
     });
@@ -361,6 +367,7 @@ export function upsertPersonalAccount(
     statusText: 'Manual · Saved locally',
     updatedAt: nowIso,
     history: [draft.balance],
+    historyEntries: appendBalanceHistoryEntry(undefined, draft.balance, nowIso),
   };
 
   return {

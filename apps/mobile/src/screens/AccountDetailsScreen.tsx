@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { requireOptionalNativeModule } from 'expo';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, Line, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Line, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
 import { ContinuousHeader } from '../components/ContinuousHeader';
 import {
   BadgeCheckIcon,
@@ -25,7 +25,7 @@ import {
 } from '../integrations/registry';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
-import { formatDisplayDate, formatMonthYearExpiry, parseSyncTimestamp } from '../utils/dates';
+import { formatDisplayDate, formatMonthYearExpiry, getMonthChip, parseSyncTimestamp } from '../utils/dates';
 import { formatBalance } from '../utils/format';
 
 interface AccountDetailsScreenProps {
@@ -142,7 +142,24 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     );
   }
 
-  const recordedHistory = account.history ?? [account.balance];
+  const recordedHistory =
+    account.historyEntries && account.historyEntries.length > 0
+      ? account.historyEntries.map((entry) => entry.balance)
+      : (account.history ?? [account.balance]);
+  const fallbackLatestDate = parseSyncTimestamp(account.lastSyncedAt ?? account.updatedAt)?.isoDate ?? null;
+  const historyRows = (
+    account.historyEntries && account.historyEntries.length > 0
+      ? account.historyEntries.map((entry) => ({ balance: entry.balance, date: entry.date as string | null }))
+      : recordedHistory.map((balance, idx) => ({
+          balance,
+          date: idx === recordedHistory.length - 1 ? fallbackLatestDate : null,
+        }))
+  )
+    .map((row, idx, arr) => ({
+      ...row,
+      prevBalance: idx > 0 ? arr[idx - 1]!.balance : null,
+    }))
+    .reverse();
   const removeSyncedAccount = async () => {
     if (removing || account.source !== 'synced' || !authUser) return;
     setRemoving(true);
@@ -172,18 +189,20 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const isFlat = maxVal === minVal;
   const range = Math.max(1, maxVal - minVal);
 
-  const points = hasTrend
-    ? recordedHistory.map((val, idx) => {
-        const x = 6 + (idx / (recordedHistory.length - 1)) * 308;
-        const y = isFlat ? 43 : 74 - ((val - minVal) / range) * 62;
-        return { x, y };
-      })
-    : [];
+  const points =
+    recordedHistory.length >= 2
+      ? recordedHistory.map((val, idx) => {
+          const x = 6 + (idx / (recordedHistory.length - 1)) * 308;
+          const y = isFlat ? 43 : 74 - ((val - minVal) / range) * 62;
+          return { x, y };
+        })
+      : [{ x: 160, y: 43 }];
 
-  const linePath = points
-    .map((pt, idx) => `${idx === 0 ? 'M' : 'L'}${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
-    .join(' ');
-  const areaPath = hasTrend ? `${linePath} L314 88 L6 88 Z` : '';
+  const linePath =
+    recordedHistory.length >= 2
+      ? points.map((pt, idx) => `${idx === 0 ? 'M' : 'L'}${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ')
+      : 'M6 43 L314 43';
+  const areaPath = `${linePath} L314 88 L6 88 Z`;
 
   const batches =
     account.batches && account.batches.length > 0
@@ -201,7 +220,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
         : [];
 
   const isCustomProgram = account.providerId === 'custom';
-  const isConnectedAirIndia = account.providerId === 'air-india' && account.source === 'synced';
+  const isConnectedAirIndia =
+    account.providerId === 'air-india' &&
+    (account.source === 'synced' || account.source === 'demo');
   const pointsExpiryMonthYear =
     account.pointsExpiry
       ? formatMonthYearExpiry(account.pointsExpiry.month, account.pointsExpiry.year)
@@ -219,6 +240,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       : null;
 
   return (
+    <>
     <ScrollView
       style={[styles.container, { backgroundColor: palette.bg }]}
       contentContainerStyle={{ paddingBottom: Math.max(32, insets.bottom + 24) }}
@@ -229,6 +251,19 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
         title="Account details"
         backLabel="Back"
         onBack={onClose}
+        rightHeaderSlot={
+          canSyncAirIndia ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Sync now"
+              onPress={() => setPilotUserId(canSyncAirIndia.id)}
+              style={({ pressed }) => [styles.headerSyncBtn, pressed && { opacity: 0.78 }]}
+            >
+              <RefreshIcon color="#FFFFFF" size={14} />
+              <Text style={styles.headerSyncText}>Sync now</Text>
+            </Pressable>
+          ) : undefined
+        }
         compactBottom
       />
 
@@ -405,57 +440,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
         )}
 
         {/* Provider Status / Official Action / Quiet Edit Fallback */}
-        {sessionKind === 'authenticated' && authUser && account.source === 'synced' && (
-          <View style={[styles.statusCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-            {removingId === account.id ? (
-              <>
-                <Text accessibilityRole="header" style={[styles.panelTitle, { color: palette.ink }]}>
-                  Remove {account.programName}?
-                </Text>
-                <Text style={[styles.statusBody, { color: palette.dim }]}>
-                  {account.providerId === 'air-india'
-                    ? 'This clears your Air India sign-in, balance and history from LibreMiles on this device. Your membership and points stay with Air India.'
-                    : 'This removes the balance and history from LibreMiles on this device. Your membership and points stay with the provider.'}
-                </Text>
-                {removalError && <Text accessibilityRole="alert" style={{ color: palette.warning }}>{removalError}</Text>}
-                <Pressable accessibilityRole="button" disabled={removing} onPress={() => {
-                  setRemovingId(null);
-                  setRemovalError(null);
-                }}
-                  style={[styles.quietEditBtn, { borderColor: palette.rule }]}>
-                  <Text style={[styles.quietEditText, { color: palette.ink }]}>Cancel</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" disabled={removing} onPress={removeSyncedAccount}
-                  style={[styles.quietEditBtn, { borderColor: palette.warning, backgroundColor: palette.warningTint }]}>
-                  <Text style={[styles.quietEditText, { color: palette.warning }]}>
-                    {removing ? 'Removing…' : 'Remove from wallet'}
-                  </Text>
-                </Pressable>
-              </>
-            ) : (
-              <>
-                {canSyncAirIndia && (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => setPilotUserId(canSyncAirIndia.id)}
-                    style={[styles.primaryPortalBtn, { backgroundColor: palette.accentButton }]}
-                  >
-                    <RefreshIcon color={palette.accentButtonText} size={16} />
-                    <Text style={[styles.primaryPortalBtnText, { color: palette.accentButtonText }]}>Sync now</Text>
-                  </Pressable>
-                )}
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setRemovingId(account.id)}
-                  style={[styles.quietEditBtn, { borderColor: palette.rule }]}
-                >
-                  <TrashIcon color={palette.warning} size={16} />
-                  <Text style={[styles.quietEditText, { color: palette.warning }]}>Remove account</Text>
-                </Pressable>
-              </>
-            )}
-          </View>
-        )}
         {!isGuestMode && account.source === 'manual' && (
           <View
             style={[
@@ -621,60 +605,137 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           </View>
         )}
 
-        {/* Balance History Sparkline */}
+        {/* Balance History */}
         <View
           style={[
             styles.panel,
             { backgroundColor: palette.surface, borderColor: palette.border },
           ]}
         >
-          <Text style={[styles.panelTitle, { color: palette.ink }]}>Balance history</Text>
-          {hasTrend ? (
-            <>
-              <View
-                accessible
-                accessibilityLabel={`Balance history from ${formatBalance(recordedHistory[0]!, settings.hideBalances)} to ${formatBalance(recordedHistory[recordedHistory.length - 1]!, settings.hideBalances)} ${account.unit}`}
-              >
-                <Svg viewBox="0 0 320 92" width="100%" height={112} style={styles.spark}>
-                  <Defs>
-                    <SvgLinearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
-                      <Stop offset="0%" stopColor={palette.accent} stopOpacity="0.22" />
-                      <Stop offset="100%" stopColor={palette.accent} stopOpacity="0.02" />
-                    </SvgLinearGradient>
-                  </Defs>
-                  <Line x1="6" y1="74" x2="314" y2="74" stroke={palette.dim} strokeOpacity="0.22" strokeDasharray="4 4" />
-                  <Line x1="6" y1="42" x2="314" y2="42" stroke={palette.dim} strokeOpacity="0.22" strokeDasharray="4 4" />
-                  <Line x1="6" y1="12" x2="314" y2="12" stroke={palette.dim} strokeOpacity="0.22" strokeDasharray="4 4" />
-                  <Path d={areaPath} fill="url(#sparkFill)" />
-                  <Path d={linePath} fill="none" stroke={palette.accent} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
-                </Svg>
-              </View>
-              {account.source === 'demo' ? (
-                <View style={styles.spreadRow}>
-                  <Text style={[styles.spreadLabel, { color: palette.dim }]}>Jun</Text>
-                  <Text style={[styles.spreadLabel, { color: palette.dim }]}>Sep</Text>
-                  <Text style={[styles.spreadLabel, { color: palette.dim }]}>Dec</Text>
-                </View>
-              ) : (
-                <View style={styles.spreadRow}>
-                  <Text style={[styles.spreadLabel, { color: palette.dim }]}>Initial</Text>
-                  <Text style={[styles.spreadLabel, { color: palette.dim }]}>
-                    {recordedHistory.length} updates
-                  </Text>
-                  <Text style={[styles.spreadLabel, { color: palette.dim }]}>Current</Text>
-                </View>
-              )}
-            </>
+          <View style={styles.detailCardHeader}>
+            <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
+              Balance history
+            </Text>
+            <Text style={[styles.historyCount, { color: palette.dim }]}>
+              {historyRows.length}
+            </Text>
+          </View>
+          <View
+            accessible
+            accessibilityLabel={
+              hasTrend
+                ? `Balance history from ${formatBalance(recordedHistory[0]!, settings.hideBalances)} to ${formatBalance(recordedHistory[recordedHistory.length - 1]!, settings.hideBalances)} ${account.unit}`
+                : `Balance history ${formatBalance(recordedHistory[0]!, settings.hideBalances)} ${account.unit}`
+            }
+          >
+            <Svg viewBox="0 0 320 92" width="100%" height={112} style={styles.spark}>
+              <Defs>
+                <SvgLinearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0%" stopColor={palette.accent} stopOpacity="0.22" />
+                  <Stop offset="100%" stopColor={palette.accent} stopOpacity="0.02" />
+                </SvgLinearGradient>
+              </Defs>
+              <Line x1="6" y1="74" x2="314" y2="74" stroke={palette.dim} strokeOpacity="0.22" strokeDasharray="4 4" />
+              <Line x1="6" y1="42" x2="314" y2="42" stroke={palette.dim} strokeOpacity="0.22" strokeDasharray="4 4" />
+              <Line x1="6" y1="12" x2="314" y2="12" stroke={palette.dim} strokeOpacity="0.22" strokeDasharray="4 4" />
+              <Path d={areaPath} fill="url(#sparkFill)" />
+              <Path d={linePath} fill="none" stroke={palette.accent} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+              {points.map((pt, idx) => (
+                <Circle
+                  key={idx}
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={idx === points.length - 1 ? 4.5 : 3.5}
+                  fill={palette.accent}
+                  stroke={palette.surface}
+                  strokeWidth={1.5}
+                />
+              ))}
+            </Svg>
+          </View>
+          {account.source === 'demo' ? (
+            <View style={styles.spreadRow}>
+              <Text style={[styles.spreadLabel, { color: palette.dim }]}>Jun</Text>
+              <Text style={[styles.spreadLabel, { color: palette.dim }]}>Sep</Text>
+              <Text style={[styles.spreadLabel, { color: palette.dim }]}>Dec</Text>
+            </View>
           ) : (
-            <View style={styles.unknownBox}>
-              <Text style={[styles.unknownTitle, { color: palette.ink }]}>
-                Initial balance recorded
+            <View style={styles.spreadRow}>
+              <Text style={[styles.spreadLabel, { color: palette.dim }]}>
+                {historyRows[historyRows.length - 1]?.date
+                  ? formatDisplayDate(historyRows[historyRows.length - 1]!.date!)
+                  : 'Initial'}
               </Text>
-              <Text style={[styles.unknownSub, { color: palette.dim }]}>
-                Your balance trend will plot here as you update this account over time.
-              </Text>
+              {hasTrend && historyRows[0]?.date ? (
+                <Text style={[styles.spreadLabel, { color: palette.dim }]}>
+                  {formatDisplayDate(historyRows[0]!.date!)}
+                </Text>
+              ) : (
+                <Text style={[styles.spreadLabel, { color: palette.dim }]}>Current</Text>
+              )}
             </View>
           )}
+
+          <View style={styles.historyListAfterSpark}>
+            {historyRows.map((row, idx) => {
+              const chip = row.date ? getMonthChip(row.date) : null;
+              const delta = row.prevBalance !== null ? row.balance - row.prevBalance : null;
+              const deltaLabel =
+                delta === null
+                  ? 'Initial'
+                  : settings.hideBalances
+                    ? '••••'
+                    : delta > 0
+                      ? `+${formatBalance(delta)}`
+                      : delta < 0
+                        ? `-${formatBalance(Math.abs(delta))}`
+                        : 'No change';
+              const deltaColor =
+                delta === null
+                  ? palette.dim
+                  : delta > 0
+                    ? palette.accent
+                    : delta < 0
+                      ? palette.warning
+                      : palette.dim;
+              return (
+                <View
+                  key={`${row.date ?? 'prior'}-${idx}-${row.balance}`}
+                  style={[
+                    styles.historyRow,
+                    idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule },
+                  ]}
+                >
+                  <View style={[styles.historyDateChip, { backgroundColor: palette.bg }]}>
+                    <Text style={[styles.historyDateMonth, { color: palette.accent }]}>
+                      {chip ? chip.monthUpper : '---'}
+                    </Text>
+                    <Text style={[styles.historyDateDay, { color: palette.ink }]}>
+                      {chip ? chip.day : '--'}
+                    </Text>
+                  </View>
+
+                  <View style={styles.historyInfo}>
+                    <Text style={[styles.historyAmount, { color: palette.ink }]}>
+                      {formatBalance(row.balance, settings.hideBalances)} {account.unit}
+                    </Text>
+                    <Text style={[styles.historyDateText, { color: palette.dim }]}>
+                      {row.date ? formatDisplayDate(row.date) : 'Recorded earlier'}
+                    </Text>
+                  </View>
+
+                  <View style={styles.historyRight}>
+                    <Text style={[styles.historyDelta, { color: deltaColor }]}>
+                      {deltaLabel}
+                    </Text>
+                    <Text style={[styles.historyRightSub, { color: palette.dim }]}>
+                      {delta === null ? 'Starting' : delta === 0 ? 'Unchanged' : account.unit}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
         </View>
 
         {/* Expiry Batches */}
@@ -728,8 +789,94 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           )}
         </View>
         )}
+        {sessionKind === 'authenticated' && authUser && account.source === 'synced' && (
+          <View style={[styles.statusCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setRemovalError(null);
+                setRemovingId(account.id);
+              }}
+              style={({ pressed }) => [
+                styles.quietEditBtn,
+                { borderColor: palette.rule },
+                pressed && { opacity: 0.78 },
+              ]}
+            >
+              <TrashIcon color={palette.warning} size={16} />
+              <Text style={[styles.quietEditText, { color: palette.warning }]}>Remove account</Text>
+            </Pressable>
+          </View>
+        )}
       </View>
     </ScrollView>
+
+    <Modal
+      visible={Boolean(removingId)}
+      transparent
+      animationType="fade"
+      onRequestClose={() => {
+        if (removing) return;
+        setRemovingId(null);
+        setRemovalError(null);
+      }}
+    >
+      <View style={styles.modalBackdrop}>
+        <View
+          style={[
+            styles.confirmCard,
+            { backgroundColor: palette.surface, borderColor: palette.border },
+          ]}
+        >
+          <Text accessibilityRole="header" style={[styles.panelTitle, { color: palette.ink }]}>
+            Remove {account.programName}?
+          </Text>
+          <Text style={[styles.statusBody, { color: palette.dim }]}>
+            {account.providerId === 'air-india'
+              ? 'This clears your Air India sign-in, balance and history from LibreMiles on this device. Your membership and points stay with Air India.'
+              : 'This removes the balance and history from LibreMiles on this device. Your membership and points stay with the provider.'}
+          </Text>
+          {removalError ? (
+            <Text accessibilityRole="alert" style={[styles.confirmError, { color: palette.warning }]}>
+              {removalError}
+            </Text>
+          ) : null}
+          <View style={styles.confirmActions}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={removing}
+              onPress={() => {
+                setRemovingId(null);
+                setRemovalError(null);
+              }}
+              style={({ pressed }) => [
+                styles.confirmBtn,
+                { borderColor: palette.rule, backgroundColor: palette.surfaceSoft },
+                pressed && { opacity: 0.78 },
+              ]}
+            >
+              <Text style={[styles.quietEditText, { color: palette.ink }]}>Cancel</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={removing}
+              onPress={removeSyncedAccount}
+              style={({ pressed }) => [
+                styles.confirmBtn,
+                { borderColor: palette.warning, backgroundColor: palette.warningTint },
+                removing && { opacity: 0.65 },
+                !removing && pressed && { opacity: 0.82 },
+              ]}
+            >
+              <Text style={[styles.quietEditText, { color: palette.warning }]}>
+                {removing ? 'Removing…' : 'Remove'}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+    </>
   );
 }
 
@@ -961,5 +1108,118 @@ const styles = StyleSheet.create({
   guestNoticeSub: {
     fontSize: 13,
     lineHeight: 19,
+  },
+  headerSyncBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+  },
+  headerSyncText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(4, 15, 28, 0.56)',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  confirmCard: {
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 20,
+    gap: 12,
+  },
+  confirmError: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  confirmBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  historyCount: {
+    fontSize: 13.5,
+    fontFamily: FONT_FAMILY.medium,
+  },
+  historyList: {
+    marginTop: 4,
+  },
+  historyListAfterSpark: {
+    marginTop: 10,
+  },
+  historyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    paddingVertical: 11,
+  },
+  historyDateChip: {
+    width: 46,
+    borderRadius: 13,
+    paddingTop: 6,
+    paddingBottom: 6,
+    alignItems: 'center',
+  },
+  historyDateMonth: {
+    fontSize: 10,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: 0.7,
+  },
+  historyDateDay: {
+    fontSize: 21,
+    lineHeight: 24,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -0.8,
+    fontVariant: ['tabular-nums'],
+  },
+  historyInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  historyAmount: {
+    fontSize: 16,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+    fontVariant: ['tabular-nums'],
+  },
+  historyDateText: {
+    fontSize: 12.5,
+    fontFamily: FONT_FAMILY.regular,
+    marginTop: 2,
+  },
+  historyRight: {
+    alignItems: 'flex-end',
+  },
+  historyDelta: {
+    fontSize: 12.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  historyRightSub: {
+    fontSize: 12,
+    fontFamily: FONT_FAMILY.regular,
+    marginTop: 2,
   },
 });

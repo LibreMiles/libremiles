@@ -17,13 +17,28 @@ import { NATURAL_EARTH_LAND_PATH } from '../data/worldMapPath';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { HeaderProfileButton } from './HeaderProfileButton';
+import { PlusIcon } from './Icons';
+
 interface RouteMapHeroProps {
   topInset: number;
+  showAdd?: boolean;
+  onAddPress?: () => void;
   onModePress?: () => void;
+  badgeLabel?: string;
 }
 
-export function RouteMapHero({ topInset, onModePress }: RouteMapHeroProps) {
-  const { palette } = useWallet();
+export function RouteMapHero({
+  topInset,
+  showAdd = false,
+  onAddPress,
+  onModePress,
+  badgeLabel,
+}: RouteMapHeroProps) {
+  const { palette, isGuestMode } = useWallet();
+  const modeLabel = isGuestMode ? 'GUEST DEMO' : 'PERSONAL';
+  const modeAccessibilityLabel = isGuestMode ? 'Guest demo preview' : 'Personal wallet profile';
+  const canShowAdd = showAdd && !isGuestMode && Boolean(onAddPress);
+  const resolvedBadgeLabel = badgeLabel ?? (isGuestMode ? 'Sample route' : 'Personal wallet');
 
   return (
     <View
@@ -44,14 +59,26 @@ export function RouteMapHero({ topInset, onModePress }: RouteMapHeroProps) {
           <Pressable
             onPress={onModePress}
             accessibilityRole="button"
-            accessibilityLabel="Guest demo preview"
+            accessibilityLabel={modeAccessibilityLabel}
             style={({ pressed }) => [styles.modePill, pressed && { opacity: 0.75 }]}
           >
-            <Text style={styles.modeText}>GUEST DEMO</Text>
+            <Text style={styles.modeText}>{modeLabel}</Text>
           </Pressable>
         </View>
 
-        <HeaderProfileButton />
+        <View style={styles.topRightActions}>
+          {canShowAdd && onAddPress ? (
+            <Pressable
+              onPress={onAddPress}
+              accessibilityRole="button"
+              accessibilityLabel="Add account"
+              style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
+            >
+              <PlusIcon color="#FFFFFF" size={18} />
+            </Pressable>
+          ) : null}
+          <HeaderProfileButton />
+        </View>
       </View>
 
       {/* Full-width map SVG explicitly placed below the top bar */}
@@ -168,10 +195,12 @@ export function RouteMapHero({ topInset, onModePress }: RouteMapHeroProps) {
         />
       </View>
 
-      {/* Bottom-left Sample route badge */}
+      {/* Bottom-left route or personal greeting badge */}
       <View style={styles.routeBadgeWrap} pointerEvents="none">
         <View style={styles.routeBadge}>
-          <Text style={styles.routeBadgeText}>Sample route</Text>
+          <Text style={styles.routeBadgeText} numberOfLines={1}>
+            {resolvedBadgeLabel}
+          </Text>
         </View>
       </View>
     </View>
@@ -237,6 +266,19 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.65,
   },
+  topRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  addButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   routeBadgeWrap: {
     paddingHorizontal: 18,
     paddingBottom: 34,
@@ -244,6 +286,7 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   routeBadge: {
+    maxWidth: '65%',
     backgroundColor: 'rgba(5, 28, 50, 0.78)',
     paddingHorizontal: 10,
     paddingVertical: 5,

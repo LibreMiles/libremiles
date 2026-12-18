@@ -204,13 +204,88 @@ export function extractExpiries(accounts: RewardAccount[], referenceIsoDate: str
   return items.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+export type NextExpiryItem =
+  | (FlattenedExpiryItem & { precision: 'day' })
+  | {
+      precision: 'month-year';
+      id: string;
+      accountId: string;
+      programName: string;
+      providerId: ProviderId;
+      amount: number;
+      unit: string;
+      month: number;
+      year: number;
+      confirmed: boolean;
+      isManual: boolean;
+      totalAccountBalance: number;
+      date?: undefined;
+      daysLeft: null;
+    };
+
+function getCandidateYearMonth(item: NextExpiryItem): number | null {
+  if (item.precision === 'month-year') {
+    return item.year * 12 + item.month;
+  }
+  const parts = parseCalendarDate(item.date);
+  return parts ? parts.year * 12 + parts.month : null;
+}
+
 export function getNextUpcomingExpiry(
   accounts: RewardAccount[],
   referenceIsoDate: string
-): FlattenedExpiryItem | null {
-  const all = extractExpiries(accounts, referenceIsoDate);
-  const upcoming = all.filter((item) => item.daysLeft === null || item.daysLeft >= 0);
-  return upcoming[0] ?? all[0] ?? null;
+): NextExpiryItem | null {
+  const refParts = parseCalendarDate(referenceIsoDate);
+  const refYearMonth = refParts ? refParts.year * 12 + refParts.month : null;
+
+  const dayItems: Array<FlattenedExpiryItem & { precision: 'day' }> = extractExpiries(
+    accounts,
+    referenceIsoDate
+  ).map((item) => ({ ...item, precision: 'day' as const }));
+
+  const upcomingDays = dayItems.filter((item) => item.daysLeft === null || item.daysLeft >= 0);
+
+  const upcomingMonthYears: NextExpiryItem[] = [];
+  for (const account of accounts) {
+    const expiry = sanitizePointsExpiry(account.pointsExpiry);
+    if (!expiry) continue;
+    const candidateYearMonth = expiry.year * 12 + expiry.month;
+    if (refYearMonth !== null && candidateYearMonth < refYearMonth) {
+      continue;
+    }
+    upcomingMonthYears.push({
+      precision: 'month-year',
+      id: `${account.id}:points-expiry`,
+      accountId: account.id,
+      programName: account.programName,
+      providerId: account.providerId,
+      amount: expiry.amount,
+      unit: account.unit,
+      month: expiry.month,
+      year: expiry.year,
+      confirmed: account.source === 'synced',
+      isManual: account.source === 'manual',
+      totalAccountBalance: account.balance,
+      daysLeft: null,
+    });
+  }
+
+  const upcoming = [...upcomingDays, ...upcomingMonthYears].sort((a, b) => {
+    const aYM = getCandidateYearMonth(a);
+    const bYM = getCandidateYearMonth(b);
+    if (aYM !== null && bYM !== null && aYM !== bYM) {
+      return aYM - bYM;
+    }
+    if (a.precision === 'day' && b.precision === 'day') {
+      return a.date.localeCompare(b.date);
+    }
+    if (a.precision !== b.precision) {
+      return a.precision === 'day' ? -1 : 1;
+    }
+    return a.id.localeCompare(b.id);
+  });
+
+  return upcoming[0] ?? dayItems[0] ?? null;
 }
 
 export interface UnitSummary {

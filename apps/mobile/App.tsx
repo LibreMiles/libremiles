@@ -12,7 +12,6 @@ import {
 import { BottomTabBar } from './src/components/BottomTabBar';
 import { useSwipeBack } from './src/components/useSwipeBack';
 import { AccountDetailsScreen } from './src/screens/AccountDetailsScreen';
-import { AccountsScreen } from './src/screens/AccountsScreen';
 import { AddAccountScreen } from './src/screens/AddAccountScreen';
 import { ExpiriesScreen } from './src/screens/ExpiriesScreen';
 import { FeedScreen } from './src/screens/FeedScreen';
@@ -93,9 +92,6 @@ function AppShell() {
     switch (activeTab) {
       case 'wallet':
         content = <WalletScreen />;
-        break;
-      case 'accounts':
-        content = <AccountsScreen />;
         break;
       case 'feed':
         content = <FeedScreen />;

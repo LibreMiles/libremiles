@@ -1,37 +1,83 @@
-import type { PersistedWalletState, RewardAccount } from '../../types/wallet';
+import type { PersistedWalletState, PointsExpiryMonthYear, RewardAccount } from '../../types/wallet';
+import { isValidIsoTimestamp, sanitizePointsExpiry } from '../../utils/dates';
 
 const TIERS = ['Red', 'Silver', 'Gold', 'Platinum'] as const;
-type AirIndiaTier = (typeof TIERS)[number];
+export type AirIndiaTier = (typeof TIERS)[number];
 
 export interface AirIndiaSummary {
   memberId: string;
   balance: number;
   tier?: AirIndiaTier;
+  pointsExpiry?: PointsExpiryMonthYear;
+}
+
+export interface AirIndiaEnrichment {
+  memberId?: string;
+  tier?: AirIndiaTier;
+  pointsExpiry?: PointsExpiryMonthYear;
+  page?: 'points' | 'tier' | 'summary';
+  done?: boolean;
 }
 
 export function readAirIndiaSummary(data: string): AirIndiaSummary | null {
-  if (data.length > 256) return null;
+  if (data.length > 512) return null;
   try {
     const value = JSON.parse(data);
     if (value?.type !== 'air-india-summary' || typeof value.memberId !== 'string' ||
         !/^\d{9}$/.test(value.memberId) || !Number.isSafeInteger(value.balance) ||
-        value.balance < 0) return null;
-    return {
+        value.balance < 0 || value.balance > 50_000_000) return null;
+    const summary: AirIndiaSummary = {
       memberId: value.memberId,
       balance: value.balance,
       tier: TIERS.find((tier) => tier === value.tier),
     };
+    const pointsExpiry = sanitizePointsExpiry(value.pointsExpiry);
+    if (pointsExpiry) summary.pointsExpiry = pointsExpiry;
+    return summary;
   } catch {
     return null;
   }
 }
 
+export function readAirIndiaEnrichment(data: string): AirIndiaEnrichment | null {
+  if (data.length > 512) return null;
+  try {
+    const value = JSON.parse(data);
+    if (value?.type !== 'air-india-enrichment') return null;
+    let memberId: string | undefined;
+    if (value.memberId !== undefined) {
+      if (typeof value.memberId !== 'string' || !/^\d{9}$/.test(value.memberId)) return null;
+      memberId = value.memberId;
+    }
+    const page =
+      value.page === 'points' || value.page === 'tier' || value.page === 'summary'
+        ? value.page
+        : undefined;
+    const enrichment: AirIndiaEnrichment = {};
+    if (memberId !== undefined) enrichment.memberId = memberId;
+    const tier = TIERS.find((t) => t === value.tier);
+    if (tier !== undefined) enrichment.tier = tier;
+    const pointsExpiry = sanitizePointsExpiry(value.pointsExpiry);
+    if (pointsExpiry !== undefined) enrichment.pointsExpiry = pointsExpiry;
+    if (page !== undefined) enrichment.page = page;
+    if (typeof value.done === 'boolean') enrichment.done = value.done;
+    return enrichment;
+  } catch {
+    return null;
+  }
+}
+
+export interface ApplyAirIndiaSyncOptions {
+  preserveSyncTimestamp?: boolean;
+}
+
 export function applyAirIndiaSync(
   state: PersistedWalletState,
   memberKey: string,
-  summary: Pick<AirIndiaSummary, 'balance' | 'tier'>,
+  summary: Pick<AirIndiaSummary, 'balance' | 'tier' | 'pointsExpiry'>,
   accountId?: string,
-  syncedAt = new Date().toISOString()
+  syncedAt = new Date().toISOString(),
+  options?: ApplyAirIndiaSyncOptions
 ): { state: PersistedWalletState; account: RewardAccount } | null {
   const linked = state.personalAccounts.find((entry) =>
     entry.providerId === 'air-india' && entry.syncMemberKey === memberKey
@@ -41,6 +87,22 @@ export function applyAirIndiaSync(
     entry.providerId === 'air-india' && entry.source === 'synced'
   )) return null;
   if (linked && linked.source !== 'synced') return null;
+
+  const prevHistory = linked?.history && linked.history.length > 0 ? linked.history : undefined;
+  const history = prevHistory
+    ? (prevHistory[prevHistory.length - 1] === summary.balance
+        ? prevHistory
+        : [...prevHistory.slice(-5), summary.balance])
+    : [summary.balance];
+
+  const validSyncedAt = isValidIsoTimestamp(syncedAt) ? syncedAt : new Date().toISOString();
+  const preserveSyncTimestamp = Boolean(options?.preserveSyncTimestamp && linked);
+  const lastSyncedAt = preserveSyncTimestamp
+    ? (linked?.lastSyncedAt ?? (isValidIsoTimestamp(linked?.updatedAt) ? linked.updatedAt : undefined))
+    : validSyncedAt;
+  const updatedAt = preserveSyncTimestamp
+    ? (linked?.updatedAt ?? validSyncedAt)
+    : validSyncedAt;
 
   const account: RewardAccount = {
     ...linked,
@@ -52,12 +114,15 @@ export function applyAirIndiaSync(
     unit: 'Points',
     expiryDate: linked?.expiryDate ?? null,
     expiryConfirmed: linked?.expiryConfirmed ?? false,
+    pointsExpiry: sanitizePointsExpiry(summary.pointsExpiry) ?? linked?.pointsExpiry,
     source: 'synced',
     syncStatus: 'synced',
     statusText: 'Synced from Air India',
-    updatedAt: syncedAt,
+    updatedAt,
+    lastSyncedAt,
     syncMemberKey: memberKey,
     membershipTier: summary.tier ?? linked?.membershipTier,
+    history,
   };
   return {
     account,

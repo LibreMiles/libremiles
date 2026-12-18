@@ -4,7 +4,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND_HEADER_ICON, WING_HERO_IMAGE } from '../data/assets';
 import { DEMO_PORTFOLIO_ESTIMATE } from '../data/fixtures';
-import { ContinuousHeader } from '../components/ContinuousHeader';
 import { HeaderProfileButton } from '../components/HeaderProfileButton';
 import {
   BadgeCheckIcon,
@@ -14,6 +13,7 @@ import {
   FlaskIcon,
   InfoIcon,
   PlusIcon,
+  SearchIcon,
   TrendingUpIcon,
 } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
@@ -22,7 +22,13 @@ import { TierBadge } from '../components/TierBadge';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { AccountCategory, RewardAccount } from '../types/wallet';
-import { formatDisplayDate, formatRelativeDays, getMonthChip } from '../utils/dates';
+import {
+  formatDisplayDate,
+  formatMonthYearExpiry,
+  formatRelativeDays,
+  getMonthChip,
+  getMonthYearChip,
+} from '../utils/dates';
 import {
   formatBalance,
   formatPersonalGreeting,
@@ -47,6 +53,7 @@ export function WalletScreen() {
     exitGuestToSignIn,
   } = useWallet();
 
+  const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterOption>('all');
   const [showFilters, setShowFilters] = useState(false);
   const [showEstimateNote, setShowEstimateNote] = useState(false);
@@ -67,10 +74,12 @@ export function WalletScreen() {
   const isFirstRunEmpty = !isGuestMode && accounts.length === 0;
   const greeting = formatPersonalGreeting(authUser?.fullName);
 
-  const filteredAccounts = useMemo(() => {
-    if (filter === 'all') return accounts;
-    return accounts.filter((a) => a.category === filter);
-  }, [accounts, filter]);
+  const searchTerm = query.trim().toLowerCase();
+  const filteredAccounts = useMemo(() => accounts.filter((account) => {
+    if (filter !== 'all' && account.category !== filter) return false;
+    return account.programName.toLowerCase().includes(searchTerm) ||
+      account.unit.toLowerCase().includes(searchTerm);
+  }), [accounts, filter, searchTerm]);
 
   const nextExpiry = useMemo(
     () => getNextUpcomingExpiry(accounts, referenceToday),
@@ -154,33 +163,23 @@ export function WalletScreen() {
     <ScrollView
       style={[styles.container, { backgroundColor: palette.bg }]}
       contentContainerStyle={styles.scrollContent}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       bounces={false}
       showsVerticalScrollIndicator={false}
     >
-      {isGuestMode ? (
-        <RouteMapHero
-          topInset={insets.top}
-          onModePress={() => setModal({ type: 'profile' })}
-        />
-      ) : (
-        <ContinuousHeader
-          topInset={insets.top}
-          title={greeting}
-          subtitle="Personal wallet"
-          showAdd
-          onAddPress={() => setModal({ type: 'add' })}
-          seamlessSheet
-        />
-      )}
+      <RouteMapHero
+        topInset={insets.top}
+        showAdd={!isGuestMode}
+        onAddPress={() => setModal({ type: 'add' })}
+        onModePress={() => setModal({ type: 'profile' })}
+        badgeLabel={isGuestMode ? 'Sample route' : greeting}
+      />
 
       <View style={[styles.sheet, { backgroundColor: palette.bg }]}>
-        {isGuestMode ? (
-          <View style={styles.grabberWrap}>
-            <View style={[styles.grabber, { backgroundColor: palette.dim }]} />
-          </View>
-        ) : (
-          <View style={styles.personalTopSpacer} />
-        )}
+        <View style={styles.grabberWrap}>
+          <View style={[styles.grabber, { backgroundColor: palette.dim }]} />
+        </View>
 
         {isGuestMode && (
           <View
@@ -323,9 +322,19 @@ export function WalletScreen() {
 
         {/* Next Expiry Card */}
         <Pressable
-          onPress={() => setActiveTab('expiries')}
+          onPress={() => {
+            if (nextExpiry?.precision === 'month-year') {
+              setModal({ type: 'details', accountId: nextExpiry.accountId });
+              return;
+            }
+            setActiveTab('expiries');
+          }}
           accessibilityRole="button"
-          accessibilityLabel="Next expiry"
+          accessibilityLabel={
+            nextExpiry?.precision === 'month-year'
+              ? `Next expiry, ${nextExpiry.programName}, open account details`
+              : 'Next expiry'
+          }
           style={({ pressed }) => [
             styles.card,
             {
@@ -341,7 +350,11 @@ export function WalletScreen() {
               <View style={styles.validatedRow}>
                 <BadgeCheckIcon color={palette.accent} size={15} />
                 <Text style={[styles.validatedText, { color: palette.accent }]}>
-                  {nextExpiry.confirmed ? 'Confirmed' : 'Manual date'}
+                  {nextExpiry.precision === 'month-year'
+                    ? 'Month & year'
+                    : nextExpiry.confirmed
+                      ? 'Confirmed'
+                      : 'Manual date'}
                 </Text>
               </View>
             ) : (
@@ -352,12 +365,25 @@ export function WalletScreen() {
           {nextExpiry ? (
             <View style={styles.dueRow}>
               <View style={[styles.dateChip, { backgroundColor: palette.bg }]}>
-                <Text style={[styles.dateChipMonth, { color: palette.warning }]}>
-                  {getMonthChip(nextExpiry.date).monthUpper}
-                </Text>
-                <Text style={[styles.dateChipDay, { color: palette.ink }]}>
-                  {getMonthChip(nextExpiry.date).day}
-                </Text>
+                {nextExpiry.precision === 'month-year' ? (
+                  <>
+                    <Text style={[styles.dateChipMonth, { color: palette.warning }]}>
+                      {getMonthYearChip(nextExpiry.month, nextExpiry.year).monthUpper}
+                    </Text>
+                    <Text style={[styles.dateChipYear, { color: palette.ink }]}>
+                      {getMonthYearChip(nextExpiry.month, nextExpiry.year).yearText}
+                    </Text>
+                  </>
+                ) : (
+                  <>
+                    <Text style={[styles.dateChipMonth, { color: palette.warning }]}>
+                      {getMonthChip(nextExpiry.date).monthUpper}
+                    </Text>
+                    <Text style={[styles.dateChipDay, { color: palette.ink }]}>
+                      {getMonthChip(nextExpiry.date).day}
+                    </Text>
+                  </>
+                )}
               </View>
 
               <View style={styles.dueInfo}>
@@ -370,14 +396,27 @@ export function WalletScreen() {
               </View>
 
               <View style={styles.dueRight}>
-                <Text style={[styles.daysLeft, { color: palette.warning }]}>
-                  {nextExpiry.daysLeft !== null
-                    ? formatRelativeDays(nextExpiry.daysLeft)
-                    : 'Scheduled'}
-                </Text>
-                <Text style={[styles.dateFormatted, { color: palette.dim }]}>
-                  {formatDisplayDate(nextExpiry.date)}
-                </Text>
+                {nextExpiry.precision === 'month-year' ? (
+                  <>
+                    <Text style={[styles.daysLeft, { color: palette.warning }]}>
+                      {formatMonthYearExpiry(nextExpiry.month, nextExpiry.year)}
+                    </Text>
+                    <Text style={[styles.dateFormatted, { color: palette.dim }]}>
+                      Account details ›
+                    </Text>
+                  </>
+                ) : (
+                  <>
+                    <Text style={[styles.daysLeft, { color: palette.warning }]}>
+                      {nextExpiry.daysLeft !== null
+                        ? formatRelativeDays(nextExpiry.daysLeft)
+                        : 'Scheduled'}
+                    </Text>
+                    <Text style={[styles.dateFormatted, { color: palette.dim }]}>
+                      {formatDisplayDate(nextExpiry.date)}
+                    </Text>
+                  </>
+                )}
               </View>
             </View>
           ) : (
@@ -422,6 +461,21 @@ export function WalletScreen() {
             </Pressable>
           </View>
 
+          <View style={[styles.accountSearch, { backgroundColor: palette.surfaceSoft, borderColor: palette.border }]}>
+            <SearchIcon color={palette.dim} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              accessibilityLabel="Search accounts"
+              placeholder="Search accounts"
+              placeholderTextColor={palette.dim}
+              autoCorrect={false}
+              returnKeyType="search"
+              clearButtonMode="while-editing"
+              style={[styles.accountSearchInput, { color: palette.ink }]}
+            />
+          </View>
+
           {showFilters && (
             <View style={styles.filterChipsRow}>
               {(['all', 'airline', 'hotel', 'card'] as FilterOption[]).map((option) => {
@@ -462,7 +516,7 @@ export function WalletScreen() {
           {filteredAccounts.length === 0 ? (
             <View style={[styles.emptyFilterRow, { borderTopColor: palette.rule }]}>
               <Text style={[styles.emptyFilterText, { color: palette.dim }]}>
-                No accounts match this category.
+                {searchTerm ? 'No accounts match your search.' : 'No accounts match this category.'}
               </Text>
             </View>
           ) : (
@@ -726,6 +780,14 @@ const styles = StyleSheet.create({
     letterSpacing: -0.8,
     fontVariant: ['tabular-nums'],
   },
+  dateChipYear: {
+    fontSize: 13.5,
+    lineHeight: 20,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+    fontVariant: ['tabular-nums'],
+  },
   dueInfo: {
     flex: 1,
     minWidth: 0,
@@ -794,6 +856,22 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontFamily: FONT_FAMILY.semiBold,
     fontWeight: '600',
+  },
+  accountSearch: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    marginBottom: 12,
+  },
+  accountSearchInput: {
+    flex: 1,
+    minHeight: 42,
+    fontSize: 14,
+    fontFamily: FONT_FAMILY.medium,
   },
   filterChipsRow: {
     flexDirection: 'row',
@@ -988,9 +1066,6 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     fontFamily: FONT_FAMILY.semiBold,
     fontWeight: '600',
-  },
-  personalTopSpacer: {
-    height: 8,
   },
   guestBanner: {
     marginTop: 6,

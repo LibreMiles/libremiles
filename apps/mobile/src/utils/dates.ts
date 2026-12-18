@@ -94,8 +94,58 @@ export function getMonthChip(isoDate: string): { monthUpper: string; day: string
   };
 }
 
+export function getMonthYearChip(month: number, year: number): { monthUpper: string; yearText: string } {
+  const monthUpper = MONTH_UPPER[month - 1];
+  if (!monthUpper || !Number.isInteger(year) || year < 2000 || year > 2100) {
+    return { monthUpper: '---', yearText: '----' };
+  }
+  return { monthUpper, yearText: String(year) };
+}
+
 export function formatMonthHeading(year: number, month: number): string {
   return `${MONTH_LONG[month - 1] ?? ''} ${year}`;
+}
+
+export function formatMonthYearExpiry(month: number, year: number): string {
+  const monthLabel = MONTH_SHORT[month - 1];
+  if (!monthLabel || !Number.isInteger(year) || year < 2000 || year > 2100) return '';
+  return `In ${monthLabel} ${year}`;
+}
+
+export function sanitizePointsExpiry(
+  raw: unknown
+): { amount: number; month: number; year: number } | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const candidate = raw as { amount?: unknown; month?: unknown; year?: unknown };
+  if (
+    typeof candidate.amount !== 'number' ||
+    !Number.isSafeInteger(candidate.amount) ||
+    candidate.amount < 0 ||
+    candidate.amount > 50_000_000
+  ) {
+    return undefined;
+  }
+  if (
+    typeof candidate.month !== 'number' ||
+    !Number.isInteger(candidate.month) ||
+    candidate.month < 1 ||
+    candidate.month > 12
+  ) {
+    return undefined;
+  }
+  if (
+    typeof candidate.year !== 'number' ||
+    !Number.isInteger(candidate.year) ||
+    candidate.year < 2000 ||
+    candidate.year > 2100
+  ) {
+    return undefined;
+  }
+  return {
+    amount: candidate.amount,
+    month: candidate.month,
+    year: candidate.year,
+  };
 }
 
 export function toUtcDayEpoch(parts: CalendarDateParts): number {

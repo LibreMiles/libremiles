@@ -6,9 +6,16 @@ import {
   POPULAR_PROVIDERS,
   resolveProviderAccountTarget,
 } from '../data/providers';
-import { airIndiaDestination, airIndiaEntries, airIndiaIntegration, airIndiaRetryDelay } from '../integrations/air-india';
-import { applyAirIndiaSync, readAirIndiaSummary } from '../integrations/air-india/sync';
-import { AIR_INDIA_SUMMARY_SCRIPT } from '../integrations/air-india/summaryScript';
+import {
+  airIndiaDestination,
+  airIndiaEntries,
+  airIndiaIntegration,
+  airIndiaPointsUrl,
+  airIndiaRetryDelay,
+  airIndiaTierStatusUrl,
+} from '../integrations/air-india';
+import { applyAirIndiaSync, readAirIndiaEnrichment, readAirIndiaSummary } from '../integrations/air-india/sync';
+import { AIR_INDIA_SUMMARY_SCRIPT, buildAirIndiaPilotScript } from '../integrations/air-india/summaryScript';
 import {
   isAllowedOfficialPortalUrl,
   launchPartnerPortal,
@@ -195,6 +202,290 @@ test('Air India refresh preserves tier and rejects a different member without mu
   assert.equal(first.account.balance, 125);
   assert.equal(sanitizeUserWalletState(second.state, 'test-owner').state.personalAccounts.length, 1);
 });
+
+test('Air India points page reads #points-cards .pointsExpiry without changing total or inventing a day', () => {
+  assert.equal(airIndiaPointsUrl, 'https://www.airindia.com/in/en/maharaja-club/points.html');
+  assert.equal(airIndiaTierStatusUrl, 'https://www.airindia.com/in/en/maharaja-club/tier-status.html');
+  assert.equal(airIndiaDestination(airIndiaPointsUrl), 'air-india');
+  assert.equal(airIndiaDestination(airIndiaTierStatusUrl), 'air-india');
+
+  const makePointsDom = (options: {
+    amountText: string;
+    dateText: string;
+    headerText?: string;
+    authVisible?: boolean;
+    hiddenCard?: boolean;
+    extraCards?: number;
+  }) => {
+    const expiryCard = {
+      tagName: 'DIV',
+      style: options.hiddenCard ? { display: 'none' } : {},
+      getClientRects: () => (options.hiddenCard ? [] : [1]),
+      closest: (sel: string) => (options.hiddenCard && sel.includes('[hidden]') ? {} : null),
+      querySelector: (sel: string) => {
+        if (sel === 'span.expiry' || sel === '.expiry') {
+          return { textContent: options.headerText ?? 'Points Expiry' };
+        }
+        if (sel === '.pointsExpiry-inner') {
+          return {
+            children: [
+              { tagName: 'DIV', textContent: options.amountText, getClientRects: () => [1] },
+              { tagName: 'DIV', textContent: options.dateText, getClientRects: () => [1] },
+            ],
+          };
+        }
+        return null;
+      },
+    };
+    const cards = Array.from({ length: options.extraCards ?? 1 }, () => expiryCard);
+    const messages: string[] = [];
+    const window = {
+      top: undefined as unknown,
+      addEventListener() {},
+      ReactNativeWebView: { postMessage: (msg: string) => messages.push(msg) },
+    };
+    window.top = window;
+    const visibleInput = { getClientRects: () => [1], closest: () => null };
+    runInNewContext(buildAirIndiaPilotScript('points'), {
+      window,
+      location: new URL(airIndiaPointsUrl),
+      document: {
+        body: {
+          innerText: [
+            'Maharaja Club',
+            '42,850 POINTS',
+            '9,999 Tier Points',
+            options.headerText ?? 'Points Expiry',
+            options.amountText,
+            options.dateText,
+          ].join('\n'),
+        },
+        querySelectorAll: (selector: string) => {
+          if (options.authVisible && selector.startsWith('input')) return [visibleInput];
+          if (selector === '#points-cards .pointsExpiry' || selector === '#points-cards, .pointsExpiry') {
+            return cards;
+          }
+          if (selector === '#signOut-mob:not(.d-none) .myAccbtn') {
+            return [{
+              closest: () => ({
+                querySelectorAll: () => ['Membership ID 123456789'].map((textContent) => ({ textContent })),
+              }),
+            }];
+          }
+          return [];
+        },
+      },
+      getComputedStyle: (el: { style?: { display?: string } }) => ({
+        display: el?.style?.display ?? 'block',
+        visibility: 'visible',
+      }),
+      setInterval: () => 1,
+      clearInterval() {},
+    });
+    return messages;
+  };
+
+  const okMsgs = makePointsDom({ amountText: '4,500 POINTS', dateText: 'In Nov 2028' });
+  assert.equal(okMsgs[0], 'air-india-checking');
+  assert.deepEqual(readAirIndiaEnrichment(okMsgs[1] ?? ''), {
+    page: 'points',
+    memberId: '123456789',
+    pointsExpiry: { amount: 4500, month: 11, year: 2028 },
+    done: true,
+  });
+
+  // Missing month/year finishes cleanly with pointsExpiry omitted; auth-gated pages never read points
+  const noDateMsgs = makePointsDom({ amountText: '0 POINTS', dateText: 'No points expiring' });
+  assert.equal(noDateMsgs[0], 'air-india-checking');
+  assert.deepEqual(readAirIndiaEnrichment(noDateMsgs[1] ?? ''), {
+    page: 'points',
+    memberId: '123456789',
+    done: true,
+  });
+
+  const authMsgs = makePointsDom({ amountText: '4,500 POINTS', dateText: 'In Nov 2028', authVisible: true });
+  assert.deepEqual(authMsgs, ['air-india-verification']);
+
+  const hiddenMsgs = makePointsDom({ amountText: '4,500 POINTS', dateText: 'In Nov 2028', hiddenCard: true });
+  assert.deepEqual(hiddenMsgs, ['air-india-checking']);
+
+  // Empty #points-cards .pointsExpiry shell waits across ticks until async data populates
+  let asyncAmount = '';
+  let asyncDate = '';
+  let asyncInspect = () => {};
+  const asyncMessages: string[] = [];
+  const asyncWindow = {
+    top: undefined as unknown,
+    addEventListener() {},
+    ReactNativeWebView: { postMessage: (msg: string) => asyncMessages.push(msg) },
+  };
+  asyncWindow.top = asyncWindow;
+  runInNewContext(buildAirIndiaPilotScript('points'), {
+    window: asyncWindow,
+    location: new URL(airIndiaPointsUrl),
+    document: {
+      body: { innerText: 'Points Expiry' },
+      querySelectorAll: (selector: string) => {
+        if (selector === '#points-cards .pointsExpiry') {
+          return [{
+            tagName: 'DIV',
+            getClientRects: () => [1],
+            querySelector: (sel: string) => {
+              if (sel === 'span.expiry' || sel === '.expiry') return { textContent: 'Points Expiry' };
+              if (sel === '.pointsExpiry-inner') {
+                return {
+                  children: [
+                    { tagName: 'DIV', textContent: asyncAmount, getClientRects: () => [1] },
+                    { tagName: 'DIV', textContent: asyncDate, getClientRects: () => [1] },
+                  ],
+                };
+              }
+              return null;
+            },
+          }];
+        }
+        return [];
+      },
+    },
+    getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
+    setInterval: (cb: () => void) => { asyncInspect = cb; return 1; },
+    clearInterval() {},
+  });
+  for (let i = 0; i < 8; i += 1) asyncInspect();
+  assert.deepEqual(asyncMessages, ['air-india-checking']);
+  asyncAmount = '6,200 POINTS';
+  asyncDate = 'In Dec 2028';
+  asyncInspect();
+  assert.deepEqual(readAirIndiaEnrichment(asyncMessages[1] ?? ''), {
+    page: 'points',
+    pointsExpiry: { amount: 6200, month: 12, year: 2028 },
+    done: true,
+  });
+});
+
+test('Air India tier extraction reads explicit tier on Account Summary and Tier Status without inferring from upgrade targets', () => {
+  const runSummary = (text: string) => {
+    const messages: string[] = [];
+    const window = {
+      top: undefined as unknown,
+      addEventListener() {},
+      ReactNativeWebView: { postMessage: (msg: string) => messages.push(msg) },
+    };
+    window.top = window;
+    runInNewContext(AIR_INDIA_SUMMARY_SCRIPT, {
+      window,
+      location: new URL('https://www.airindia.com/in/en/maharaja-club/account-summary.html'),
+      document: {
+        body: { innerText: text },
+        querySelectorAll: () => [],
+      },
+      getComputedStyle: () => ({ visibility: 'visible' }),
+      setInterval: () => 1,
+      clearInterval() {},
+    });
+    return messages.slice(1).map(readAirIndiaSummary);
+  };
+
+  assert.deepEqual(
+    runSummary([
+      'Account Summary',
+      'Maharaja Club ID: 123456789',
+      '42,850 Maharaja Points',
+      'Current Tier',
+      'Silver',
+      'Next Tier',
+      'Gold',
+      '15,000 Tier Points needed to upgrade to Gold',
+    ].join('\n')),
+    [{ memberId: '123456789', balance: 42850, tier: 'Silver' }]
+  );
+
+  // Upgrade target alone must never be inferred as current tier
+  assert.deepEqual(
+    runSummary([
+      'Account Summary',
+      'Maharaja Club ID: 123456789',
+      '42,850 Maharaja Points',
+      'Upgrade to Gold',
+      '15,000 Tier Points needed to reach Platinum',
+    ].join('\n')),
+    [{ memberId: '123456789', balance: 42850, tier: undefined }]
+  );
+
+  // Tier Status page in tier phase extracts explicit tier and ignores upgrade targets
+  const tierMessages: string[] = [];
+  const tierWindow = {
+    top: undefined as unknown,
+    addEventListener() {},
+    ReactNativeWebView: { postMessage: (msg: string) => tierMessages.push(msg) },
+  };
+  tierWindow.top = tierWindow;
+  runInNewContext(buildAirIndiaPilotScript('tier'), {
+    window: tierWindow,
+    location: new URL('https://www.airindia.com/in/en/maharaja-club/tier-status.html'),
+    document: {
+      body: {
+        innerText: [
+          'Tier Status',
+          'Maharaja Club ID: 123456789',
+          'You are currently a Platinum member',
+          'Compare Red Silver Gold Platinum benefits',
+        ].join('\n'),
+      },
+      querySelectorAll: () => [],
+    },
+    getComputedStyle: () => ({ visibility: 'visible' }),
+    setInterval: () => 1,
+    clearInterval() {},
+  });
+  assert.deepEqual(readAirIndiaEnrichment(tierMessages[1] ?? ''), {
+    page: 'tier',
+    memberId: '123456789',
+    tier: 'Platinum',
+    done: true,
+  });
+});
+
+test('Air India sync preserves pointsExpiry and tier on incomplete refresh and formats privacy-masked values', () => {
+  const original = createDefaultUserWalletState('test-owner');
+  const key = 'c'.repeat(64);
+  const first = applyAirIndiaSync(original, key, {
+    balance: 42850,
+    tier: 'Silver',
+    pointsExpiry: { amount: 4500, month: 11, year: 2028 },
+  });
+  assert.ok(first);
+  assert.equal(first.account.balance, 42850);
+  assert.equal(first.account.expiryDate, null);
+  assert.equal(first.account.expiryConfirmed, false);
+  assert.deepEqual(first.account.pointsExpiry, { amount: 4500, month: 11, year: 2028 });
+  assert.equal(formatMonthYearExpiry(11, 2028), 'In Nov 2028');
+  assert.equal(formatBalance(4500, true), '•••••');
+
+  // Incomplete refresh (only new balance) preserves prior tier and pointsExpiry
+  const refresh = applyAirIndiaSync(first.state, key, { balance: 43100 }, first.account.id);
+  assert.ok(refresh);
+  assert.equal(refresh.account.balance, 43100);
+  assert.equal(refresh.account.membershipTier, 'Silver');
+  assert.deepEqual(refresh.account.pointsExpiry, { amount: 4500, month: 11, year: 2028 });
+  assert.deepEqual(refresh.account.history, [42850, 43100]);
+
+  // Different member key is rejected without mutating saved fields
+  assert.equal(
+    applyAirIndiaSync(refresh.state, 'd'.repeat(64), { balance: 99, tier: 'Gold' }, first.account.id),
+    null
+  );
+
+  // Sanitization strips invalid month/year while preserving valid pointsExpiry
+  const tampered = JSON.parse(JSON.stringify(refresh.state));
+  tampered.personalAccounts[0].pointsExpiry = { amount: 4500, month: 13, year: 2028 };
+  const sanitizedInvalid = sanitizeUserWalletState(tampered, 'test-owner').state;
+  assert.equal(sanitizedInvalid.personalAccounts[0]?.pointsExpiry, undefined);
+  assert.equal(sanitizedInvalid.personalAccounts[0]?.expiryDate, null);
+
+  const validPersisted = sanitizeUserWalletState(JSON.parse(JSON.stringify(refresh.state)), 'test-owner').state;
+  assert.deepEqual(validPersisted.personalAccounts[0]?.pointsExpiry, { amount: 4500, month: 11, year: 2028 });
+});
 import {
   applySaveManualAccount,
   createDefaultUserWalletState,
@@ -220,6 +511,7 @@ import {
 } from '../utils/dates';
 import {
   extractExpiries,
+  formatBalance,
   formatPersonalGreeting,
   formatWalletAccountStatus,
   getNextUpcomingExpiry,

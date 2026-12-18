@@ -122,19 +122,21 @@ export function sanitizeUserWalletState(
   const settingsObj = (obj.settings ?? {}) as Partial<AppSettings>;
 
   const personalAccounts: RewardAccount[] = Array.isArray(obj.personalAccounts)
-    ? obj.personalAccounts.filter(
-        (acc): acc is RewardAccount =>
-          Boolean(
-            acc &&
-              typeof acc === 'object' &&
-              typeof acc.id === 'string' &&
-              typeof acc.programName === 'string' &&
-              typeof acc.balance === 'number' &&
-              Number.isFinite(acc.balance) &&
-              typeof acc.unit === 'string' &&
-              (acc.source === 'manual' || isLinkedAirIndiaAccount(acc))
-          )
-      )
+    ? obj.personalAccounts
+        .filter(
+          (acc): acc is RewardAccount =>
+            Boolean(
+              acc &&
+                typeof acc === 'object' &&
+                typeof acc.id === 'string' &&
+                typeof acc.programName === 'string' &&
+                typeof acc.balance === 'number' &&
+                Number.isFinite(acc.balance) &&
+                typeof acc.unit === 'string' &&
+                (acc.source === 'manual' || isLinkedAirIndiaAccount(acc))
+            )
+        )
+        .map(sanitizePersistedAccount)
     : [];
 
   return {
@@ -239,7 +241,9 @@ export async function saveUserWalletStateWithStore(
     ...state,
     version: 2,
     ownerUserId: normalizedUserId,
-    personalAccounts: state.personalAccounts.filter((acc) => acc.source === 'manual' || isLinkedAirIndiaAccount(acc)),
+    personalAccounts: state.personalAccounts
+      .filter((acc) => acc.source === 'manual' || isLinkedAirIndiaAccount(acc))
+      .map(sanitizePersistedAccount),
   };
 
   try {

@@ -21,6 +21,9 @@ export const airIndiaEntries = [
   'https://www.airindia.com/in/en.html',
 ] as const;
 
+export const airIndiaPointsUrl = 'https://www.airindia.com/in/en/maharaja-club/points.html';
+export const airIndiaTierStatusUrl = 'https://www.airindia.com/in/en/maharaja-club/tier-status.html';
+
 export function airIndiaRetryDelay(code: number, attempt: number, initialLoad: boolean) {
   if (!initialLoad || code !== -1005 || attempt >= airIndiaEntries.length - 1) return null;
   return attempt === 0 ? 1000 : 2500;

@@ -5,7 +5,15 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Line, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
 import { ContinuousHeader } from '../components/ContinuousHeader';
-import { ClockIcon, EditIcon, ExpiriesTabIcon, LinkIcon, TrashIcon } from '../components/Icons';
+import {
+  BadgeCheckIcon,
+  ClockIcon,
+  EditIcon,
+  ExpiriesTabIcon,
+  LinkIcon,
+  RefreshIcon,
+  TrashIcon,
+} from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
 import { TierBadge, TierBadgeIcon } from '../components/TierBadge';
 import { openPartnerPortalInAppBrowser } from '../integrations/browserTransport';
@@ -237,11 +245,16 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             programName={account.programName}
             size={40}
           />
+          {isConnectedAirIndia && (
+            <Text style={styles.ticketEyebrow}>Total Maharaja Points</Text>
+          )}
           <Text style={styles.ticketBalance}>
             {formatBalance(account.balance, settings.hideBalances)} {account.unit}
           </Text>
           <Text style={styles.ticketMeta}>
-            {account.programName} · {account.statusText}{account.membershipTier ? ` · ${account.membershipTier}` : ''}
+            {account.programName} · {account.statusText}
+            {updatedLabel ? ` · ${updatedLabel}` : ''}
+            {!isConnectedAirIndia && account.membershipTier ? ` · ${account.membershipTier}` : ''}
           </Text>
         </LinearGradient>
 
@@ -427,6 +440,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     onPress={() => setPilotUserId(canSyncAirIndia.id)}
                     style={[styles.primaryPortalBtn, { backgroundColor: palette.accentButton }]}
                   >
+                    <RefreshIcon color={palette.accentButtonText} size={16} />
                     <Text style={[styles.primaryPortalBtnText, { color: palette.accentButtonText }]}>Sync now</Text>
                   </Pressable>
                 )}
@@ -664,6 +678,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
         </View>
 
         {/* Expiry Batches */}
+        {(!isConnectedAirIndia || batches.length > 0) && (
         <View
           style={[
             styles.panel,
@@ -712,6 +727,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             ))
           )}
         </View>
+        )}
       </View>
     </ScrollView>
   );
@@ -735,7 +751,15 @@ const styles = StyleSheet.create({
   ticket: {
     borderRadius: 23,
     padding: 22,
-    gap: 12,
+    gap: 10,
+  },
+  ticketEyebrow: {
+    color: '#B8DCE0',
+    fontSize: 12.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+    letterSpacing: 0.2,
+    marginTop: 2,
   },
   ticketBalance: {
     color: '#FFFFFF',
@@ -744,12 +768,46 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: -1.3,
     fontVariant: ['tabular-nums'],
-    marginTop: 4,
   },
   ticketMeta: {
     color: '#D7E8EC',
     fontSize: 13.5,
     fontFamily: FONT_FAMILY.medium,
+  },
+  detailCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 12,
+  },
+  detailCardTitle: {
+    marginBottom: 0,
+  },
+  detailBody: {
+    gap: 10,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  detailTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  detailValue: {
+    fontSize: 18,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+    fontVariant: ['tabular-nums'],
+  },
+  detailSub: {
+    fontSize: 13.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
   },
   statusCard: {
     borderRadius: 21,

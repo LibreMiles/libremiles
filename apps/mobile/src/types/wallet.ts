@@ -2,7 +2,7 @@ export type SessionKind = 'signed_out' | 'guest' | 'authenticated';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
-export type TabRoute = 'wallet' | 'accounts' | 'feed' | 'expiries' | 'settings';
+export type TabRoute = 'wallet' | 'feed' | 'expiries' | 'settings';
 
 export type AccountCategory = 'airline' | 'hotel' | 'card' | 'other';
 
@@ -30,6 +30,14 @@ export interface ExpiryBatch {
   note?: string;
 }
 
+export interface PointsExpiryMonthYear {
+  amount: number;
+  /** Calendar month 1..12 */
+  month: number;
+  /** 4-digit calendar year */
+  year: number;
+}
+
 export interface RewardAccount {
   id: string;
   programName: string;
@@ -42,6 +50,8 @@ export interface RewardAccount {
   /** Confirmed vs manual/estimated expiry status */
   expiryConfirmed: boolean;
   batches?: ExpiryBatch[];
+  /** Month/year points expiry reported by partners such as Air India without an exact day */
+  pointsExpiry?: PointsExpiryMonthYear;
   source: 'manual' | 'demo' | 'synced';
   syncMemberKey?: string;
   membershipTier?: string;

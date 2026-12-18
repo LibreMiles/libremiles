@@ -4,7 +4,6 @@ import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { TabRoute } from '../types/wallet';
 import {
-  AccountsTabIcon,
   ExpiriesTabIcon,
   FeedTabIcon,
   SettingsTabIcon,
@@ -17,7 +16,6 @@ interface BottomTabBarProps {
 
 const TABS: { key: TabRoute; label: string }[] = [
   { key: 'wallet', label: 'Wallet' },
-  { key: 'accounts', label: 'Accounts' },
   { key: 'feed', label: 'Feed' },
   { key: 'expiries', label: 'Expiries' },
   { key: 'settings', label: 'Settings' },
@@ -52,7 +50,6 @@ export function BottomTabBar({ bottomInset }: BottomTabBarProps) {
             style={({ pressed }) => [styles.tab, pressed && { opacity: 0.72 }]}
           >
             {tab.key === 'wallet' && <WalletTabIcon color={color} size={22} />}
-            {tab.key === 'accounts' && <AccountsTabIcon color={color} size={22} />}
             {tab.key === 'feed' && <FeedTabIcon color={color} size={22} />}
             {tab.key === 'expiries' && <ExpiriesTabIcon color={color} size={22} />}
             {tab.key === 'settings' && <SettingsTabIcon color={color} size={22} />}

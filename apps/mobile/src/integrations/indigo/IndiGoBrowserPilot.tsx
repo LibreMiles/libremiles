@@ -29,8 +29,7 @@ import {
 import { buildIndiGoPilotScript } from './summaryScript';
 import { IndiGoSummary, readIndiGoSummary } from './sync';
 
-export const indigoBrowserPilotEnabled =
-  Platform.OS === 'ios' && process.env.EXPO_PUBLIC_INDIGO_BROWSER_PILOT === '1';
+export const indigoBrowserPilotEnabled = Platform.OS === 'ios';
 
 interface IndiGoBrowserPilotProps {
   ownerId: string;
@@ -41,8 +40,8 @@ interface IndiGoBrowserPilotProps {
 
 const progressText = {
   opening: 'Opening IndiGo…',
-  verification: 'Sign in and complete verification on IndiGo.',
-  checking: 'Checking your IndiGo BluChip summary…',
+  verification: 'Sign in on IndiGo, then tap continue.',
+  checking: 'Syncing your IndiGo account information…',
   unavailable:
     'We couldn’t read your IndiGo BluChip balance. Open your dashboard or try again.',
   saving: 'Saving your balance…',
@@ -126,11 +125,16 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
     ) {
       return;
     }
+    const timeoutMs = handoffStatus === 'resuming' ? 15000 : 60000;
     const timeout = setTimeout(() => {
       if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
       if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
+      if (handoffRef.current.status === 'resuming') {
+        setError('We couldn’t find your signed-in IndiGo account yet. Tap Retry to sign in again.');
+        return;
+      }
       setError('IndiGo is taking too long to respond. Your balance hasn’t changed.');
-    }, 60000);
+    }, timeoutMs);
     return () => clearTimeout(timeout);
   }, [stage, error, retryDelay, handoffStatus, ownerId]);
 
@@ -321,16 +325,26 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
             { backgroundColor: error || stage === 'unavailable' ? palette.warningTint : palette.tint },
           ]}
         >
-          {!error && stage !== 'unavailable' && <ActivityIndicator color={palette.accent} />}
+          {!error && stage !== 'unavailable' && handoffStatus !== 'paused' && (
+            <ActivityIndicator color={palette.accent} />
+          )}
           <View accessible accessibilityLiveRegion="polite" style={styles.statusText}>
             <Text style={[styles.statusTitle, { color: palette.ink }]}>
-              {error ? 'Update interrupted' : stage === 'unavailable' ? 'Balance unavailable' : 'Update in progress'}
+              {error
+                ? 'Update interrupted'
+                : stage === 'unavailable'
+                  ? 'Balance unavailable'
+                  : handoffStatus === 'paused'
+                    ? 'Complete sign-in'
+                    : 'Syncing account information'}
             </Text>
             <Text style={{ color: palette.ink }}>
               {error ??
                 (retryDelay !== null
                   ? 'Connection lost. Reconnecting to IndiGo…'
-                  : progressText[stage] + (stage === 'unavailable' ? '' : ' Keep LibreMiles open.'))}
+                  : handoffStatus === 'paused'
+                    ? progressText.verification
+                    : progressText[stage] + (stage === 'unavailable' ? '' : ' Keep LibreMiles open.'))}
             </Text>
           </View>
         </View>
@@ -379,6 +393,7 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
               ref={webRef}
               key={`${retryKey}-${attempt}`}
               source={{ uri: currentUri, method: 'GET' }}
+              webviewDebuggingEnabled={__DEV__}
               onLoadStart={holdReloadPause}
               onLoad={() => {
                 initialLoad.current = false;

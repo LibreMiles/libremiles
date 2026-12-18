@@ -200,9 +200,11 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
           <View style={styles.brandRow}>
             <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
             <Text style={styles.brandText}>Profile</Text>
-            <View style={styles.modePill}>
-              <Text style={styles.modeText}>{modeLabel}</Text>
-            </View>
+            {isGuestMode ? (
+              <View style={styles.modePill}>
+                <Text style={styles.modeText}>{modeLabel}</Text>
+              </View>
+            ) : null}
           </View>
 
           {!isGuestMode ? (

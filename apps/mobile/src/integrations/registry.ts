@@ -63,7 +63,7 @@ export function resolvePartnerTierBadge(
   };
 }
 
-export type AutoSyncStatusLabel = 'Auto-sync supported' | 'Auto-sync coming soon';
+export type AutoSyncStatusLabel = 'Sync supported' | 'Auto-sync coming soon';
 
 export interface AutoSyncStatus {
   supported: boolean;
@@ -77,7 +77,7 @@ export function resolveAutoSyncStatus(
   const supported = adapter?.automaticSyncAvailable === true;
   return {
     supported,
-    label: supported ? 'Auto-sync supported' : 'Auto-sync coming soon',
+    label: supported ? 'Sync supported' : 'Auto-sync coming soon',
   };
 }
 

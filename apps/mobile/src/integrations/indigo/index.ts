@@ -3,6 +3,7 @@ import { INDIGO_TIER_BADGES } from './tiers';
 
 export const INDIGO_OFFICIAL_HOST = 'www.goindigo.in';
 export const INDIGO_OFFICIAL_ORIGIN = `https://${INDIGO_OFFICIAL_HOST}`;
+export const INDIGO_PROFILE_URL = `${INDIGO_OFFICIAL_ORIGIN}/account/my-profile.html`;
 export const INDIGO_DASHBOARD_URL = `${INDIGO_OFFICIAL_ORIGIN}/loyalty/dashboard.html`;
 export const INDIGO_SUMMARY_PATH_RE = /^\/(?:account\/my-profile|loyalty\/dashboard)\.html$/i;
 
@@ -16,7 +17,7 @@ export const INDIGO_SUMMARY_PATH_RE = /^\/(?:account\/my-profile|loyalty\/dashbo
  */
 export const indigoIntegration: PartnerIntegrationAdapter = {
   providerId: 'indigo',
-  automaticSyncAvailable: false,
+  automaticSyncAvailable: true,
   loginEntry: {
     officialUrl: `${INDIGO_OFFICIAL_ORIGIN}/loyalty`,
     officialHost: INDIGO_OFFICIAL_HOST,
@@ -27,7 +28,7 @@ export const indigoIntegration: PartnerIntegrationAdapter = {
   tierBadges: INDIGO_TIER_BADGES,
 };
 
-// Fresh GET requests to public first-party landing pages only.
+// Fresh GET requests to public first-party entry pages only.
 export const indigoEntries = [
   INDIGO_DASHBOARD_URL,
   `${INDIGO_OFFICIAL_ORIGIN}/`,

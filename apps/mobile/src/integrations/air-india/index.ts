@@ -3,7 +3,7 @@ import { AIR_INDIA_TIER_BADGES } from './tiers';
 
 export const airIndiaIntegration: PartnerIntegrationAdapter = {
   providerId: 'air-india',
-  automaticSyncAvailable: false,
+  automaticSyncAvailable: true,
   loginEntry: {
     officialUrl: 'https://www.airindia.com/in/en/maharaja-club.html',
     officialHost: 'www.airindia.com',

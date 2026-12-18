@@ -33,6 +33,7 @@ import { TierBadge } from '../components/TierBadge';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { AccountCategory, RewardAccount } from '../types/wallet';
+import { APP_VERSION_LABEL } from '../utils/appVersion';
 import {
   formatBalance,
   formatPersonalGreeting,
@@ -222,9 +223,9 @@ export function WalletScreen() {
             <View style={styles.brandRow}>
               <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
               <Text style={styles.brandText}>LibreMiles</Text>
-              <View style={styles.modePill}>
-                <Text style={styles.modeText}>PERSONAL</Text>
-              </View>
+              <Text style={styles.versionText} accessibilityLabel={`Version ${APP_VERSION_LABEL}`}>
+                {APP_VERSION_LABEL}
+              </Text>
             </View>
           </View>
 
@@ -1018,6 +1019,13 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.bold,
     fontWeight: '700',
     letterSpacing: -0.9,
+  },
+  versionText: {
+    color: 'rgba(255, 255, 255, 0.72)',
+    fontSize: 11,
+    fontFamily: FONT_FAMILY.medium,
+    fontWeight: '500',
+    marginTop: 2,
   },
   modePill: {
     borderWidth: 1,

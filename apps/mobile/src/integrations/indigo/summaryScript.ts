@@ -131,6 +131,15 @@ export function buildIndiGoPilotScript(allowedOrigin = 'https://www.goindigo.in'
     }
 
     const lines = String(document.body.innerText || '').split(/\n/).map(normalize).filter(Boolean);
+    if (
+      lines.some((line) => /^undefined:?$/i.test(line)) ||
+      lines.some((line) => /^Login as:?$/i.test(line)) ||
+      lines.some((line) => /\blog in to save\b/i.test(line))
+    ) {
+      window.libreMilesPartnerHandoff = 'paused';
+      progress('indigo-verification');
+      return;
+    }
     const hasHeading = lines.some((line) => SUMMARY_HEADING_RE.test(line));
     const hasDashboardIdentity = location.pathname.toLowerCase() === '/loyalty/dashboard.html' &&
       lines.some((line) => MEMBER_LABEL_RE.test(line));
@@ -230,7 +239,7 @@ export function buildIndiGoPilotScript(allowedOrigin = 'https://www.goindigo.in'
     );
   }
 
-  const timer = setInterval(inspect, 750);
+  const timer = setInterval(inspect, 250);
   window.libreMilesIndiGoPilot = {
     active: true,
     stop: () => clearInterval(timer),

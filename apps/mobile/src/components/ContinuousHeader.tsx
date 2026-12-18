@@ -69,18 +69,21 @@ export function ContinuousHeader({
             <Text style={styles.brandText} numberOfLines={1}>
               {title}
             </Text>
-            <View style={styles.modePill}>
-              <Text style={styles.modeText}>{modeLabel}</Text>
-            </View>
+            {isGuestMode ? (
+              <View style={styles.modePill}>
+                <Text style={styles.modeText}>{modeLabel}</Text>
+              </View>
+            ) : null}
           </View>
         )}
 
         {onBack ? (
-          rightHeaderSlot ?? (
+          rightHeaderSlot ??
+          (isGuestMode ? (
             <View style={styles.modePill}>
               <Text style={styles.modeText}>{modeLabel}</Text>
             </View>
-          )
+          ) : null)
         ) : canShowAdd && onAddPress ? (
           <View style={styles.topRightActions}>
             <Pressable

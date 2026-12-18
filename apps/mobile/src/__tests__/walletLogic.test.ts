@@ -879,7 +879,7 @@ test('Air India integration adapter, registry, portal launcher, and multi-accoun
     'https://www.airindia.com/in/en/maharaja-club.html'
   );
   assert.equal(airIndiaAdapter?.loginEntry.officialHost, 'www.airindia.com');
-  assert.equal(airIndiaAdapter?.automaticSyncAvailable, false);
+  assert.equal(airIndiaAdapter?.automaticSyncAvailable, true);
   assert.equal(
     airIndiaAdapter?.loginEntry.accountInstructions,
     'This version can open Air India’s website to view Maharaja Points, but cannot yet read them into LibreMiles automatically.'
@@ -991,29 +991,28 @@ test('auto-sync status mapping resolves true, false, and absent capability witho
     label: 'Auto-sync coming soon',
   });
 
-  const falseStatus = resolveAutoSyncStatus(airIndiaIntegration);
+  const falseStatus = resolveAutoSyncStatus({
+    ...airIndiaIntegration,
+    automaticSyncAvailable: false,
+  });
   assert.deepEqual(falseStatus, {
     supported: false,
     label: 'Auto-sync coming soon',
   });
 
-  const futureSupportedAdapter: PartnerIntegrationAdapter = {
-    ...airIndiaIntegration,
-    automaticSyncAvailable: true,
-  };
-  const trueStatus = resolveAutoSyncStatus(futureSupportedAdapter);
+  const trueStatus = resolveAutoSyncStatus(airIndiaIntegration);
   assert.deepEqual(trueStatus, {
     supported: true,
-    label: 'Auto-sync supported',
+    label: 'Sync supported',
   });
 
   assert.deepEqual(getProviderAutoSyncStatus('air-india'), {
-    supported: false,
-    label: 'Auto-sync coming soon',
+    supported: true,
+    label: 'Sync supported',
   });
   assert.deepEqual(getProviderAutoSyncStatus('indigo'), {
-    supported: false,
-    label: 'Auto-sync coming soon',
+    supported: true,
+    label: 'Sync supported',
   });
   assert.equal('pickerSubtitle' in airIndiaIntegration.loginEntry, false);
 });

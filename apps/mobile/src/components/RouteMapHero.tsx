@@ -16,6 +16,7 @@ import { BRAND_HEADER_ICON } from '../data/assets';
 import { NATURAL_EARTH_LAND_PATH } from '../data/worldMapPath';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
+import { APP_VERSION_LABEL } from '../utils/appVersion';
 import { PlusIcon } from './Icons';
 
 interface RouteMapHeroProps {
@@ -160,14 +161,19 @@ export function RouteMapHero({
         <View style={styles.brandRow}>
           <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
           <Text style={styles.brandText}>LibreMiles</Text>
-          <Pressable
-            onPress={onModePress}
-            accessibilityRole="button"
-            accessibilityLabel={modeAccessibilityLabel}
-            style={({ pressed }) => [styles.modePill, pressed && { opacity: 0.75 }]}
-          >
-            <Text style={styles.modeText}>{modeLabel}</Text>
-          </Pressable>
+          <Text style={styles.versionText} accessibilityLabel={`Version ${APP_VERSION_LABEL}`}>
+            {APP_VERSION_LABEL}
+          </Text>
+          {isGuestMode ? (
+            <Pressable
+              onPress={onModePress}
+              accessibilityRole="button"
+              accessibilityLabel={modeAccessibilityLabel}
+              style={({ pressed }) => [styles.modePill, pressed && { opacity: 0.75 }]}
+            >
+              <Text style={styles.modeText}>{modeLabel}</Text>
+            </Pressable>
+          ) : null}
         </View>
 
         {canShowAdd && onAddPress ? (
@@ -233,6 +239,13 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.bold,
     fontWeight: '700',
     letterSpacing: -0.9,
+  },
+  versionText: {
+    color: 'rgba(255, 255, 255, 0.72)',
+    fontSize: 11,
+    fontFamily: FONT_FAMILY.medium,
+    fontWeight: '500',
+    marginTop: 2,
   },
   modePill: {
     borderWidth: 1,

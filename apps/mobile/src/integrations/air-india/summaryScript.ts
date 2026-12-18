@@ -360,7 +360,7 @@ export function buildAirIndiaPilotScript(
     }
     publish([...memberIds][0], [...balances][0], tiers.size === 1 ? [...tiers][0] : undefined, readPointsExpiry());
   }
-  const timer = setInterval(inspect, 750);
+  const timer = setInterval(inspect, 250);
   window.libreMilesAirIndiaPilot = {
     phase: PHASE,
     stop: () => clearInterval(timer),

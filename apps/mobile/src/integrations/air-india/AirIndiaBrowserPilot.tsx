@@ -32,8 +32,7 @@ import {
 import { AirIndiaPilotPhase, buildAirIndiaPilotScript } from './summaryScript';
 import { AirIndiaSummary, ApplyAirIndiaSyncOptions, readAirIndiaEnrichment, readAirIndiaSummary } from './sync';
 
-export const airIndiaBrowserPilotEnabled =
-  Platform.OS === 'ios' && process.env.EXPO_PUBLIC_AIR_INDIA_BROWSER_PILOT === '1';
+export const airIndiaBrowserPilotEnabled = Platform.OS === 'ios';
 
 interface AirIndiaBrowserPilotProps {
   ownerId: string;
@@ -44,9 +43,9 @@ interface AirIndiaBrowserPilotProps {
 
 const progressText = {
   opening: 'Opening Air India…',
-  verification: 'Complete verification with Air India.',
-  checking: 'Checking your Maharaja Points…',
-  details: 'Checking points expiry and tier…',
+  verification: 'Sign in on Air India, then tap continue.',
+  checking: 'Syncing your Air India account information…',
+  details: 'Syncing points expiry and tier…',
   saving: 'Saving your balance…',
 };
 
@@ -136,10 +135,21 @@ export function AirIndiaBrowserPilot({ ownerId, accountId, onClose, onSynced }: 
     ) {
       return;
     }
-    const timeoutMs = phase === 'primary' ? 60000 : phase === 'points' ? 12000 : 8000;
+    const timeoutMs =
+      handoffStatus === 'resuming'
+        ? 12000
+        : phase === 'primary'
+          ? 60000
+          : phase === 'points'
+            ? 12000
+            : 8000;
     const timeout = setTimeout(() => {
       if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
       if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
+      if (handoffRef.current.status === 'resuming') {
+        setError('We couldn’t find your signed-in Air India account yet. Tap Retry to sign in again.');
+        return;
+      }
       if (phase === 'points' && baseSummaryRef.current) {
         if (!baseSummaryRef.current.tier) {
           setPhase('tier');
@@ -403,14 +413,22 @@ export function AirIndiaBrowserPilot({ ownerId, accountId, onClose, onSynced }: 
           </Pressable>
         </View>
         <View style={[styles.status, { backgroundColor: error ? palette.warningTint : palette.tint }]}>
-          {!error && <ActivityIndicator color={palette.accent} />}
+          {!error && handoffStatus !== 'paused' && <ActivityIndicator color={palette.accent} />}
           <View accessible accessibilityLiveRegion="polite" style={styles.statusText}>
             <Text style={[styles.statusTitle, { color: palette.ink }]}>
-              {error ? 'Update interrupted' : 'Update in progress'}
+              {error
+                ? 'Update interrupted'
+                : handoffStatus === 'paused'
+                  ? 'Complete sign-in'
+                  : 'Syncing account information'}
             </Text>
             <Text style={{ color: palette.ink }}>
-              {error ?? (retryDelay !== null ? 'Connection lost. Reconnecting to Air India…'
-                : progressText[stage] + ' Keep LibreMiles open.')}
+              {error ??
+                (retryDelay !== null
+                  ? 'Connection lost. Reconnecting to Air India…'
+                  : handoffStatus === 'paused'
+                    ? progressText.verification
+                    : progressText[stage] + ' Keep LibreMiles open.')}
             </Text>
           </View>
         </View>
@@ -443,6 +461,7 @@ export function AirIndiaBrowserPilot({ ownerId, accountId, onClose, onSynced }: 
               ref={webRef}
               key={`${retryKey}-${attempt}`}
               source={{ uri: currentUri, method: 'GET' }}
+              webviewDebuggingEnabled={__DEV__}
               onLoadStart={holdReloadPause}
               onLoad={() => {
                 initialLoad.current = false;

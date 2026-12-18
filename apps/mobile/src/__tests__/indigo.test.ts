@@ -11,6 +11,7 @@ import {
 } from '../data/walletStore';
 import { applyAirIndiaSync } from '../integrations/air-india/sync';
 import {
+  INDIGO_DASHBOARD_URL,
   INDIGO_OFFICIAL_HOST,
   INDIGO_OFFICIAL_ORIGIN,
   indigoDestination,
@@ -91,15 +92,15 @@ test('IndiGo adapter registry, origin gate, and observed profile route gate fail
   assert.deepEqual(adapter, indigoIntegration);
   assert.equal(adapter?.loginEntry.officialUrl, `${INDIGO_OFFICIAL_ORIGIN}/loyalty`);
   assert.deepEqual(indigoEntries, [
-    `${INDIGO_OFFICIAL_ORIGIN}/loyalty/dashboard.html`,
+    INDIGO_DASHBOARD_URL,
     `${INDIGO_OFFICIAL_ORIGIN}/`,
   ]);
   assert.equal(adapter?.loginEntry.officialHost, INDIGO_OFFICIAL_HOST);
-  assert.equal(adapter?.automaticSyncAvailable, false);
+  assert.equal(adapter?.automaticSyncAvailable, true);
   assert.doesNotMatch(adapter?.loginEntry.accountInstructions ?? '', /DOM|markup/i);
   assert.deepEqual(getProviderAutoSyncStatus('indigo'), {
-    supported: false,
-    label: 'Auto-sync coming soon',
+    supported: true,
+    label: 'Sync supported',
   });
 
   assert.equal(indigoDestination(`${INDIGO_OFFICIAL_ORIGIN}/loyalty.html`), 'indigo');
@@ -284,6 +285,26 @@ test('INDIGO_SUMMARY_SCRIPT enforces zero clicks, no storage/network reads, and 
       pathname: '/account/my-profile.html',
       innerText: 'My Profile\nIndiGo BluChip ID: 123456789\nAvailable BluChips: 500',
       hasAuthInput: true,
+    }),
+    ['indigo-verification']
+  );
+
+  // Unauthenticated IndiGo dashboard skeleton ("undefined" / "undefined:" / "0") -> pause for sign-in
+  assert.deepEqual(
+    runIndiGoScript({
+      origin: INDIGO_OFFICIAL_ORIGIN,
+      pathname: '/loyalty/dashboard.html',
+      innerText: 'undefined\nundefined:\n0\nExplore\nProfile',
+    }),
+    ['indigo-verification']
+  );
+
+  // Unauthenticated IndiGo profile screen ("Hello there," / "Login as:" / "Customer") -> pause for sign-in
+  assert.deepEqual(
+    runIndiGoScript({
+      origin: INDIGO_OFFICIAL_ORIGIN,
+      pathname: '/account/my-profile.html',
+      innerText: 'Hello there,\nLog in to save up to 10% on your bookings.\nLogin as:\nCustomer',
     }),
     ['indigo-verification']
   );

@@ -447,11 +447,11 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               <RefreshIcon color="#FFFFFF" size={14} />
               <Text style={styles.headerSyncText}>Sync now</Text>
             </Pressable>
-          ) : (
+          ) : isGuestMode ? (
             <View style={styles.modePill}>
-              <Text style={styles.modeText}>{isGuestMode ? 'GUEST DEMO' : 'PERSONAL'}</Text>
+              <Text style={styles.modeText}>GUEST DEMO</Text>
             </View>
-          )}
+          ) : null}
         </View>
       </View>
 
@@ -573,8 +573,22 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                   Points expiry
                 </Text>
                 {!(account.pointsExpiry && pointsExpiryMonthYear) && (
-                  <View style={[styles.statusPill, { backgroundColor: palette.surfaceSoft }]}>
-                    <Text style={[styles.statusPillText, { color: palette.dim }]}>Unavailable</Text>
+                  <View
+                    style={[
+                      styles.statusPill,
+                      {
+                        backgroundColor: isConnectedIndiGo ? palette.tint : palette.surfaceSoft,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.statusPillText,
+                        { color: isConnectedIndiGo ? palette.accent : palette.dim },
+                      ]}
+                    >
+                      {isConnectedIndiGo ? 'No fixed expiry' : 'Unavailable'}
+                    </Text>
                   </View>
                 )}
               </View>
@@ -602,6 +616,17 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                   palette={palette}
                   monthYearSubtitle="Month & year"
                 />
+              ) : isConnectedIndiGo ? (
+                <View style={styles.detailRow}>
+                  <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
+                    <ExpiriesTabIcon color={palette.accent} size={18} />
+                  </View>
+                  <View style={styles.detailTextCol}>
+                    <Text style={[styles.unknownSub, { color: palette.dim }]}>
+                      Valid for life with at least one earn or redeem every 24 months.
+                    </Text>
+                  </View>
+                </View>
               ) : (
                 <View style={styles.detailRow}>
                   <View style={[styles.symbolTile, { backgroundColor: palette.surfaceSoft }]}>
@@ -612,9 +637,8 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       No expiry details available
                     </Text>
                     <Text style={[styles.unknownSub, { color: palette.dim }]}>
-                      {isConnectedIndiGo
-                        ? 'IndiGo did not provide expiry details during your last sync.'
-                        : 'Air India’s Points page didn’t show an expiring points amount and month/year during your last sync.'}
+                      Air India’s Points page didn’t show an expiring points amount and month/year
+                      during your last sync.
                     </Text>
                   </View>
                 </View>

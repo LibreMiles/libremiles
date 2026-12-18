@@ -52,6 +52,15 @@ mobile-ios: mobile-port-free
 	cd $(MOBILE_DIR) && ./node_modules/.bin/expo run:ios --port $(MOBILE_PORT)
 
 mobile-ios-install:
+	@lock="$(MOBILE_DIR)/.expo/ios-device/install.lock"; \
+	if [ -e "$$lock" ]; then \
+		if pgrep -f "install-ios-device|xcodebuild|devicectl" >/dev/null 2>&1; then \
+			echo "An iPhone install is currently running; leaving $$lock in place."; \
+			exit 1; \
+		fi; \
+		echo "Removing stale iPhone install lock $$lock…"; \
+		rmdir "$$lock" 2>/dev/null || rm -rf "$$lock"; \
+	fi
 	node $(MOBILE_DIR)/scripts/install-ios-device.cjs
 
 mobile-android:

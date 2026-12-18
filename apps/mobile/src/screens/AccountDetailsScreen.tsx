@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Line, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
 import { ContinuousHeader } from '../components/ContinuousHeader';
 import { PortfolioOverviewCard } from '../components/PortfolioOverviewCard';
+import { RouteMapBackdrop } from '../components/RouteMapHero';
 import {
   BadgeCheckIcon,
   ChevronLeftIcon,
@@ -374,12 +375,12 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       style={[styles.container, { backgroundColor: palette.ocean }]}
       onLayout={(e) => setContainerHeight(e.nativeEvent.layout.height)}
     >
-      {/* Top Ocean Backdrop & Back/Sync Header */}
+      {/* Top Ocean/Map Backdrop & Back/Sync Header */}
       <LinearGradient
-        colors={[palette.skyTop, palette.skyBottom, palette.ocean]}
-        locations={[0, 0.45, 1]}
+        colors={[palette.ocean, palette.ocean]}
         style={[styles.heroBackdrop, { height: Math.max(300, overviewTop + 28) }]}
       />
+      <RouteMapBackdrop topInset={insets.top} height={Math.max(300, overviewTop + 28)} />
 
       <View style={[styles.fixedTopBar, { paddingTop: insets.top }]}>
         <View style={styles.topBarRow}>

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, Line, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
+import { useWallet } from '../state/WalletContext';
 import {
   formatInrValue,
   formatSignedInrDelta,
@@ -61,6 +61,9 @@ export function PortfolioOverviewCard({
   badgeText,
   thirdStat,
 }: PortfolioOverviewCardProps) {
+  const { palette } = useWallet();
+  const isDark = palette.mode === 'dark';
+  const dotStroke = isDark ? '#06132C' : '#092944';
   const hasValuedAccounts = summary.valuedAccountCount > 0;
   const values = hasValuedAccounts ? summary.historyPoints.map((pt) => pt.valueInr) : [0];
   const chart = buildChartGeometry(values);
@@ -73,12 +76,7 @@ export function PortfolioOverviewCard({
   const lastDateLabel = summary.lastDate ? formatDayMonth(summary.lastDate) : 'Current';
 
   return (
-    <LinearGradient
-      colors={['#0B2136', '#081827']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.card}
-    >
+    <View style={styles.card}>
       {/* Header Row */}
       <View style={styles.headerRow}>
         <Pressable
@@ -198,7 +196,7 @@ export function PortfolioOverviewCard({
             cy={endPoint.y}
             r={4}
             fill="#88F5CE"
-            stroke="#081827"
+            stroke={dotStroke}
             strokeWidth={1.5}
           />
         </Svg>
@@ -243,18 +241,16 @@ export function PortfolioOverviewCard({
           </Text>
         </View>
       </View>
-    </LinearGradient>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(136, 245, 206, 0.14)',
-    paddingHorizontal: 15,
-    paddingTop: 12,
-    paddingBottom: 11,
+    backgroundColor: 'transparent',
+    paddingHorizontal: 8,
+    paddingTop: 10,
+    paddingBottom: 10,
     gap: 8,
   },
   headerRow: {
@@ -270,7 +266,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   eyebrow: {
-    color: '#9CB4CB',
+    color: '#CBE0ED',
     fontSize: 10.5,
     fontFamily: FONT_FAMILY.bold,
     fontWeight: '700',
@@ -320,7 +316,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   deltaPeriod: {
-    color: '#8FA9C2',
+    color: '#BDD5E4',
     fontSize: 11,
     fontFamily: FONT_FAMILY.regular,
     marginTop: 1,
@@ -333,7 +329,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   axisLabel: {
-    color: '#8FA9C2',
+    color: '#BDD5E4',
     fontSize: 10.5,
     fontFamily: FONT_FAMILY.medium,
   },
@@ -342,13 +338,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.09)',
+    borderTopColor: 'rgba(255, 255, 255, 0.14)',
   },
   statCol: {
     gap: 2,
   },
   statLabel: {
-    color: '#8FA9C2',
+    color: '#BDD5E4',
     fontSize: 10,
     fontFamily: FONT_FAMILY.bold,
     fontWeight: '700',

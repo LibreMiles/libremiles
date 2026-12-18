@@ -2,19 +2,24 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, Line, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
-import { DEMO_PORTFOLIO_ESTIMATE } from '../data/fixtures';
+import {
+  formatInrValue,
+  formatSignedInrDelta,
+  PortfolioInrSummary,
+} from '../data/valuations';
 import { FONT_FAMILY } from '../theme/tokens';
-import { RewardAccount } from '../types/wallet';
 import { formatDayMonth } from '../utils/dates';
-import { formatBalance, UnitSummary } from '../utils/format';
 import { InfoIcon, TrendingUpIcon } from './Icons';
 
 interface PortfolioOverviewCardProps {
   isGuestMode: boolean;
-  accounts: RewardAccount[];
-  unitSummaries: UnitSummary[];
+  totalAccounts: number;
+  summary: PortfolioInrSummary;
   hideBalances: boolean;
   onInfoPress: () => void;
+  eyebrowLabel?: string;
+  badgeText?: string;
+  thirdStat?: { label: string; value: string };
 }
 
 const CHART_WIDTH = 308;
@@ -48,47 +53,24 @@ function buildChartGeometry(values: number[]) {
 
 export function PortfolioOverviewCard({
   isGuestMode,
-  accounts,
-  unitSummaries,
+  totalAccounts,
+  summary,
   hideBalances,
   onInfoPress,
+  eyebrowLabel = 'ESTIMATED PORTFOLIO VALUE',
+  badgeText,
+  thirdStat,
 }: PortfolioOverviewCardProps) {
-  const singleUnit = !isGuestMode && unitSummaries.length === 1 ? unitSummaries[0]! : null;
-  const singleAccount =
-    singleUnit && accounts.length === 1 ? accounts[0]! : null;
+  const hasValuedAccounts = summary.valuedAccountCount > 0;
+  const values = hasValuedAccounts ? summary.historyPoints.map((pt) => pt.valueInr) : [0];
+  const chart = buildChartGeometry(values);
+  const endPoint = chart.points[chart.points.length - 1]!;
+  const hasMultiplePoints = summary.historyPoints.length >= 2;
+  const isNegativeDelta = summary.deltaInr < 0;
+  const deltaColor = isNegativeDelta ? '#FFB275' : '#88F5CE';
 
-  const personalHistoryEntries = singleAccount?.historyEntries && singleAccount.historyEntries.length > 0
-    ? singleAccount.historyEntries
-    : null;
-  const personalValues = isGuestMode
-    ? DEMO_PORTFOLIO_ESTIMATE.history
-    : personalHistoryEntries
-      ? personalHistoryEntries.map((entry) => entry.balance)
-      : singleAccount?.history && singleAccount.history.length > 0
-        ? singleAccount.history
-        : singleUnit
-          ? [singleUnit.total]
-          : [];
-
-  const hasChart = isGuestMode || Boolean(singleUnit);
-  const chart = hasChart ? buildChartGeometry(personalValues) : null;
-  const endPoint = chart ? chart.points[chart.points.length - 1]! : null;
-
-  const minVal = personalValues.length > 0 ? Math.min(...personalValues) : 0;
-  const maxVal = personalValues.length > 0 ? Math.max(...personalValues) : 0;
-  const firstVal = personalValues[0] ?? 0;
-  const lastVal = personalValues[personalValues.length - 1] ?? 0;
-  const personalDelta = lastVal - firstVal;
-  const hasMultiplePoints = personalValues.length >= 2;
-
-  const firstDateLabel =
-    personalHistoryEntries && personalHistoryEntries[0]
-      ? formatDayMonth(personalHistoryEntries[0].date)
-      : 'Start';
-  const lastDateLabel =
-    personalHistoryEntries && personalHistoryEntries[personalHistoryEntries.length - 1]
-      ? formatDayMonth(personalHistoryEntries[personalHistoryEntries.length - 1]!.date)
-      : 'Current';
+  const firstDateLabel = summary.firstDate ? formatDayMonth(summary.firstDate) : 'Start';
+  const lastDateLabel = summary.lastDate ? formatDayMonth(summary.lastDate) : 'Current';
 
   return (
     <LinearGradient
@@ -102,207 +84,163 @@ export function PortfolioOverviewCard({
         <Pressable
           onPress={onInfoPress}
           accessibilityRole="button"
-          accessibilityLabel={
-            isGuestMode ? 'Estimated portfolio value info' : 'Personal wallet overview info'
-          }
+          accessibilityLabel="Estimated portfolio value info"
           style={styles.eyebrowBtn}
         >
-          <Text style={styles.eyebrow}>
-            {isGuestMode ? 'ESTIMATED PORTFOLIO VALUE' : 'PERSONAL WALLET OVERVIEW'}
+          <Text style={styles.eyebrow} numberOfLines={1}>
+            {eyebrowLabel}
           </Text>
           <InfoIcon color="#8FA9C2" size={14} />
         </Pressable>
 
-        {isGuestMode ? (
-          <View style={styles.deltaPill}>
-            <TrendingUpIcon color="#88F5CE" size={12} />
-            <Text style={styles.deltaPillText}>+{DEMO_PORTFOLIO_ESTIMATE.deltaPercent} (6M)</Text>
+        {summary.deltaPercent !== null ? (
+          <View
+            style={[
+              styles.deltaPill,
+              isNegativeDelta && {
+                backgroundColor: 'rgba(255, 178, 117, 0.14)',
+                borderColor: 'rgba(255, 178, 117, 0.28)',
+              },
+            ]}
+          >
+            <TrendingUpIcon color={deltaColor} size={12} />
+            <Text style={[styles.deltaPillText, { color: deltaColor }]}>
+              {summary.deltaPercent >= 0 ? '+' : ''}
+              {summary.deltaPercent.toFixed(1)}%
+              {isGuestMode ? ' (6M)' : ''}
+            </Text>
           </View>
         ) : (
           <View style={styles.deltaPill}>
             <Text style={styles.deltaPillText}>
-              {accounts.length} {accounts.length === 1 ? 'account' : 'accounts'}
+              {badgeText ?? `${totalAccounts} ${totalAccounts === 1 ? 'account' : 'accounts'}`}
             </Text>
           </View>
         )}
       </View>
 
       {/* Main Value Row */}
-      {isGuestMode ? (
-        <View style={styles.valueRow}>
-          <Text style={styles.bigValue}>
-            {hideBalances ? '•••••' : DEMO_PORTFOLIO_ESTIMATE.formattedValue}
-          </Text>
-          <View style={styles.valueRight}>
-            <Text style={styles.deltaValue}>
-              {hideBalances ? '•••••' : DEMO_PORTFOLIO_ESTIMATE.deltaValue}
-            </Text>
-            <Text style={styles.deltaPeriod}>{DEMO_PORTFOLIO_ESTIMATE.periodLabel}</Text>
-          </View>
-        </View>
-      ) : singleUnit ? (
-        <View style={styles.valueRow}>
-          <Text style={styles.bigValue}>
-            {formatBalance(singleUnit.total, hideBalances)}{' '}
-            <Text style={styles.bigUnit}>{singleUnit.unit}</Text>
-          </Text>
-          <View style={styles.valueRight}>
-            {hasMultiplePoints ? (
-              <>
-                <Text
-                  style={[
-                    styles.deltaValue,
-                    personalDelta < 0 && { color: '#FFB275' },
-                  ]}
-                >
-                  {hideBalances
-                    ? '••••'
-                    : personalDelta > 0
-                      ? `+${formatBalance(personalDelta)}`
-                      : personalDelta < 0
-                        ? `-${formatBalance(Math.abs(personalDelta))}`
-                        : 'No change'}
-                </Text>
-                <Text style={styles.deltaPeriod}>since {firstDateLabel}</Text>
-              </>
-            ) : (
-              <>
-                <Text style={styles.deltaValue}>Recorded</Text>
-                <Text style={styles.deltaPeriod}>{lastDateLabel}</Text>
-              </>
-            )}
-          </View>
-        </View>
-      ) : (
-        <View style={styles.multiUnitsWrap}>
-          {unitSummaries.slice(0, 4).map((item) => (
-            <View key={item.unit} style={styles.unitChip}>
-              <Text style={styles.unitChipValue}>
-                {formatBalance(item.total, hideBalances)}
+      <View style={styles.valueRow}>
+        <Text style={styles.bigValue}>
+          {hasValuedAccounts ? formatInrValue(summary.totalInr, hideBalances) : '—'}
+        </Text>
+        <View style={styles.valueRight}>
+          {!hasValuedAccounts ? (
+            <>
+              <Text style={styles.deltaPeriod}>No rate set</Text>
+              <Text style={styles.deltaPeriod}>Custom only</Text>
+            </>
+          ) : hasMultiplePoints ? (
+            <>
+              <Text style={[styles.deltaValue, { color: deltaColor }]}>
+                {formatSignedInrDelta(summary.deltaInr, hideBalances)}
               </Text>
-              <Text style={styles.unitChipLabel}>{item.unit}</Text>
-            </View>
-          ))}
-        </View>
-      )}
-
-      {/* Chart Area */}
-      {chart && endPoint ? (
-        <View style={styles.chartWrap}>
-          <Svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_BASE}`} width="100%" height={52}>
-            <Defs>
-              <SvgLinearGradient id="overviewFill" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0%" stopColor="#88F5CE" stopOpacity="0.28" />
-                <Stop offset="100%" stopColor="#88F5CE" stopOpacity="0.02" />
-              </SvgLinearGradient>
-            </Defs>
-            <Line
-              x1={0}
-              y1={50}
-              x2={CHART_WIDTH}
-              y2={50}
-              stroke="#FFFFFF"
-              strokeOpacity="0.1"
-              strokeDasharray="4 4"
-            />
-            <Line
-              x1={0}
-              y1={30}
-              x2={CHART_WIDTH}
-              y2={30}
-              stroke="#FFFFFF"
-              strokeOpacity="0.1"
-              strokeDasharray="4 4"
-            />
-            <Line
-              x1={0}
-              y1={10}
-              x2={CHART_WIDTH}
-              y2={10}
-              stroke="#FFFFFF"
-              strokeOpacity="0.1"
-              strokeDasharray="4 4"
-            />
-            <Path d={chart.areaPath} fill="url(#overviewFill)" />
-            <Path
-              d={chart.linePath}
-              fill="none"
-              stroke="#88F5CE"
-              strokeWidth={2.5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <Circle
-              cx={endPoint.x}
-              cy={endPoint.y}
-              r={4}
-              fill="#88F5CE"
-              stroke="#081827"
-              strokeWidth={1.5}
-            />
-          </Svg>
-
-          {isGuestMode ? (
-            <View style={styles.axisRow}>
-              <Text style={styles.axisLabel}>Jun</Text>
-              <Text style={styles.axisLabel}>Aug</Text>
-              <Text style={styles.axisLabel}>Oct</Text>
-              <Text style={styles.axisLabel}>Dec</Text>
-            </View>
+              <Text style={styles.deltaPeriod}>
+                {isGuestMode ? 'in 6 months' : `since ${firstDateLabel}`}
+              </Text>
+            </>
           ) : (
-            <View style={styles.axisRow}>
-              <Text style={styles.axisLabel}>{firstDateLabel}</Text>
-              <Text style={styles.axisLabel}>{lastDateLabel}</Text>
-            </View>
+            <>
+              <Text style={styles.deltaValue}>Recorded</Text>
+              <Text style={styles.deltaPeriod}>{lastDateLabel}</Text>
+            </>
           )}
         </View>
-      ) : (
-        <View style={styles.multiUnitNote}>
-          <Text style={styles.multiUnitNoteText}>
-            Balances are kept strictly in their own program units so unrelated miles and points are
-            never combined.
-          </Text>
-        </View>
-      )}
+      </View>
+
+      {/* Chart Area */}
+      <View style={styles.chartWrap}>
+        <Svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_BASE}`} width="100%" height={52}>
+          <Defs>
+            <SvgLinearGradient id="overviewFill" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0%" stopColor="#88F5CE" stopOpacity="0.28" />
+              <Stop offset="100%" stopColor="#88F5CE" stopOpacity="0.02" />
+            </SvgLinearGradient>
+          </Defs>
+          <Line
+            x1={0}
+            y1={50}
+            x2={CHART_WIDTH}
+            y2={50}
+            stroke="#FFFFFF"
+            strokeOpacity="0.1"
+            strokeDasharray="4 4"
+          />
+          <Line
+            x1={0}
+            y1={30}
+            x2={CHART_WIDTH}
+            y2={30}
+            stroke="#FFFFFF"
+            strokeOpacity="0.1"
+            strokeDasharray="4 4"
+          />
+          <Line
+            x1={0}
+            y1={10}
+            x2={CHART_WIDTH}
+            y2={10}
+            stroke="#FFFFFF"
+            strokeOpacity="0.1"
+            strokeDasharray="4 4"
+          />
+          <Path d={chart.areaPath} fill="url(#overviewFill)" />
+          <Path
+            d={chart.linePath}
+            fill="none"
+            stroke="#88F5CE"
+            strokeWidth={2.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <Circle
+            cx={endPoint.x}
+            cy={endPoint.y}
+            r={4}
+            fill="#88F5CE"
+            stroke="#081827"
+            strokeWidth={1.5}
+          />
+        </Svg>
+
+        {isGuestMode ? (
+          <View style={styles.axisRow}>
+            <Text style={styles.axisLabel}>Jun</Text>
+            <Text style={styles.axisLabel}>Aug</Text>
+            <Text style={styles.axisLabel}>Oct</Text>
+            <Text style={styles.axisLabel}>Dec</Text>
+          </View>
+        ) : (
+          <View style={styles.axisRow}>
+            <Text style={styles.axisLabel}>{firstDateLabel}</Text>
+            <Text style={styles.axisLabel}>{lastDateLabel}</Text>
+          </View>
+        )}
+      </View>
 
       {/* Bottom Stats Footer */}
       <View style={styles.statsRow}>
-        {isGuestMode ? (
-          <>
-            <View style={styles.statCol}>
-              <Text style={styles.statLabel}>6M LOW</Text>
-              <Text style={styles.statValue}>
-                {hideBalances ? '•••••' : DEMO_PORTFOLIO_ESTIMATE.lowValue}
-              </Text>
-            </View>
-            <View style={styles.statCol}>
-              <Text style={styles.statLabel}>6M HIGH</Text>
-              <Text style={styles.statValue}>
-                {hideBalances ? '•••••' : DEMO_PORTFOLIO_ESTIMATE.highValue}
-              </Text>
-            </View>
-          </>
-        ) : singleUnit ? (
-          <>
-            <View style={styles.statCol}>
-              <Text style={styles.statLabel}>LOW</Text>
-              <Text style={styles.statValue}>{formatBalance(minVal, hideBalances)}</Text>
-            </View>
-            <View style={styles.statCol}>
-              <Text style={styles.statLabel}>HIGH</Text>
-              <Text style={styles.statValue}>{formatBalance(maxVal, hideBalances)}</Text>
-            </View>
-          </>
-        ) : (
-          <View style={styles.statCol}>
-            <Text style={styles.statLabel}>UNITS</Text>
-            <Text style={styles.statValue}>{unitSummaries.length} tracked</Text>
-          </View>
-        )}
-
         <View style={styles.statCol}>
-          <Text style={styles.statLabel}>ACCOUNTS</Text>
-          <Text style={styles.statValue}>{accounts.length} active</Text>
+          <Text style={styles.statLabel}>{isGuestMode ? '6M LOW' : 'LOW'}</Text>
+          <Text style={styles.statValue}>
+            {hasValuedAccounts ? formatInrValue(summary.lowInr, hideBalances) : '—'}
+          </Text>
+        </View>
+        <View style={styles.statCol}>
+          <Text style={styles.statLabel}>{isGuestMode ? '6M HIGH' : 'HIGH'}</Text>
+          <Text style={styles.statValue}>
+            {hasValuedAccounts ? formatInrValue(summary.highInr, hideBalances) : '—'}
+          </Text>
+        </View>
+        <View style={styles.statCol}>
+          <Text style={styles.statLabel}>{thirdStat ? thirdStat.label : 'ACCOUNTS'}</Text>
+          <Text style={styles.statValue}>
+            {thirdStat
+              ? thirdStat.value
+              : summary.unvaluedAccountCount > 0
+                ? `${summary.valuedAccountCount}/${totalAccounts} valued`
+                : `${totalAccounts} active`}
+          </Text>
         </View>
       </View>
     </LinearGradient>
@@ -371,13 +309,6 @@ const styles = StyleSheet.create({
     letterSpacing: -1.1,
     fontVariant: ['tabular-nums'],
   },
-  bigUnit: {
-    color: '#9CB4CB',
-    fontSize: 15,
-    fontFamily: FONT_FAMILY.medium,
-    fontWeight: '500',
-    letterSpacing: -0.2,
-  },
   valueRight: {
     alignItems: 'flex-end',
   },
@@ -394,33 +325,6 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.regular,
     marginTop: 1,
   },
-  multiUnitsWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    paddingVertical: 4,
-  },
-  unitChip: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 5,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  unitChipValue: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  unitChipLabel: {
-    color: '#9CB4CB',
-    fontSize: 12,
-    fontFamily: FONT_FAMILY.medium,
-  },
   chartWrap: {
     gap: 4,
   },
@@ -432,14 +336,6 @@ const styles = StyleSheet.create({
     color: '#8FA9C2',
     fontSize: 10.5,
     fontFamily: FONT_FAMILY.medium,
-  },
-  multiUnitNote: {
-    paddingVertical: 8,
-  },
-  multiUnitNoteText: {
-    color: '#9CB4CB',
-    fontSize: 12.5,
-    lineHeight: 18,
   },
   statsRow: {
     flexDirection: 'row',

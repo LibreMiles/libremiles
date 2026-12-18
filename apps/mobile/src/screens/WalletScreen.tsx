@@ -13,7 +13,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND_HEADER_ICON, WING_HERO_IMAGE } from '../data/assets';
-import { DEMO_PORTFOLIO_ESTIMATE } from '../data/fixtures';
+import { formatInrValue, summarizePortfolioInr } from '../data/valuations';
 import { ExpirySummaryRow } from '../components/ExpirySummaryRow';
 import { PortfolioOverviewCard } from '../components/PortfolioOverviewCard';
 import {
@@ -38,7 +38,6 @@ import {
   formatPersonalGreeting,
   formatWalletAccountStatus,
   getNextUpcomingExpiry,
-  summarizeByUnit,
 } from '../utils/format';
 
 type FilterOption = 'all' | AccountCategory;
@@ -90,7 +89,7 @@ export function WalletScreen() {
     [accounts, referenceToday]
   );
 
-  const unitSummaries = useMemo(() => summarizeByUnit(accounts), [accounts]);
+  const portfolioSummary = useMemo(() => summarizePortfolioInr(accounts), [accounts]);
 
   const [containerHeight, setContainerHeight] = useState(0);
   const [overviewHeight, setOverviewHeight] = useState(208);
@@ -298,8 +297,8 @@ export function WalletScreen() {
       >
         <PortfolioOverviewCard
           isGuestMode={isGuestMode}
-          accounts={accounts}
-          unitSummaries={unitSummaries}
+          totalAccounts={accounts.length}
+          summary={portfolioSummary}
           hideBalances={settings.hideBalances}
           onInfoPress={() => setShowEstimateNote((v) => !v)}
         />
@@ -363,112 +362,70 @@ export function WalletScreen() {
           pointerEvents={sheetDetent === 'overview' ? 'none' : 'auto'}
         >
         <View style={styles.amountSection}>
-          {isGuestMode ? (
-            <>
-              <View style={styles.amountHeaderRow}>
-                <View style={{ flex: 1 }}>
-                  <Pressable
-                    onPress={() => setShowEstimateNote((v) => !v)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Estimated portfolio value info"
-                    style={styles.captionRow}
+          <View style={styles.amountHeaderRow}>
+            <View style={{ flex: 1 }}>
+              <Pressable
+                onPress={() => setShowEstimateNote((v) => !v)}
+                accessibilityRole="button"
+                accessibilityLabel="Estimated portfolio value info"
+                style={styles.captionRow}
+              >
+                <Text style={[styles.caption, { color: palette.dim }]}>
+                  Estimated value · {accounts.length}{' '}
+                  {accounts.length === 1 ? 'account' : 'accounts'}
+                </Text>
+                <InfoIcon color={palette.dim} size={15} />
+              </Pressable>
+              <Text style={[styles.bigBalance, { color: palette.ink }]}>
+                {portfolioSummary.valuedAccountCount > 0
+                  ? formatInrValue(portfolioSummary.totalInr, settings.hideBalances)
+                  : '—'}
+              </Text>
+            </View>
+
+            {portfolioSummary.deltaPercent !== null && (
+              <View style={styles.changeWrap}>
+                <View style={styles.changeRow}>
+                  <TrendingUpIcon
+                    color={portfolioSummary.deltaInr < 0 ? palette.warning : palette.accent}
+                    size={16}
+                  />
+                  <Text
+                    style={[
+                      styles.changePercent,
+                      { color: portfolioSummary.deltaInr < 0 ? palette.warning : palette.accent },
+                    ]}
                   >
-                    <Text style={[styles.caption, { color: palette.dim }]}>
-                      Estimated portfolio value
-                    </Text>
-                    <InfoIcon color={palette.dim} size={15} />
-                  </Pressable>
-                  <Text style={[styles.bigBalance, { color: palette.ink }]}>
-                    {settings.hideBalances ? '•••••' : DEMO_PORTFOLIO_ESTIMATE.formattedValue}
+                    {portfolioSummary.deltaPercent >= 0 ? '+' : ''}
+                    {portfolioSummary.deltaPercent.toFixed(1)}%
                   </Text>
                 </View>
-
-                <View style={styles.changeWrap}>
-                  <View style={styles.changeRow}>
-                    <TrendingUpIcon color={palette.accent} size={16} />
-                    <Text style={[styles.changePercent, { color: palette.accent }]}>
-                      {DEMO_PORTFOLIO_ESTIMATE.deltaPercent}
-                    </Text>
-                  </View>
-                  <Text style={[styles.changePeriod, { color: palette.dim }]}>
-                    {DEMO_PORTFOLIO_ESTIMATE.periodLabel}
-                  </Text>
-                </View>
+                <Text style={[styles.changePeriod, { color: palette.dim }]}>
+                  {isGuestMode ? 'in 6 months' : 'since first'}
+                </Text>
               </View>
+            )}
+          </View>
 
-              {showEstimateNote && (
-                <View
-                  style={[
-                    styles.infoBanner,
-                    { backgroundColor: palette.surface, borderColor: palette.rule },
-                  ]}
-                >
-                  <Text style={[styles.infoBannerText, { color: palette.dim }]}>
-                    {DEMO_PORTFOLIO_ESTIMATE.note}
-                  </Text>
-                </View>
-              )}
-            </>
-          ) : (
-            <>
-              <View style={styles.amountHeaderRow}>
-                <View style={{ flex: 1 }}>
-                  <Pressable
-                    onPress={() => setShowEstimateNote((v) => !v)}
-                    accessibilityRole="button"
-                    style={styles.captionRow}
-                  >
-                    <Text style={[styles.caption, { color: palette.dim }]}>
-                      Personal wallet · {accounts.length}{' '}
-                      {accounts.length === 1 ? 'account' : 'accounts'}
-                    </Text>
-                    <InfoIcon color={palette.dim} size={15} />
-                  </Pressable>
-
-                  {unitSummaries.length === 1 ? (
-                    <Text style={[styles.bigBalance, { color: palette.ink }]}>
-                      {formatBalance(unitSummaries[0]!.total, settings.hideBalances)}{' '}
-                      <Text style={[styles.bigUnit, { color: palette.dim }]}>
-                        {unitSummaries[0]!.unit}
-                      </Text>
-                    </Text>
-                  ) : (
-                    <View style={styles.unitPillsRow}>
-                      {unitSummaries.map((item) => (
-                        <View
-                          key={item.unit}
-                          style={[
-                            styles.unitPill,
-                            { backgroundColor: palette.surface, borderColor: palette.rule },
-                          ]}
-                        >
-                          <Text style={[styles.unitPillValue, { color: palette.ink }]}>
-                            {formatBalance(item.total, settings.hideBalances)}
-                          </Text>
-                          <Text style={[styles.unitPillLabel, { color: palette.dim }]}>
-                            {item.unit}
-                          </Text>
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                </View>
-              </View>
-
-              {showEstimateNote && (
-                <View
-                  style={[
-                    styles.infoBanner,
-                    { backgroundColor: palette.surface, borderColor: palette.rule },
-                  ]}
-                >
-                  <Text style={[styles.infoBannerText, { color: palette.dim }]}>
-                    Balances are grouped strictly in their own program units so unrelated miles and
-                    points are never combined into a single total.
-                  </Text>
-                </View>
-              )}
-            </>
+          {showEstimateNote && (
+            <View
+              style={[
+                styles.infoBanner,
+                { backgroundColor: palette.surface, borderColor: palette.rule },
+              ]}
+            >
+              <Text style={[styles.infoBannerText, { color: palette.dim }]}>
+                Estimated INR value using reference partner redemption rates (actual value varies by
+                booking).
+                {portfolioSummary.unvaluedAccountCount > 0
+                  ? ` ${portfolioSummary.unvaluedAccountCount} custom ${
+                      portfolioSummary.unvaluedAccountCount === 1 ? 'account has' : 'accounts have'
+                    } no default rate and ${
+                      portfolioSummary.unvaluedAccountCount === 1 ? 'is' : 'are'
+                    } excluded.`
+                  : ''}
+              </Text>
+            </View>
           )}
         </View>
         </Animated.View>
@@ -482,9 +439,15 @@ export function WalletScreen() {
             ]}
           >
             <Text style={[styles.infoBannerText, { color: palette.dim }]}>
-              {isGuestMode
-                ? DEMO_PORTFOLIO_ESTIMATE.note
-                : 'Balances are grouped strictly in their own program units so unrelated miles and points are never combined into a single total.'}
+              Estimated INR value using reference partner redemption rates (actual value varies by
+              booking).
+              {portfolioSummary.unvaluedAccountCount > 0
+                ? ` ${portfolioSummary.unvaluedAccountCount} custom ${
+                    portfolioSummary.unvaluedAccountCount === 1 ? 'account has' : 'accounts have'
+                  } no default rate and ${
+                    portfolioSummary.unvaluedAccountCount === 1 ? 'is' : 'are'
+                  } excluded.`
+                : ''}
             </Text>
           </View>
         )}

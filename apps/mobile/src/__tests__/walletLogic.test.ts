@@ -7,6 +7,13 @@ import {
   resolveProviderAccountTarget,
 } from '../data/providers';
 import {
+  formatInrValue,
+  formatSignedInrDelta,
+  getPartnerInrRate,
+  PARTNER_INR_VALUATIONS,
+  summarizePortfolioInr,
+} from '../data/valuations';
+import {
   airIndiaDestination,
   airIndiaEntries,
   airIndiaIntegration,
@@ -1413,4 +1420,39 @@ test('demo fixtures stay read-only and user sanitization strips demo accounts an
   );
   assert.equal(mismatched.ownerMismatch, true);
   assert.equal(mismatched.state.ownerUserId, 'user-1');
+});
+
+test('partner INR valuations cover catalog providers and summarize mixed units accurately', () => {
+  for (const provider of POPULAR_PROVIDERS) {
+    assert.ok(PARTNER_INR_VALUATIONS[provider.id].inrPerUnit > 0);
+  }
+  assert.equal(getPartnerInrRate('custom'), null);
+  assert.equal(formatInrValue(28519), '₹28,519');
+  assert.equal(formatInrValue(28519, true), '•••••');
+  assert.equal(formatSignedInrDelta(1200), '+₹1,200');
+  assert.equal(formatSignedInrDelta(-500), '-₹500');
+  assert.equal(formatSignedInrDelta(0), '₹0');
+
+  const demoSummary = summarizePortfolioInr(DEMO_ACCOUNTS);
+  assert.equal(demoSummary.valuedAccountCount, 6);
+  assert.equal(demoSummary.unvaluedAccountCount, 0);
+  assert.equal(demoSummary.totalInr, 261720);
+  assert.ok(demoSummary.historyPoints.length >= 2);
+  assert.ok(demoSummary.deltaPercent !== null && demoSummary.deltaPercent > 0);
+
+  const mixedWithCustom = upsertPersonalAccount(
+    [DEMO_ACCOUNTS[0]!, DEMO_ACCOUNTS[2]!], // Air India (Points) + KrisFlyer (miles)
+    {
+      programName: 'Local Cafe Stamp',
+      providerId: 'custom',
+      category: 'other',
+      balance: 500,
+      unit: 'stamps',
+      expiryDate: null,
+    }
+  ).accounts;
+  const mixedSummary = summarizePortfolioInr(mixedWithCustom);
+  assert.equal(mixedSummary.valuedAccountCount, 2);
+  assert.equal(mixedSummary.unvaluedAccountCount, 1);
+  assert.equal(mixedSummary.totalInr, Math.round(42850 * 1.0) + Math.round(31500 * 1.5));
 });

@@ -1,12 +1,24 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { requireOptionalNativeModule } from 'expo';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Animated,
+  Modal,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Line, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
 import { ContinuousHeader } from '../components/ContinuousHeader';
+import { PortfolioOverviewCard } from '../components/PortfolioOverviewCard';
 import {
   BadgeCheckIcon,
+  ChevronLeftIcon,
   ClockIcon,
   EditIcon,
   ExpiriesTabIcon,
@@ -23,6 +35,12 @@ import {
   getProviderAutoSyncStatus,
   resolvePartnerTierBadge,
 } from '../integrations/registry';
+import {
+  formatInrValue,
+  getPartnerInrRate,
+  PARTNER_INR_VALUATIONS,
+  summarizePortfolioInr,
+} from '../data/valuations';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { formatDisplayDate, formatMonthYearExpiry, getMonthChip, parseSyncTimestamp } from '../utils/dates';
@@ -54,6 +72,110 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const [removing, setRemoving] = useState(false);
   const [removalError, setRemovalError] = useState<string | null>(null);
   const [pilotUserId, setPilotUserId] = useState<string | null>(null);
+  const [showValuationNote, setShowValuationNote] = useState(false);
+  const [containerHeight, setContainerHeight] = useState(0);
+  const [overviewHeight, setOverviewHeight] = useState(208);
+  const [sheetDetent, setSheetDetent] = useState<'overview' | 'expanded'>('overview');
+
+  const expandedTop = insets.top + 56;
+  const overviewCardTop = insets.top + 62;
+  const rawOverviewTop = overviewCardTop + overviewHeight + 10;
+  const overviewTop =
+    containerHeight > 0
+      ? Math.min(rawOverviewTop, Math.max(expandedTop + 180, containerHeight - 150))
+      : rawOverviewTop;
+
+  const sheetTopAnim = useRef(new Animated.Value(overviewTop)).current;
+  const sheetTopRef = useRef(overviewTop);
+  const dragStartTopRef = useRef(overviewTop);
+  const detentRef = useRef<'overview' | 'expanded'>('overview');
+  const boundsRef = useRef({ expandedTop, overviewTop });
+  boundsRef.current = { expandedTop, overviewTop };
+
+  useEffect(() => {
+    const target = detentRef.current === 'expanded' ? expandedTop : overviewTop;
+    sheetTopRef.current = target;
+    sheetTopAnim.setValue(target);
+  }, [expandedTop, overviewTop, sheetTopAnim]);
+
+  const snapSheetTo = useCallback(
+    (detent: 'overview' | 'expanded') => {
+      detentRef.current = detent;
+      setSheetDetent(detent);
+      const { expandedTop: exp, overviewTop: ov } = boundsRef.current;
+      const target = detent === 'expanded' ? exp : ov;
+      sheetTopRef.current = target;
+      Animated.spring(sheetTopAnim, {
+        toValue: target,
+        useNativeDriver: false,
+        damping: 22,
+        stiffness: 210,
+        mass: 0.9,
+      }).start();
+    },
+    [sheetTopAnim]
+  );
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 3,
+      onPanResponderGrant: () => {
+        sheetTopAnim.stopAnimation((val) => {
+          sheetTopRef.current = val;
+          dragStartTopRef.current = val;
+        });
+      },
+      onPanResponderMove: (_, gesture) => {
+        const { expandedTop: exp, overviewTop: ov } = boundsRef.current;
+        const next = Math.max(exp - 16, Math.min(ov + 28, dragStartTopRef.current + gesture.dy));
+        sheetTopRef.current = next;
+        sheetTopAnim.setValue(next);
+      },
+      onPanResponderRelease: (_, gesture) => {
+        const { expandedTop: exp, overviewTop: ov } = boundsRef.current;
+        if (Math.abs(gesture.dy) < 6 && Math.abs(gesture.vy) < 0.15) {
+          snapSheetTo(detentRef.current === 'overview' ? 'expanded' : 'overview');
+          return;
+        }
+        if (gesture.vy < -0.35) {
+          snapSheetTo('expanded');
+          return;
+        }
+        if (gesture.vy > 0.35) {
+          snapSheetTo('overview');
+          return;
+        }
+        snapSheetTo(sheetTopRef.current < (exp + ov) / 2 ? 'expanded' : 'overview');
+      },
+      onPanResponderTerminate: () => {
+        const { expandedTop: exp, overviewTop: ov } = boundsRef.current;
+        snapSheetTo(sheetTopRef.current < (exp + ov) / 2 ? 'expanded' : 'overview');
+      },
+    })
+  ).current;
+
+  const animRangeEnd = Math.max(expandedTop + 1, overviewTop);
+  const overviewOpacity = sheetTopAnim.interpolate({
+    inputRange: [expandedTop, expandedTop + (animRangeEnd - expandedTop) * 0.45, animRangeEnd],
+    outputRange: [0, 0.4, 1],
+    extrapolate: 'clamp',
+  });
+  const overviewTranslateY = sheetTopAnim.interpolate({
+    inputRange: [expandedTop, animRangeEnd],
+    outputRange: [18, 0],
+    extrapolate: 'clamp',
+  });
+  const compactHeaderOpacity = sheetTopAnim.interpolate({
+    inputRange: [expandedTop, expandedTop + (animRangeEnd - expandedTop) * 0.55],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+  const compactHeaderMaxHeight = sheetTopAnim.interpolate({
+    inputRange: [expandedTop, animRangeEnd],
+    outputRange: [96, 0],
+    extrapolate: 'clamp',
+  });
   const [browserNotice, setBrowserNotice] = useState<{
     isError: boolean;
     text: string;
@@ -79,6 +201,10 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   }, []);
 
   const account = accounts.find((a) => a.id === accountId);
+  const partnerSummary = useMemo(
+    () => summarizePortfolioInr(account ? [account] : []),
+    [account]
+  );
   const canSyncAirIndia = airIndiaBrowserPilotEnabled && sessionKind === 'authenticated' &&
     account?.providerId === 'air-india' && account.source === 'synced' && authUser;
   const partnerIntegration = account ? getPartnerIntegration(account.providerId) : undefined;
@@ -220,6 +346,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
         : [];
 
   const isCustomProgram = account.providerId === 'custom';
+  const partnerInrRate = getPartnerInrRate(account.providerId);
+  const partnerValuationBasis =
+    account.providerId !== 'custom' ? PARTNER_INR_VALUATIONS[account.providerId]?.basis : null;
   const isConnectedAirIndia =
     account.providerId === 'air-india' &&
     (account.source === 'synced' || account.source === 'demo');
@@ -241,18 +370,30 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
 
   return (
     <>
-    <ScrollView
-      style={[styles.container, { backgroundColor: palette.bg }]}
-      contentContainerStyle={{ paddingBottom: Math.max(32, insets.bottom + 24) }}
-      showsVerticalScrollIndicator={false}
+    <View
+      style={[styles.container, { backgroundColor: palette.ocean }]}
+      onLayout={(e) => setContainerHeight(e.nativeEvent.layout.height)}
     >
-      <ContinuousHeader
-        topInset={insets.top}
-        title="Account details"
-        backLabel="Back"
-        onBack={onClose}
-        rightHeaderSlot={
-          canSyncAirIndia ? (
+      {/* Top Ocean Backdrop & Back/Sync Header */}
+      <LinearGradient
+        colors={[palette.skyTop, palette.skyBottom, palette.ocean]}
+        locations={[0, 0.45, 1]}
+        style={[styles.heroBackdrop, { height: Math.max(300, overviewTop + 28) }]}
+      />
+
+      <View style={[styles.fixedTopBar, { paddingTop: insets.top }]}>
+        <View style={styles.topBarRow}>
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.7 }]}
+          >
+            <ChevronLeftIcon color="#EDF6FF" size={18} />
+            <Text style={styles.backText}>Back</Text>
+          </Pressable>
+
+          {canSyncAirIndia ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Sync now"
@@ -262,36 +403,120 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               <RefreshIcon color="#FFFFFF" size={14} />
               <Text style={styles.headerSyncText}>Sync now</Text>
             </Pressable>
-          ) : undefined
-        }
-        compactBottom
-      />
-
-      <View style={styles.body}>
-        {/* Hero Ticket Card */}
-        <LinearGradient
-          colors={['#0C2038', '#0F474C']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.ticket}
-        >
-          <ProviderMark
-            providerId={account.providerId}
-            programName={account.programName}
-            size={40}
-          />
-          {isConnectedAirIndia && (
-            <Text style={styles.ticketEyebrow}>Total Maharaja Points</Text>
+          ) : (
+            <View style={styles.modePill}>
+              <Text style={styles.modeText}>{isGuestMode ? 'GUEST DEMO' : 'PERSONAL'}</Text>
+            </View>
           )}
-          <Text style={styles.ticketBalance}>
-            {formatBalance(account.balance, settings.hideBalances)} {account.unit}
-          </Text>
-          <Text style={styles.ticketMeta}>
-            {account.programName} · {account.statusText}
-            {updatedLabel ? ` · ${updatedLabel}` : ''}
-            {!isConnectedAirIndia && account.membershipTier ? ` · ${account.membershipTier}` : ''}
-          </Text>
-        </LinearGradient>
+        </View>
+      </View>
+
+      {/* Partner Overview Card (visible in default overview state, covered when pulled up) */}
+      <Animated.View
+        pointerEvents={sheetDetent === 'overview' ? 'auto' : 'none'}
+        onLayout={(e) => {
+          const h = e.nativeEvent.layout.height;
+          if (h > 100 && Math.abs(h - overviewHeight) > 1) {
+            setOverviewHeight(h);
+          }
+        }}
+        style={[
+          styles.overviewWrap,
+          {
+            top: overviewCardTop,
+            opacity: overviewOpacity,
+            transform: [{ translateY: overviewTranslateY }],
+          },
+        ]}
+      >
+        <PortfolioOverviewCard
+          isGuestMode={isGuestMode}
+          totalAccounts={1}
+          summary={partnerSummary}
+          hideBalances={settings.hideBalances}
+          onInfoPress={() => setShowValuationNote((v) => !v)}
+          eyebrowLabel={account.programName.toUpperCase()}
+          badgeText={`${formatBalance(account.balance, settings.hideBalances)} ${account.unit}`}
+          thirdStat={{
+            label: 'AVG. RATE',
+            value:
+              partnerInrRate !== null
+                ? `₹${partnerInrRate.toFixed(2)} / ${account.unit}`
+                : 'No rate',
+          }}
+        />
+      </Animated.View>
+
+      {/* Draggable 2-state Sheet */}
+      <Animated.View style={[styles.sheet, { backgroundColor: palette.bg, top: sheetTopAnim }]}>
+        <View
+          {...panResponder.panHandlers}
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel="Drag or tap to expand or collapse account details"
+          style={styles.grabberWrap}
+        >
+          <View style={[styles.grabber, { backgroundColor: palette.dim }]} />
+        </View>
+
+        <ScrollView
+          style={styles.sheetScroll}
+          contentContainerStyle={{ paddingBottom: Math.max(32, insets.bottom + 24) }}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Compact Partner Summary Header (appears smoothly when sheet is pulled up) */}
+          <Animated.View
+            pointerEvents={sheetDetent === 'overview' ? 'none' : 'auto'}
+            style={{
+              opacity: compactHeaderOpacity,
+              maxHeight: compactHeaderMaxHeight,
+              overflow: 'hidden',
+            }}
+          >
+            <View style={[styles.compactPartnerRow, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <ProviderMark
+                providerId={account.providerId}
+                programName={account.programName}
+                size={38}
+              />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.compactPartnerName, { color: palette.ink }]} numberOfLines={1}>
+                  {account.programName}
+                </Text>
+                <Text style={[styles.compactPartnerMeta, { color: palette.dim }]} numberOfLines={1}>
+                  {account.statusText}
+                  {updatedLabel ? ` · ${updatedLabel}` : ''}
+                </Text>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={[styles.compactPartnerBalance, { color: palette.ink }]}>
+                  {formatBalance(account.balance, settings.hideBalances)} {account.unit}
+                </Text>
+                {partnerInrRate !== null && (
+                  <Text style={[styles.compactPartnerInr, { color: palette.accent }]}>
+                    {formatInrValue(account.balance * partnerInrRate, settings.hideBalances)} est.
+                  </Text>
+                )}
+              </View>
+            </View>
+          </Animated.View>
+
+          {showValuationNote && (
+            <View
+              style={[
+                styles.browserNoticeBox,
+                { backgroundColor: palette.surface, borderColor: palette.rule },
+              ]}
+            >
+              <Text style={[styles.browserNoticeText, { color: palette.dim }]}>
+                {partnerValuationBasis
+                  ? `Estimated using ${partnerValuationBasis}. Actual redemption value varies by booking.`
+                  : 'Custom programs do not have a default INR valuation rate.'}
+              </Text>
+            </View>
+          )}
+
+          <View style={styles.sheetBody}>
 
         {isConnectedAirIndia && (
           <>
@@ -808,8 +1033,10 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             </Pressable>
           </View>
         )}
-      </View>
-    </ScrollView>
+          </View>
+        </ScrollView>
+      </Animated.View>
+    </View>
 
     <Modal
       visible={Boolean(removingId)}
@@ -889,6 +1116,116 @@ const styles = StyleSheet.create({
     marginTop: -20,
     gap: 14,
   },
+  heroBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+  },
+  fixedTopBar: {
+    zIndex: 4,
+  },
+  topBarRow: {
+    height: 54,
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 44,
+    paddingRight: 8,
+  },
+  backText: {
+    color: '#EDF6FF',
+    fontSize: 14,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+  },
+  modePill: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.42)',
+    borderRadius: 7,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  modeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: 0.65,
+  },
+  overviewWrap: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    zIndex: 2,
+  },
+  sheet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 14,
+    zIndex: 3,
+    overflow: 'hidden',
+  },
+  sheetScroll: {
+    flex: 1,
+  },
+  grabberWrap: {
+    alignItems: 'center',
+    paddingTop: 10,
+    paddingBottom: 8,
+  },
+  grabber: {
+    width: 38,
+    height: 4.5,
+    borderRadius: 4,
+    opacity: 0.36,
+  },
+  compactPartnerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    padding: 13,
+    borderRadius: 18,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  compactPartnerName: {
+    fontSize: 15,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  compactPartnerMeta: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  compactPartnerBalance: {
+    fontSize: 14,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  compactPartnerInr: {
+    fontSize: 11.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+    marginTop: 1,
+    fontVariant: ['tabular-nums'],
+  },
+  sheetBody: {
+    gap: 14,
+    paddingTop: 4,
+  },
   missingWrap: {
     padding: 24,
   },
@@ -920,6 +1257,40 @@ const styles = StyleSheet.create({
     color: '#D7E8EC',
     fontSize: 13.5,
     fontFamily: FONT_FAMILY.medium,
+  },
+  ticketValuationRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    paddingTop: 12,
+    marginTop: 4,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  ticketValuationRight: {
+    alignItems: 'flex-end',
+  },
+  ticketValuationLabel: {
+    color: '#9CC7CD',
+    fontSize: 10,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: 0.7,
+    marginBottom: 2,
+  },
+  ticketValuationValue: {
+    color: '#88F5CE',
+    fontSize: 17,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  ticketValuationRate: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   detailCardHeader: {
     flexDirection: 'row',

@@ -33,6 +33,7 @@ import { openPartnerPortalInAppBrowser } from '../integrations/browserTransport'
 import { AccorBrowserPilot, accorBrowserPilotEnabled } from '../integrations/accor/AccorBrowserPilot';
 import { AirIndiaBrowserPilot, airIndiaBrowserPilotEnabled } from '../integrations/air-india/AirIndiaBrowserPilot';
 import { IndiGoBrowserPilot, indigoBrowserPilotEnabled } from '../integrations/indigo/IndiGoBrowserPilot';
+import { MarriottBrowserPilot, marriottBrowserPilotEnabled } from '../integrations/marriott/MarriottBrowserPilot';
 import { clearPartnerSession } from '../integrations/partnerSession';
 import {
   getPartnerIntegration,
@@ -256,7 +257,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     account?.providerId === 'indigo' && account.source === 'synced' && authUser;
   const canSyncAccor = accorBrowserPilotEnabled && sessionKind === 'authenticated' &&
     account?.providerId === 'accor' && account.source === 'synced' && authUser;
-  const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || null;
+  const canSyncMarriott = marriottBrowserPilotEnabled && sessionKind === 'authenticated' &&
+    account?.providerId === 'marriott' && account.source === 'synced' && authUser;
+  const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || canSyncMarriott || null;
   const partnerIntegration = account ? getPartnerIntegration(account.providerId) : undefined;
   const canCheckOfficialPortal =
     !isGuestMode &&
@@ -319,6 +322,16 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       />
     );
   }
+  if (canSyncMarriott && pilotUserId === canSyncMarriott.id) {
+    return (
+      <MarriottBrowserPilot
+        accountId={accountId}
+        ownerId={pilotUserId}
+        onClose={() => setPilotUserId(null)}
+        onSynced={() => setPilotUserId(null)}
+      />
+    );
+  }
 
   if (!account) {
     return (
@@ -364,14 +377,17 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       if (
         account.providerId === 'air-india' ||
         account.providerId === 'indigo' ||
-        account.providerId === 'accor'
+        account.providerId === 'accor' ||
+        account.providerId === 'marriott'
       ) {
         const providerLabel =
           account.providerId === 'indigo'
             ? 'IndiGo'
             : account.providerId === 'accor'
               ? 'ALL Accor'
-              : 'Air India';
+              : account.providerId === 'marriott'
+                ? 'Marriott Bonvoy'
+                : 'Air India';
         const clearResult = await clearPartnerSession(account.providerId);
         if (clearResult === 'unavailable') {
           setRemovalError(`Open the latest installed LibreMiles app to clear your ${providerLabel} session.`);
@@ -418,7 +434,10 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const isConnectedAccor =
     account.providerId === 'accor' &&
     (account.source === 'synced' || account.source === 'demo');
-  const isConnectedPartner = isConnectedAirIndia || isConnectedIndiGo || isConnectedAccor;
+  const isConnectedMarriott =
+    account.providerId === 'marriott' &&
+    (account.source === 'synced' || account.source === 'demo');
+  const isConnectedPartner = isConnectedAirIndia || isConnectedIndiGo || isConnectedAccor || isConnectedMarriott;
   const pointsExpiryMonthYear =
     account.pointsExpiry
       ? formatMonthYearExpiry(account.pointsExpiry.month, account.pointsExpiry.year)
@@ -662,9 +681,11 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       No expiry details available
                     </Text>
                     <Text style={[styles.unknownSub, { color: palette.dim }]}>
-                      {isConnectedAccor
-                        ? 'ALL Accor did not show an expiring Reward points amount and month/year during your last sync.'
-                        : 'Air India’s Points page didn’t show an expiring points amount and month/year during your last sync.'}
+                      {isConnectedMarriott
+                        ? 'Marriott Bonvoy did not show an expiring Points amount and month/year during your last sync.'
+                        : isConnectedAccor
+                          ? 'ALL Accor did not show an expiring Reward points amount and month/year during your last sync.'
+                          : 'Air India’s Points page didn’t show an expiring points amount and month/year during your last sync.'}
                     </Text>
                   </View>
                 </View>
@@ -685,11 +706,13 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       Membership tier
                     </Text>
                     <Text style={[styles.detailSub, { color: palette.dim }]}>
-                      {isConnectedIndiGo
-                        ? 'Current IndiGo BluChip tier'
-                        : isConnectedAccor
-                          ? 'Current ALL Accor tier'
-                          : 'Current Maharaja Club tier'}
+                      {isConnectedMarriott
+                        ? 'Current Marriott Bonvoy tier'
+                        : isConnectedIndiGo
+                          ? 'Current IndiGo BluChip tier'
+                          : isConnectedAccor
+                            ? 'Current ALL Accor tier'
+                            : 'Current Maharaja Club tier'}
                     </Text>
                   </View>
                   <TierBadge providerId={account.providerId} tier={account.membershipTier} size="md" />
@@ -713,11 +736,13 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                         Tier unavailable
                       </Text>
                       <Text style={[styles.unknownSub, { color: palette.dim }]}>
-                        {isConnectedIndiGo
-                          ? 'IndiGo did not provide a current tier during your last sync.'
-                          : isConnectedAccor
-                            ? 'ALL Accor did not provide a current tier during your last sync.'
-                            : 'Air India didn’t display an explicit current tier on Account Summary or Tier Status during your last sync.'}
+                        {isConnectedMarriott
+                          ? 'Marriott Bonvoy did not provide a current tier during your last sync.'
+                          : isConnectedIndiGo
+                            ? 'IndiGo did not provide a current tier during your last sync.'
+                            : isConnectedAccor
+                              ? 'ALL Accor did not provide a current tier during your last sync.'
+                              : 'Air India didn’t display an explicit current tier on Account Summary or Tier Status during your last sync.'}
                       </Text>
                     </View>
                   </View>
@@ -1072,7 +1097,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                 ? 'This clears your IndiGo sign-in, balance and history from LibreMiles on this device. Your membership and BluChips stay with IndiGo.'
                 : account.providerId === 'accor'
                   ? 'This clears your ALL Accor sign-in, balance and history from LibreMiles on this device. Your membership and Reward points stay with Accor.'
-                  : 'This removes the balance and history from LibreMiles on this device. Your membership and points stay with the provider.'}
+                  : account.providerId === 'marriott'
+                    ? 'This clears your Marriott Bonvoy sign-in, balance and history from LibreMiles on this device. Your membership and Points stay with Marriott Bonvoy.'
+                    : 'This removes the balance and history from LibreMiles on this device. Your membership and points stay with the provider.'}
           </Text>
           {removalError ? (
             <Text accessibilityRole="alert" style={[styles.confirmError, { color: palette.warning }]}>

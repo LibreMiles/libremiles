@@ -166,26 +166,37 @@ export function readPartnerPilotSignal(data: string): PartnerHandoffSignal | nul
   if (
     data === 'indigo-verification' ||
     data === 'air-india-verification' ||
-    data === 'accor-verification'
+    data === 'accor-verification' ||
+    data === 'marriott-verification'
   ) {
     return 'verification';
   }
-  if (data === 'indigo-signed-in' || data === 'accor-signed-in') return 'signed-in';
+  if (data === 'indigo-signed-in' || data === 'accor-signed-in' || data === 'marriott-signed-in') {
+    return 'signed-in';
+  }
   if (
     data === 'indigo-checking' ||
     data === 'air-india-checking' ||
-    data === 'accor-checking'
+    data === 'accor-checking' ||
+    data === 'marriott-checking'
   ) {
     return 'checking';
   }
-  if (data === 'indigo-summary-unavailable' || data === 'accor-summary-unavailable') return 'unavailable';
+  if (
+    data === 'indigo-summary-unavailable' ||
+    data === 'accor-summary-unavailable' ||
+    data === 'marriott-summary-unavailable'
+  ) {
+    return 'unavailable';
+  }
   if (data.length > 512) return null;
   try {
     const value = JSON.parse(data) as { type?: unknown };
     if (
       value?.type === 'indigo-summary' ||
       value?.type === 'air-india-summary' ||
-      value?.type === 'accor-summary'
+      value?.type === 'accor-summary' ||
+      value?.type === 'marriott-summary'
     ) {
       return 'summary';
     }

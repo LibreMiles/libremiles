@@ -1,6 +1,6 @@
 # LibreMiles Mobile Partner Integrations
 
-Each supported partner adapter lives under `apps/mobile/src/integrations/<partner-id>/` using the canonical `ProviderId` from `src/types/wallet.ts` (currently `air-india`, `indigo`, and `accor`). Catalog-only programs stay in `src/data/providers.ts` without placeholder adapter folders.
+Each supported partner adapter lives under `apps/mobile/src/integrations/<partner-id>/` using the canonical `ProviderId` from `src/types/wallet.ts` (currently `air-india`, `indigo`, `accor`, and `marriott`). Catalog-only programs stay in `src/data/providers.ts` without placeholder adapter folders.
 
 ## Layout
 
@@ -13,6 +13,7 @@ Each supported partner adapter lives under `apps/mobile/src/integrations/<partne
 - `air-india/` — Air India Maharaja Club adapter (`www.airindia.com`), tier badges, sync rules, read-only observer script, and browser pilot.
 - `indigo/` — IndiGo BluChip adapter (`www.goindigo.in`), tier badges (`Blu 3`/`Blu 2`/`Blu 1`), sync rules, read-only observer script, and browser pilot.
 - `accor/` — ALL - Accor Live Limitless adapter (`all.accor.com`), tier badges (Classic through Limitless), sync rules, read-only observer script, and browser pilot. Summary extraction stays on `https://all.accor.com` account routes. `https://login.accor.com` is sign-in navigation only.
+- `marriott/` — Marriott Bonvoy adapter (`www.marriott.com`), tier badges (Member through Ambassador Elite), sync rules, read-only observer script, and browser pilot. Summary extraction stays on `https://www.marriott.com` loyalty account routes. `https://www.marriott.com/sign-in.mi` is sign-in navigation only.
 
 ## Adapter Responsibilities (Active vs. Future)
 

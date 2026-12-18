@@ -9,7 +9,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "tsc --ignoreConfig --ignoreDeprecations 6.0 --types node --outDir .expo/test-dist --module commonjs --moduleResolution node --esModuleInterop --target es2022 --skipLibCheck --strict src/__tests__/walletLogic.test.ts src/__tests__/googleAuth.test.ts src/__tests__/indigo.test.ts src/__tests__/authHandoff.test.ts src/__tests__/accor.test.ts && node --test .expo/test-dist/__tests__/walletLogic.test.js .expo/test-dist/__tests__/googleAuth.test.js .expo/test-dist/__tests__/indigo.test.js .expo/test-dist/__tests__/authHandoff.test.js .expo/test-dist/__tests__/accor.test.js"
+    "test": "tsc --ignoreConfig --ignoreDeprecations 6.0 --types node --outDir .expo/test-dist --module commonjs --moduleResolution node --esModuleInterop --target es2022 --skipLibCheck --strict src/__tests__/walletLogic.test.ts src/__tests__/googleAuth.test.ts src/__tests__/indigo.test.ts src/__tests__/authHandoff.test.ts src/__tests__/accor.test.ts src/__tests__/marriott.test.ts && node --test .expo/test-dist/__tests__/walletLogic.test.js .expo/test-dist/__tests__/googleAuth.test.js .expo/test-dist/__tests__/indigo.test.js .expo/test-dist/__tests__/authHandoff.test.js .expo/test-dist/__tests__/accor.test.js .expo/test-dist/__tests__/marriott.test.js"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.3",

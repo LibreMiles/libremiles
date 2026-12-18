@@ -7,6 +7,7 @@ enum AirIndiaWebsiteData {
     "air-india": "airindia.com",
     "indigo": "goindigo.in",
     "accor": "accor.com",
+    "marriott": "marriott.com",
   ]
 
   static func matches(_ domain: String, root: String = "airindia.com") -> Bool {

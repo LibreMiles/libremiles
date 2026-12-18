@@ -1,4 +1,5 @@
 import { PartnerIntegrationAdapter } from '../types';
+import { AIR_INDIA_TIER_BADGES } from './tiers';
 
 export const airIndiaIntegration: PartnerIntegrationAdapter = {
   providerId: 'air-india',
@@ -10,6 +11,7 @@ export const airIndiaIntegration: PartnerIntegrationAdapter = {
       'This version can open Air India’s website to view Maharaja Points, but cannot yet read them into LibreMiles automatically.',
     returnedMessage: 'Browser closed. Your wallet balance is unchanged.',
   },
+  tierBadges: AIR_INDIA_TIER_BADGES,
 };
 
 // Only fresh GET requests to known public landing pages. Never replay a failed navigation.

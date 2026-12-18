@@ -17,6 +17,7 @@ import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
   resolveAutoSyncStatus,
+  resolvePartnerTierBadge,
 } from '../integrations/registry';
 import { PartnerIntegrationAdapter } from '../integrations/types';
 
@@ -212,11 +213,15 @@ import {
   buildMonthGrid,
   daysBetweenCalendarDates,
   formatDisplayDate,
+  formatMonthYearExpiry,
+  formatRelativeSyncTime,
+  getMonthYearChip,
   parseCalendarDate,
 } from '../utils/dates';
 import {
   extractExpiries,
   formatPersonalGreeting,
+  formatWalletAccountStatus,
   getNextUpcomingExpiry,
   inferProviderAndCategory,
   summarizeByUnit,
@@ -732,6 +737,234 @@ test('extractExpiries and summarizeByUnit keep units separate and sort dates chr
   const next = getNextUpcomingExpiry(third.accounts, '2026-12-17');
   assert.equal(next?.programName, 'Singapore KrisFlyer');
   assert.equal(next?.daysLeft, 14);
+});
+
+test('getNextUpcomingExpiry handles synced Air India month/year alongside exact-day expiries without inventing a day', () => {
+  const key = 'e'.repeat(64);
+  const syncedOnly = applyAirIndiaSync(createDefaultUserWalletState('test-owner'), key, {
+    balance: 42850,
+    tier: 'Silver',
+    pointsExpiry: { amount: 4500, month: 11, year: 2028 },
+  });
+  assert.ok(syncedOnly);
+
+  // Expiries calendar keeps exact-day items only; Wallet next expiry picks up month/year without inventing a day
+  assert.equal(extractExpiries(syncedOnly.state.personalAccounts, '2026-12-18').length, 0);
+  const nextMonthYear = getNextUpcomingExpiry(syncedOnly.state.personalAccounts, '2026-12-18');
+  assert.equal(nextMonthYear?.precision, 'month-year');
+  assert.equal(nextMonthYear?.accountId, syncedOnly.account.id);
+  assert.equal(nextMonthYear?.amount, 4500);
+  assert.equal(nextMonthYear?.date, undefined);
+  assert.equal(nextMonthYear?.daysLeft, null);
+  assert.deepEqual(getMonthYearChip(11, 2028), { monthUpper: 'NOV', yearText: '2028' });
+  assert.equal(formatBalance(nextMonthYear!.amount, true), '•••••');
+
+  // Current month is included; past months are skipped
+  const currentMonth = applyAirIndiaSync(createDefaultUserWalletState('test-owner'), key, {
+    balance: 12000,
+    pointsExpiry: { amount: 1200, month: 12, year: 2026 },
+  });
+  assert.ok(currentMonth);
+  const currentHit = getNextUpcomingExpiry(currentMonth.state.personalAccounts, '2026-12-18');
+  assert.equal(currentHit?.precision, 'month-year');
+  assert.equal(currentHit?.amount, 1200);
+
+  const pastMonth = applyAirIndiaSync(createDefaultUserWalletState('test-owner'), key, {
+    balance: 12000,
+    pointsExpiry: { amount: 1200, month: 11, year: 2026 },
+  });
+  assert.ok(pastMonth);
+  assert.equal(getNextUpcomingExpiry(pastMonth.state.personalAccounts, '2026-12-18'), null);
+
+  // Mixed precision: earlier exact-day beats later month/year; earlier month/year beats later exact-day
+  const withLaterExactDay = upsertPersonalAccount(syncedOnly.state.personalAccounts, {
+    programName: 'HDFC Infinia',
+    providerId: 'hdfc',
+    category: 'card',
+    balance: 25000,
+    unit: 'points',
+    expiryDate: '2029-01-15',
+  }).accounts;
+  const earlierMonthYearWins = getNextUpcomingExpiry(withLaterExactDay, '2026-12-18');
+  assert.equal(earlierMonthYearWins?.precision, 'month-year');
+  assert.equal(earlierMonthYearWins?.programName, 'Air India Maharaja Club');
+
+  const withEarlierExactDay = upsertPersonalAccount(syncedOnly.state.personalAccounts, {
+    programName: 'Singapore KrisFlyer',
+    providerId: 'singapore-airlines',
+    category: 'airline',
+    balance: 10000,
+    unit: 'miles',
+    expiryDate: '2027-03-31',
+  }).accounts;
+  const earlierExactDayWins = getNextUpcomingExpiry(withEarlierExactDay, '2026-12-18');
+  assert.equal(earlierExactDayWins?.precision, 'day');
+  assert.equal(earlierExactDayWins?.programName, 'Singapore KrisFlyer');
+
+  // Same month/year tie-break prefers exact-day precision deterministically without inventing a day
+  const sameMonthMix = upsertPersonalAccount(currentMonth.state.personalAccounts, {
+    programName: 'Singapore KrisFlyer',
+    providerId: 'singapore-airlines',
+    category: 'airline',
+    balance: 9000,
+    unit: 'miles',
+    expiryDate: '2026-12-31',
+  }).accounts;
+  const sameMonthWinner = getNextUpcomingExpiry(sameMonthMix, '2026-12-18');
+  assert.equal(sameMonthWinner?.precision, 'day');
+  assert.equal(sameMonthWinner?.date, '2026-12-31');
+
+  // Past exact-day is skipped when a future month/year exists
+  const pastDayWithFutureMonthYear = upsertPersonalAccount(syncedOnly.state.personalAccounts, {
+    programName: 'Old Manual',
+    providerId: 'custom',
+    category: 'other',
+    balance: 500,
+    unit: 'points',
+    expiryDate: '2026-12-01',
+  }).accounts;
+  const futureMonthYearWins = getNextUpcomingExpiry(pastDayWithFutureMonthYear, '2026-12-18');
+  assert.equal(futureMonthYearWins?.precision, 'month-year');
+  assert.equal(futureMonthYearWins?.programName, 'Air India Maharaja Club');
+});
+
+test('resolvePartnerTierBadge returns Air India light/dark badges, neutral fallback for unknown tiers, and omits absent tiers', () => {
+  assert.equal(resolvePartnerTierBadge('air-india', undefined, 'light'), null);
+  assert.equal(resolvePartnerTierBadge('air-india', null, 'dark'), null);
+  assert.equal(resolvePartnerTierBadge('air-india', '   ', 'light'), null);
+
+  const expectedIcons = {
+    red: 'feather-wing',
+    silver: 'crest-star',
+    gold: 'crown-crest',
+    platinum: 'diamond-crest',
+  } as const;
+
+  for (const [tierKey, icon] of Object.entries(expectedIcons)) {
+    const light = resolvePartnerTierBadge('air-india', tierKey.toUpperCase(), 'light');
+    const dark = resolvePartnerTierBadge('air-india', tierKey, 'dark');
+    assert.ok(light && dark);
+    assert.equal(light.known, true);
+    assert.equal(light.icon, icon);
+    assert.equal(dark.icon, icon);
+    assert.notEqual(light.colors?.bg, dark.colors?.bg);
+    assert.notEqual(light.colors?.text, dark.colors?.text);
+  }
+
+  const unknownTier = resolvePartnerTierBadge('air-india', 'Emerald', 'light');
+  assert.deepEqual(unknownTier, {
+    label: 'Emerald',
+    icon: 'badge-check',
+    colors: null,
+    known: false,
+  });
+
+  const futurePartnerFallback = resolvePartnerTierBadge('indigo', 'BluChip Pro', 'dark');
+  assert.deepEqual(futurePartnerFallback, {
+    label: 'BluChip Pro',
+    icon: 'badge-check',
+    colors: null,
+    known: false,
+  });
+});
+
+test('relative sync time formats valid timestamps, preserves timestamp across enrichment, and respects date-only/stale/manual boundaries', () => {
+  const baseIso = '2026-12-18T14:00:00.000Z';
+  const baseMs = Date.parse(baseIso);
+
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 25_000), 'Last synced just now');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 60_000), 'Last synced 1 minute ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 12 * 60_000), 'Last synced 12 minutes ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 60 * 60_000), 'Last synced 1 hour ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 5 * 3_600_000), 'Last synced 5 hours ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 24 * 3_600_000), 'Last synced 1 day ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 4 * 86_400_000), 'Last synced 4 days ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 9 * 86_400_000), 'Last synced 18 Dec 2026');
+
+  // Legacy date-only records never fabricate a time of day
+  assert.equal(formatRelativeSyncTime('2026-12-15', baseMs), 'Last synced 15 Dec 2026');
+  assert.equal(
+    formatRelativeSyncTime('not-a-timestamp', baseMs, 'Synced from Air India'),
+    'Synced from Air India'
+  );
+
+  // Primary sync records explicit timestamp; enrichment preserves it without treating enrichment as a new sync
+  const key = 'f'.repeat(64);
+  const primary = applyAirIndiaSync(
+    createDefaultUserWalletState('test-owner'),
+    key,
+    { balance: 42850 },
+    undefined,
+    baseIso
+  );
+  assert.ok(primary);
+  assert.equal(primary.account.lastSyncedAt, baseIso);
+  assert.equal(primary.account.updatedAt, baseIso);
+
+  const laterEnrichmentIso = '2026-12-18T14:05:00.000Z';
+  const enriched = applyAirIndiaSync(
+    primary.state,
+    key,
+    {
+      balance: 42850,
+      tier: 'Gold',
+      pointsExpiry: { amount: 4500, month: 11, year: 2028 },
+    },
+    primary.account.id,
+    laterEnrichmentIso,
+    { preserveSyncTimestamp: true }
+  );
+  assert.ok(enriched);
+  assert.equal(enriched.account.lastSyncedAt, baseIso);
+  assert.equal(enriched.account.updatedAt, baseIso);
+  assert.equal(
+    formatWalletAccountStatus(enriched.account, baseMs + 3_600_000),
+    'Last synced 1 hour ago'
+  );
+
+  // Storage sanitization preserves valid lastSyncedAt, preserves legacy date-only updatedAt, and drops bogus lastSyncedAt
+  const persisted = sanitizeUserWalletState(JSON.parse(JSON.stringify(enriched.state)), 'test-owner').state;
+  assert.equal(persisted.personalAccounts[0]?.lastSyncedAt, baseIso);
+
+  const legacyDateOnlyState = JSON.parse(JSON.stringify(primary.state));
+  delete legacyDateOnlyState.personalAccounts[0].lastSyncedAt;
+  legacyDateOnlyState.personalAccounts[0].updatedAt = '2026-12-15';
+  const legacySanitized = sanitizeUserWalletState(legacyDateOnlyState, 'test-owner').state;
+  assert.equal(legacySanitized.personalAccounts[0]?.lastSyncedAt, undefined);
+  assert.equal(
+    formatWalletAccountStatus(legacySanitized.personalAccounts[0]!, baseMs),
+    'Last synced 15 Dec 2026'
+  );
+
+  const corruptSyncTime = JSON.parse(JSON.stringify(primary.state));
+  corruptSyncTime.personalAccounts[0].lastSyncedAt = '2026-12-18';
+  const stripped = sanitizeUserWalletState(corruptSyncTime, 'test-owner').state;
+  assert.equal(stripped.personalAccounts[0]?.lastSyncedAt, undefined);
+
+  // Stale, manual, and demo semantics stay intact
+  assert.equal(
+    formatWalletAccountStatus({
+      source: 'synced',
+      syncStatus: 'stale',
+      statusText: 'Stale · Reconnect Air India',
+      updatedAt: baseIso,
+      lastSyncedAt: baseIso,
+    }, baseMs),
+    'Stale · Reconnect Air India'
+  );
+  assert.equal(
+    formatWalletAccountStatus({
+      source: 'manual',
+      syncStatus: 'manual',
+      statusText: 'Manual · Saved locally',
+      updatedAt: baseIso,
+    }, baseMs),
+    'Manual · Saved locally'
+  );
+  assert.equal(
+    formatWalletAccountStatus(DEMO_ACCOUNTS[0]!, baseMs),
+    'Synced 10:42'
+  );
 });
 
 test('inferProviderAndCategory resolves known providers and custom fallback', () => {

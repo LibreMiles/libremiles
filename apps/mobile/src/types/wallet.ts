@@ -48,6 +48,8 @@ export interface RewardAccount {
   syncStatus: SyncStatus;
   statusText: string;
   updatedAt: string;
+  /** Explicit ISO-8601 UTC/offset timestamp recorded when a provider sync completes */
+  lastSyncedAt?: string;
   history?: number[];
 }
 

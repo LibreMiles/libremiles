@@ -13,7 +13,7 @@ import {
 } from '../types/wallet';
 import { getTodayCalendarDate } from '../utils/dates';
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
-import { AirIndiaSummary, applyAirIndiaSync } from '../integrations/air-india/sync';
+import { AirIndiaSummary, applyAirIndiaSync, ApplyAirIndiaSyncOptions } from '../integrations/air-india/sync';
 import {
   restoreGoogleSession,
   signInWithGoogle as startGoogleOAuth,
@@ -53,7 +53,12 @@ interface WalletContextValue {
   toggleLightDark: () => void;
   updateSettings: (patch: Partial<AppSettings>) => void;
   saveManualAccount: (input: ManualAccountInput) => RewardAccount | null;
-  saveAirIndiaSync: (ownerId: string, summary: AirIndiaSummary, accountId?: string) => Promise<string | null>;
+  saveAirIndiaSync: (
+    ownerId: string,
+    summary: AirIndiaSummary,
+    accountId?: string,
+    options?: ApplyAirIndiaSyncOptions
+  ) => Promise<string | null>;
   removePersonalAccount: (accountId: string) => void;
   clearPersonalWallet: () => void;
   toggleSavedFeed: (feedId: string) => void;
@@ -307,7 +312,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, [commitForCurrentUser]);
 
   const saveAirIndiaSync = useCallback(async (
-    ownerId: string, { memberId, ...summary }: AirIndiaSummary, accountId?: string
+    ownerId: string,
+    { memberId, ...summary }: AirIndiaSummary,
+    accountId?: string,
+    options?: ApplyAirIndiaSyncOptions
   ): Promise<string | null> => {
     const key = await digestStringAsync(CryptoDigestAlgorithm.SHA256, JSON.stringify([ownerId, memberId]));
     const coordinator = coordinatorRef.current;
@@ -315,7 +323,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
-    const update = applyAirIndiaSync(snapshot.state, key, summary, accountId);
+    const update = applyAirIndiaSync(snapshot.state, key, summary, accountId, undefined, options);
     if (!update) return 'This Air India account doesn’t match the linked account. Close and sign in with the linked account.';
     const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
     if (!commit.ok) return commit.error;

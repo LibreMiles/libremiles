@@ -127,6 +127,86 @@ export function getTodayCalendarDate(now: Date = new Date()): string {
   });
 }
 
+const STRICT_ISO_TIMESTAMP_RE =
+  /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})$/;
+
+export type ParsedSyncTimestamp =
+  | { kind: 'timestamp'; epochMs: number; isoDate: string }
+  | { kind: 'date-only'; isoDate: string };
+
+/**
+ * Parse a persisted sync timestamp strictly.
+ * - Full ISO timestamps with explicit timezone (Z or +/-HH:MM) return epoch milliseconds.
+ * - Legacy date-only YYYY-MM-DD strings remain date-only so a time of day is never fabricated.
+ */
+export function parseSyncTimestamp(raw: unknown): ParsedSyncTimestamp | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const parts = parseCalendarDate(trimmed);
+    return parts ? { kind: 'date-only', isoDate: formatIsoCalendarDate(parts) } : null;
+  }
+
+  const match = STRICT_ISO_TIMESTAMP_RE.exec(trimmed);
+  if (!match) return null;
+  const datePart = parseCalendarDate(match[1]!);
+  if (!datePart) return null;
+  const hour = Number(match[2]);
+  const minute = Number(match[3]);
+  const second = match[4] ? Number(match[4]) : 0;
+  if (hour > 23 || minute > 59 || second > 59) return null;
+
+  const epochMs = Date.parse(trimmed);
+  if (!Number.isFinite(epochMs)) return null;
+
+  return {
+    kind: 'timestamp',
+    epochMs,
+    isoDate: getTodayCalendarDate(new Date(epochMs)),
+  };
+}
+
+export function isValidIsoTimestamp(raw: unknown): raw is string {
+  return parseSyncTimestamp(raw)?.kind === 'timestamp';
+}
+
+export function formatRelativeSyncTime(
+  rawTimestamp: unknown,
+  nowMs: number = Date.now(),
+  fallbackLabel?: string
+): string | null {
+  const parsed = parseSyncTimestamp(rawTimestamp);
+  if (!parsed) {
+    return fallbackLabel ?? null;
+  }
+  if (parsed.kind === 'date-only') {
+    return `Last synced ${formatDisplayDate(parsed.isoDate)}`;
+  }
+
+  const diffMs = nowMs - parsed.epochMs;
+  if (diffMs < -60_000) {
+    return `Last synced ${formatDisplayDate(parsed.isoDate)}`;
+  }
+  if (diffMs < 60_000) {
+    return 'Last synced just now';
+  }
+  const minutes = Math.floor(diffMs / 60_000);
+  if (minutes < 60) {
+    return `Last synced ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago`;
+  }
+  const hours = Math.floor(diffMs / 3_600_000);
+  if (hours < 24) {
+    return `Last synced ${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
+  }
+  const days = Math.floor(diffMs / 86_400_000);
+  if (days < 7) {
+    return `Last synced ${days} ${days === 1 ? 'day' : 'days'} ago`;
+  }
+  return `Last synced ${formatDisplayDate(parsed.isoDate)}`;
+}
+
 export interface CalendarCell {
   key: string;
   day: number | null;

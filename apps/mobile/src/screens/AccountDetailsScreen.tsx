@@ -7,15 +7,17 @@ import Svg, { Defs, Line, LinearGradient as SvgLinearGradient, Path, Stop } from
 import { ContinuousHeader } from '../components/ContinuousHeader';
 import { ClockIcon, EditIcon, ExpiriesTabIcon, LinkIcon, TrashIcon } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
+import { TierBadge, TierBadgeIcon } from '../components/TierBadge';
 import { openPartnerPortalInAppBrowser } from '../integrations/browserTransport';
 import { AirIndiaBrowserPilot, airIndiaBrowserPilotEnabled } from '../integrations/air-india/AirIndiaBrowserPilot';
 import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
+  resolvePartnerTierBadge,
 } from '../integrations/registry';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
-import { formatDisplayDate } from '../utils/dates';
+import { formatDisplayDate, formatMonthYearExpiry, parseSyncTimestamp } from '../utils/dates';
 import { formatBalance } from '../utils/format';
 
 interface AccountDetailsScreenProps {
@@ -29,6 +31,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const insets = useSafeAreaInsets();
   const {
     palette,
+    resolvedTheme,
     accounts,
     authUser,
     settings,
@@ -190,6 +193,18 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
         : [];
 
   const isCustomProgram = account.providerId === 'custom';
+  const isConnectedAirIndia = account.providerId === 'air-india' && account.source === 'synced';
+  const pointsExpiryMonthYear =
+    account.pointsExpiry
+      ? formatMonthYearExpiry(account.pointsExpiry.month, account.pointsExpiry.year)
+      : '';
+  const parsedSyncTime = isConnectedAirIndia
+    ? parseSyncTimestamp(account.lastSyncedAt ?? account.updatedAt)
+    : null;
+  const updatedLabel = parsedSyncTime ? formatDisplayDate(parsedSyncTime.isoDate) : null;
+  const tierBadge = isConnectedAirIndia
+    ? resolvePartnerTierBadge(account.providerId, account.membershipTier, resolvedTheme)
+    : null;
   const providerSyncStatus =
     !isGuestMode && account.source === 'manual' && !isCustomProgram
       ? getProviderAutoSyncStatus(account.providerId)
@@ -229,6 +244,152 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             {account.programName} · {account.statusText}{account.membershipTier ? ` · ${account.membershipTier}` : ''}
           </Text>
         </LinearGradient>
+
+        {isConnectedAirIndia && (
+          <>
+            {/* Points Expiry (Month & Year) */}
+            <View
+              style={[
+                styles.panel,
+                { backgroundColor: palette.surface, borderColor: palette.border },
+              ]}
+            >
+              <View style={styles.detailCardHeader}>
+                <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
+                  Points expiry
+                </Text>
+                <View
+                  style={[
+                    styles.statusPill,
+                    {
+                      backgroundColor:
+                        account.pointsExpiry && pointsExpiryMonthYear
+                          ? palette.tint
+                          : palette.surfaceSoft,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.statusPillText,
+                      {
+                        color:
+                          account.pointsExpiry && pointsExpiryMonthYear
+                            ? palette.accent
+                            : palette.dim,
+                      },
+                    ]}
+                  >
+                    {account.pointsExpiry && pointsExpiryMonthYear ? 'Month & year' : 'Unavailable'}
+                  </Text>
+                </View>
+              </View>
+
+              {account.pointsExpiry && pointsExpiryMonthYear ? (
+                <View style={styles.detailBody}>
+                  <View
+                    accessible
+                    accessibilityLabel={`Points expiry, ${formatBalance(account.pointsExpiry.amount, settings.hideBalances)} ${account.unit}, ${pointsExpiryMonthYear}`}
+                    style={styles.detailRow}
+                  >
+                    <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
+                      <ExpiriesTabIcon color={palette.accent} size={18} />
+                    </View>
+                    <View style={styles.detailTextCol}>
+                      <Text style={[styles.detailValue, { color: palette.ink }]}>
+                        {formatBalance(account.pointsExpiry.amount, settings.hideBalances)}{' '}
+                        {account.unit}
+                      </Text>
+                      <Text style={[styles.detailSub, { color: palette.accent }]}>
+                        {pointsExpiryMonthYear}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.unknownSub, { color: palette.dim }]}>
+                    Expiring amount shown by Air India by month and year. Exact day is not
+                    provided, and this amount may differ from your total balance.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.detailRow}>
+                  <View style={[styles.symbolTile, { backgroundColor: palette.surfaceSoft }]}>
+                    <ExpiriesTabIcon color={palette.dim} size={18} />
+                  </View>
+                  <View style={styles.detailTextCol}>
+                    <Text style={[styles.unknownTitle, { color: palette.ink }]}>
+                      No expiry details available
+                    </Text>
+                    <Text style={[styles.unknownSub, { color: palette.dim }]}>
+                      Air India’s Points page didn’t show an expiring points amount and month/year
+                      during your last sync.
+                    </Text>
+                  </View>
+                </View>
+              )}
+            </View>
+
+            {/* Current Membership Tier */}
+            <View
+              style={[
+                styles.panel,
+                { backgroundColor: palette.surface, borderColor: palette.border },
+              ]}
+            >
+              <View style={styles.detailCardHeader}>
+                <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
+                  Membership tier
+                </Text>
+                {tierBadge ? (
+                  <TierBadge providerId={account.providerId} tier={account.membershipTier} size="md" />
+                ) : (
+                  <View style={[styles.statusPill, { backgroundColor: palette.surfaceSoft }]}>
+                    <Text style={[styles.statusPillText, { color: palette.dim }]}>Unavailable</Text>
+                  </View>
+                )}
+              </View>
+
+              {tierBadge ? (
+                <View style={styles.detailRow}>
+                  <View
+                    style={[
+                      styles.symbolTile,
+                      { backgroundColor: tierBadge.colors?.bg ?? palette.tint },
+                    ]}
+                  >
+                    <TierBadgeIcon
+                      icon={tierBadge.icon}
+                      color={tierBadge.colors?.text ?? palette.accent}
+                      size={18}
+                    />
+                  </View>
+                  <View style={styles.detailTextCol}>
+                    <Text style={[styles.detailValue, { color: palette.ink }]}>
+                      {tierBadge.label}
+                    </Text>
+                    <Text style={[styles.detailSub, { color: palette.dim }]}>
+                      Current Maharaja Club tier
+                    </Text>
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.detailRow}>
+                  <View style={[styles.symbolTile, { backgroundColor: palette.surfaceSoft }]}>
+                    <BadgeCheckIcon color={palette.dim} size={18} />
+                  </View>
+                  <View style={styles.detailTextCol}>
+                    <Text style={[styles.unknownTitle, { color: palette.ink }]}>
+                      Tier unavailable
+                    </Text>
+                    <Text style={[styles.unknownSub, { color: palette.dim }]}>
+                      Air India didn’t display an explicit current tier on Account Summary or Tier
+                      Status during your last sync.
+                    </Text>
+                  </View>
+                </View>
+              )}
+            </View>
+          </>
+        )}
 
         {/* Provider Status / Official Action / Quiet Edit Fallback */}
         {sessionKind === 'authenticated' && authUser && account.source === 'synced' && (

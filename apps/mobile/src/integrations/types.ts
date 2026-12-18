@@ -2,6 +2,28 @@ import { ProviderId } from '../types/wallet';
 
 export type PartnerProviderId = Exclude<ProviderId, 'custom'>;
 
+export type PartnerTierIconKind =
+  | 'feather-wing'
+  | 'crest-star'
+  | 'crown-crest'
+  | 'diamond-crest'
+  | 'badge-check';
+
+export interface PartnerTierThemeColors {
+  bg: string;
+  text: string;
+  border: string;
+}
+
+export interface PartnerTierBadgeMeta {
+  /** Display label for this partner tier */
+  label: string;
+  /** Local LibreMiles UI icon identifier */
+  icon: PartnerTierIconKind;
+  light: PartnerTierThemeColors;
+  dark: PartnerTierThemeColors;
+}
+
 export interface PartnerLoginEntry {
   officialUrl: string;
   /** Verified hostname allowed when opening the official website */
@@ -16,6 +38,7 @@ export interface PartnerIntegrationAdapter {
   providerId: PartnerProviderId;
   automaticSyncAvailable: boolean;
   loginEntry: PartnerLoginEntry;
+  tierBadges?: Record<string, PartnerTierBadgeMeta>;
 }
 
 export interface PartnerPortalLaunchResult {

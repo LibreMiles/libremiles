@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND_HEADER_ICON, WING_HERO_IMAGE } from '../data/assets';
@@ -18,6 +18,7 @@ import {
 } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
 import { RouteMapHero } from '../components/RouteMapHero';
+import { TierBadge } from '../components/TierBadge';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { AccountCategory, RewardAccount } from '../types/wallet';
@@ -25,6 +26,7 @@ import { formatDisplayDate, formatRelativeDays, getMonthChip } from '../utils/da
 import {
   formatBalance,
   formatPersonalGreeting,
+  formatWalletAccountStatus,
   getNextUpcomingExpiry,
   summarizeByUnit,
 } from '../utils/format';
@@ -48,6 +50,19 @@ export function WalletScreen() {
   const [filter, setFilter] = useState<FilterOption>('all');
   const [showFilters, setShowFilters] = useState(false);
   const [showEstimateNote, setShowEstimateNote] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const hasSyncedPersonalAccount = useMemo(
+    () => accounts.some((account) => account.source === 'synced' && account.syncStatus === 'synced'),
+    [accounts]
+  );
+
+  useEffect(() => {
+    setNowMs(Date.now());
+    if (!hasSyncedPersonalAccount) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, [hasSyncedPersonalAccount, accounts]);
 
   const isFirstRunEmpty = !isGuestMode && accounts.length === 0;
   const greeting = formatPersonalGreeting(authUser?.fullName);
@@ -456,6 +471,7 @@ export function WalletScreen() {
                 key={account.id}
                 account={account}
                 hideBalances={settings.hideBalances}
+                nowMs={nowMs}
                 onPress={() => setModal({ type: 'details', accountId: account.id })}
               />
             ))
@@ -469,19 +485,22 @@ export function WalletScreen() {
 function AccountRow({
   account,
   hideBalances,
+  nowMs,
   onPress,
 }: {
   account: RewardAccount;
   hideBalances: boolean;
+  nowMs: number;
   onPress: () => void;
 }) {
   const { palette } = useWallet();
+  const statusLabel = formatWalletAccountStatus(account, nowMs);
 
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${account.programName}, ${formatBalance(account.balance, hideBalances)} ${account.unit}`}
+      accessibilityLabel={`${account.programName}${account.membershipTier ? `, ${account.membershipTier}` : ''}, ${statusLabel}, ${formatBalance(account.balance, hideBalances)} ${account.unit}`}
       style={({ pressed }) => [
         styles.accountRow,
         { borderTopColor: palette.rule },
@@ -511,8 +530,9 @@ function AccountRow({
             ]}
             numberOfLines={1}
           >
-            {account.statusText}
+            {statusLabel}
           </Text>
+          <TierBadge providerId={account.providerId} tier={account.membershipTier} size="sm" />
         </View>
       </View>
 
@@ -811,6 +831,7 @@ const styles = StyleSheet.create({
   },
   statusRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 5,
     marginTop: 3,
@@ -818,6 +839,7 @@ const styles = StyleSheet.create({
   statusText: {
     fontSize: 12,
     fontFamily: FONT_FAMILY.regular,
+    flexShrink: 1,
   },
   balanceCol: {
     alignItems: 'flex-end',

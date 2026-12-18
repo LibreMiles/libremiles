@@ -1,4 +1,5 @@
 import { AppSettings, PersistedWalletState, RewardAccount } from '../types/wallet';
+import { isValidIsoTimestamp, sanitizePointsExpiry } from '../utils/dates';
 import { inferProviderAndCategory } from '../utils/format';
 
 export const LEGACY_UNOWNED_STORAGE_KEY = 'libremiles.wallet.state.v1';
@@ -76,6 +77,24 @@ export interface SanitizedUserStateResult {
 function isLinkedAirIndiaAccount(account: RewardAccount): boolean {
   return account.source === 'synced' && account.providerId === 'air-india' &&
     typeof account.syncMemberKey === 'string' && /^[a-f0-9]{64}$/.test(account.syncMemberKey);
+}
+
+function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
+  if (acc.source !== 'synced') return acc;
+  const pointsExpiry = sanitizePointsExpiry(acc.pointsExpiry);
+  const membershipTier =
+    typeof acc.membershipTier === 'string' && acc.membershipTier.trim().length > 0
+      ? acc.membershipTier.trim()
+      : undefined;
+  const lastSyncedAt = isValidIsoTimestamp(acc.lastSyncedAt) ? acc.lastSyncedAt.trim() : undefined;
+  return {
+    ...acc,
+    expiryDate: null,
+    expiryConfirmed: false,
+    pointsExpiry,
+    membershipTier,
+    lastSyncedAt,
+  };
 }
 
 export function sanitizeUserWalletState(

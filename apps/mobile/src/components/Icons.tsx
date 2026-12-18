@@ -317,3 +317,40 @@ export function TrashIcon({ color, size = 16 }: IconProps) {
     </Svg>
   );
 }
+
+export function TierWingIcon({ color, size = 14 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M20 5c-6.5 0-12.5 3.6-16 9.5 4.2-.6 8.3-.2 11.7 1.4" />
+      <Path d="M18.5 10.2c-4.5.3-8.6 2.1-12.2 5.3" />
+      <Path d="M4 19h11" />
+    </Svg>
+  );
+}
+
+export function TierStarIcon({ color, size = 14 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="m12 3 2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4Z" />
+    </Svg>
+  );
+}
+
+export function TierCrownIcon({ color, size = 14 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M3.5 17.5 2.5 7.5l5.5 4.2L12 5.5l4 6.2 5.5-4.2-1 10Z" />
+      <Path d="M4.5 20h15" />
+    </Svg>
+  );
+}
+
+export function TierDiamondIcon({ color, size = 14 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M6.5 4h11L21 9.5 12 20 3 9.5Z" />
+      <Path d="M3 9.5h18" />
+      <Path d="M9 4l3 16 3-16" />
+    </Svg>
+  );
+}

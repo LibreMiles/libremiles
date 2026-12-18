@@ -1,9 +1,31 @@
 import { AccountCategory, ProviderId, RewardAccount } from '../types/wallet';
-import { daysBetweenCalendarDates, formatIsoCalendarDate, parseCalendarDate } from './dates';
+import {
+  daysBetweenCalendarDates,
+  formatIsoCalendarDate,
+  formatRelativeSyncTime,
+  parseCalendarDate,
+  sanitizePointsExpiry,
+} from './dates';
 
 export function formatBalance(amount: number, hideBalances = false): string {
   if (hideBalances) return '•••••';
   return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(amount);
+}
+
+/**
+ * Formats the Wallet account row status line.
+ * Synced accounts show relative or date-level last-synced timing without fabricating times for date-only records;
+ * stale, manual, and demo accounts retain their explicit status semantics.
+ */
+export function formatWalletAccountStatus(
+  account: Pick<RewardAccount, 'source' | 'syncStatus' | 'statusText' | 'updatedAt' | 'lastSyncedAt'>,
+  nowMs: number = Date.now()
+): string {
+  if (account.source === 'synced' && account.syncStatus === 'synced') {
+    const rawTimestamp = account.lastSyncedAt ?? account.updatedAt;
+    return formatRelativeSyncTime(rawTimestamp, nowMs, account.statusText) ?? account.statusText;
+  }
+  return account.statusText;
 }
 
 /**

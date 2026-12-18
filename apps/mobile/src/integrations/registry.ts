@@ -1,6 +1,11 @@
+import { ThemeMode } from '../theme/tokens';
 import { ProviderId } from '../types/wallet';
 import { airIndiaIntegration } from './air-india';
-import { PartnerIntegrationAdapter } from './types';
+import {
+  PartnerIntegrationAdapter,
+  PartnerTierIconKind,
+  PartnerTierThemeColors,
+} from './types';
 
 const PARTNER_INTEGRATIONS: Partial<Record<ProviderId, PartnerIntegrationAdapter>> = {
   'air-india': airIndiaIntegration,
@@ -10,6 +15,50 @@ export function getPartnerIntegration(
   providerId: ProviderId
 ): PartnerIntegrationAdapter | undefined {
   return PARTNER_INTEGRATIONS[providerId];
+}
+
+export interface ResolvedPartnerTierBadge {
+  label: string;
+  icon: PartnerTierIconKind;
+  /** Theme-matched colors for known partner tiers, or null to use the neutral fallback palette */
+  colors: PartnerTierThemeColors | null;
+  known: boolean;
+}
+
+/**
+ * Provider-aware membership tier badge lookup.
+ * Returns null when tier is absent, partner metadata when defined, or a readable neutral fallback for unknown tiers.
+ */
+export function resolvePartnerTierBadge(
+  providerId: ProviderId,
+  tier: string | null | undefined,
+  themeMode: ThemeMode
+): ResolvedPartnerTierBadge | null {
+  if (typeof tier !== 'string') return null;
+  const trimmed = tier.trim();
+  if (!trimmed) return null;
+
+  const adapter = getPartnerIntegration(providerId);
+  const tierBadges = adapter?.tierBadges;
+  if (tierBadges) {
+    const normalized = trimmed.toLowerCase();
+    const matched = Object.entries(tierBadges).find(([key]) => key.toLowerCase() === normalized)?.[1];
+    if (matched) {
+      return {
+        label: matched.label,
+        icon: matched.icon,
+        colors: themeMode === 'dark' ? matched.dark : matched.light,
+        known: true,
+      };
+    }
+  }
+
+  return {
+    label: trimmed,
+    icon: 'badge-check',
+    colors: null,
+    known: false,
+  };
 }
 
 export type AutoSyncStatusLabel = 'Auto-sync supported' | 'Auto-sync coming soon';

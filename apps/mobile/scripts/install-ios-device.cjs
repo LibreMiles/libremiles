@@ -67,12 +67,15 @@ function prepareProject() {
   for (const file of ['App.tsx', 'app.json', 'index.ts', 'package.json', 'package-lock.json', 'tsconfig.json']) {
     fs.copyFileSync(path.join(root, file), path.join(project, file));
   }
-  for (const dir of ['assets', 'src']) {
+  for (const dir of ['assets', 'src', 'modules']) {
     run('rsync', ['-a', '--checksum', '--delete', path.join(root, dir) + '/', path.join(project, dir) + '/']);
   }
   run('rsync', ['-a', '--delete', path.join(root, 'node_modules') + '/', path.join(project, 'node_modules') + '/']);
 
   const stagedEnv = stageSanitizedPublicEnv({ sourceDir: root, targetDir: project, env: process.env });
+  if (process.env.EXPO_PUBLIC_AIR_INDIA_BROWSER_PILOT === '1') {
+    stagedEnv.xcodeEnv.EXPO_PUBLIC_AIR_INDIA_BROWSER_PILOT = '1';
+  }
   if (stagedEnv.presentKeys.length > 0) {
     console.log(`Staged public Supabase env keys: ${stagedEnv.presentKeys.join(', ')}`);
   }
@@ -81,6 +84,9 @@ function prepareProject() {
   }
 
   const hash = createHash('sha256');
+  for (const file of ['expo-module.config.json', 'ios/AirIndiaSession.podspec']) {
+    hash.update(fs.readFileSync(path.join(root, 'modules', 'air-india-session', file)));
+  }
   for (const file of ['app.json', 'package.json', 'package-lock.json']) {
     hash.update(fs.readFileSync(path.join(root, file)));
   }

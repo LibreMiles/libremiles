@@ -11,3 +11,26 @@ export const airIndiaIntegration: PartnerIntegrationAdapter = {
     returnedMessage: 'Browser closed. Your wallet balance is unchanged.',
   },
 };
+
+// Only fresh GET requests to known public landing pages. Never replay a failed navigation.
+export const airIndiaEntries = [
+  airIndiaIntegration.loginEntry.officialUrl,
+  airIndiaIntegration.loginEntry.officialUrl,
+  'https://www.airindia.com/in/en.html',
+] as const;
+
+export function airIndiaRetryDelay(code: number, attempt: number, initialLoad: boolean) {
+  if (!initialLoad || code !== -1005 || attempt >= airIndiaEntries.length - 1) return null;
+  return attempt === 0 ? 1000 : 2500;
+}
+
+export function airIndiaDestination(url: string): 'air-india' | 'blocked' {
+  try {
+    const target = new URL(url);
+    if (target.username || target.password || target.protocol !== 'https:') return 'blocked';
+    if (target.origin === `https://${airIndiaIntegration.loginEntry.officialHost}`) return 'air-india';
+  } catch {
+    return 'blocked';
+  }
+  return 'blocked';
+}

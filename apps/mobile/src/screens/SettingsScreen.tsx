@@ -29,7 +29,6 @@ export function SettingsScreen() {
     resolvedTheme,
     themePreference,
     setThemePreference,
-    toggleLightDark,
     isGuestMode,
     exitGuestToSignIn,
     setModal,
@@ -59,7 +58,7 @@ export function SettingsScreen() {
       />
 
       <View style={styles.body}>
-        {/* Appearance & Theme Toggle */}
+        {/* Appearance */}
         <View
           style={[
             styles.panel,
@@ -77,16 +76,11 @@ export function SettingsScreen() {
               )}
             </View>
             <View style={styles.itemCenter}>
-              <Text style={[styles.itemTitle, { color: palette.ink }]}>Dark appearance</Text>
+              <Text style={[styles.itemTitle, { color: palette.ink }]}>Theme</Text>
               <Text style={[styles.itemSub, { color: palette.dim }]}>
                 Currently using {resolvedTheme} theme
               </Text>
             </View>
-            <ToggleSwitch
-              value={resolvedTheme === 'dark'}
-              onToggle={toggleLightDark}
-              label="Dark appearance"
-            />
           </View>
 
           <View style={[styles.themePillsRow, { borderTopColor: palette.rule }]}>

@@ -19,6 +19,10 @@ import {
 } from '../data/providers';
 import { openPartnerPortalInAppBrowser } from '../integrations/browserTransport';
 import {
+  AirIndiaBrowserPilot,
+  airIndiaBrowserPilotEnabled,
+} from '../integrations/air-india/AirIndiaBrowserPilot';
+import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
 } from '../integrations/registry';
@@ -32,10 +36,11 @@ interface AddAccountScreenProps {
 
 export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
   const insets = useSafeAreaInsets();
-  const { palette, personalAccounts, authUser, sessionKind, settings, setModal } = useWallet();
+  const { palette, personalAccounts, authUser, sessionKind, settings, setModal, setActiveTab } = useWallet();
   const [query, setQuery] = useState('');
   const [selectedPreview, setSelectedPreview] = useState<ProviderCatalogEntry | null>(null);
   const [browserBusy, setBrowserBusy] = useState(false);
+  const [pilotUserId, setPilotUserId] = useState<string | null>(null);
   const [browserNotice, setBrowserNotice] = useState<{
     isError: boolean;
     text: string;
@@ -71,6 +76,19 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
     return null;
   }
 
+  if (pilotUserId && pilotUserId === authUser?.id) {
+    return (
+      <AirIndiaBrowserPilot
+        ownerId={pilotUserId}
+        onClose={() => setPilotUserId(null)}
+        onSynced={() => {
+          setActiveTab('wallet');
+          onClose();
+        }}
+      />
+    );
+  }
+
   const target = selectedPreview
     ? resolveProviderAccountTarget(personalAccounts, selectedPreview.id)
     : null;
@@ -80,6 +98,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
   const selectedSyncStatus = selectedPreview
     ? getProviderAutoSyncStatus(selectedPreview.id)
     : null;
+  const showAirIndiaConnect = airIndiaBrowserPilotEnabled && selectedPreview?.id === 'air-india' && authUser;
 
   const handleSelectProvider = (provider: ProviderCatalogEntry) => {
     setSelectedPreview(provider);
@@ -143,14 +162,14 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
       <ContinuousHeader
         topInset={insets.top}
         title="Add account"
-        subtitle="Choose a rewards program to check availability."
+        subtitle={selectedPreview ? 'Connect your rewards account.' : 'Choose a rewards program to check availability.'}
         backLabel="Back"
-        onBack={onClose}
+        onBack={selectedPreview ? () => { setSelectedPreview(null); setBrowserNotice(null); } : onClose}
         compactBottom
       />
 
       <View style={styles.body}>
-        <View
+        {!selectedPreview && <View
           style={[
             styles.searchBar,
             { backgroundColor: palette.surface, borderColor: palette.border },
@@ -175,7 +194,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
               <Text style={[styles.clearSearchText, { color: palette.accent }]}>Clear</Text>
             </Pressable>
           )}
-        </View>
+        </View>}
 
         {selectedPreview && target && selectedSyncStatus && (
           <View
@@ -219,7 +238,9 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
             </View>
 
             <Text style={[styles.previewBody, { color: palette.dim }]}>
-              {selectedIntegration
+              {showAirIndiaConnect
+                ? 'Sign in to Air India to update your Maharaja Points.'
+                : selectedIntegration
                 ? selectedIntegration.loginEntry.accountInstructions
                 : 'Add or update this balance manually on this device.'}
             </Text>
@@ -253,7 +274,17 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
               </View>
             )}
 
-            {selectedIntegration ? (
+            {showAirIndiaConnect ? (
+              <Pressable
+                onPress={() => setPilotUserId(showAirIndiaConnect.id)}
+                accessibilityRole="button"
+                style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
+              >
+                <Text style={[styles.primaryBtnText, { color: palette.accentButtonText }]}>
+                  Connect Air India
+                </Text>
+              </Pressable>
+            ) : selectedIntegration ? (
               <Pressable
                 onPress={() => {
                   void handleOpenOfficialPortal(selectedPreview);
@@ -350,7 +381,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
           </View>
         )}
 
-        <View
+        {!selectedPreview && <View
           style={[
             styles.panel,
             { backgroundColor: palette.surface, borderColor: palette.border },
@@ -388,18 +419,18 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
             </View>
           ) : (
             providers.map((provider, idx) => {
-              const isSelected = selectedPreview?.id === provider.id;
+              const available = provider.id === 'air-india';
               const syncStatus = getProviderAutoSyncStatus(provider.id);
               return (
                 <Pressable
                   key={provider.id}
                   onPress={() => handleSelectProvider(provider)}
+                  disabled={!available}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected }}
+                  accessibilityState={{ disabled: !available }}
                   style={({ pressed }) => [
                     styles.row,
                     idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule },
-                    isSelected && { backgroundColor: palette.tint, marginHorizontal: -10, paddingHorizontal: 10, borderRadius: 14 },
                     pressed && { opacity: 0.72 },
                   ]}
                 >
@@ -419,17 +450,17 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
                         },
                       ]}
                     >
-                      {syncStatus.label}
+                      {available ? syncStatus.label : 'Coming soon'}
                     </Text>
                   </View>
-                  <ChevronRightIcon color={isSelected ? palette.accent : palette.dim} size={16} />
+                  {available && <ChevronRightIcon color={palette.dim} size={16} />}
                 </Pressable>
               );
             })
           )}
-        </View>
+        </View>}
 
-        <Pressable
+        {!selectedPreview && <Pressable
           onPress={() => setModal({ type: 'manual' })}
           accessibilityRole="button"
           accessibilityLabel="Add custom program manually"
@@ -441,7 +472,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
               Add custom program manually
             </Text>
           </Text>
-        </Pressable>
+        </Pressable>}
       </View>
     </ScrollView>
   );

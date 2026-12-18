@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { requireOptionalNativeModule } from 'expo';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Line, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
 import { ContinuousHeader } from '../components/ContinuousHeader';
-import { ClockIcon, EditIcon, ExpiriesTabIcon, LinkIcon } from '../components/Icons';
+import { ClockIcon, EditIcon, ExpiriesTabIcon, LinkIcon, TrashIcon } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
 import { openPartnerPortalInAppBrowser } from '../integrations/browserTransport';
+import { AirIndiaBrowserPilot, airIndiaBrowserPilotEnabled } from '../integrations/air-india/AirIndiaBrowserPilot';
 import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
@@ -21,6 +23,8 @@ interface AccountDetailsScreenProps {
   onClose: () => void;
 }
 
+const airIndiaSession = requireOptionalNativeModule<{ clear(): Promise<boolean> }>('AirIndiaSession');
+
 export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScreenProps) {
   const insets = useSafeAreaInsets();
   const {
@@ -31,9 +35,14 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     sessionKind,
     isGuestMode,
     exitGuestToSignIn,
+    removePersonalAccount,
     setModal,
   } = useWallet();
   const [browserBusy, setBrowserBusy] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [removalError, setRemovalError] = useState<string | null>(null);
+  const [pilotUserId, setPilotUserId] = useState<string | null>(null);
   const [browserNotice, setBrowserNotice] = useState<{
     isError: boolean;
     text: string;
@@ -59,6 +68,8 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   }, []);
 
   const account = accounts.find((a) => a.id === accountId);
+  const canSyncAirIndia = airIndiaBrowserPilotEnabled && sessionKind === 'authenticated' &&
+    account?.providerId === 'air-india' && account.source === 'synced' && authUser;
   const partnerIntegration = account ? getPartnerIntegration(account.providerId) : undefined;
   const canCheckOfficialPortal =
     !isGuestMode &&
@@ -91,6 +102,17 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     }
   };
 
+  if (canSyncAirIndia && pilotUserId === canSyncAirIndia.id) {
+    return (
+      <AirIndiaBrowserPilot
+        accountId={accountId}
+        ownerId={pilotUserId}
+        onClose={() => setPilotUserId(null)}
+        onSynced={() => setPilotUserId(null)}
+      />
+    );
+  }
+
   if (!account) {
     return (
       <View style={[styles.container, { backgroundColor: palette.bg }]}>
@@ -110,6 +132,29 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   }
 
   const recordedHistory = account.history ?? [account.balance];
+  const removeSyncedAccount = async () => {
+    if (removing || account.source !== 'synced' || !authUser) return;
+    setRemoving(true);
+    setRemovalError(null);
+    try {
+      if (account.providerId === 'air-india') {
+        if (!airIndiaSession) {
+          setRemovalError('Open the latest installed LibreMiles app to clear your Air India session.');
+          return;
+        }
+        if (!await airIndiaSession.clear()) throw new Error('Session still active');
+      }
+      const current = sessionSnapshotRef.current;
+      if (!mountedRef.current || current.userId !== authUser.id ||
+          !current.accounts.some(entry => entry.id === account.id && entry.source === 'synced')) return;
+      removePersonalAccount(account.id);
+      onClose();
+    } catch {
+      setRemovalError('Couldn’t clear the browser session. Your account is still in the wallet. Please retry.');
+    } finally {
+      if (mountedRef.current) setRemoving(false);
+    }
+  };
   const hasTrend = recordedHistory.length >= 2;
   const minVal = Math.min(...recordedHistory);
   const maxVal = Math.max(...recordedHistory);
@@ -181,12 +226,62 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             {formatBalance(account.balance, settings.hideBalances)} {account.unit}
           </Text>
           <Text style={styles.ticketMeta}>
-            {account.programName} · {account.statusText}
+            {account.programName} · {account.statusText}{account.membershipTier ? ` · ${account.membershipTier}` : ''}
           </Text>
         </LinearGradient>
 
         {/* Provider Status / Official Action / Quiet Edit Fallback */}
-        {!isGuestMode && account.source === 'manual' ? (
+        {sessionKind === 'authenticated' && authUser && account.source === 'synced' && (
+          <View style={[styles.statusCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            {removingId === account.id ? (
+              <>
+                <Text accessibilityRole="header" style={[styles.panelTitle, { color: palette.ink }]}>
+                  Remove {account.programName}?
+                </Text>
+                <Text style={[styles.statusBody, { color: palette.dim }]}>
+                  {account.providerId === 'air-india'
+                    ? 'This clears your Air India sign-in, balance and history from LibreMiles on this device. Your membership and points stay with Air India.'
+                    : 'This removes the balance and history from LibreMiles on this device. Your membership and points stay with the provider.'}
+                </Text>
+                {removalError && <Text accessibilityRole="alert" style={{ color: palette.warning }}>{removalError}</Text>}
+                <Pressable accessibilityRole="button" disabled={removing} onPress={() => {
+                  setRemovingId(null);
+                  setRemovalError(null);
+                }}
+                  style={[styles.quietEditBtn, { borderColor: palette.rule }]}>
+                  <Text style={[styles.quietEditText, { color: palette.ink }]}>Cancel</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" disabled={removing} onPress={removeSyncedAccount}
+                  style={[styles.quietEditBtn, { borderColor: palette.warning, backgroundColor: palette.warningTint }]}>
+                  <Text style={[styles.quietEditText, { color: palette.warning }]}>
+                    {removing ? 'Removing…' : 'Remove from wallet'}
+                  </Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                {canSyncAirIndia && (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setPilotUserId(canSyncAirIndia.id)}
+                    style={[styles.primaryPortalBtn, { backgroundColor: palette.accentButton }]}
+                  >
+                    <Text style={[styles.primaryPortalBtnText, { color: palette.accentButtonText }]}>Sync now</Text>
+                  </Pressable>
+                )}
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setRemovingId(account.id)}
+                  style={[styles.quietEditBtn, { borderColor: palette.rule }]}
+                >
+                  <TrashIcon color={palette.warning} size={16} />
+                  <Text style={[styles.quietEditText, { color: palette.warning }]}>Remove account</Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        )}
+        {!isGuestMode && account.source === 'manual' && (
           <View
             style={[
               styles.statusCard,
@@ -319,7 +414,8 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               </>
             )}
           </View>
-        ) : (
+        )}
+        {isGuestMode && (
           <View
             style={[
               styles.guestNoticeCard,

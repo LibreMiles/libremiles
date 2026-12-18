@@ -42,7 +42,9 @@ export interface RewardAccount {
   /** Confirmed vs manual/estimated expiry status */
   expiryConfirmed: boolean;
   batches?: ExpiryBatch[];
-  source: 'manual' | 'demo';
+  source: 'manual' | 'demo' | 'synced';
+  syncMemberKey?: string;
+  membershipTier?: string;
   syncStatus: SyncStatus;
   statusText: string;
   updatedAt: string;

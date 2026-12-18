@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY, FEED_ITEMS } from '../data/fixtures';
 import {
   POPULAR_PROVIDERS,
   resolveProviderAccountTarget,
 } from '../data/providers';
-import { airIndiaIntegration } from '../integrations/air-india';
+import { airIndiaDestination, airIndiaEntries, airIndiaIntegration, airIndiaRetryDelay } from '../integrations/air-india';
+import { applyAirIndiaSync, readAirIndiaSummary } from '../integrations/air-india/sync';
+import { AIR_INDIA_SUMMARY_SCRIPT } from '../integrations/air-india/summaryScript';
 import {
   isAllowedOfficialPortalUrl,
   launchPartnerPortal,
@@ -16,6 +19,181 @@ import {
   resolveAutoSyncStatus,
 } from '../integrations/registry';
 import { PartnerIntegrationAdapter } from '../integrations/types';
+
+test('Air India retries only initial connection drops and stops after the public homepage fallback', () => {
+  assert.equal(airIndiaRetryDelay(-1005, 0, true), 1000);
+  assert.equal(airIndiaRetryDelay(-1005, 1, true), 2500);
+  assert.equal(airIndiaRetryDelay(-1005, 2, true), null);
+  assert.equal(airIndiaRetryDelay(-1005, 0, false), null);
+  assert.equal(airIndiaRetryDelay(-1200, 0, true), null);
+  assert.equal(airIndiaEntries[2], 'https://www.airindia.com/in/en.html');
+  for (const entry of airIndiaEntries) assert.equal(airIndiaDestination(entry), 'air-india');
+});
+
+test('Air India keeps sign-in on the official site', () => {
+  assert.equal(airIndiaDestination('https://www.airindia.com/in/en/maharaja-club.html'), 'air-india');
+  for (const url of [
+    'https://accounts.google.com/o/oauth2/v2/auth', 'https://appleid.apple.com/auth/authorize',
+    'https://accounts.google.com.example.org/', 'https://www.airindia.com@example.org/',
+    'http://accounts.google.com/', 'https://accounts.google.com:8080/', 'about:blank', 'invalid',
+  ]) assert.equal(airIndiaDestination(url), 'blocked');
+});
+
+test('Air India opens its collapsed mobile sign-in once, then follows the signed-in account', () => {
+  const actions: string[] = [];
+  const hidden: string[] = [];
+  const sheet = {
+    querySelectorAll: () => ['Sign In With Google', 'Sign In With Apple', 'OR', 'Send OTP', 'Email / Mobile'].map(textContent => ({
+      textContent,
+      querySelector: () => null,
+      style: { setProperty: (name: string, value: string) => {
+        if (name === 'display' && value === 'none') hidden.push(textContent);
+      } },
+    })),
+  };
+  const stages: string[] = [];
+  const window = {
+    top: undefined as unknown,
+    addEventListener() {},
+    ReactNativeWebView: { postMessage: (event: string) => stages.push(event) },
+  };
+  window.top = window;
+  let inspect = () => {};
+  let phase = 'loading';
+  const mobileLink = {
+    getClientRects: () => [],
+    getAttribute: (name: string) => name === 'aria-label' ? 'Sign In' : null,
+    click: () => actions.push('sign in'),
+  };
+  const account = { click: () => actions.push('my account') };
+  runInNewContext(AIR_INDIA_SUMMARY_SCRIPT, {
+    window,
+    location: new URL('https://www.airindia.com/in/en/maharaja-club.html'),
+    document: {
+      body: { innerText: 'MAHARAJA CLUB' },
+      querySelectorAll(selector: string) {
+        if (phase === 'loading') return [];
+        if (phase === 'login' && selector === '#loginModal') return [sheet];
+        if (selector === 'a#signIn-mob') return [mobileLink];
+        if (phase === 'signed in' && selector === '#signOut-mob:not(.d-none) .myAccbtn') return [account];
+        if (phase === 'login' && selector.includes('#loginModal.show')) {
+          return [{ getClientRects: () => [1], closest: () => null }];
+        }
+        return [];
+      },
+    },
+    getComputedStyle: () => ({ visibility: 'visible' }),
+    setInterval: (callback: () => void) => { inspect = callback; return 1; },
+  });
+  phase = 'landing';
+  for (let i = 0; i < 6; i++) inspect();
+  assert.deepEqual(actions, ['sign in']);
+  phase = 'login';
+  inspect();
+  assert.deepEqual(hidden, ['Sign In With Google', 'Sign In With Apple', 'OR']);
+  phase = 'signed in';
+  for (let i = 0; i < 7; i++) inspect();
+  assert.deepEqual(actions, ['sign in', 'my account']);
+  assert.deepEqual(stages, ['air-india-verification', 'air-india-checking']);
+});
+
+test('Air India uses the signed-in menu after a homepage redirect without reopening sign-in', () => {
+  const messages: string[] = [];
+  const window = {
+    top: undefined as unknown, addEventListener() {},
+    ReactNativeWebView: { postMessage: (event: string) => messages.push(event) },
+  };
+  window.top = window;
+  const account = {
+    closest: () => ({
+      querySelectorAll: () => [
+        'Membership ID 123456789 test@example.invalid', '123456789', '1,234POINTS', '1,234POINTS', 'RED',
+      ].map(textContent => ({ textContent })),
+    }),
+    click: () => assert.fail('should not leave the signed-in menu'),
+  };
+  runInNewContext(AIR_INDIA_SUMMARY_SCRIPT, {
+    window, location: new URL('https://www.airindia.com/in/en.html'),
+    document: {
+      body: { innerText: 'Search flights' },
+      querySelectorAll: (selector: string) => selector.startsWith('#signOut-mob') ? [account] : [],
+    },
+    setInterval: () => 1, clearInterval() {},
+  });
+  assert.equal(messages.length, 1);
+  assert.deepEqual(readAirIndiaSummary(messages[0] ?? ''), { memberId: '123456789', balance: 1234, tier: 'Red' });
+});
+
+test('Air India summary sends only the linked member, redeemable balance and optional tier', () => {
+  const run = (text: string, authVisible = false) => {
+    const messages: string[] = [];
+    const window = {
+      top: undefined as unknown,
+      ReactNativeWebView: { postMessage: (message: string) => messages.push(message) },
+      addEventListener() {},
+    };
+    window.top = window;
+    const visibleInput = { getClientRects: () => [1], closest: () => null };
+    runInNewContext(AIR_INDIA_SUMMARY_SCRIPT, {
+      window,
+      location: new URL('https://www.airindia.com/test-account-summary'),
+      document: {
+        body: { innerText: text },
+        querySelectorAll: (selector: string) =>
+          authVisible && selector.startsWith('input') ? [visibleInput] : [],
+      },
+      getComputedStyle: () => ({ visibility: 'visible' }),
+      setInterval: () => 1,
+      clearInterval() {},
+    });
+    assert.equal(messages[0], authVisible ? 'air-india-verification' : 'air-india-checking');
+    return messages.slice(1).map(readAirIndiaSummary);
+  };
+  const card = 'Account Summary\nTest Member\n123456789\nGOLD\nDownload Card';
+  assert.deepEqual(run(card + '\n0 Maharaja Points\n9,999 Tier Points'), [
+    { memberId: '123456789', balance: 0, tier: 'Gold' },
+  ]);
+  assert.deepEqual(run('Account Summary\nMaharaja Club ID: 123456789\n5 Maharaja Points'), [
+    { memberId: '123456789', balance: 5, tier: undefined },
+  ]);
+  assert.deepEqual(run(card + '\n1,234 Tier Points'), []);
+  assert.deepEqual(run(card + '\n2 Maharaja Points\n3 Maharaja Points'), []);
+  assert.deepEqual(run(card + '\n5 Maharaja Points', true), []);
+});
+
+test('removing a synced account preserves other balances and allows a fresh connection', () => {
+  const manual = applySaveManualAccount(createDefaultUserWalletState('test-owner'), {
+    programName: 'Singapore KrisFlyer', balance: 120, unit: 'miles', expiryDate: null,
+  });
+  const key = 'b'.repeat(64);
+  const synced = applyAirIndiaSync(manual.nextState, key, { balance: 250 });
+  assert.ok(synced);
+  const removed = {
+    ...synced.state,
+    personalAccounts: deletePersonalAccount(synced.state.personalAccounts, synced.account.id),
+  };
+  const restored = sanitizeUserWalletState(JSON.parse(JSON.stringify(removed)), 'test-owner').state;
+  assert.deepEqual(restored.personalAccounts.map(a => [a.id, a.balance]), [[manual.saved.id, 120]]);
+  assert.equal(applyAirIndiaSync(restored, key, { balance: 300 }, synced.account.id), null);
+  const linked = applyAirIndiaSync(restored, key, { balance: 350 });
+  assert.equal(linked?.state.personalAccounts.length, 2);
+  assert.equal(linked?.account.balance, 350);
+});
+
+test('Air India refresh preserves tier and rejects a different member without mutating the balance', () => {
+  const original = createDefaultUserWalletState('test-owner');
+  const key = 'a'.repeat(64);
+  const first = applyAirIndiaSync(original, key, { balance: 125, tier: 'Silver' });
+  assert.ok(first);
+  const second = applyAirIndiaSync(first.state, key, { balance: 0 }, first.account.id);
+  assert.ok(second);
+  assert.equal(second.state.personalAccounts.length, 1);
+  assert.equal(second.account.balance, 0);
+  assert.equal(second.account.membershipTier, 'Silver');
+  assert.equal(applyAirIndiaSync(first.state, 'b'.repeat(64), { balance: 5 }, first.account.id), null);
+  assert.equal(first.account.balance, 125);
+  assert.equal(sanitizeUserWalletState(second.state, 'test-owner').state.personalAccounts.length, 1);
+});
 import {
   applySaveManualAccount,
   createDefaultUserWalletState,

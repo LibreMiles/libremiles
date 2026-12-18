@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { requireOptionalNativeModule } from 'expo';
 import {
   ActivityIndicator,
   Animated,
@@ -33,6 +32,7 @@ import { TierBadge } from '../components/TierBadge';
 import { openPartnerPortalInAppBrowser } from '../integrations/browserTransport';
 import { AirIndiaBrowserPilot, airIndiaBrowserPilotEnabled } from '../integrations/air-india/AirIndiaBrowserPilot';
 import { IndiGoBrowserPilot, indigoBrowserPilotEnabled } from '../integrations/indigo/IndiGoBrowserPilot';
+import { clearPartnerSession } from '../integrations/partnerSession';
 import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
@@ -58,8 +58,6 @@ interface AccountDetailsScreenProps {
   accountId: string;
   onClose: () => void;
 }
-
-const airIndiaSession = requireOptionalNativeModule<{ clear(): Promise<boolean> }>('AirIndiaSession');
 
 export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScreenProps) {
   const insets = useSafeAreaInsets();
@@ -350,12 +348,14 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     setRemoving(true);
     setRemovalError(null);
     try {
-      if (account.providerId === 'air-india') {
-        if (!airIndiaSession) {
-          setRemovalError('Open the latest installed LibreMiles app to clear your Air India session.');
+      if (account.providerId === 'air-india' || account.providerId === 'indigo') {
+        const providerLabel = account.providerId === 'indigo' ? 'IndiGo' : 'Air India';
+        const clearResult = await clearPartnerSession(account.providerId);
+        if (clearResult === 'unavailable') {
+          setRemovalError(`Open the latest installed LibreMiles app to clear your ${providerLabel} session.`);
           return;
         }
-        if (!await airIndiaSession.clear()) throw new Error('Session still active');
+        if (clearResult !== 'cleared') throw new Error('Session still active');
       }
       const current = sessionSnapshotRef.current;
       if (!mountedRef.current || current.userId !== authUser.id ||
@@ -1012,7 +1012,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           <Text style={[styles.statusBody, { color: palette.dim }]}>
             {account.providerId === 'air-india'
               ? 'This clears your Air India sign-in, balance and history from LibreMiles on this device. Your membership and points stay with Air India.'
-              : 'This removes the balance and history from LibreMiles on this device. Your membership and points stay with the provider.'}
+              : account.providerId === 'indigo'
+                ? 'This clears your IndiGo sign-in, balance and history from LibreMiles on this device. Your membership and BluChips stay with IndiGo.'
+                : 'This removes the balance and history from LibreMiles on this device. Your membership and points stay with the provider.'}
           </Text>
           {removalError ? (
             <Text accessibilityRole="alert" style={[styles.confirmError, { color: palette.warning }]}>

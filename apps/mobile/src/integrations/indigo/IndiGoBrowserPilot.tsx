@@ -1,8 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
 import { useWallet } from '../../state/WalletContext';
+import {
+  createPartnerAuthHandoff,
+  PARTNER_SIGN_IN_CONTINUE_LABEL,
+  PartnerAuthHandoffState,
+  PartnerAuthHandoffStatus,
+  PartnerHandoffSignal,
+  partnerHandoffDocumentScript,
+  partnerMaySaveSummary,
+  partnerResumeAssignment,
+  partnerUserHasControl,
+  readPartnerPilotEnvelope,
+  readPartnerPilotSignal,
+  reducePartnerAuthHandoff,
+} from '../authHandoff';
 import {
   indigoDestination,
   INDIGO_DASHBOARD_URL,
@@ -34,7 +49,7 @@ const progressText = {
 };
 
 export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: IndiGoBrowserPilotProps) {
-  const { palette, authUser, saveIndiGoSync } = useWallet();
+  const { palette, resolvedTheme, authUser, saveIndiGoSync } = useWallet();
   const [attempt, setAttempt] = useState(0);
   const [retryKey, setRetryKey] = useState(0);
   const [retryDelay, setRetryDelay] = useState<number | null>(null);
@@ -44,12 +59,45 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
   const [blockedNavigation, setBlockedNavigation] = useState(false);
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
+  const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
   const saving = stage === 'saving' && !error;
   const active = useRef(true);
   const captured = useRef(false);
   const inFlight = useRef(false);
+  const webRef = useRef<any>(null);
+  const handoffRef = useRef<PartnerAuthHandoffState>(createPartnerAuthHandoff());
+  const resumeUrlRef = useRef<string | null>(null);
+  const resumeDocumentRef = useRef<string | null>(null);
+  const documentSerial = useRef(0);
   const authUserIdRef = useRef<string | null>(authUser?.id ?? null);
   authUserIdRef.current = authUser?.id ?? null;
+
+  const commitHandoff = (state: PartnerAuthHandoffState) => {
+    handoffRef.current = state;
+    setHandoffStatus(state.status);
+  };
+
+  const decide = (signal: PartnerHandoffSignal, url?: string) => {
+    const decision = reducePartnerAuthHandoff(handoffRef.current, signal, {
+      accountUrl: INDIGO_DASHBOARD_URL,
+      allowAccountUrl: indigoDestination(INDIGO_DASHBOARD_URL) === 'indigo',
+      ownerMatches: authUserIdRef.current === ownerId,
+      accountPage: url ? isIndiGoSummaryPath(url) : false,
+      resumeDocument: resumeDocumentRef.current,
+    });
+    if (decision.state.status === 'paused') {
+      resumeUrlRef.current = null;
+      resumeDocumentRef.current = null;
+      webRef.current?.injectJavaScript(partnerHandoffDocumentScript('paused'));
+    }
+    commitHandoff(decision.state);
+    return decision;
+  };
+
+  const holdReloadPause = () => {
+    if (!partnerUserHasControl(handoffRef.current.status)) return;
+    webRef.current?.injectJavaScript(partnerHandoffDocumentScript('paused'));
+  };
 
   useEffect(() => {
     active.current = true;
@@ -69,13 +117,30 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
   }, [retryDelay, ownerId]);
 
   useEffect(() => {
-    if (stage === 'verification' || stage === 'saving' || error || retryDelay !== null) return;
+    if (
+      handoffStatus === 'paused' ||
+      stage === 'verification' ||
+      stage === 'saving' ||
+      error ||
+      retryDelay !== null
+    ) {
+      return;
+    }
     const timeout = setTimeout(() => {
       if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+      if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
       setError('IndiGo is taking too long to respond. Your balance hasn’t changed.');
     }, 60000);
     return () => clearTimeout(timeout);
-  }, [stage, error, retryDelay, ownerId]);
+  }, [stage, error, retryDelay, handoffStatus, ownerId]);
+
+  useEffect(() => {
+    if (handoffStatus !== 'resuming') return;
+    const url = resumeUrlRef.current;
+    if (!url) return;
+    resumeUrlRef.current = null;
+    webRef.current?.injectJavaScript(partnerResumeAssignment(url));
+  }, [handoffStatus]);
 
   const retry = () => {
     setDashboardRequested(false);
@@ -84,6 +149,9 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
     initialLoad.current = true;
     captured.current = false;
     inFlight.current = false;
+    resumeUrlRef.current = null;
+    resumeDocumentRef.current = null;
+    commitHandoff(createPartnerAuthHandoff(handoffRef.current.sessionId));
     setRetryDelay(null);
     setAttempt(0);
     setRetryKey((previous) => previous + 1);
@@ -94,6 +162,7 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
 
   const loadFailed = (code: number) => {
     if (!active.current || captured.current || inFlight.current) return;
+    if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
     const delay = indigoRetryDelay(code, attempt, initialLoad.current && stage === 'opening');
     if (delay !== null) {
       setRetryDelay(delay);
@@ -108,8 +177,27 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
 
   const close = () => {
     if (captured.current && !error) return;
+    decide('cancel');
     active.current = false;
     onClose();
+  };
+
+  const continueAfterSignIn = () => {
+    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+    if (handoffRef.current.status !== 'paused') return;
+    documentSerial.current += 1;
+    resumeDocumentRef.current = `indigo-${handoffRef.current.sessionId}-${documentSerial.current}`;
+    const decision = reducePartnerAuthHandoff(handoffRef.current, 'continue', {
+      accountUrl: INDIGO_DASHBOARD_URL,
+      allowAccountUrl: indigoDestination(INDIGO_DASHBOARD_URL) === 'indigo',
+      ownerMatches: authUserIdRef.current === ownerId,
+      accountPage: false,
+      resumeDocument: resumeDocumentRef.current,
+    });
+    commitHandoff(decision.state);
+    if (!decision.navigateTo) return;
+    resumeUrlRef.current = decision.navigateTo;
+    setStage('checking');
   };
 
   const persistSummary = async (summary: IndiGoSummary): Promise<string | null> => {
@@ -131,11 +219,29 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
       return;
     }
 
-    if (data === 'indigo-verification') {
-      setStage('verification');
+    const envelope = readPartnerPilotEnvelope(data);
+    const signal = readPartnerPilotSignal(envelope.payload);
+    if (!signal || signal === 'continue' || signal === 'cancel') return;
+    const accountPage = isIndiGoSummaryPath(url);
+    const decision = reducePartnerAuthHandoff(handoffRef.current, signal, {
+      accountUrl: INDIGO_DASHBOARD_URL,
+      allowAccountUrl: indigoDestination(INDIGO_DASHBOARD_URL) === 'indigo',
+      ownerMatches: authUserIdRef.current === ownerId,
+      accountPage,
+      messageDocument: envelope.document,
+    });
+    if (decision.state.status === 'paused') {
+      resumeUrlRef.current = null;
+      resumeDocumentRef.current = null;
+      webRef.current?.injectJavaScript(partnerHandoffDocumentScript('paused'));
+    }
+    commitHandoff(decision.state);
+    if (!decision.apply) {
+      if (decision.state.status === 'paused') setStage('verification');
       return;
     }
-    if (data === 'indigo-signed-in') {
+
+    if (envelope.payload === 'indigo-signed-in') {
       if (!dashboardRequestedRef.current && !isIndiGoSummaryPath(url)) {
         dashboardRequestedRef.current = true;
         setStage('opening');
@@ -143,11 +249,11 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
       }
       return;
     }
-    if (data === 'indigo-checking') {
+    if (envelope.payload === 'indigo-checking') {
       setStage('checking');
       return;
     }
-    if (data === 'indigo-summary-unavailable') {
+    if (envelope.payload === 'indigo-summary-unavailable') {
       setStage('unavailable');
       return;
     }
@@ -157,8 +263,18 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
       return;
     }
 
-    const summary = readIndiGoSummary(data);
+    const summary = readIndiGoSummary(envelope.payload);
     if (!summary) return;
+    if (
+      !partnerMaySaveSummary(
+        handoffRef.current.status,
+        accountPage,
+        handoffRef.current.resumeDocument,
+        envelope.document
+      )
+    ) {
+      return;
+    }
 
     // Guard synchronously before await so duplicate valid messages cannot race.
     inFlight.current = true;
@@ -166,7 +282,12 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
     const issue = await persistSummary(summary);
     inFlight.current = false;
 
-    if (!active.current || captured.current || authUserIdRef.current !== ownerId) {
+    if (
+      !active.current ||
+      captured.current ||
+      authUserIdRef.current !== ownerId ||
+      partnerUserHasControl(handoffRef.current.status)
+    ) {
       return;
     }
 
@@ -180,12 +301,11 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
     onSynced();
   };
 
-  const currentUri = dashboardRequested
-    ? INDIGO_DASHBOARD_URL
-    : indigoEntries[attempt]!;
+  const currentUri = dashboardRequested ? INDIGO_DASHBOARD_URL : indigoEntries[attempt]!;
 
   return (
     <Modal animationType="slide" onRequestClose={close}>
+      <StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
       <SafeAreaView style={[styles.container, { backgroundColor: palette.bg }]}>
         <View style={styles.header}>
           <Text style={[styles.title, { color: palette.ink }]}>
@@ -223,7 +343,19 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
             <Text style={[styles.statusTitle, { color: palette.accentButtonText }]}>Retry</Text>
           </Pressable>
         )}
-        {!error && (stage === 'verification' || stage === 'unavailable') && (
+        {!error && handoffStatus === 'paused' && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={PARTNER_SIGN_IN_CONTINUE_LABEL}
+            onPress={continueAfterSignIn}
+            style={[styles.retry, { backgroundColor: palette.accentButton }]}
+          >
+            <Text style={[styles.statusTitle, { color: palette.accentButtonText }]}>
+              {PARTNER_SIGN_IN_CONTINUE_LABEL}
+            </Text>
+          </Pressable>
+        )}
+        {!error && stage === 'unavailable' && (
           <Pressable
             accessibilityRole="button"
             onPress={() => {
@@ -242,29 +374,38 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
           </Text>
         )}
         {!error && retryDelay === null && (
-          <WebView
-            key={`${retryKey}-${attempt}`}
-            source={{ uri: currentUri, method: 'GET' }}
-            onLoad={() => {
-              initialLoad.current = false;
-            }}
-            originWhitelist={['*']}
-            injectedJavaScript={buildIndiGoPilotScript()}
-            onMessage={({ nativeEvent }) => void receive(nativeEvent.url, nativeEvent.data)}
-            onShouldStartLoadWithRequest={({ url, isTopFrame, navigationType }) => {
-              if (navigationType === 'formsubmit' || navigationType === 'formresubmit') {
+          <View style={[styles.webWrap, { borderTopColor: palette.border }]}>
+            <WebView
+              ref={webRef}
+              key={`${retryKey}-${attempt}`}
+              source={{ uri: currentUri, method: 'GET' }}
+              onLoadStart={holdReloadPause}
+              onLoad={() => {
                 initialLoad.current = false;
-              }
-              const topFrame = isTopFrame === true;
-              const decision = shouldAllowIndiGoNavigation(url, topFrame);
-              if (topFrame) {
-                setBlockedNavigation(decision.blockedTopFrame);
-              }
-              return decision.allow;
-            }}
-            onError={({ nativeEvent }) => loadFailed(nativeEvent.code)}
-            renderError={() => <View />}
-          />
+                holdReloadPause();
+              }}
+              originWhitelist={['*']}
+              injectedJavaScriptBeforeContentLoaded={partnerHandoffDocumentScript(
+                partnerUserHasControl(handoffRef.current.status) ? handoffRef.current.status : handoffStatus,
+                handoffRef.current.resumeDocument
+              )}
+              injectedJavaScript={buildIndiGoPilotScript()}
+              onMessage={({ nativeEvent }) => void receive(nativeEvent.url, nativeEvent.data)}
+              onShouldStartLoadWithRequest={({ url, isTopFrame, navigationType }) => {
+                if (navigationType === 'formsubmit' || navigationType === 'formresubmit') {
+                  initialLoad.current = false;
+                }
+                const topFrame = isTopFrame === true;
+                const decision = shouldAllowIndiGoNavigation(url, topFrame);
+                if (topFrame) {
+                  setBlockedNavigation(decision.blockedTopFrame);
+                }
+                return decision.allow;
+              }}
+              onError={({ nativeEvent }) => loadFailed(nativeEvent.code)}
+              renderError={() => <View />}
+            />
+          </View>
         )}
       </SafeAreaView>
     </Modal>
@@ -278,13 +419,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 6,
   },
   title: { fontSize: 18, fontWeight: '600' },
   close: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
   retry: {
-    marginHorizontal: 12,
-    marginBottom: 8,
+    marginHorizontal: 16,
+    marginBottom: 12,
     minHeight: 48,
+    paddingHorizontal: 20,
     borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
@@ -294,11 +438,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginHorizontal: 12,
-    marginBottom: 10,
-    padding: 12,
+    marginHorizontal: 16,
+    marginBottom: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     borderRadius: 16,
   },
   statusTitle: { fontSize: 15, fontWeight: '600' },
   statusText: { flex: 1, gap: 3 },
+  webWrap: { flex: 1, borderTopWidth: StyleSheet.hairlineWidth },
 });

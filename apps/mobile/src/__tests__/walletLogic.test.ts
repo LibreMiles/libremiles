@@ -54,7 +54,7 @@ test('Air India keeps sign-in on the official site', () => {
   ]) assert.equal(airIndiaDestination(url), 'blocked');
 });
 
-test('Air India opens its collapsed mobile sign-in once, then follows the signed-in account', () => {
+test('Air India opens its collapsed mobile sign-in once, then pauses for verification', () => {
   const actions: string[] = [];
   const hidden: string[] = [];
   const sheet = {
@@ -105,11 +105,11 @@ test('Air India opens its collapsed mobile sign-in once, then follows the signed
   assert.deepEqual(actions, ['sign in']);
   phase = 'login';
   inspect();
-  assert.deepEqual(hidden, ['Sign In With Google', 'Sign In With Apple', 'OR']);
+  assert.deepEqual(hidden, []);
   phase = 'signed in';
   for (let i = 0; i < 7; i++) inspect();
-  assert.deepEqual(actions, ['sign in', 'my account']);
-  assert.deepEqual(stages, ['air-india-verification', 'air-india-checking']);
+  assert.deepEqual(actions, ['sign in']);
+  assert.deepEqual(stages, ['air-india-verification']);
 });
 
 test('Air India uses the signed-in menu after a homepage redirect without reopening sign-in', () => {

@@ -1,11 +1,15 @@
 export type AirIndiaPilotPhase = 'primary' | 'points' | 'tier';
 
 /** Only fixed progress events and scoped rendered summary fields cross the WebView bridge. */
-export function buildAirIndiaPilotScript(phase: AirIndiaPilotPhase = 'primary'): string {
+export function buildAirIndiaPilotScript(
+  phase: AirIndiaPilotPhase = 'primary',
+  allowedOrigin = 'https://www.airindia.com'
+): string {
   const phaseLiteral = JSON.stringify(phase);
+  const originLiteral = JSON.stringify(allowedOrigin);
   return String.raw`
 (function () {
-  if (location.origin !== 'https://www.airindia.com' || window.top !== window) return;
+  if (location.origin !== ${originLiteral} || window.top !== window) return;
   const PHASE = ${phaseLiteral};
   if (window.libreMilesAirIndiaPilot && window.libreMilesAirIndiaPilot.phase === PHASE) return;
   if (window.libreMilesAirIndiaPilot && typeof window.libreMilesAirIndiaPilot.stop === 'function') {
@@ -278,14 +282,16 @@ export function buildAirIndiaPilotScript(phase: AirIndiaPilotPhase = 'primary'):
     }
   }
   function inspect() {
+    if (window.libreMilesPartnerHandoff === 'paused') return;
     if (sent || !document.body) return;
-    simplifySignIn();
     const [account] = document.querySelectorAll('#signOut-mob:not(.d-none) .myAccbtn');
     if (isVisibleAuthPresent()) {
       openedSignIn = true;
+      window.libreMilesPartnerHandoff = 'paused';
       progress('air-india-verification');
       return;
     }
+    simplifySignIn();
 
     const lines = document.body.innerText.split(/\n/).map(normalize).filter(Boolean);
 

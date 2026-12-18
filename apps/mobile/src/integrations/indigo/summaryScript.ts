@@ -8,10 +8,11 @@
  * - Never reads cookies, localStorage, sessionStorage, tokens, or network responses
  * - Fails closed when auth/OTP inputs are visible or when member ID / balance is ambiguous
  */
-export function buildIndiGoPilotScript(): string {
+export function buildIndiGoPilotScript(allowedOrigin = 'https://www.goindigo.in'): string {
+  const originLiteral = JSON.stringify(allowedOrigin);
   return String.raw`
 (function () {
-  if (location.origin !== 'https://www.goindigo.in' || window.top !== window) return;
+  if (location.origin !== ${originLiteral} || window.top !== window) return;
   if (window.libreMilesIndiGoPilot && window.libreMilesIndiGoPilot.active) return;
 
   let sent = false;
@@ -78,6 +79,20 @@ export function buildIndiGoPilotScript(): string {
     )].some(visible);
   }
 
+  function isVisibleLoginFrame() {
+    return [...document.querySelectorAll('iframe')].some((frame) => {
+      if (!visible(frame)) return false;
+      const src = frame.getAttribute ? frame.getAttribute('src') : frame.src;
+      if (!src) return false;
+      try {
+        const target = new URL(src, location.href);
+        return target.origin === 'https://myaccount.goindigo.in' && !target.username && !target.password;
+      } catch {
+        return false;
+      }
+    });
+  }
+
   function publish(memberId, balance, tier, pointsExpiry) {
     sent = true;
     clearInterval(timer);
@@ -91,9 +106,11 @@ export function buildIndiGoPilotScript(): string {
   }
 
   function inspect() {
+    if (window.libreMilesPartnerHandoff === 'paused') return;
     if (sent || !document.body) return;
 
-    if (isVisibleAuthPresent()) {
+    if (isVisibleAuthPresent() || isVisibleLoginFrame()) {
+      window.libreMilesPartnerHandoff = 'paused';
       progress('indigo-verification');
       return;
     }
@@ -108,6 +125,7 @@ export function buildIndiGoPilotScript(): string {
         progress('indigo-signed-in');
         return;
       }
+      window.libreMilesPartnerHandoff = 'paused';
       progress('indigo-verification');
       return;
     }

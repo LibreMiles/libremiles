@@ -885,7 +885,7 @@ test('Air India integration adapter, registry, portal launcher, and multi-accoun
     'This version can open Air India’s website to view Maharaja Points, but cannot yet read them into LibreMiles automatically.'
   );
   for (const catalogEntry of POPULAR_PROVIDERS) {
-    if (catalogEntry.id === 'air-india') {
+    if (catalogEntry.id === 'air-india' || catalogEntry.id === 'indigo') {
       assert.ok(getPartnerIntegration(catalogEntry.id));
     } else {
       assert.equal(getPartnerIntegration(catalogEntry.id), undefined);
@@ -931,13 +931,13 @@ test('Air India integration adapter, registry, portal launcher, and multi-accoun
   assert.equal(openedUrl, null);
 
   // Catalog-only providers without partner adapters stay manual
-  const indigoAttempt = await launchPartnerPortal({
-    providerId: 'indigo',
+  const marriottAttempt = await launchPartnerPortal({
+    providerId: 'marriott',
     sessionKind: 'authenticated',
     openExternalBrowser: mockOpenBrowser,
   });
-  assert.equal(indigoAttempt.ok, false);
-  assert.equal(indigoAttempt.status, 'unavailable');
+  assert.equal(marriottAttempt.ok, false);
+  assert.equal(marriottAttempt.status, 'unavailable');
   assert.equal(openedUrl, null);
 
   // Authenticated Air India launch opens official Maharaja Club and only confirms balance unchanged on return

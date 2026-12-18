@@ -23,6 +23,10 @@ import {
   airIndiaBrowserPilotEnabled,
 } from '../integrations/air-india/AirIndiaBrowserPilot';
 import {
+  IndiGoBrowserPilot,
+  indigoBrowserPilotEnabled,
+} from '../integrations/indigo/IndiGoBrowserPilot';
+import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
 } from '../integrations/registry';
@@ -40,7 +44,10 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
   const [query, setQuery] = useState('');
   const [selectedPreview, setSelectedPreview] = useState<ProviderCatalogEntry | null>(null);
   const [browserBusy, setBrowserBusy] = useState(false);
-  const [pilotUserId, setPilotUserId] = useState<string | null>(null);
+  const [pilotSession, setPilotSession] = useState<{
+    providerId: 'air-india' | 'indigo';
+    userId: string;
+  } | null>(null);
   const [browserNotice, setBrowserNotice] = useState<{
     isError: boolean;
     text: string;
@@ -76,11 +83,23 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
     return null;
   }
 
-  if (pilotUserId && pilotUserId === authUser?.id) {
+  if (pilotSession && pilotSession.userId === authUser?.id) {
+    if (pilotSession.providerId === 'indigo') {
+      return (
+        <IndiGoBrowserPilot
+          ownerId={pilotSession.userId}
+          onClose={() => setPilotSession(null)}
+          onSynced={() => {
+            setActiveTab('wallet');
+            onClose();
+          }}
+        />
+      );
+    }
     return (
       <AirIndiaBrowserPilot
-        ownerId={pilotUserId}
-        onClose={() => setPilotUserId(null)}
+        ownerId={pilotSession.userId}
+        onClose={() => setPilotSession(null)}
         onSynced={() => {
           setActiveTab('wallet');
           onClose();
@@ -99,6 +118,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
     ? getProviderAutoSyncStatus(selectedPreview.id)
     : null;
   const showAirIndiaConnect = airIndiaBrowserPilotEnabled && selectedPreview?.id === 'air-india' && authUser;
+  const showIndiGoConnect = indigoBrowserPilotEnabled && selectedPreview?.id === 'indigo' && authUser;
 
   const handleSelectProvider = (provider: ProviderCatalogEntry) => {
     setSelectedPreview(provider);
@@ -240,6 +260,8 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
             <Text style={[styles.previewBody, { color: palette.dim }]}>
               {showAirIndiaConnect
                 ? 'Sign in to Air India to update your Maharaja Points.'
+                : showIndiGoConnect
+                ? 'Sign in to IndiGo to check your IndiGo BluChips balance.'
                 : selectedIntegration
                 ? selectedIntegration.loginEntry.accountInstructions
                 : 'Add or update this balance manually on this device.'}
@@ -276,12 +298,22 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
 
             {showAirIndiaConnect ? (
               <Pressable
-                onPress={() => setPilotUserId(showAirIndiaConnect.id)}
+                onPress={() => setPilotSession({ providerId: 'air-india', userId: showAirIndiaConnect.id })}
                 accessibilityRole="button"
                 style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
               >
                 <Text style={[styles.primaryBtnText, { color: palette.accentButtonText }]}>
                   Connect Air India
+                </Text>
+              </Pressable>
+            ) : showIndiGoConnect ? (
+              <Pressable
+                onPress={() => setPilotSession({ providerId: 'indigo', userId: showIndiGoConnect.id })}
+                accessibilityRole="button"
+                style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
+              >
+                <Text style={[styles.primaryBtnText, { color: palette.accentButtonText }]}>
+                  Connect IndiGo
                 </Text>
               </Pressable>
             ) : selectedIntegration ? (
@@ -419,7 +451,8 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
             </View>
           ) : (
             providers.map((provider, idx) => {
-              const available = provider.id === 'air-india';
+              const available =
+                provider.id === 'air-india' || (indigoBrowserPilotEnabled && provider.id === 'indigo');
               const syncStatus = getProviderAutoSyncStatus(provider.id);
               return (
                 <Pressable

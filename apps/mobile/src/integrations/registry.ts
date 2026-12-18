@@ -1,6 +1,7 @@
 import { ThemeMode } from '../theme/tokens';
 import { ProviderId } from '../types/wallet';
 import { airIndiaIntegration } from './air-india';
+import { indigoIntegration } from './indigo';
 import {
   PartnerIntegrationAdapter,
   PartnerTierIconKind,
@@ -9,6 +10,7 @@ import {
 
 const PARTNER_INTEGRATIONS: Partial<Record<ProviderId, PartnerIntegrationAdapter>> = {
   'air-india': airIndiaIntegration,
+  indigo: indigoIntegration,
 };
 
 export function getPartnerIntegration(

@@ -32,6 +32,7 @@ import { ProviderMark } from '../components/ProviderMark';
 import { TierBadge } from '../components/TierBadge';
 import { openPartnerPortalInAppBrowser } from '../integrations/browserTransport';
 import { AirIndiaBrowserPilot, airIndiaBrowserPilotEnabled } from '../integrations/air-india/AirIndiaBrowserPilot';
+import { IndiGoBrowserPilot, indigoBrowserPilotEnabled } from '../integrations/indigo/IndiGoBrowserPilot';
 import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
@@ -252,6 +253,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   }, [account]);
   const canSyncAirIndia = airIndiaBrowserPilotEnabled && sessionKind === 'authenticated' &&
     account?.providerId === 'air-india' && account.source === 'synced' && authUser;
+  const canSyncIndiGo = indigoBrowserPilotEnabled && sessionKind === 'authenticated' &&
+    account?.providerId === 'indigo' && account.source === 'synced' && authUser;
+  const activeSyncUser = canSyncAirIndia || canSyncIndiGo || null;
   const partnerIntegration = account ? getPartnerIntegration(account.providerId) : undefined;
   const canCheckOfficialPortal =
     !isGuestMode &&
@@ -287,6 +291,16 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   if (canSyncAirIndia && pilotUserId === canSyncAirIndia.id) {
     return (
       <AirIndiaBrowserPilot
+        accountId={accountId}
+        ownerId={pilotUserId}
+        onClose={() => setPilotUserId(null)}
+        onSynced={() => setPilotUserId(null)}
+      />
+    );
+  }
+  if (canSyncIndiGo && pilotUserId === canSyncIndiGo.id) {
+    return (
+      <IndiGoBrowserPilot
         accountId={accountId}
         ownerId={pilotUserId}
         onClose={() => setPilotUserId(null)}
@@ -376,15 +390,19 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const isConnectedAirIndia =
     account.providerId === 'air-india' &&
     (account.source === 'synced' || account.source === 'demo');
+  const isConnectedIndiGo =
+    account.providerId === 'indigo' &&
+    (account.source === 'synced' || account.source === 'demo');
+  const isConnectedPartner = isConnectedAirIndia || isConnectedIndiGo;
   const pointsExpiryMonthYear =
     account.pointsExpiry
       ? formatMonthYearExpiry(account.pointsExpiry.month, account.pointsExpiry.year)
       : '';
-  const parsedSyncTime = isConnectedAirIndia
+  const parsedSyncTime = isConnectedPartner
     ? parseSyncTimestamp(account.lastSyncedAt ?? account.updatedAt)
     : null;
   const updatedLabel = parsedSyncTime ? formatDisplayDate(parsedSyncTime.isoDate) : null;
-  const tierBadge = isConnectedAirIndia
+  const tierBadge = isConnectedPartner
     ? resolvePartnerTierBadge(account.providerId, account.membershipTier, resolvedTheme)
     : null;
   const providerSyncStatus =
@@ -419,11 +437,11 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             <Text style={styles.backText}>Back</Text>
           </Pressable>
 
-          {canSyncAirIndia ? (
+          {activeSyncUser ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Sync now"
-              onPress={() => setPilotUserId(canSyncAirIndia.id)}
+              onPress={() => setPilotUserId(activeSyncUser.id)}
               style={({ pressed }) => [styles.headerSyncBtn, pressed && { opacity: 0.78 }]}
             >
               <RefreshIcon color="#FFFFFF" size={14} />
@@ -541,7 +559,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
 
           <View style={styles.sheetBody}>
 
-        {isConnectedAirIndia && (
+        {isConnectedPartner && (
           <>
             {/* Points Expiry (Month & Year) */}
             <View
@@ -594,8 +612,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       No expiry details available
                     </Text>
                     <Text style={[styles.unknownSub, { color: palette.dim }]}>
-                      Air India’s Points page didn’t show an expiring points amount and month/year
-                      during your last sync.
+                      {isConnectedIndiGo
+                        ? 'IndiGo did not provide expiry details during your last sync.'
+                        : 'Air India’s Points page didn’t show an expiring points amount and month/year during your last sync.'}
                     </Text>
                   </View>
                 </View>
@@ -616,7 +635,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       Membership tier
                     </Text>
                     <Text style={[styles.detailSub, { color: palette.dim }]}>
-                      Current Maharaja Club tier
+                      {isConnectedIndiGo ? 'Current IndiGo BluChip tier' : 'Current Maharaja Club tier'}
                     </Text>
                   </View>
                   <TierBadge providerId={account.providerId} tier={account.membershipTier} size="md" />
@@ -640,8 +659,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                         Tier unavailable
                       </Text>
                       <Text style={[styles.unknownSub, { color: palette.dim }]}>
-                        Air India didn’t display an explicit current tier on Account Summary or Tier
-                        Status during your last sync.
+                        {isConnectedIndiGo
+                          ? 'IndiGo did not provide a current tier during your last sync.'
+                          : 'Air India didn’t display an explicit current tier on Account Summary or Tier Status during your last sync.'}
                       </Text>
                     </View>
                   </View>
@@ -895,7 +915,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
         </View>
 
         {/* Expiry Batches */}
-        {(!isConnectedAirIndia || batches.length > 0) && (
+        {(!isConnectedPartner || batches.length > 0) && (
         <View
           style={[
             styles.panel,

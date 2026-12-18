@@ -74,9 +74,13 @@ export interface SanitizedUserStateResult {
   ownerMismatch: boolean;
 }
 
-function isLinkedAirIndiaAccount(account: RewardAccount): boolean {
-  return account.source === 'synced' && account.providerId === 'air-india' &&
-    typeof account.syncMemberKey === 'string' && /^[a-f0-9]{64}$/.test(account.syncMemberKey);
+function isLinkedSyncedAccount(account: RewardAccount): boolean {
+  return (
+    account.source === 'synced' &&
+    (account.providerId === 'air-india' || account.providerId === 'indigo') &&
+    typeof account.syncMemberKey === 'string' &&
+    /^[a-f0-9]{64}$/.test(account.syncMemberKey)
+  );
 }
 
 function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
@@ -137,7 +141,7 @@ export function sanitizeUserWalletState(
                 typeof acc.balance === 'number' &&
                 Number.isFinite(acc.balance) &&
                 typeof acc.unit === 'string' &&
-                (acc.source === 'manual' || isLinkedAirIndiaAccount(acc))
+                (acc.source === 'manual' || isLinkedSyncedAccount(acc))
             )
         )
         .map(sanitizePersistedAccount)
@@ -246,7 +250,7 @@ export async function saveUserWalletStateWithStore(
     version: 2,
     ownerUserId: normalizedUserId,
     personalAccounts: state.personalAccounts
-      .filter((acc) => acc.source === 'manual' || isLinkedAirIndiaAccount(acc))
+      .filter((acc) => acc.source === 'manual' || isLinkedSyncedAccount(acc))
       .map(sanitizePersistedAccount),
   };
 

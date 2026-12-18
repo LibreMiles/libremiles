@@ -9,7 +9,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "tsc --ignoreConfig --ignoreDeprecations 6.0 --types node --outDir .expo/test-dist --module commonjs --moduleResolution node --esModuleInterop --target es2022 --skipLibCheck --strict src/__tests__/walletLogic.test.ts src/__tests__/googleAuth.test.ts && node --test .expo/test-dist/__tests__/walletLogic.test.js .expo/test-dist/__tests__/googleAuth.test.js"
+    "test": "tsc --ignoreConfig --ignoreDeprecations 6.0 --types node --outDir .expo/test-dist --module commonjs --moduleResolution node --esModuleInterop --target es2022 --skipLibCheck --strict src/__tests__/walletLogic.test.ts src/__tests__/googleAuth.test.ts src/__tests__/indigo.test.ts && node --test .expo/test-dist/__tests__/walletLogic.test.js .expo/test-dist/__tests__/googleAuth.test.js .expo/test-dist/__tests__/indigo.test.js"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.3",

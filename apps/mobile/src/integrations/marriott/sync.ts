@@ -93,7 +93,7 @@ export interface ApplyMarriottSyncOptions {
 export function applyMarriottSync(
   state: PersistedWalletState,
   memberKey: string,
-  summary: Pick<MarriottSummary, 'balance' | 'tier' | 'pointsExpiry'>,
+  summary: Pick<MarriottSummary, 'balance' | 'tier' | 'pointsExpiry'> & { memberId?: string },
   accountId?: string,
   syncedAt = new Date().toISOString(),
   options?: ApplyMarriottSyncOptions
@@ -153,6 +153,10 @@ export function applyMarriottSync(
     updatedAt,
     lastSyncedAt,
     syncMemberKey: memberKey,
+    membershipId:
+      typeof summary.memberId === 'string' && MEMBER_ID_RE.test(summary.memberId.trim())
+        ? summary.memberId.trim()
+        : linked?.membershipId,
     membershipTier: normalizedTier ?? linked?.membershipTier,
     history,
     historyEntries,

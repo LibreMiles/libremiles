@@ -344,7 +344,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
-    const update = applyAirIndiaSync(snapshot.state, key, summary, accountId, undefined, options);
+    const update = applyAirIndiaSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
     if (!update) return 'This Air India account doesn’t match the linked account. Close and sign in with the linked account.';
     const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
     if (!commit.ok) return commit.error;
@@ -372,7 +372,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
-    const update = applyIndiGoSync(snapshot.state, key, summary, accountId, undefined, options);
+    const update = applyIndiGoSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
     if (!update) return 'This IndiGo account doesn’t match the linked account. Close and sign in with the linked account.';
     const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
     if (!commit.ok) return commit.error;
@@ -400,7 +400,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
-    const update = applyAccorSync(snapshot.state, key, summary, accountId, undefined, options);
+    const update = applyAccorSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
     if (!update) return 'This ALL Accor account doesn’t match the linked account. Close and sign in with the linked account.';
     const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
     if (!commit.ok) return commit.error;
@@ -431,7 +431,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
-    const update = applyMarriottSync(snapshot.state, key, summary, accountId, undefined, options);
+    const update = applyMarriottSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
     if (!update) {
       return 'This Marriott Bonvoy account doesn’t match the linked account. Close and sign in with the linked account.';
     }

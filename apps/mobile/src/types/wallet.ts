@@ -60,6 +60,7 @@ export interface RewardAccount {
   pointsExpiry?: PointsExpiryMonthYear;
   source: 'manual' | 'demo' | 'synced';
   syncMemberKey?: string;
+  membershipId?: string;
   membershipTier?: string;
   syncStatus: SyncStatus;
   statusText: string;

@@ -92,6 +92,10 @@ function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
     return historyEntries ? { ...acc, historyEntries } : { ...acc, historyEntries: undefined };
   }
   const pointsExpiry = sanitizePointsExpiry(acc.pointsExpiry);
+  const membershipId =
+    typeof acc.membershipId === 'string' && /^[A-Za-z0-9 -]{4,32}$/.test(acc.membershipId.trim())
+      ? acc.membershipId.trim()
+      : undefined;
   const membershipTier =
     typeof acc.membershipTier === 'string' && acc.membershipTier.trim().length > 0
       ? acc.membershipTier.trim()
@@ -102,6 +106,7 @@ function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
     expiryDate: null,
     expiryConfirmed: false,
     pointsExpiry,
+    membershipId,
     membershipTier,
     lastSyncedAt,
     historyEntries,

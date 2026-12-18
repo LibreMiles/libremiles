@@ -75,7 +75,7 @@ export interface ApplyAirIndiaSyncOptions {
 export function applyAirIndiaSync(
   state: PersistedWalletState,
   memberKey: string,
-  summary: Pick<AirIndiaSummary, 'balance' | 'tier' | 'pointsExpiry'>,
+  summary: Pick<AirIndiaSummary, 'balance' | 'tier' | 'pointsExpiry'> & { memberId?: string },
   accountId?: string,
   syncedAt = new Date().toISOString(),
   options?: ApplyAirIndiaSyncOptions
@@ -127,6 +127,10 @@ export function applyAirIndiaSync(
     updatedAt,
     lastSyncedAt,
     syncMemberKey: memberKey,
+    membershipId:
+      typeof summary.memberId === 'string' && /^\d{9}$/.test(summary.memberId.trim())
+        ? summary.memberId.trim()
+        : linked?.membershipId,
     membershipTier: summary.tier ?? linked?.membershipTier,
     history,
     historyEntries,

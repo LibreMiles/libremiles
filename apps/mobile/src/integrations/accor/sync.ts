@@ -71,7 +71,7 @@ export interface ApplyAccorSyncOptions {
 export function applyAccorSync(
   state: PersistedWalletState,
   memberKey: string,
-  summary: Pick<AccorSummary, 'balance' | 'tier' | 'pointsExpiry'>,
+  summary: Pick<AccorSummary, 'balance' | 'tier' | 'pointsExpiry'> & { memberId?: string },
   accountId?: string,
   syncedAt = new Date().toISOString(),
   options?: ApplyAccorSyncOptions
@@ -131,6 +131,10 @@ export function applyAccorSync(
     updatedAt,
     lastSyncedAt,
     syncMemberKey: memberKey,
+    membershipId:
+      typeof summary.memberId === 'string' && MEMBER_ID_RE.test(summary.memberId.trim())
+        ? summary.memberId.trim()
+        : linked?.membershipId,
     membershipTier: normalizedTier ?? linked?.membershipTier,
     history,
     historyEntries,

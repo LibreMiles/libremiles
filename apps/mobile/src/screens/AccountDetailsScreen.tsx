@@ -749,6 +749,61 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                 </>
               )}
             </View>
+            {/* Membership ID */}
+            <View
+              style={[
+                styles.panel,
+                { backgroundColor: palette.surface, borderColor: palette.border },
+              ]}
+            >
+              {account.membershipId ? (
+                <View style={styles.tierSingleRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
+                      Membership ID
+                    </Text>
+                    <Text style={[styles.detailSub, { color: palette.dim }]}>
+                      {isConnectedMarriott
+                        ? 'Marriott Bonvoy member number'
+                        : isConnectedIndiGo
+                          ? 'IndiGo BluChip ID'
+                          : isConnectedAccor
+                            ? 'ALL Accor member number'
+                            : 'Maharaja Club member number'}
+                    </Text>
+                  </View>
+                  <Text
+                    selectable={!settings.hideBalances}
+                    style={[
+                      styles.panelTitle,
+                      {
+                        color: palette.ink,
+                        fontVariant: ['tabular-nums'],
+                        letterSpacing: settings.hideBalances ? 1 : 0.4,
+                      },
+                    ]}
+                  >
+                    {settings.hideBalances
+                      ? `•••••${account.membershipId.slice(-4)}`
+                      : account.membershipId}
+                  </Text>
+                </View>
+              ) : (
+                <>
+                  <View style={styles.detailCardHeader}>
+                    <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
+                      Membership ID
+                    </Text>
+                    <View style={[styles.statusPill, { backgroundColor: palette.surfaceSoft }]}>
+                      <Text style={[styles.statusPillText, { color: palette.dim }]}>Unavailable</Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.unknownSub, { color: palette.dim }]}>
+                    Sync this account again to save your membership ID on this device.
+                  </Text>
+                </>
+              )}
+            </View>
           </>
         )}
 

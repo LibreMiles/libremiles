@@ -63,7 +63,7 @@ export interface ApplyIndiGoSyncOptions {
 export function applyIndiGoSync(
   state: PersistedWalletState,
   memberKey: string,
-  summary: Pick<IndiGoSummary, 'balance' | 'tier' | 'pointsExpiry'>,
+  summary: Pick<IndiGoSummary, 'balance' | 'tier' | 'pointsExpiry'> & { memberId?: string },
   accountId?: string,
   syncedAt = new Date().toISOString(),
   options?: ApplyIndiGoSyncOptions
@@ -123,6 +123,10 @@ export function applyIndiGoSync(
     updatedAt,
     lastSyncedAt,
     syncMemberKey: memberKey,
+    membershipId:
+      typeof summary.memberId === 'string' && MEMBER_ID_RE.test(summary.memberId.trim())
+        ? summary.memberId.trim()
+        : linked?.membershipId,
     membershipTier: normalizedTier ?? linked?.membershipTier,
     history,
     historyEntries,

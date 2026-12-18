@@ -23,7 +23,6 @@ interface RouteMapHeroProps {
   showAdd?: boolean;
   onAddPress?: () => void;
   onModePress?: () => void;
-  badgeLabel?: string;
 }
 
 export function RouteMapHero({
@@ -31,13 +30,11 @@ export function RouteMapHero({
   showAdd = false,
   onAddPress,
   onModePress,
-  badgeLabel,
 }: RouteMapHeroProps) {
   const { palette, isGuestMode } = useWallet();
   const modeLabel = isGuestMode ? 'GUEST DEMO' : 'PERSONAL';
   const modeAccessibilityLabel = isGuestMode ? 'Guest demo preview' : 'Personal wallet profile';
   const canShowAdd = showAdd && !isGuestMode && Boolean(onAddPress);
-  const resolvedBadgeLabel = badgeLabel ?? (isGuestMode ? 'Sample route' : 'Personal wallet');
 
   return (
     <View
@@ -45,7 +42,7 @@ export function RouteMapHero({
         styles.cover,
         {
           backgroundColor: palette.ocean,
-          height: 274 + topInset,
+          height: 300 + topInset,
           paddingTop: topInset,
         },
       ]}
@@ -192,15 +189,6 @@ export function RouteMapHero({
           style={styles.topFeather}
         />
       </View>
-
-      {/* Bottom-left route or personal greeting badge */}
-      <View style={styles.routeBadgeWrap} pointerEvents="none">
-        <View style={styles.routeBadge}>
-          <Text style={styles.routeBadgeText} numberOfLines={1}>
-            {resolvedBadgeLabel}
-          </Text>
-        </View>
-      </View>
     </View>
   );
 }
@@ -276,25 +264,5 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.18)',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  routeBadgeWrap: {
-    paddingHorizontal: 18,
-    paddingBottom: 34,
-    alignItems: 'flex-start',
-    zIndex: 2,
-  },
-  routeBadge: {
-    maxWidth: '65%',
-    backgroundColor: 'rgba(5, 28, 50, 0.78)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  routeBadgeText: {
-    color: '#F1F7FF',
-    fontSize: 11,
-    fontFamily: FONT_FAMILY.medium,
-    fontWeight: '600',
-    letterSpacing: 0.3,
   },
 });

@@ -4,8 +4,12 @@ export const DEMO_REFERENCE_TODAY = '2026-12-17';
 
 export const DEMO_PORTFOLIO_ESTIMATE = {
   formattedValue: '₹1,42,800',
+  deltaValue: '+₹46,880',
   deltaPercent: '48.8%',
   periodLabel: 'in 6 months',
+  lowValue: '₹95,920',
+  highValue: '₹1,42,800',
+  history: [95920, 104200, 113800, 122600, 133100, 142800],
   note: 'Illustrative demo valuation across the 6 sample accounts. Real personal accounts keep balances strictly in their own program units unless a defined conversion method exists.',
 };
 

@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND_HEADER_ICON, WING_HERO_IMAGE } from '../data/assets';
 import { DEMO_PORTFOLIO_ESTIMATE } from '../data/fixtures';
 import { ExpirySummaryRow } from '../components/ExpirySummaryRow';
+import { PortfolioOverviewCard } from '../components/PortfolioOverviewCard';
 import {
   BadgeCheckIcon,
   CheckCircleIcon,
@@ -91,26 +92,37 @@ export function WalletScreen() {
 
   const unitSummaries = useMemo(() => summarizeByUnit(accounts), [accounts]);
 
+  const [containerHeight, setContainerHeight] = useState(0);
+  const [overviewHeight, setOverviewHeight] = useState(208);
+  const [sheetDetent, setSheetDetent] = useState<'overview' | 'expanded'>('overview');
+
   const expandedTop = insets.top + 58;
-  const defaultTop = insets.top + 252;
-  const sheetTopAnim = useRef(new Animated.Value(defaultTop)).current;
-  const sheetTopRef = useRef(defaultTop);
-  const dragStartTopRef = useRef(defaultTop);
-  const isExpandedRef = useRef(false);
-  const boundsRef = useRef({ expandedTop, defaultTop });
-  boundsRef.current = { expandedTop, defaultTop };
+  const overviewCardTop = insets.top + 64;
+  const rawOverviewTop = overviewCardTop + overviewHeight + 10;
+  const overviewTop =
+    containerHeight > 0
+      ? Math.min(rawOverviewTop, Math.max(expandedTop + 180, containerHeight - 150))
+      : rawOverviewTop;
+
+  const sheetTopAnim = useRef(new Animated.Value(overviewTop)).current;
+  const sheetTopRef = useRef(overviewTop);
+  const dragStartTopRef = useRef(overviewTop);
+  const detentRef = useRef<'overview' | 'expanded'>('overview');
+  const boundsRef = useRef({ expandedTop, overviewTop });
+  boundsRef.current = { expandedTop, overviewTop };
 
   useEffect(() => {
-    const target = isExpandedRef.current ? expandedTop : defaultTop;
+    const target = detentRef.current === 'expanded' ? expandedTop : overviewTop;
     sheetTopRef.current = target;
     sheetTopAnim.setValue(target);
-  }, [defaultTop, expandedTop, sheetTopAnim]);
+  }, [expandedTop, overviewTop, sheetTopAnim]);
 
   const snapSheetTo = useCallback(
-    (expanded: boolean) => {
-      isExpandedRef.current = expanded;
-      const { expandedTop: exp, defaultTop: def } = boundsRef.current;
-      const target = expanded ? exp : def;
+    (detent: 'overview' | 'expanded') => {
+      detentRef.current = detent;
+      setSheetDetent(detent);
+      const { expandedTop: exp, overviewTop: ov } = boundsRef.current;
+      const target = detent === 'expanded' ? exp : ov;
       sheetTopRef.current = target;
       Animated.spring(sheetTopAnim, {
         toValue: target,
@@ -134,33 +146,55 @@ export function WalletScreen() {
         });
       },
       onPanResponderMove: (_, gesture) => {
-        const { expandedTop: exp, defaultTop: def } = boundsRef.current;
-        const next = Math.max(exp - 16, Math.min(def + 28, dragStartTopRef.current + gesture.dy));
+        const { expandedTop: exp, overviewTop: ov } = boundsRef.current;
+        const next = Math.max(exp - 16, Math.min(ov + 28, dragStartTopRef.current + gesture.dy));
         sheetTopRef.current = next;
         sheetTopAnim.setValue(next);
       },
       onPanResponderRelease: (_, gesture) => {
+        const { expandedTop: exp, overviewTop: ov } = boundsRef.current;
         if (Math.abs(gesture.dy) < 6 && Math.abs(gesture.vy) < 0.15) {
-          snapSheetTo(!isExpandedRef.current);
+          snapSheetTo(detentRef.current === 'overview' ? 'expanded' : 'overview');
           return;
         }
         if (gesture.vy < -0.35) {
-          snapSheetTo(true);
+          snapSheetTo('expanded');
           return;
         }
         if (gesture.vy > 0.35) {
-          snapSheetTo(false);
+          snapSheetTo('overview');
           return;
         }
-        const { expandedTop: exp, defaultTop: def } = boundsRef.current;
-        snapSheetTo(sheetTopRef.current < (exp + def) / 2);
+        snapSheetTo(sheetTopRef.current < (exp + ov) / 2 ? 'expanded' : 'overview');
       },
       onPanResponderTerminate: () => {
-        const { expandedTop: exp, defaultTop: def } = boundsRef.current;
-        snapSheetTo(sheetTopRef.current < (exp + def) / 2);
+        const { expandedTop: exp, overviewTop: ov } = boundsRef.current;
+        snapSheetTo(sheetTopRef.current < (exp + ov) / 2 ? 'expanded' : 'overview');
       },
     })
   ).current;
+
+  const animRangeEnd = Math.max(expandedTop + 1, overviewTop);
+  const overviewOpacity = sheetTopAnim.interpolate({
+    inputRange: [expandedTop, expandedTop + (animRangeEnd - expandedTop) * 0.45, animRangeEnd],
+    outputRange: [0, 0.4, 1],
+    extrapolate: 'clamp',
+  });
+  const overviewTranslateY = sheetTopAnim.interpolate({
+    inputRange: [expandedTop, animRangeEnd],
+    outputRange: [18, 0],
+    extrapolate: 'clamp',
+  });
+  const amountOpacity = sheetTopAnim.interpolate({
+    inputRange: [expandedTop, expandedTop + (animRangeEnd - expandedTop) * 0.55],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+  const amountMaxHeight = sheetTopAnim.interpolate({
+    inputRange: [expandedTop, animRangeEnd],
+    outputRange: [200, 0],
+    extrapolate: 'clamp',
+  });
 
   if (isFirstRunEmpty) {
     return (
@@ -233,14 +267,43 @@ export function WalletScreen() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: palette.ocean }]}>
+    <View
+      style={[styles.container, { backgroundColor: palette.ocean }]}
+      onLayout={(e) => setContainerHeight(e.nativeEvent.layout.height)}
+    >
       <RouteMapHero
         topInset={insets.top}
         showAdd={!isGuestMode}
         onAddPress={() => setModal({ type: 'add' })}
         onModePress={() => setActiveTab('profile')}
-        badgeLabel={isGuestMode ? 'Sample route' : greeting}
       />
+
+      {/* Portfolio Overview Card (shown in default overview state, covered when sheet is pulled up) */}
+      <Animated.View
+        pointerEvents={sheetDetent === 'overview' ? 'auto' : 'none'}
+        onLayout={(e) => {
+          const h = e.nativeEvent.layout.height;
+          if (h > 100 && Math.abs(h - overviewHeight) > 1) {
+            setOverviewHeight(h);
+          }
+        }}
+        style={[
+          styles.overviewWrap,
+          {
+            top: overviewCardTop,
+            opacity: overviewOpacity,
+            transform: [{ translateY: overviewTranslateY }],
+          },
+        ]}
+      >
+        <PortfolioOverviewCard
+          isGuestMode={isGuestMode}
+          accounts={accounts}
+          unitSummaries={unitSummaries}
+          hideBalances={settings.hideBalances}
+          onInfoPress={() => setShowEstimateNote((v) => !v)}
+        />
+      </Animated.View>
 
       <Animated.View style={[styles.sheet, { backgroundColor: palette.bg, top: sheetTopAnim }]}>
         <View
@@ -290,7 +353,15 @@ export function WalletScreen() {
           </View>
         )}
 
-        {/* Portfolio Summary Header */}
+        {/* Portfolio Summary Header (collapses smoothly when overview card is pulled down) */}
+        <Animated.View
+          style={{
+            opacity: amountOpacity,
+            maxHeight: amountMaxHeight,
+            overflow: 'hidden',
+          }}
+          pointerEvents={sheetDetent === 'overview' ? 'none' : 'auto'}
+        >
         <View style={styles.amountSection}>
           {isGuestMode ? (
             <>
@@ -400,6 +471,23 @@ export function WalletScreen() {
             </>
           )}
         </View>
+        </Animated.View>
+
+        {showEstimateNote && sheetDetent === 'overview' && (
+          <View
+            style={[
+              styles.infoBanner,
+              styles.revealedInfoBanner,
+              { backgroundColor: palette.surface, borderColor: palette.rule },
+            ]}
+          >
+            <Text style={[styles.infoBannerText, { color: palette.dim }]}>
+              {isGuestMode
+                ? DEMO_PORTFOLIO_ESTIMATE.note
+                : 'Balances are grouped strictly in their own program units so unrelated miles and points are never combined into a single total.'}
+            </Text>
+          </View>
+        )}
 
         {/* Next Expiry Card */}
         <Pressable
@@ -647,6 +735,16 @@ const styles = StyleSheet.create({
   },
   sheetScroll: {
     flex: 1,
+  },
+  overviewWrap: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    zIndex: 2,
+  },
+  revealedInfoBanner: {
+    marginTop: 0,
+    marginBottom: 10,
   },
   grabberWrap: {
     alignItems: 'center',

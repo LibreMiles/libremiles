@@ -47,6 +47,14 @@ import {
   krisflyerBrowserPilotEnabled,
 } from '../loyalty-accounts/singapore-airlines/KrisFlyerBrowserPilot';
 import {
+  QatarBrowserPilot,
+  qatarBrowserPilotEnabled,
+} from '../loyalty-accounts/qatar-airways/QatarBrowserPilot';
+import {
+  VirginAtlanticBrowserPilot,
+  virginAtlanticBrowserPilotEnabled,
+} from '../loyalty-accounts/virgin-atlantic/VirginAtlanticBrowserPilot';
+import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
 } from '../loyalty-accounts/registry';
@@ -71,7 +79,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
   const [selectedPreview, setSelectedPreview] = useState<ProviderCatalogEntry | null>(null);
   const [browserBusy, setBrowserBusy] = useState(false);
   const [pilotSession, setPilotSession] = useState<{
-    providerId: 'air-india' | 'indigo' | 'accor' | 'marriott' | 'singapore-airlines';
+    providerId: 'air-india' | 'indigo' | 'accor' | 'marriott' | 'singapore-airlines' | 'qatar-airways' | 'virgin-atlantic';
     userId: string;
   } | null>(null);
   const [browserNotice, setBrowserNotice] = useState<{
@@ -125,7 +133,9 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
         (indigoBrowserPilotEnabled && p.id === 'indigo') ||
         (accorBrowserPilotEnabled && p.id === 'accor') ||
         (marriottBrowserPilotEnabled && p.id === 'marriott') ||
-        (krisflyerBrowserPilotEnabled && p.id === 'singapore-airlines')
+        (krisflyerBrowserPilotEnabled && p.id === 'singapore-airlines') ||
+        (qatarBrowserPilotEnabled && p.id === 'qatar-airways') ||
+        (virginAtlanticBrowserPilotEnabled && p.id === 'virgin-atlantic')
       ) {
         return 1;
       }
@@ -194,6 +204,30 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
         />
       );
     }
+    if (pilotSession.providerId === 'qatar-airways') {
+      return (
+        <QatarBrowserPilot
+          ownerId={pilotSession.userId}
+          onClose={() => setPilotSession(null)}
+          onSynced={() => {
+            setActiveTab('wallet');
+            onClose();
+          }}
+        />
+      );
+    }
+    if (pilotSession.providerId === 'virgin-atlantic') {
+      return (
+        <VirginAtlanticBrowserPilot
+          ownerId={pilotSession.userId}
+          onClose={() => setPilotSession(null)}
+          onSynced={() => {
+            setActiveTab('wallet');
+            onClose();
+          }}
+        />
+      );
+    }
     return (
       <AirIndiaBrowserPilot
         ownerId={pilotSession.userId}
@@ -221,6 +255,10 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
   const showMarriottConnect = marriottBrowserPilotEnabled && selectedPreview?.id === 'marriott' && authUser;
   const showKrisFlyerConnect =
     krisflyerBrowserPilotEnabled && selectedPreview?.id === 'singapore-airlines' && authUser;
+  const showQatarConnect =
+    qatarBrowserPilotEnabled && selectedPreview?.id === 'qatar-airways' && authUser;
+  const showVirginAtlanticConnect =
+    virginAtlanticBrowserPilotEnabled && selectedPreview?.id === 'virgin-atlantic' && authUser;
 
   const handleSelectProvider = (provider: ProviderCatalogEntry) => {
     setSelectedPreview(provider);
@@ -454,6 +492,26 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
                   Connect KrisFlyer
                 </Text>
               </Pressable>
+            ) : showQatarConnect ? (
+              <Pressable
+                onPress={() => setPilotSession({ providerId: 'qatar-airways', userId: showQatarConnect.id })}
+                accessibilityRole="button"
+                style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
+              >
+                <Text style={[styles.primaryBtnText, { color: palette.accentButtonText }]}>
+                  Connect Privilege Club
+                </Text>
+              </Pressable>
+            ) : showVirginAtlanticConnect ? (
+              <Pressable
+                onPress={() => setPilotSession({ providerId: 'virgin-atlantic', userId: showVirginAtlanticConnect.id })}
+                accessibilityRole="button"
+                style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
+              >
+                <Text style={[styles.primaryBtnText, { color: palette.accentButtonText }]}>
+                  Connect Flying Club
+                </Text>
+              </Pressable>
             ) : selectedIntegration ? (
               <Pressable
                 onPress={() => {
@@ -654,7 +712,9 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
                 (indigoBrowserPilotEnabled && provider.id === 'indigo') ||
                 (accorBrowserPilotEnabled && provider.id === 'accor') ||
                 (marriottBrowserPilotEnabled && provider.id === 'marriott') ||
-                (krisflyerBrowserPilotEnabled && provider.id === 'singapore-airlines');
+                (krisflyerBrowserPilotEnabled && provider.id === 'singapore-airlines') ||
+                (qatarBrowserPilotEnabled && provider.id === 'qatar-airways') ||
+                (virginAtlanticBrowserPilotEnabled && provider.id === 'virgin-atlantic');
               const syncedAccount = personalAccounts.find(
                 (entry) => entry.providerId === provider.id && entry.source === 'synced'
               );

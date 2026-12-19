@@ -908,7 +908,9 @@ test('Air India integration adapter, registry, portal launcher, and multi-accoun
       catalogEntry.id === 'indigo' ||
       catalogEntry.id === 'accor' ||
       catalogEntry.id === 'marriott' ||
-      catalogEntry.id === 'singapore-airlines'
+      catalogEntry.id === 'singapore-airlines' ||
+      catalogEntry.id === 'qatar-airways' ||
+      catalogEntry.id === 'virgin-atlantic'
     ) {
       assert.ok(getPartnerIntegration(catalogEntry.id));
     } else {
@@ -1330,6 +1332,22 @@ test('inferProviderAndCategory resolves known providers and custom fallback', ()
   assert.deepEqual(inferProviderAndCategory('Marriott Bonvoy'), {
     providerId: 'marriott',
     category: 'hotel',
+  });
+  assert.deepEqual(inferProviderAndCategory('Qatar Privilege Club'), {
+    providerId: 'qatar-airways',
+    category: 'airline',
+  });
+  assert.deepEqual(inferProviderAndCategory('Virgin Atlantic Flying Club'), {
+    providerId: 'virgin-atlantic',
+    category: 'airline',
+  });
+  assert.deepEqual(inferProviderAndCategory('Avios'), {
+    providerId: 'custom',
+    category: 'other',
+  });
+  assert.deepEqual(inferProviderAndCategory('Virgin'), {
+    providerId: 'custom',
+    category: 'other',
   });
   assert.deepEqual(inferProviderAndCategory('Local Coffee Club'), {
     providerId: 'custom',

@@ -62,5 +62,7 @@ Provider icons in [providers](providers/) are snapshots of website favicons retr
 | American Express | www.americanexpress.com |
 | Accor | all.accor.com |
 | Emirates | www.emirates.com |
+| Qatar Airways | www.qatarairways.com |
+| Virgin Atlantic | www.virginatlantic.com |
 
 Map outlines use [Natural Earth](https://www.naturalearthdata.com/). The HTML exports using Lucide icons include the icon license.

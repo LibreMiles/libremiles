@@ -168,7 +168,9 @@ export function readPartnerPilotSignal(data: string): PartnerHandoffSignal | nul
     data === 'air-india-verification' ||
     data === 'accor-verification' ||
     data === 'marriott-verification' ||
-    data === 'krisflyer-verification'
+    data === 'krisflyer-verification' ||
+    data === 'qatar-verification' ||
+    data === 'virgin-atlantic-verification'
   ) {
     return 'verification';
   }
@@ -176,7 +178,9 @@ export function readPartnerPilotSignal(data: string): PartnerHandoffSignal | nul
     data === 'indigo-signed-in' ||
     data === 'accor-signed-in' ||
     data === 'marriott-signed-in' ||
-    data === 'krisflyer-signed-in'
+    data === 'krisflyer-signed-in' ||
+    data === 'qatar-signed-in' ||
+    data === 'virgin-atlantic-signed-in'
   ) {
     return 'signed-in';
   }
@@ -185,7 +189,9 @@ export function readPartnerPilotSignal(data: string): PartnerHandoffSignal | nul
     data === 'air-india-checking' ||
     data === 'accor-checking' ||
     data === 'marriott-checking' ||
-    data === 'krisflyer-checking'
+    data === 'krisflyer-checking' ||
+    data === 'qatar-checking' ||
+    data === 'virgin-atlantic-checking'
   ) {
     return 'checking';
   }
@@ -193,7 +199,9 @@ export function readPartnerPilotSignal(data: string): PartnerHandoffSignal | nul
     data === 'indigo-summary-unavailable' ||
     data === 'accor-summary-unavailable' ||
     data === 'marriott-summary-unavailable' ||
-    data === 'krisflyer-summary-unavailable'
+    data === 'krisflyer-summary-unavailable' ||
+    data === 'qatar-summary-unavailable' ||
+    data === 'virgin-atlantic-summary-unavailable'
   ) {
     return 'unavailable';
   }
@@ -205,7 +213,9 @@ export function readPartnerPilotSignal(data: string): PartnerHandoffSignal | nul
       value?.type === 'air-india-summary' ||
       value?.type === 'accor-summary' ||
       value?.type === 'marriott-summary' ||
-      value?.type === 'krisflyer-summary'
+      value?.type === 'krisflyer-summary' ||
+      value?.type === 'qatar-summary' ||
+      value?.type === 'virgin-atlantic-summary'
     ) {
       return 'summary';
     }

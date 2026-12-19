@@ -309,6 +309,8 @@ const VALID_PROVIDERS = new Set<ProviderId>([
   'indigo',
   'marriott',
   'singapore-airlines',
+  'qatar-airways',
+  'virgin-atlantic',
   'hdfc',
   'axis',
   'accor',
@@ -752,6 +754,8 @@ const SYNCED_PARTNER_PROVIDERS = new Set<ProviderId>([
   'accor',
   'marriott',
   'singapore-airlines',
+  'qatar-airways',
+  'virgin-atlantic',
 ]);
 
 function partnerAccountTimestamp(account: RewardAccount): string {

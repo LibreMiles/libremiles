@@ -1,6 +1,6 @@
 # LibreMiles Mobile Partner Integrations
 
-Each supported partner adapter lives under `apps/mobile/src/loyalty-accounts/<partner-id>/` using the canonical `ProviderId` from `src/types/wallet.ts` (currently `air-india`, `indigo`, `accor`, `marriott`, and `singapore-airlines`). Catalog-only programs stay in `src/data/providers.ts` without placeholder adapter folders.
+Each supported partner adapter lives under `apps/mobile/src/loyalty-accounts/<partner-id>/` using the canonical `ProviderId` from `src/types/wallet.ts` (currently `air-india`, `indigo`, `accor`, `marriott`, `singapore-airlines`, `qatar-airways`, and `virgin-atlantic`). Catalog-only programs stay in `src/data/providers.ts` without placeholder adapter folders.
 
 ## Layout
 
@@ -15,6 +15,8 @@ Each supported partner adapter lives under `apps/mobile/src/loyalty-accounts/<pa
 - `accor/` — ALL - Accor Live Limitless adapter (`all.accor.com`), tier badges (Classic through Limitless), sync rules, read-only observer script, and browser pilot. Summary extraction stays on `https://all.accor.com` account routes. `https://login.accor.com` is sign-in navigation only.
 - `marriott/` — Marriott Bonvoy adapter (`www.marriott.com`), tier badges (Member through Ambassador Elite), sync rules, read-only observer script, and browser pilot. Summary extraction stays on `https://www.marriott.com` loyalty account routes. `https://www.marriott.com/sign-in.mi` is sign-in navigation only.
 - `singapore-airlines/` — Singapore Airlines KrisFlyer adapter (`www.singaporeair.com`), tier badges (KrisFlyer through Solitaire PPS Club), sync rules, read-only observer script, and browser pilot. Summary extraction stays on `https://www.singaporeair.com` KrisFlyer account routes. Login and sign-in paths are sign-in navigation only.
+- `qatar-airways/` — Qatar Airways Privilege Club adapter (`www.qatarairways.com`), tier badges (Burgundy through Platinum), sync rules, read-only observer script, and browser pilot. Summary extraction stays on `https://www.qatarairways.com` post-login dashboard routes. `login.mobile.html` is sign-in navigation only.
+- `virgin-atlantic/` — Virgin Atlantic Flying Club adapter (`www.virginatlantic.com`), tier badges (Red, Silver, Gold), sync rules, read-only observer script, and browser pilot. Summary extraction stays on `https://www.virginatlantic.com` Flying Club account overview routes. `https://identity.virginatlantic.com` is sign-in navigation only.
 
 ## Adapter Responsibilities (Active vs. Future)
 

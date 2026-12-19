@@ -41,6 +41,14 @@ export const PARTNER_INR_VALUATIONS: Record<Exclude<ProviderId, 'custom'>, Partn
     inrPerUnit: 1.1,
     basis: 'Skywards baseline after typical surcharges',
   },
+  'qatar-airways': {
+    inrPerUnit: 1.3,
+    basis: 'Avios award baseline (₹1.00–₹1.80/Avios)',
+  },
+  'virgin-atlantic': {
+    inrPerUnit: 1.2,
+    basis: 'Virgin Points award baseline (₹0.90–₹1.60/pt)',
+  },
   accor: {
     inrPerUnit: 2.0,
     basis: 'ALL hotel bill reference rate (₹2.00/pt)',

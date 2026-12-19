@@ -15,6 +15,8 @@ export const PROVIDER_ICONS: Record<Exclude<ProviderId, 'custom'>, ImageSourcePr
   accor: require('../../assets/providers/accor.png') as ImageSourcePropType,
   amex: require('../../assets/providers/amex.png') as ImageSourcePropType,
   emirates: require('../../assets/providers/emirates.png') as ImageSourcePropType,
+  'qatar-airways': require('../../assets/providers/qatar-airways.png') as ImageSourcePropType,
+  'virgin-atlantic': require('../../assets/providers/virgin-atlantic.png') as ImageSourcePropType,
 };
 
 export const PROVIDER_MARK_PADDED: Partial<Record<ProviderId, boolean>> = {
@@ -23,4 +25,5 @@ export const PROVIDER_MARK_PADDED: Partial<Record<ProviderId, boolean>> = {
   axis: true,
   accor: true,
   amex: true,
+  'qatar-airways': true,
 };

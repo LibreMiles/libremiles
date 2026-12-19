@@ -9,6 +9,8 @@ enum PartnerWebsiteData {
     "accor": "accor.com",
     "marriott": "marriott.com",
     "singapore-airlines": "singaporeair.com",
+    "qatar-airways": "qatarairways.com",
+    "virgin-atlantic": "virginatlantic.com",
   ]
 
   static func matches(_ domain: String, root: String = "airindia.com") -> Bool {

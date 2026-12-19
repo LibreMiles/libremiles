@@ -575,3 +575,22 @@ community writes to the table are not planned.
 - Ship client fetch behind the existing Feed UI; keep fixtures only in
   tests. Rollback is flipping items to `archived` — the app shows its
   empty state, no release needed.
+
+## Supabase services: what we use and what we don't
+
+| Service | Use for feed? | Why |
+| --- | --- | --- |
+| Postgres | Yes | `feed_items` table, constraints, indexes |
+| Row Level Security | Yes | Public read of published rows; drafts hidden; no client writes |
+| Data API (PostgREST) | Yes | App reads via supabase-js `.from('feed_items')` |
+| Auth | Not for feed reads | Feed is public; guest mode works. Existing Google auth remains for the wallet only |
+| Edge Functions | No (phase 1) | No server logic needed; revisit for publish validation or digest generation |
+| Realtime | No | Cadence is weekly; fetch-on-open is enough |
+| Storage | No | Artwork ships in-app; no item images, no hotlinking |
+| pg_cron | Optional later | Auto-archive items 90 days after `ends_at` if manual archiving lapses |
+| pgmq / queues | No | Nothing asynchronous in phase 1 |
+| Vector / AI features | No | Matching is a provider-ID join on-device |
+
+Region: same hosted project as the wallet (Mumbai, `ap-south-1`).
+Cost impact: negligible — one small table, public reads, tiny payloads;
+well within existing plan limits.

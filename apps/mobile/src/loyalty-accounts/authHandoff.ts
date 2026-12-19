@@ -167,25 +167,33 @@ export function readPartnerPilotSignal(data: string): PartnerHandoffSignal | nul
     data === 'indigo-verification' ||
     data === 'air-india-verification' ||
     data === 'accor-verification' ||
-    data === 'marriott-verification'
+    data === 'marriott-verification' ||
+    data === 'krisflyer-verification'
   ) {
     return 'verification';
   }
-  if (data === 'indigo-signed-in' || data === 'accor-signed-in' || data === 'marriott-signed-in') {
+  if (
+    data === 'indigo-signed-in' ||
+    data === 'accor-signed-in' ||
+    data === 'marriott-signed-in' ||
+    data === 'krisflyer-signed-in'
+  ) {
     return 'signed-in';
   }
   if (
     data === 'indigo-checking' ||
     data === 'air-india-checking' ||
     data === 'accor-checking' ||
-    data === 'marriott-checking'
+    data === 'marriott-checking' ||
+    data === 'krisflyer-checking'
   ) {
     return 'checking';
   }
   if (
     data === 'indigo-summary-unavailable' ||
     data === 'accor-summary-unavailable' ||
-    data === 'marriott-summary-unavailable'
+    data === 'marriott-summary-unavailable' ||
+    data === 'krisflyer-summary-unavailable'
   ) {
     return 'unavailable';
   }
@@ -196,7 +204,8 @@ export function readPartnerPilotSignal(data: string): PartnerHandoffSignal | nul
       value?.type === 'indigo-summary' ||
       value?.type === 'air-india-summary' ||
       value?.type === 'accor-summary' ||
-      value?.type === 'marriott-summary'
+      value?.type === 'marriott-summary' ||
+      value?.type === 'krisflyer-summary'
     ) {
       return 'summary';
     }

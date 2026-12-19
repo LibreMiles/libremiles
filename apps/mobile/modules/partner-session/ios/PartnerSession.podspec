@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
-  s.name = 'AirIndiaSession'
+  s.name = 'PartnerSession'
   s.version = '1.0.0'
-  s.summary = 'Remove the Air India session from the LibreMiles WebView.'
+  s.summary = 'Remove partner website sessions from the LibreMiles WebView.'
   s.homepage = 'https://libremiles.com'
   s.author = 'LibreMiles'
   s.license = { :type => 'Local' }

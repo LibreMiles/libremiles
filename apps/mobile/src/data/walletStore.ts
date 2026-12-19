@@ -80,7 +80,8 @@ function isLinkedSyncedAccount(account: RewardAccount): boolean {
     (account.providerId === 'air-india' ||
       account.providerId === 'indigo' ||
       account.providerId === 'accor' ||
-      account.providerId === 'marriott') &&
+      account.providerId === 'marriott' ||
+      account.providerId === 'singapore-airlines') &&
     typeof account.syncMemberKey === 'string' &&
     /^[a-f0-9]{64}$/.test(account.syncMemberKey)
   );

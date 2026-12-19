@@ -9,7 +9,7 @@ import {
   saveUserWalletStateWithStore,
   upsertPersonalAccount,
 } from '../data/walletStore';
-import { readPartnerPilotSignal } from '../integrations/authHandoff';
+import { readPartnerPilotSignal } from '../loyalty-accounts/authHandoff';
 import {
   isMarriottDomainUrl,
   isMarriottLoginUrl,
@@ -24,21 +24,21 @@ import {
   marriottIntegration,
   marriottRetryDelay,
   shouldAllowMarriottNavigation,
-} from '../integrations/marriott';
-import { buildMarriottPilotScript, MARRIOTT_SUMMARY_SCRIPT } from '../integrations/marriott/summaryScript';
+} from '../loyalty-accounts/marriott';
+import { buildMarriottPilotScript, MARRIOTT_SUMMARY_SCRIPT } from '../loyalty-accounts/marriott/summaryScript';
 import {
   applyMarriottSync,
   normalizeMarriottTier,
   readMarriottSummary,
   type MarriottTier,
-} from '../integrations/marriott/sync';
-import { MARRIOTT_TIER_BADGES } from '../integrations/marriott/tiers';
+} from '../loyalty-accounts/marriott/sync';
+import { MARRIOTT_TIER_BADGES } from '../loyalty-accounts/marriott/tiers';
 import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
   resolvePartnerTierBadge,
-} from '../integrations/registry';
-import type { PartnerTierIconKind } from '../integrations/types';
+} from '../loyalty-accounts/registry';
+import type { PartnerTierIconKind } from '../loyalty-accounts/types';
 
 function hashKey(...parts: string[]): string {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');

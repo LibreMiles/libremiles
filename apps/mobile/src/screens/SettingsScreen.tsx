@@ -194,10 +194,10 @@ export function SettingsScreen({ onClose }: SettingsScreenProps) {
                 </View>
                 <View style={styles.itemCenter}>
                   <Text style={[styles.itemTitle, { color: palette.ink }]}>
-                    Local device storage
+                    Wallet privacy
                   </Text>
                   <Text style={[styles.itemSub, { color: palette.dim }]}>
-                    Wallet balances are isolated per signed-in profile on this device
+                    In the current version, wallet balances are saved on this device per signed-in profile
                   </Text>
                 </View>
               </View>

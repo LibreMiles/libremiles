@@ -241,7 +241,7 @@ export function WalletScreen() {
         <View style={[styles.firstRunSheet, { backgroundColor: palette.surface }]}>
           <Text style={[styles.emptyHeading, { color: palette.ink }]}>Your wallet is empty</Text>
           <Text style={[styles.emptyBody, { color: palette.dim }]}>
-            Choose a rewards program to check availability or keep a balance on this device.
+            Choose a rewards program to check availability or track a balance manually.
           </Text>
 
           <View style={styles.emptyActions}>
@@ -520,7 +520,7 @@ export function WalletScreen() {
         >
           <View style={styles.accountsHeader}>
             <View style={styles.accountsTitleRow}>
-              <Text style={[styles.cardTitleLarge, { color: palette.ink }]}>Accounts</Text>
+              <Text style={[styles.cardTitleLarge, { color: palette.ink }]}>Loyalty accounts</Text>
               <Text style={[styles.countText, { color: palette.dim }]}>
                 {filteredAccounts.length}
               </Text>
@@ -529,7 +529,7 @@ export function WalletScreen() {
             <Pressable
               onPress={() => setShowFilters((v) => !v)}
               accessibilityRole="button"
-              accessibilityLabel="Filter accounts"
+              accessibilityLabel="Filter loyalty accounts"
               style={({ pressed }) => [styles.filterBtn, pressed && { opacity: 0.72 }]}
             >
               <FilterIcon color={palette.accent} size={16} />
@@ -544,8 +544,8 @@ export function WalletScreen() {
             <TextInput
               value={query}
               onChangeText={setQuery}
-              accessibilityLabel="Search accounts"
-              placeholder="Search accounts"
+              accessibilityLabel="Search loyalty accounts"
+              placeholder="Search loyalty accounts"
               placeholderTextColor={palette.dim}
               autoCorrect={false}
               returnKeyType="search"
@@ -594,7 +594,7 @@ export function WalletScreen() {
           {filteredAccounts.length === 0 ? (
             <View style={[styles.emptyFilterRow, { borderTopColor: palette.rule }]}>
               <Text style={[styles.emptyFilterText, { color: palette.dim }]}>
-                {searchTerm ? 'No accounts match your search.' : 'No accounts match this category.'}
+                {searchTerm ? 'No loyalty accounts match your search.' : 'No loyalty accounts match this category.'}
               </Text>
             </View>
           ) : (

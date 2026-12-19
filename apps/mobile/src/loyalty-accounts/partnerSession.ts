@@ -6,7 +6,7 @@ interface PartnerSessionNativeModule {
   clearProvider?(providerId: string): Promise<boolean>;
 }
 
-const partnerSessionModule = requireOptionalNativeModule<PartnerSessionNativeModule>('AirIndiaSession');
+const partnerSessionModule = requireOptionalNativeModule<PartnerSessionNativeModule>('PartnerSession');
 
 export type PartnerSessionClearResult = 'cleared' | 'unavailable' | 'failed';
 

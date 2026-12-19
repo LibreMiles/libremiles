@@ -1,13 +1,14 @@
 import WebKit
 
 @MainActor
-enum AirIndiaWebsiteData {
+enum PartnerWebsiteData {
   // Explicit allowlist mapping canonical ProviderId values to exact root domains.
   static let allowedPartnerDomains: [String: String] = [
     "air-india": "airindia.com",
     "indigo": "goindigo.in",
     "accor": "accor.com",
     "marriott": "marriott.com",
+    "singapore-airlines": "singaporeair.com",
   ]
 
   static func matches(_ domain: String, root: String = "airindia.com") -> Bool {

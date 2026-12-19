@@ -166,7 +166,7 @@ export function WelcomeScreen() {
           <View style={styles.noticeRow}>
             <ShieldCheckIcon color={palette.accent} size={18} />
             <Text style={[styles.noticeText, { color: palette.dim }]}>
-              Manual balances stay stored only on this device for your signed-in account. Enter
+              Free and open-source. LibreMiles never stores your loyalty account credentials. Enter
               loyalty passwords only on each provider’s website.
             </Text>
           </View>

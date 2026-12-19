@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { resolvePartnerTierBadge } from '../integrations/registry';
-import { PartnerTierIconKind } from '../integrations/types';
+import { resolvePartnerTierBadge } from '../loyalty-accounts/registry';
+import { PartnerTierIconKind } from '../loyalty-accounts/types';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { ProviderId } from '../types/wallet';

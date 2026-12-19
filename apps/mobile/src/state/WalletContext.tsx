@@ -13,10 +13,15 @@ import {
 } from '../types/wallet';
 import { getTodayCalendarDate } from '../utils/dates';
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
-import { AccorSummary, applyAccorSync, ApplyAccorSyncOptions } from '../integrations/accor/sync';
-import { AirIndiaSummary, applyAirIndiaSync, ApplyAirIndiaSyncOptions } from '../integrations/air-india/sync';
-import { IndiGoSummary, applyIndiGoSync, ApplyIndiGoSyncOptions } from '../integrations/indigo/sync';
-import { ApplyMarriottSyncOptions, applyMarriottSync, MarriottSummary } from '../integrations/marriott/sync';
+import { AccorSummary, applyAccorSync, ApplyAccorSyncOptions } from '../loyalty-accounts/accor/sync';
+import { AirIndiaSummary, applyAirIndiaSync, ApplyAirIndiaSyncOptions } from '../loyalty-accounts/air-india/sync';
+import { IndiGoSummary, applyIndiGoSync, ApplyIndiGoSyncOptions } from '../loyalty-accounts/indigo/sync';
+import { ApplyMarriottSyncOptions, applyMarriottSync, MarriottSummary } from '../loyalty-accounts/marriott/sync';
+import {
+  ApplyKrisFlyerSyncOptions,
+  applyKrisFlyerSync,
+  KrisFlyerSummary,
+} from '../loyalty-accounts/singapore-airlines/sync';
 import {
   restoreGoogleSession,
   signInWithGoogle as startGoogleOAuth,
@@ -79,6 +84,12 @@ interface WalletContextValue {
     summary: MarriottSummary,
     accountId?: string,
     options?: ApplyMarriottSyncOptions
+  ) => Promise<string | null>;
+  saveKrisFlyerSync: (
+    ownerId: string,
+    summary: KrisFlyerSummary,
+    accountId?: string,
+    options?: ApplyKrisFlyerSyncOptions
   ) => Promise<string | null>;
   removePersonalAccount: (accountId: string) => void;
   clearPersonalWallet: () => void;
@@ -448,6 +459,39 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     return null;
   }, []);
 
+  const saveKrisFlyerSync = useCallback(async (
+    ownerId: string,
+    { memberId, ...summary }: KrisFlyerSummary,
+    accountId?: string,
+    options?: ApplyKrisFlyerSyncOptions
+  ): Promise<string | null> => {
+    // Scope KrisFlyer identity hash per owner and provider so member keys cannot collide across providers.
+    const key = await digestStringAsync(
+      CryptoDigestAlgorithm.SHA256,
+      JSON.stringify([ownerId, 'singapore-airlines', memberId])
+    );
+    const coordinator = coordinatorRef.current;
+    const snapshot = coordinator.getSnapshot();
+    if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
+      return 'Your LibreMiles session changed. Start the update again.';
+    }
+    const update = applyKrisFlyerSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
+    if (!update) {
+      return 'This Singapore KrisFlyer account doesn’t match the linked account. Close and sign in with the linked account.';
+    }
+    const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
+    if (!commit.ok) return commit.error;
+    setWalletState(commit.state);
+    const write = await commit.writePromise;
+    if (!write.ok && coordinator.getSnapshot().state === commit.state) {
+      const rollback = coordinator.commitForActiveUser(ownerId, () => snapshot.state!);
+      if (rollback.ok) setWalletState(rollback.state);
+    }
+    if (!write.ok) return 'LibreMiles couldn’t save the balance. Close this window and try again.';
+    if (authUserRef.current?.id !== ownerId) return 'Your LibreMiles session changed.';
+    return null;
+  }, []);
+
   const removePersonalAccount = useCallback(
     (accountId: string) => {
       commitForCurrentUser((prev) => ({
@@ -585,6 +629,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     saveIndiGoSync,
     saveAccorSync,
     saveMarriottSync,
+    saveKrisFlyerSync,
     removePersonalAccount,
     clearPersonalWallet,
     toggleSavedFeed,

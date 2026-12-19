@@ -81,8 +81,8 @@ function prepareProject() {
   }
 
   const hash = createHash('sha256');
-  for (const file of ['expo-module.config.json', 'ios/AirIndiaSession.podspec']) {
-    hash.update(fs.readFileSync(path.join(root, 'modules', 'air-india-session', file)));
+  for (const file of ['expo-module.config.json', 'ios/PartnerSession.podspec']) {
+    hash.update(fs.readFileSync(path.join(root, 'modules', 'partner-session', file)));
   }
   for (const file of ['app.json', 'package.json', 'package-lock.json']) {
     hash.update(fs.readFileSync(path.join(root, file)));

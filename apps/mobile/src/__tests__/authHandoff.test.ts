@@ -12,7 +12,7 @@ import {
   readPartnerPilotEnvelope,
   readPartnerPilotSignal,
   reducePartnerAuthHandoff,
-} from '../integrations/authHandoff';
+} from '../loyalty-accounts/authHandoff';
 import {
   airIndiaAccountSummaryUrl,
   airIndiaDestination,
@@ -21,12 +21,12 @@ import {
   airIndiaTierStatusUrl,
   isAirIndiaAccountSummaryUrl,
   isAirIndiaHandoffResumeUrl,
-} from '../integrations/air-india';
-import { buildAirIndiaPilotScript } from '../integrations/air-india/summaryScript';
-import { applyAirIndiaSync, readAirIndiaEnrichment, readAirIndiaSummary } from '../integrations/air-india/sync';
-import { INDIGO_DASHBOARD_URL, INDIGO_OFFICIAL_ORIGIN, indigoDestination } from '../integrations/indigo';
-import { buildIndiGoPilotScript } from '../integrations/indigo/summaryScript';
-import { applyIndiGoSync, readIndiGoSummary } from '../integrations/indigo/sync';
+} from '../loyalty-accounts/air-india';
+import { buildAirIndiaPilotScript } from '../loyalty-accounts/air-india/summaryScript';
+import { applyAirIndiaSync, readAirIndiaEnrichment, readAirIndiaSummary } from '../loyalty-accounts/air-india/sync';
+import { INDIGO_DASHBOARD_URL, INDIGO_OFFICIAL_ORIGIN, indigoDestination } from '../loyalty-accounts/indigo';
+import { buildIndiGoPilotScript } from '../loyalty-accounts/indigo/summaryScript';
+import { applyIndiGoSync, readIndiGoSummary } from '../loyalty-accounts/indigo/sync';
 import { createDefaultUserWalletState } from '../data/walletStore';
 
 const indigoOptions = {

@@ -4,6 +4,7 @@ import { accorIntegration } from './accor';
 import { airIndiaIntegration } from './air-india';
 import { indigoIntegration } from './indigo';
 import { marriottIntegration } from './marriott';
+import { krisflyerIntegration } from './singapore-airlines';
 import {
   PartnerIntegrationAdapter,
   PartnerTierIconKind,
@@ -15,6 +16,7 @@ const PARTNER_INTEGRATIONS: Partial<Record<ProviderId, PartnerIntegrationAdapter
   'air-india': airIndiaIntegration,
   indigo: indigoIntegration,
   marriott: marriottIntegration,
+  'singapore-airlines': krisflyerIntegration,
 };
 
 export function getPartnerIntegration(

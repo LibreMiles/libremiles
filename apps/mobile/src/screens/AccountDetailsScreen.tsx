@@ -29,17 +29,21 @@ import {
 } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
 import { TierBadge } from '../components/TierBadge';
-import { openPartnerPortalInAppBrowser } from '../integrations/browserTransport';
-import { AccorBrowserPilot, accorBrowserPilotEnabled } from '../integrations/accor/AccorBrowserPilot';
-import { AirIndiaBrowserPilot, airIndiaBrowserPilotEnabled } from '../integrations/air-india/AirIndiaBrowserPilot';
-import { IndiGoBrowserPilot, indigoBrowserPilotEnabled } from '../integrations/indigo/IndiGoBrowserPilot';
-import { MarriottBrowserPilot, marriottBrowserPilotEnabled } from '../integrations/marriott/MarriottBrowserPilot';
-import { clearPartnerSession } from '../integrations/partnerSession';
+import { openPartnerPortalInAppBrowser } from '../loyalty-accounts/browserTransport';
+import { AccorBrowserPilot, accorBrowserPilotEnabled } from '../loyalty-accounts/accor/AccorBrowserPilot';
+import { AirIndiaBrowserPilot, airIndiaBrowserPilotEnabled } from '../loyalty-accounts/air-india/AirIndiaBrowserPilot';
+import { IndiGoBrowserPilot, indigoBrowserPilotEnabled } from '../loyalty-accounts/indigo/IndiGoBrowserPilot';
+import { MarriottBrowserPilot, marriottBrowserPilotEnabled } from '../loyalty-accounts/marriott/MarriottBrowserPilot';
+import {
+  KrisFlyerBrowserPilot,
+  krisflyerBrowserPilotEnabled,
+} from '../loyalty-accounts/singapore-airlines/KrisFlyerBrowserPilot';
+import { clearPartnerSession } from '../loyalty-accounts/partnerSession';
 import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
   resolvePartnerTierBadge,
-} from '../integrations/registry';
+} from '../loyalty-accounts/registry';
 import {
   getPartnerInrRate,
   PARTNER_INR_VALUATIONS,
@@ -259,7 +263,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     account?.providerId === 'accor' && account.source === 'synced' && authUser;
   const canSyncMarriott = marriottBrowserPilotEnabled && sessionKind === 'authenticated' &&
     account?.providerId === 'marriott' && account.source === 'synced' && authUser;
-  const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || canSyncMarriott || null;
+  const canSyncKrisFlyer = krisflyerBrowserPilotEnabled && sessionKind === 'authenticated' &&
+    account?.providerId === 'singapore-airlines' && account.source === 'synced' && authUser;
+  const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || canSyncMarriott || canSyncKrisFlyer || null;
   const partnerIntegration = account ? getPartnerIntegration(account.providerId) : undefined;
   const canCheckOfficialPortal =
     !isGuestMode &&
@@ -332,6 +338,16 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       />
     );
   }
+  if (canSyncKrisFlyer && pilotUserId === canSyncKrisFlyer.id) {
+    return (
+      <KrisFlyerBrowserPilot
+        accountId={accountId}
+        ownerId={pilotUserId}
+        onClose={() => setPilotUserId(null)}
+        onSynced={() => setPilotUserId(null)}
+      />
+    );
+  }
 
   if (!account) {
     return (
@@ -378,7 +394,8 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
         account.providerId === 'air-india' ||
         account.providerId === 'indigo' ||
         account.providerId === 'accor' ||
-        account.providerId === 'marriott'
+        account.providerId === 'marriott' ||
+        account.providerId === 'singapore-airlines'
       ) {
         const providerLabel =
           account.providerId === 'indigo'
@@ -387,7 +404,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               ? 'ALL Accor'
               : account.providerId === 'marriott'
                 ? 'Marriott Bonvoy'
-                : 'Air India';
+                : account.providerId === 'singapore-airlines'
+                  ? 'Singapore KrisFlyer'
+                  : 'Air India';
         const clearResult = await clearPartnerSession(account.providerId);
         if (clearResult === 'unavailable') {
           setRemovalError(`Open the latest installed LibreMiles app to clear your ${providerLabel} session.`);
@@ -437,7 +456,11 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const isConnectedMarriott =
     account.providerId === 'marriott' &&
     (account.source === 'synced' || account.source === 'demo');
-  const isConnectedPartner = isConnectedAirIndia || isConnectedIndiGo || isConnectedAccor || isConnectedMarriott;
+  const isConnectedKrisFlyer =
+    account.providerId === 'singapore-airlines' &&
+    (account.source === 'synced' || account.source === 'demo');
+  const isConnectedPartner =
+    isConnectedAirIndia || isConnectedIndiGo || isConnectedAccor || isConnectedMarriott || isConnectedKrisFlyer;
   const pointsExpiryMonthYear =
     account.pointsExpiry
       ? formatMonthYearExpiry(account.pointsExpiry.month, account.pointsExpiry.year)
@@ -681,11 +704,13 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       No expiry details available
                     </Text>
                     <Text style={[styles.unknownSub, { color: palette.dim }]}>
-                      {isConnectedMarriott
-                        ? 'Marriott Bonvoy did not show an expiring Points amount and month/year during your last sync.'
-                        : isConnectedAccor
-                          ? 'ALL Accor did not show an expiring Reward points amount and month/year during your last sync.'
-                          : 'Air India’s Points page didn’t show an expiring points amount and month/year during your last sync.'}
+                      {isConnectedKrisFlyer
+                        ? 'Singapore KrisFlyer did not show an expiring miles amount and month/year during your last sync.'
+                        : isConnectedMarriott
+                          ? 'Marriott Bonvoy did not show an expiring Points amount and month/year during your last sync.'
+                          : isConnectedAccor
+                            ? 'ALL Accor did not show an expiring Reward points amount and month/year during your last sync.'
+                            : 'Air India’s Points page didn’t show an expiring points amount and month/year during your last sync.'}
                     </Text>
                   </View>
                 </View>
@@ -713,13 +738,15 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     Membership ID
                   </Text>
                   <Text style={[styles.membershipSub, { color: palette.dim }]}>
-                    {isConnectedMarriott
-                      ? 'Marriott Bonvoy member number'
-                      : isConnectedIndiGo
-                        ? 'IndiGo BluChip ID'
-                        : isConnectedAccor
-                          ? 'ALL Accor member number'
-                          : 'Maharaja Club member number'}
+                    {isConnectedKrisFlyer
+                      ? 'KrisFlyer number'
+                      : isConnectedMarriott
+                        ? 'Marriott Bonvoy member number'
+                        : isConnectedIndiGo
+                          ? 'IndiGo BluChip ID'
+                          : isConnectedAccor
+                            ? 'ALL Accor member number'
+                            : 'Maharaja Club member number'}
                   </Text>
                 </View>
                 {account.membershipId ? (
@@ -767,13 +794,15 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                   </Text>
                   <Text style={[styles.membershipSub, { color: palette.dim }]}>
                     {tierBadge
-                      ? isConnectedMarriott
-                        ? 'Current Marriott Bonvoy tier'
-                        : isConnectedIndiGo
-                          ? 'Current IndiGo BluChip tier'
-                          : isConnectedAccor
-                            ? 'Current ALL Accor tier'
-                            : 'Current Maharaja Club tier'
+                      ? isConnectedKrisFlyer
+                        ? 'Current KrisFlyer tier'
+                        : isConnectedMarriott
+                          ? 'Current Marriott Bonvoy tier'
+                          : isConnectedIndiGo
+                            ? 'Current IndiGo BluChip tier'
+                            : isConnectedAccor
+                              ? 'Current ALL Accor tier'
+                              : 'Current Maharaja Club tier'
                       : 'Not shown on last sync'}
                   </Text>
                 </View>
@@ -1136,7 +1165,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                   ? 'This clears your ALL Accor sign-in, balance and history from LibreMiles on this device. Your membership and Reward points stay with Accor.'
                   : account.providerId === 'marriott'
                     ? 'This clears your Marriott Bonvoy sign-in, balance and history from LibreMiles on this device. Your membership and Points stay with Marriott Bonvoy.'
-                    : 'This removes the balance and history from LibreMiles on this device. Your membership and points stay with the provider.'}
+                    : account.providerId === 'singapore-airlines'
+                      ? 'This clears your Singapore Airlines sign-in, balance and history from LibreMiles on this device. Your KrisFlyer membership and miles stay with Singapore Airlines.'
+                      : 'This removes the balance and history from LibreMiles on this device. Your membership and points stay with the provider.'}
           </Text>
           {removalError ? (
             <Text accessibilityRole="alert" style={[styles.confirmError, { color: palette.warning }]}>

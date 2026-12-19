@@ -20,20 +20,20 @@ import {
   airIndiaPointsUrl,
   airIndiaRetryDelay,
   airIndiaTierStatusUrl,
-} from '../integrations/air-india';
-import { applyAirIndiaSync, readAirIndiaEnrichment, readAirIndiaSummary } from '../integrations/air-india/sync';
-import { AIR_INDIA_SUMMARY_SCRIPT, buildAirIndiaPilotScript } from '../integrations/air-india/summaryScript';
+} from '../loyalty-accounts/air-india';
+import { applyAirIndiaSync, readAirIndiaEnrichment, readAirIndiaSummary } from '../loyalty-accounts/air-india/sync';
+import { AIR_INDIA_SUMMARY_SCRIPT, buildAirIndiaPilotScript } from '../loyalty-accounts/air-india/summaryScript';
 import {
   isAllowedOfficialPortalUrl,
   launchPartnerPortal,
-} from '../integrations/portalLauncher';
+} from '../loyalty-accounts/portalLauncher';
 import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
   resolveAutoSyncStatus,
   resolvePartnerTierBadge,
-} from '../integrations/registry';
-import { PartnerIntegrationAdapter } from '../integrations/types';
+} from '../loyalty-accounts/registry';
+import { PartnerIntegrationAdapter } from '../loyalty-accounts/types';
 
 test('Air India retries only initial connection drops and stops after the public homepage fallback', () => {
   assert.equal(airIndiaRetryDelay(-1005, 0, true), 1000);
@@ -889,7 +889,8 @@ test('Air India integration adapter, registry, portal launcher, and multi-accoun
       catalogEntry.id === 'air-india' ||
       catalogEntry.id === 'indigo' ||
       catalogEntry.id === 'accor' ||
-      catalogEntry.id === 'marriott'
+      catalogEntry.id === 'marriott' ||
+      catalogEntry.id === 'singapore-airlines'
     ) {
       assert.ok(getPartnerIntegration(catalogEntry.id));
     } else {

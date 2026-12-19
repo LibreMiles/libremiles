@@ -25,27 +25,31 @@ import {
   ProviderCatalogEntry,
   resolveProviderAccountTarget,
 } from '../data/providers';
-import { openPartnerPortalInAppBrowser } from '../integrations/browserTransport';
+import { openPartnerPortalInAppBrowser } from '../loyalty-accounts/browserTransport';
 import {
   AirIndiaBrowserPilot,
   airIndiaBrowserPilotEnabled,
-} from '../integrations/air-india/AirIndiaBrowserPilot';
+} from '../loyalty-accounts/air-india/AirIndiaBrowserPilot';
 import {
   IndiGoBrowserPilot,
   indigoBrowserPilotEnabled,
-} from '../integrations/indigo/IndiGoBrowserPilot';
+} from '../loyalty-accounts/indigo/IndiGoBrowserPilot';
 import {
   AccorBrowserPilot,
   accorBrowserPilotEnabled,
-} from '../integrations/accor/AccorBrowserPilot';
+} from '../loyalty-accounts/accor/AccorBrowserPilot';
 import {
   MarriottBrowserPilot,
   marriottBrowserPilotEnabled,
-} from '../integrations/marriott/MarriottBrowserPilot';
+} from '../loyalty-accounts/marriott/MarriottBrowserPilot';
+import {
+  KrisFlyerBrowserPilot,
+  krisflyerBrowserPilotEnabled,
+} from '../loyalty-accounts/singapore-airlines/KrisFlyerBrowserPilot';
 import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
-} from '../integrations/registry';
+} from '../loyalty-accounts/registry';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { AccountCategory } from '../types/wallet';
@@ -67,7 +71,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
   const [selectedPreview, setSelectedPreview] = useState<ProviderCatalogEntry | null>(null);
   const [browserBusy, setBrowserBusy] = useState(false);
   const [pilotSession, setPilotSession] = useState<{
-    providerId: 'air-india' | 'indigo' | 'accor' | 'marriott';
+    providerId: 'air-india' | 'indigo' | 'accor' | 'marriott' | 'singapore-airlines';
     userId: string;
   } | null>(null);
   const [browserNotice, setBrowserNotice] = useState<{
@@ -120,7 +124,8 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
         p.id === 'air-india' ||
         (indigoBrowserPilotEnabled && p.id === 'indigo') ||
         (accorBrowserPilotEnabled && p.id === 'accor') ||
-        (marriottBrowserPilotEnabled && p.id === 'marriott')
+        (marriottBrowserPilotEnabled && p.id === 'marriott') ||
+        (krisflyerBrowserPilotEnabled && p.id === 'singapore-airlines')
       ) {
         return 1;
       }
@@ -177,6 +182,18 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
         />
       );
     }
+    if (pilotSession.providerId === 'singapore-airlines') {
+      return (
+        <KrisFlyerBrowserPilot
+          ownerId={pilotSession.userId}
+          onClose={() => setPilotSession(null)}
+          onSynced={() => {
+            setActiveTab('wallet');
+            onClose();
+          }}
+        />
+      );
+    }
     return (
       <AirIndiaBrowserPilot
         ownerId={pilotSession.userId}
@@ -202,6 +219,8 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
   const showIndiGoConnect = indigoBrowserPilotEnabled && selectedPreview?.id === 'indigo' && authUser;
   const showAccorConnect = accorBrowserPilotEnabled && selectedPreview?.id === 'accor' && authUser;
   const showMarriottConnect = marriottBrowserPilotEnabled && selectedPreview?.id === 'marriott' && authUser;
+  const showKrisFlyerConnect =
+    krisflyerBrowserPilotEnabled && selectedPreview?.id === 'singapore-airlines' && authUser;
 
   const handleSelectProvider = (provider: ProviderCatalogEntry) => {
     setSelectedPreview(provider);
@@ -349,6 +368,8 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
                 ? 'Sign in to ALL Accor to check your Reward points balance.'
                 : showMarriottConnect
                 ? 'Sign in to Marriott Bonvoy to check your Points balance.'
+                : showKrisFlyerConnect
+                ? 'Sign in to Singapore Airlines to check your KrisFlyer miles balance.'
                 : selectedIntegration
                 ? selectedIntegration.loginEntry.accountInstructions
                 : 'Add or update this balance manually on this device.'}
@@ -421,6 +442,16 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
               >
                 <Text style={[styles.primaryBtnText, { color: palette.accentButtonText }]}>
                   Connect Marriott Bonvoy
+                </Text>
+              </Pressable>
+            ) : showKrisFlyerConnect ? (
+              <Pressable
+                onPress={() => setPilotSession({ providerId: 'singapore-airlines', userId: showKrisFlyerConnect.id })}
+                accessibilityRole="button"
+                style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
+              >
+                <Text style={[styles.primaryBtnText, { color: palette.accentButtonText }]}>
+                  Connect KrisFlyer
                 </Text>
               </Pressable>
             ) : selectedIntegration ? (
@@ -529,7 +560,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
           <View style={styles.panelHeaderRow}>
             <View style={styles.panelTitleRow}>
               <Text style={[styles.panelTitle, styles.panelTitleFlush, { color: palette.ink }]}>
-                Accounts
+                Loyalty accounts
               </Text>
               <Text style={[styles.countText, { color: palette.dim }]}>
                 {providers.length}
@@ -622,7 +653,8 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
                 provider.id === 'air-india' ||
                 (indigoBrowserPilotEnabled && provider.id === 'indigo') ||
                 (accorBrowserPilotEnabled && provider.id === 'accor') ||
-                (marriottBrowserPilotEnabled && provider.id === 'marriott');
+                (marriottBrowserPilotEnabled && provider.id === 'marriott') ||
+                (krisflyerBrowserPilotEnabled && provider.id === 'singapore-airlines');
               const syncedAccount = personalAccounts.find(
                 (entry) => entry.providerId === provider.id && entry.source === 'synced'
               );

@@ -9,7 +9,7 @@ import {
   saveUserWalletStateWithStore,
   upsertPersonalAccount,
 } from '../data/walletStore';
-import { readPartnerPilotSignal } from '../integrations/authHandoff';
+import { readPartnerPilotSignal } from '../loyalty-accounts/authHandoff';
 import {
   ACCOR_ACCOUNT_URL,
   ACCOR_LOGIN_ORIGIN,
@@ -23,18 +23,18 @@ import {
   isAccorLoginUrl,
   isAccorSummaryPath,
   shouldAllowAccorNavigation,
-} from '../integrations/accor';
-import { ACCOR_SUMMARY_SCRIPT } from '../integrations/accor/summaryScript';
+} from '../loyalty-accounts/accor';
+import { ACCOR_SUMMARY_SCRIPT } from '../loyalty-accounts/accor/summaryScript';
 import {
   applyAccorSync,
   normalizeAccorTier,
   readAccorSummary,
-} from '../integrations/accor/sync';
+} from '../loyalty-accounts/accor/sync';
 import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
   resolvePartnerTierBadge,
-} from '../integrations/registry';
+} from '../loyalty-accounts/registry';
 
 function hashKey(...parts: string[]): string {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');

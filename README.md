@@ -1,6 +1,6 @@
 # LibreMiles
 
-A mobile rewards wallet for tracking miles, points and upcoming expiries across loyalty programs.
+A mobile rewards wallet for tracking miles, points and upcoming expiries across loyalty programs. Free and open-source. LibreMiles never stores your loyalty account credentials.
 
 [Design gallery](design/review.html) · [Interactive wallet flows](design/wallet-flows.html) · [Stitch canvas](https://stitch.google.com/projects/4921499626189983600) · [Implementation handoff](docs/mobile.md)
 

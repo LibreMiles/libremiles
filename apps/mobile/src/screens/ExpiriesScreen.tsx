@@ -325,7 +325,7 @@ export function ExpiriesScreen() {
             >
               <Text style={[styles.panelTitle, { color: palette.ink }]}>Unknown expiry date</Text>
               <Text style={[styles.unknownHint, { color: palette.dim }]}>
-                These accounts have no expiry date set. Tap any account to inspect or add a date.
+                These loyalty accounts have no expiry date set. Tap any loyalty account to inspect or add a date.
               </Text>
               {unknownExpiryAccounts.map((acc, idx) => (
                 <Pressable

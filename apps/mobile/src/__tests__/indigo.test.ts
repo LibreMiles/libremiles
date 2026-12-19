@@ -9,7 +9,7 @@ import {
   saveUserWalletStateWithStore,
   upsertPersonalAccount,
 } from '../data/walletStore';
-import { applyAirIndiaSync } from '../integrations/air-india/sync';
+import { applyAirIndiaSync } from '../loyalty-accounts/air-india/sync';
 import {
   INDIGO_DASHBOARD_URL,
   INDIGO_OFFICIAL_HOST,
@@ -19,18 +19,18 @@ import {
   indigoIntegration,
   isIndiGoSummaryPath,
   shouldAllowIndiGoNavigation,
-} from '../integrations/indigo';
-import { INDIGO_SUMMARY_SCRIPT } from '../integrations/indigo/summaryScript';
+} from '../loyalty-accounts/indigo';
+import { INDIGO_SUMMARY_SCRIPT } from '../loyalty-accounts/indigo/summaryScript';
 import {
   applyIndiGoSync,
   normalizeIndiGoTier,
   readIndiGoSummary,
-} from '../integrations/indigo/sync';
+} from '../loyalty-accounts/indigo/sync';
 import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
   resolvePartnerTierBadge,
-} from '../integrations/registry';
+} from '../loyalty-accounts/registry';
 
 function hashKey(...parts: string[]): string {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');

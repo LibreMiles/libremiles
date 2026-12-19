@@ -1,11 +1,13 @@
 import {
   AccountCategory,
+  AppSettings,
   BalanceHistoryEntry,
   ExpiryBatch,
   PersistedWalletState,
   PointsExpiryMonthYear,
   ProviderId,
   RewardAccount,
+  ThemePreference,
 } from '../types/wallet';
 import { parseSyncTimestamp } from '../utils/dates';
 import { historyEntryTimestamp, MAX_BALANCE_HISTORY_ENTRIES, sortHistoryEntries } from '../utils/format';
@@ -32,7 +34,7 @@ export interface PartnerBalanceAccount {
   balanceOrigin: BalanceOrigin;
   source: 'manual' | 'synced' | 'demo';
   tombstoneAt: string | null;
-  lastAirlineSyncAt: string | null;
+  lastPartnerSyncAt: string | null;
   accountName: string;
   tier: string | null;
   history: BalanceHistoryEntry[];
@@ -108,7 +110,7 @@ export function resolvePartnerBalanceObservation(
   if (current.balanceOrigin !== 'partner' || current.source !== 'synced') {
     return { ok: true, applied: false, idempotent: true, reason: 'manual_ambiguous', observedAt, account: keep };
   }
-  const storedMs = current.lastAirlineSyncAt ? Date.parse(current.lastAirlineSyncAt) : null;
+  const storedMs = current.lastPartnerSyncAt ? Date.parse(current.lastPartnerSyncAt) : null;
   if (storedMs !== null && Number.isFinite(storedMs) && observedMs <= storedMs) {
     return { ok: true, applied: false, idempotent: true, reason: 'older_or_equal', observedAt, account: keep };
   }
@@ -125,7 +127,7 @@ export function resolvePartnerBalanceObservation(
       ...keep,
       balance: observation.balance,
       balanceOrigin: 'partner',
-      lastAirlineSyncAt: observedAt,
+      lastPartnerSyncAt: observedAt,
       history,
     },
   };
@@ -211,7 +213,7 @@ export function mapInitialAccountArgs(
       balance: account.balance,
       tier: account.membershipTier ?? null,
       source: account.source,
-      last_airline_sync_at: account.lastSyncedAt ?? null,
+      last_partner_sync_at: account.lastSyncedAt ?? null,
     },
     p_expiries: expiries,
     p_balance_history: (account.historyEntries ?? []).map((entry) => ({
@@ -229,14 +231,14 @@ export function reconcileLocalPartnerAccount(
     applied: boolean;
     reason: ObservationReason;
     balance: number;
-    lastAirlineSyncAt: string | null;
+    lastPartnerSyncAt: string | null;
   }
 ): RewardAccount {
   if (remote.applied) {
-    return after.lastSyncedAt === remote.lastAirlineSyncAt ? after : { ...after, lastSyncedAt: remote.lastAirlineSyncAt ?? after.lastSyncedAt };
+    return after.lastSyncedAt === remote.lastPartnerSyncAt ? after : { ...after, lastSyncedAt: remote.lastPartnerSyncAt ?? after.lastSyncedAt };
   }
   const balance = remote.balance;
-  const lastSyncedAt = remote.lastAirlineSyncAt ?? before?.lastSyncedAt;
+  const lastSyncedAt = remote.lastPartnerSyncAt ?? before?.lastSyncedAt;
   return {
     ...after,
     balance,
@@ -244,6 +246,16 @@ export function reconcileLocalPartnerAccount(
     history: before?.history ?? after.history,
     historyEntries: before?.historyEntries ?? after.historyEntries,
   };
+}
+
+export interface CloudProfileRow {
+  ownerId: string;
+  theme: ThemePreference;
+  expiryReminders: boolean;
+  syncIssues: boolean;
+  monthlySummary: boolean;
+  revision: number;
+  updatedAt: string | null;
 }
 
 export interface CloudAccountRow extends PartnerBalanceAccount {
@@ -286,6 +298,7 @@ export interface CloudBalanceHistoryRow {
 
 export interface CloudSnapshot {
   ownerId: string;
+  profile: CloudProfileRow | null;
   accounts: CloudAccountRow[];
   expiries: CloudExpiryRow[];
   balanceHistory: CloudBalanceHistoryRow[];
@@ -304,6 +317,7 @@ const VALID_PROVIDERS = new Set<ProviderId>([
   'custom',
 ]);
 const VALID_CATEGORIES = new Set<AccountCategory>(['airline', 'hotel', 'card', 'other']);
+const VALID_THEMES = new Set<ThemePreference>(['light', 'dark', 'system']);
 
 function asObj(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
@@ -324,6 +338,24 @@ export function parseCloudSnapshot(
   const root = asObj(data);
   if (!root) return { ok: false, error: 'Wallet restore reply was incomplete.' };
   if (root.owner_id !== ownerId) return { ok: false, error: 'wallet owner mismatch' };
+
+  let profile: CloudProfileRow | null = null;
+  if (root.profile !== null && root.profile !== undefined) {
+    const p = asObj(root.profile);
+    const rev = p ? asRevision(p.revision) : null;
+    if (!p || rev === null || p.owner_id !== ownerId || !VALID_THEMES.has(p.theme as ThemePreference)) {
+      return { ok: false, error: 'Wallet profile restore reply was incomplete.' };
+    }
+    profile = {
+      ownerId,
+      theme: p.theme as ThemePreference,
+      expiryReminders: p.expiry_reminders !== false,
+      syncIssues: p.sync_issues !== false,
+      monthlySummary: p.monthly_summary === true,
+      revision: rev,
+      updatedAt: typeof p.updated_at === 'string' ? p.updated_at : null,
+    };
+  }
 
   const rawAccounts = Array.isArray(root.accounts) ? root.accounts : null;
   if (!rawAccounts) return { ok: false, error: 'Wallet restore reply was incomplete.' };
@@ -354,7 +386,7 @@ export function parseCloudSnapshot(
       tier: typeof a.tier === 'string' ? a.tier : null,
       source,
       balanceOrigin: origin,
-      lastAirlineSyncAt: typeof a.last_airline_sync_at === 'string' ? a.last_airline_sync_at : null,
+      lastPartnerSyncAt: typeof a.last_partner_sync_at === 'string' ? a.last_partner_sync_at : null,
       tombstoneAt: typeof a.tombstone_at === 'string' ? a.tombstone_at : null,
       revision: rev,
       updatedAt: typeof a.updated_at === 'string' ? a.updated_at : null,
@@ -434,7 +466,7 @@ export function parseCloudSnapshot(
 
   return {
     ok: true,
-    snapshot: { ownerId, accounts, expiries, balanceHistory },
+    snapshot: { ownerId, profile, accounts, expiries, balanceHistory },
   };
 }
 
@@ -448,7 +480,7 @@ export function mapFullAccountWriteArgs(
   account: RewardAccount,
   remoteAccountId: string,
   expectedRevision: number,
-  options?: { lastAirlineSyncAt?: string | null; omitBalanceHistoryIds?: boolean }
+  options?: { lastPartnerSyncAt?: string | null; omitBalanceHistoryIds?: boolean }
 ): {
   p_expected_revision: number;
   p_account: Record<string, unknown>;
@@ -499,8 +531,8 @@ export function mapFullAccountWriteArgs(
   });
 
   const lastSynced =
-    options?.lastAirlineSyncAt !== undefined
-      ? options.lastAirlineSyncAt
+    options?.lastPartnerSyncAt !== undefined
+      ? options.lastPartnerSyncAt
       : (account.lastSyncedAt ?? null);
 
   return {
@@ -514,10 +546,25 @@ export function mapFullAccountWriteArgs(
       balance: account.balance,
       tier: account.membershipTier ?? null,
       source: account.source,
-      last_airline_sync_at: lastSynced,
+      last_partner_sync_at: lastSynced,
     },
     p_expiries: expiries,
     p_balance_history,
+  };
+}
+
+export function mapProfileWriteArgs(
+  ownerId: string,
+  settings: AppSettings,
+  expectedRevision: number
+): Record<string, unknown> {
+  return {
+    p_owner_id: ownerId,
+    p_expected_revision: expectedRevision,
+    p_theme: settings.theme,
+    p_expiry_reminders: settings.expiryReminders,
+    p_sync_issues: settings.syncIssues,
+    p_monthly_summary: settings.monthlySummary,
   };
 }
 
@@ -587,14 +634,14 @@ export function mergeCloudAccountIntoLocal(
         })
       : (local?.historyEntries ?? [{
           balance: remote.balance,
-          date: (remote.lastAirlineSyncAt ?? remote.updatedAt ?? new Date().toISOString()).slice(0, 10),
-          syncedAt: remote.lastAirlineSyncAt ?? remote.updatedAt ?? undefined,
+          date: (remote.lastPartnerSyncAt ?? remote.updatedAt ?? new Date().toISOString()).slice(0, 10),
+          syncedAt: remote.lastPartnerSyncAt ?? remote.updatedAt ?? undefined,
         }])
   ).slice(-MAX_BALANCE_HISTORY_ENTRIES);
 
   const history = historyEntries.map((e) => e.balance);
   const latestHistory = historyEntries.at(-1);
-  const remoteStamp = remote.lastAirlineSyncAt ?? remote.updatedAt ?? '';
+  const remoteStamp = remote.lastPartnerSyncAt ?? remote.updatedAt ?? '';
   const historyStamp = latestHistory ? historyEntryTimestamp(latestHistory) : '';
   const useHistoryAsLatest = Boolean(latestHistory && historyStamp >= remoteStamp);
   const effectiveSource = remote.source === 'synced' ? 'synced' : 'manual';
@@ -630,8 +677,8 @@ export function mergeCloudAccountIntoLocal(
           : 'Manual · Synced',
     updatedAt: remote.updatedAt ?? local?.updatedAt ?? new Date().toISOString(),
     lastSyncedAt: useHistoryAsLatest
-      ? (latestHistory?.syncedAt ?? remote.lastAirlineSyncAt ?? local?.lastSyncedAt)
-      : (remote.lastAirlineSyncAt ?? local?.lastSyncedAt),
+      ? (latestHistory?.syncedAt ?? remote.lastPartnerSyncAt ?? local?.lastSyncedAt)
+      : (remote.lastPartnerSyncAt ?? local?.lastSyncedAt),
     history,
     historyEntries,
   };
@@ -641,7 +688,8 @@ export function reconcileCloudWalletIntoLocal(
   localState: PersistedWalletState,
   snapshot: CloudSnapshot,
   remoteIds: Record<string, string>,
-  pendingLocalAccountIds: Set<string>
+  pendingLocalAccountIds: Set<string>,
+  hasPendingProfile: boolean
 ): PersistedWalletState {
   const localByRemoteId = new Map<string, RewardAccount>();
   const localIdByRemoteId = new Map<string, string>();
@@ -679,10 +727,20 @@ export function reconcileCloudWalletIntoLocal(
 
   const collapsedAccounts = collapseSyncedPartnerAccounts(nextAccounts);
 
+  const nextSettings: AppSettings =
+    !hasPendingProfile && snapshot.profile
+      ? {
+          theme: snapshot.profile.theme,
+          expiryReminders: snapshot.profile.expiryReminders,
+          syncIssues: snapshot.profile.syncIssues,
+          monthlySummary: snapshot.profile.monthlySummary,
+        }
+      : localState.settings;
+
   return {
     ...localState,
     personalAccounts: collapsedAccounts,
-    settings: localState.settings,
+    settings: nextSettings,
     // Feed data is strictly local-only.
     savedFeedIds: localState.savedFeedIds,
   };

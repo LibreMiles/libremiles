@@ -21,6 +21,7 @@ import {
   enqueueCloudAccountDelete,
   enqueueCloudAccountUpsert,
   enqueueCloudBalanceObservation,
+  enqueueCloudProfileUpdate,
   enqueueMissingLocalAccounts,
   getCloudWalletStatus,
   reapplyCloudConflict,
@@ -222,12 +223,28 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       if (result.restored && result.snapshot) {
         const pendingSet = new Set(result.pendingLocalAccountIds);
         const reconciled = coordinatorRef.current.commitForActiveUser(ownerId, (prev) =>
-          reconcileCloudWalletIntoLocal(prev, result.snapshot!, result.remoteIds, pendingSet)
+          reconcileCloudWalletIntoLocal(
+            prev,
+            result.snapshot!,
+            result.remoteIds,
+            pendingSet,
+            result.hasPendingProfile
+          )
         );
         if (reconciled.ok && isCurrent()) {
           setWalletState(reconciled.state);
         }
         if (importMissingLocal && reconciled.ok) {
+          let queuedProfile = false;
+          if (!result.snapshot.profile && !result.hasPendingProfile) {
+            const queued = await enqueueCloudProfileUpdate(
+              AsyncStorage,
+              ownerId,
+              { settings: reconciled.state.settings, enqueuedAt: new Date().toISOString() },
+              randomUUID
+            );
+            queuedProfile = queued.ok;
+          }
           const imported = await enqueueMissingLocalAccounts(
             AsyncStorage,
             ownerId,
@@ -235,8 +252,14 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
             new Date().toISOString(),
             randomUUID
           );
-          if (imported.ok && imported.enqueuedCount > 0 && isCurrent()) {
-            recordDebugEvent('info', 'CloudSync', `Queued ${imported.enqueuedCount} missing local account(s)`);
+          if (((imported.ok && imported.enqueuedCount > 0) || queuedProfile) && isCurrent()) {
+            recordDebugEvent(
+              'info',
+              'CloudSync',
+              queuedProfile
+                ? `Queued wallet profile${imported.ok && imported.enqueuedCount > 0 ? ` and ${imported.enqueuedCount} missing local account(s)` : ''}`
+                : `Queued ${imported.ok ? imported.enqueuedCount : 0} missing local account(s)`
+            );
             const flushed = await runCloudWallet(AsyncStorage, transport, ownerId, Date.now(), {
               isCurrentSession: isCurrent,
             });
@@ -525,6 +548,20 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     void runCloudCycle(ownerId, epoch, false);
   }, [runCloudCycle]);
 
+  const queueProfileForCloud = useCallback((ownerId: string, settings: AppSettings, epoch: number) => {
+    if (!cloudNoticeAcceptedRef.current) return;
+    void enqueueCloudProfileUpdate(
+      AsyncStorage,
+      ownerId,
+      { settings, enqueuedAt: new Date().toISOString() },
+      randomUUID
+    ).then((res) => {
+      if (res.ok && authUserRef.current?.id === ownerId && sessionEpochRef.current === epoch) {
+        triggerCloudFlush(ownerId, epoch);
+      }
+    });
+  }, [triggerCloudFlush]);
+
   const queuePartnerSyncForCloud = useCallback((
     ownerId: string,
     epoch: number,
@@ -565,14 +602,14 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         }
       });
     } else if (enrichmentChanged) {
-      // Never restamp last_airline_sync_at during enrichment-only updates.
+      // Never restamp last_partner_sync_at during enrichment-only updates.
       void enqueueCloudAccountUpsert(
         AsyncStorage,
         ownerId,
         {
           localAccountId: after.id,
           account: after,
-          preserveLastAirlineSyncAt: null,
+          preserveLastPartnerSyncAt: null,
           enqueuedAt: new Date().toISOString(),
         },
         randomUUID
@@ -588,21 +625,24 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     (theme: ThemePreference) => {
       const currentUser = authUserRef.current;
       if (currentUser) {
-        commitForCurrentUser((prev) => ({
+        const epoch = sessionEpochRef.current;
+        const next = commitForCurrentUser((prev) => ({
           ...prev,
           settings: { ...prev.settings, theme },
         }));
+        if (next) queueProfileForCloud(currentUser.id, next.settings, epoch);
       } else {
         setEphemeralTheme(theme);
       }
     },
-    [commitForCurrentUser]
+    [commitForCurrentUser, queueProfileForCloud]
   );
 
   const toggleLightDark = useCallback(() => {
     const currentUser = authUserRef.current;
     if (currentUser) {
-      commitForCurrentUser((prev) => {
+      const epoch = sessionEpochRef.current;
+      const next = commitForCurrentUser((prev) => {
         const current =
           prev.settings.theme === 'system'
             ? systemScheme === 'dark'
@@ -615,6 +655,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           settings: { ...prev.settings, theme: nextTheme },
         };
       });
+      if (next) queueProfileForCloud(currentUser.id, next.settings, epoch);
     } else {
       setEphemeralTheme((prevTheme) => {
         const current =
@@ -626,18 +667,20 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         return current === 'dark' ? 'light' : 'dark';
       });
     }
-  }, [commitForCurrentUser, systemScheme]);
+  }, [commitForCurrentUser, queueProfileForCloud, systemScheme]);
 
   const updateSettings = useCallback(
     (patch: Partial<AppSettings>) => {
       const currentUser = authUserRef.current;
       if (!currentUser) return;
-      commitForCurrentUser((prev) => ({
+      const epoch = sessionEpochRef.current;
+      const next = commitForCurrentUser((prev) => ({
         ...prev,
         settings: { ...prev.settings, ...patch },
       }));
+      if (next) queueProfileForCloud(currentUser.id, next.settings, epoch);
     },
-    [commitForCurrentUser]
+    [commitForCurrentUser, queueProfileForCloud]
   );
 
   const saveManualAccount = useCallback((input: ManualAccountInput): RewardAccount | null => {

@@ -7,6 +7,7 @@ import {
   enqueueCloudAccountDelete,
   enqueueCloudAccountUpsert,
   enqueueCloudBalanceObservation,
+  enqueueCloudProfileUpdate,
   enqueueMissingLocalAccounts,
   getCloudWalletStatus,
   reapplyCloudConflict,
@@ -57,7 +58,7 @@ function restoredAccount(id: string, balance: number, observedAt: string | null,
     tier: 'Silver',
     source: 'synced',
     balance_origin: 'partner',
-    last_airline_sync_at: observedAt,
+    last_partner_sync_at: observedAt,
     tombstone_at: null,
     revision: 1,
     ...extra,
@@ -751,6 +752,147 @@ test('first restore imports only missing non-demo local accounts and skips tombs
     randomA
   );
   assert.equal(imported.ok && imported.enqueuedCount, 1);
+});
+
+test('profile writes use revision only and keep a conflict for reapply', async () => {
+  const store = memoryStore();
+  await acceptCloudWalletNotice(store, OWNER_A, T1);
+  const randomA = ids('dddddddd-1111-4111-8111-');
+  const queued = await enqueueCloudProfileUpdate(
+    store,
+    OWNER_A,
+    {
+      settings: { theme: 'dark', expiryReminders: false, syncIssues: true, monthlySummary: true },
+      enqueuedAt: T2,
+    },
+    randomA
+  );
+  assert.equal(queued.ok, true);
+  if (!queued.ok) return;
+  assert.equal(queued.job.expectedRevision, 0);
+  assert.equal('replayToken' in queued.job, false);
+
+  const writes: Array<Record<string, unknown>> = [];
+  const created = await runCloudWallet(store, {
+    async restore() {
+      return { data: { owner_id: OWNER_A, profile: null, accounts: [] }, error: null };
+    },
+    async writeAccount() {
+      return { data: {}, error: null };
+    },
+    async writeProfile(args) {
+      writes.push(args);
+      return {
+        data: {
+          profile: {
+            owner_id: OWNER_A,
+            theme: 'dark',
+            expiry_reminders: false,
+            sync_issues: true,
+            monthly_summary: true,
+            revision: 1,
+            updated_at: T2,
+          },
+        },
+        error: null,
+      };
+    },
+  }, OWNER_A, NOW);
+  assert.equal(created.ok, true);
+  assert.equal(writes[0]?.p_theme, 'dark');
+  assert.equal(writes[0]?.p_expected_revision, 0);
+  assert.equal('p_hide_balances' in (writes[0] ?? {}), false);
+  assert.equal('p_replay_token' in (writes[0] ?? {}), false);
+  assert.equal(created.hasPendingProfile, false);
+  assert.equal(created.snapshot?.profile?.theme, 'dark');
+  assert.equal(created.snapshot?.profile?.revision, 1);
+
+  const later = await enqueueCloudProfileUpdate(
+    store,
+    OWNER_A,
+    {
+      settings: { theme: 'light', expiryReminders: true, syncIssues: false, monthlySummary: false },
+      enqueuedAt: T3,
+    },
+    randomA
+  );
+  assert.equal(later.ok && later.job.expectedRevision, 1);
+
+  const conflictRun = await runCloudWallet(store, {
+    async restore() {
+      return {
+        data: {
+          owner_id: OWNER_A,
+          profile: {
+            owner_id: OWNER_A,
+            theme: 'system',
+            expiry_reminders: true,
+            sync_issues: true,
+            monthly_summary: false,
+            revision: 2,
+            updated_at: T3,
+          },
+          accounts: [],
+        },
+        error: null,
+      };
+    },
+    async writeAccount() {
+      return { data: {}, error: null };
+    },
+    async writeProfile() {
+      return { data: null, error: { code: '40001', message: 'wallet revision conflict' } };
+    },
+  }, OWNER_A, NOW);
+  assert.equal(conflictRun.ok, true);
+  assert.equal(conflictRun.conflicts[0]?.kind, 'profile_update');
+
+  const reapplied = await reapplyCloudConflict(store, OWNER_A, conflictRun.conflicts[0]!.id, T3, randomA);
+  assert.equal(reapplied.ok, true);
+  const retryWrites: Array<Record<string, unknown>> = [];
+  const retryRun = await runCloudWallet(store, {
+    async restore() {
+      return {
+        data: {
+          owner_id: OWNER_A,
+          profile: {
+            owner_id: OWNER_A,
+            theme: 'system',
+            expiry_reminders: true,
+            sync_issues: true,
+            monthly_summary: false,
+            revision: 2,
+            updated_at: T3,
+          },
+          accounts: [],
+        },
+        error: null,
+      };
+    },
+    async writeAccount() {
+      return { data: {}, error: null };
+    },
+    async writeProfile(args) {
+      retryWrites.push(args);
+      return {
+        data: {
+          profile: {
+            owner_id: OWNER_A,
+            theme: 'light',
+            expiry_reminders: true,
+            sync_issues: false,
+            monthly_summary: false,
+            revision: 3,
+            updated_at: T3,
+          },
+        },
+        error: null,
+      };
+    },
+  }, OWNER_A, NOW);
+  assert.equal(retryRun.ok, true);
+  assert.equal(retryWrites[0]?.p_expected_revision, 2);
+  assert.equal(retryRun.snapshot?.profile?.theme, 'light');
 });
 
 test('lower newer partner balance beats higher older balance', async () => {

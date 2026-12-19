@@ -7,7 +7,6 @@ import { FONT_FAMILY } from '../theme/tokens';
 
 const PRIVACY_POINTS = [
   'Enter loyalty passwords and verification codes only on the provider’s website.',
-  'LibreMiles never stores loyalty passwords, OTPs, cookies, or session tokens.',
   WALLET_CLOUD_NOTICE,
   'Cloud wallet rows stay private to the signed-in account.',
 ];

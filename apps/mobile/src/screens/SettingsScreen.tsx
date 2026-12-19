@@ -8,16 +8,15 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ContinuousHeader } from '../components/ContinuousHeader';
-import { DebugDiagnosticsPanel } from '../components/DebugDiagnosticsPanel';
 import {
   BellIcon,
+  ChevronRightIcon,
   MailIcon,
   MoonIcon,
-  RefreshIcon,
   ShieldCheckIcon,
   SunIcon,
-  TrashIcon,
 } from '../components/Icons';
+import { WalletPrivacyModal } from '../components/WalletPrivacyModal';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { ThemePreference } from '../types/wallet';
@@ -35,14 +34,11 @@ export function SettingsScreen({ onClose }: SettingsScreenProps) {
     setThemePreference,
     isGuestMode,
     exitGuestToSignIn,
-    personalAccounts,
-    clearPersonalWallet,
     settings,
     updateSettings,
-    cloudSync,
   } = useWallet();
 
-  const [confirmClear, setConfirmClear] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
 
   return (
     <ScrollView
@@ -148,23 +144,6 @@ export function SettingsScreen({ onClose }: SettingsScreenProps) {
 
               <View style={[styles.itemRow, { borderTopWidth: 1, borderTopColor: palette.rule }]}>
                 <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
-                  <RefreshIcon color={palette.accent} size={18} />
-                </View>
-                <View style={styles.itemCenter}>
-                  <Text style={[styles.itemTitle, { color: palette.ink }]}>Sync issues</Text>
-                  <Text style={[styles.itemSub, { color: palette.dim }]}>
-                    When a balance needs attention
-                  </Text>
-                </View>
-                <ToggleSwitch
-                  value={settings.syncIssues}
-                  onToggle={() => updateSettings({ syncIssues: !settings.syncIssues })}
-                  label="Sync issues"
-                />
-              </View>
-
-              <View style={[styles.itemRow, { borderTopWidth: 1, borderTopColor: palette.rule }]}>
-                <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
                   <MailIcon color={palette.accent} size={18} />
                 </View>
                 <View style={styles.itemCenter}>
@@ -190,7 +169,12 @@ export function SettingsScreen({ onClose }: SettingsScreenProps) {
             >
               <Text style={[styles.panelTitle, { color: palette.ink }]}>Privacy</Text>
 
-              <View style={styles.itemRow}>
+              <Pressable
+                onPress={() => setPrivacyOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Wallet privacy"
+                style={styles.itemRow}
+              >
                 <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
                   <ShieldCheckIcon color={palette.accent} size={18} />
                 </View>
@@ -199,46 +183,17 @@ export function SettingsScreen({ onClose }: SettingsScreenProps) {
                     Wallet privacy
                   </Text>
                   <Text style={[styles.itemSub, { color: palette.dim }]}>
-                    {cloudSync.noticeAccepted
-                      ? 'Synced wallet data excludes loyalty passwords, OTPs, cookies, member IDs, tokens, notes, provider matching keys, and Feed data.'
-                      : 'Wallet balances stay on this device per signed-in profile until you enable cloud sync.'}
+                    What LibreMiles stores and what stays on the provider site
                   </Text>
                 </View>
-              </View>
-
-              {personalAccounts.length > 0 && (
-                <Pressable
-                  onPress={() => {
-                    if (!confirmClear) {
-                      setConfirmClear(true);
-                      return;
-                    }
-                    clearPersonalWallet();
-                    setConfirmClear(false);
-                  }}
-                  accessibilityRole="button"
-                  style={[styles.itemRow, { borderTopWidth: 1, borderTopColor: palette.rule }]}
-                >
-                  <View style={[styles.symbolTile, { backgroundColor: palette.warningTint }]}>
-                    <TrashIcon color={palette.warning} size={18} />
-                  </View>
-                  <View style={styles.itemCenter}>
-                    <Text style={[styles.itemTitle, { color: palette.warning }]}>
-                      {confirmClear ? 'Tap again to clear personal wallet' : 'Clear personal wallet'}
-                    </Text>
-                    <Text style={[styles.itemSub, { color: palette.dim }]}>
-                      Removes saved balances for this signed-in account only
-                    </Text>
-                  </View>
-                </Pressable>
-              )}
+                <ChevronRightIcon color={palette.dim} size={16} />
+              </Pressable>
             </View>
 
-            {/* Debug diagnostics (hidden unless EXPO_PUBLIC_DEBUG_MODE=true) */}
-            <DebugDiagnosticsPanel />
           </>
         )}
       </View>
+      <WalletPrivacyModal visible={privacyOpen} onClose={() => setPrivacyOpen(false)} />
     </ScrollView>
   );
 }

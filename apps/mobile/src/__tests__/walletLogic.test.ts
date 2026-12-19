@@ -560,6 +560,7 @@ import {
   formatWalletAccountStatus,
   getNextUpcomingExpiry,
   getUpcomingExpiries,
+  getWalletExpirySummary,
   inferProviderAndCategory,
   summarizeByUnit,
   validateManualEntry,
@@ -1176,6 +1177,56 @@ test('getNextUpcomingExpiry handles synced Air India month/year alongside exact-
   const futureMonthYearWins = getNextUpcomingExpiry(pastDayWithFutureMonthYear, '2026-12-18');
   assert.equal(futureMonthYearWins?.precision, 'month-year');
   assert.equal(futureMonthYearWins?.programName, 'Air India Maharaja Club');
+});
+
+test('wallet expiry card only highlights expiries in the next 12 months', () => {
+  const key = 'e'.repeat(64);
+  const farMonthYear = applyAirIndiaSync(createDefaultUserWalletState('test-owner'), key, {
+    balance: 42850,
+    pointsExpiry: { amount: 4500, month: 11, year: 2028 },
+  });
+  assert.ok(farMonthYear);
+  const farSummary = getWalletExpirySummary(farMonthYear.state.personalAccounts, '2026-12-18');
+  assert.equal(farSummary.next, null);
+  assert.equal(farSummary.hasLaterExpiry, true);
+
+  const withinMonthYear = applyAirIndiaSync(createDefaultUserWalletState('test-owner'), key, {
+    balance: 12000,
+    pointsExpiry: { amount: 1200, month: 12, year: 2027 },
+  });
+  assert.ok(withinMonthYear);
+  const withinSummary = getWalletExpirySummary(withinMonthYear.state.personalAccounts, '2026-12-18');
+  assert.equal(withinSummary.next?.precision, 'month-year');
+  assert.equal(withinSummary.hasLaterExpiry, false);
+
+  const justAfterHorizon = upsertPersonalAccount([], {
+    programName: 'HDFC Infinia',
+    providerId: 'hdfc',
+    category: 'card',
+    balance: 25000,
+    unit: 'points',
+    expiryDate: '2027-12-19',
+  }).accounts;
+  const afterSummary = getWalletExpirySummary(justAfterHorizon, '2026-12-18');
+  assert.equal(afterSummary.next, null);
+  assert.equal(afterSummary.hasLaterExpiry, true);
+
+  const onHorizon = upsertPersonalAccount([], {
+    programName: 'HDFC Infinia',
+    providerId: 'hdfc',
+    category: 'card',
+    balance: 25000,
+    unit: 'points',
+    expiryDate: '2027-12-18',
+  }).accounts;
+  const onHorizonSummary = getWalletExpirySummary(onHorizon, '2026-12-18');
+  assert.equal(onHorizonSummary.next?.precision, 'day');
+  assert.equal(onHorizonSummary.next?.date, '2027-12-18');
+  assert.equal(onHorizonSummary.hasLaterExpiry, false);
+
+  const none = getWalletExpirySummary([], '2026-12-18');
+  assert.equal(none.next, null);
+  assert.equal(none.hasLaterExpiry, false);
 });
 
 test('resolvePartnerTierBadge returns Air India light/dark badges, neutral fallback for unknown tiers, and omits absent tiers', () => {

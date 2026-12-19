@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import {
@@ -9,6 +10,15 @@ import {
   isDebugModeEnabled,
   subscribeDebugLog,
 } from '../utils/debugLog';
+import { FlaskIcon } from './Icons';
+
+interface DebugDiagnosticsUi {
+  visible: boolean;
+  open: () => void;
+  close: () => void;
+}
+
+const DebugDiagnosticsContext = createContext<DebugDiagnosticsUi | null>(null);
 
 function formatEntryTime(iso: string): string {
   const date = new Date(iso);
@@ -19,6 +29,97 @@ function formatEntryTime(iso: string): string {
     second: '2-digit',
     hour12: false,
   });
+}
+
+export function DebugDiagnosticsProvider({ children }: { children: React.ReactNode }) {
+  const [visible, setVisible] = useState(false);
+  const value = useMemo<DebugDiagnosticsUi>(
+    () => ({
+      visible,
+      open: () => setVisible(true),
+      close: () => setVisible(false),
+    }),
+    [visible]
+  );
+  return <DebugDiagnosticsContext.Provider value={value}>{children}</DebugDiagnosticsContext.Provider>;
+}
+
+function useDebugDiagnosticsUi(): DebugDiagnosticsUi {
+  const value = useContext(DebugDiagnosticsContext);
+  if (!value) {
+    throw new Error('Debug diagnostics UI is not available.');
+  }
+  return value;
+}
+
+export function DebugHeaderButton() {
+  const enabled = isDebugModeEnabled();
+  const { open } = useDebugDiagnosticsUi();
+  if (!enabled) return null;
+
+  return (
+    <Pressable
+      onPress={open}
+      accessibilityRole="button"
+      accessibilityLabel="Debug diagnostics"
+      style={({ pressed }) => [styles.headerButton, pressed && { opacity: 0.75 }]}
+    >
+      <FlaskIcon color="#FCD34D" size={18} />
+    </Pressable>
+  );
+}
+
+export function DebugDiagnosticsModal() {
+  const enabled = isDebugModeEnabled();
+  const { visible, close } = useDebugDiagnosticsUi();
+  const { palette } = useWallet();
+  const insets = useSafeAreaInsets();
+
+  if (!enabled) return null;
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
+      <View style={styles.modalRoot}>
+        <Pressable
+          style={styles.backdrop}
+          onPress={close}
+          accessibilityRole="button"
+          accessibilityLabel="Close debug diagnostics"
+        />
+        <View
+          style={[
+            styles.modalCard,
+            Platform.OS === 'web' ? styles.modalCardWeb : null,
+            {
+              backgroundColor: palette.surface,
+              borderColor: palette.warning,
+              marginTop: Math.max(18, insets.top + 8),
+              marginBottom: Math.max(18, insets.bottom + 8),
+            },
+          ]}
+        >
+          <View style={styles.modalHeader}>
+            <Text style={[styles.panelTitle, { color: palette.ink }]}>Debug diagnostics</Text>
+            <Pressable
+              onPress={close}
+              accessibilityRole="button"
+              accessibilityLabel="Close debug diagnostics"
+              style={[styles.closeBtn, { borderColor: palette.rule, backgroundColor: palette.surfaceSoft }]}
+            >
+              <Text style={[styles.closeBtnText, { color: palette.ink }]}>Close</Text>
+            </Pressable>
+          </View>
+          <ScrollView
+            style={styles.modalScroll}
+            contentContainerStyle={styles.modalScrollContent}
+            showsVerticalScrollIndicator
+          >
+            <DebugDiagnosticsPanel />
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
 }
 
 export function DebugDiagnosticsPanel() {
@@ -40,15 +141,9 @@ export function DebugDiagnosticsPanel() {
   }
 
   return (
-    <View
-      style={[
-        styles.panel,
-        { backgroundColor: palette.surface, borderColor: palette.warning },
-      ]}
-    >
+    <View style={styles.panel}>
       <View style={styles.headerRow}>
         <View style={styles.titleRow}>
-          <Text style={[styles.panelTitle, { color: palette.ink }]}>Debug diagnostics</Text>
           <View style={[styles.badge, { backgroundColor: palette.warningTint }]}>
             <Text style={[styles.badgeText, { color: palette.warning }]}>DEBUG</Text>
           </View>
@@ -82,7 +177,8 @@ export function DebugDiagnosticsPanel() {
           lastSynced={cloudSync.lastSyncedAt ?? 'null'}
         </Text>
         <Text style={[styles.kvLine, { color: cloudSync.lastError ? palette.warning : palette.ink }]}>
-          lastError={cloudSync.lastErrorCode ? `[${cloudSync.lastErrorCode}] ` : ''}{cloudSync.lastError ?? 'none'}
+          lastError={cloudSync.lastErrorCode ? `[${cloudSync.lastErrorCode}] ` : ''}
+          {cloudSync.lastError ?? 'none'}
         </Text>
       </View>
 
@@ -141,15 +237,65 @@ export function DebugDiagnosticsPanel() {
 }
 
 const styles = StyleSheet.create({
-  panel: {
+  headerButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(252, 211, 77, 0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(252, 211, 77, 0.7)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalRoot: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(4, 12, 22, 0.62)',
+  },
+  modalCard: {
+    maxHeight: '86%',
     borderRadius: 21,
     borderWidth: 1,
-    padding: 16,
-    shadowColor: '#0A1C2E',
-    shadowOpacity: 0.05,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 1,
+    overflow: 'hidden',
+    width: '100%',
+  },
+  modalCardWeb: {
+    maxWidth: 398,
+    alignSelf: 'center',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 8,
+    gap: 12,
+  },
+  modalScroll: {
+    flexShrink: 1,
+  },
+  modalScrollContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+  },
+  closeBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  closeBtnText: {
+    fontSize: 12,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+  },
+  panel: {
+    paddingTop: 2,
   },
   headerRow: {
     flexDirection: 'row',
@@ -167,6 +313,7 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.bold,
     fontWeight: '700',
     letterSpacing: -0.5,
+    flexShrink: 1,
   },
   badge: {
     paddingHorizontal: 8,

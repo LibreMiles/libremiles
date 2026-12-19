@@ -28,18 +28,17 @@ import {
   TrendingUpIcon,
 } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
+import { DebugHeaderButton } from '../components/DebugDiagnosticsPanel';
 import { RouteMapHero } from '../components/RouteMapHero';
 import { TierBadge } from '../components/TierBadge';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { AccountCategory, RewardAccount } from '../types/wallet';
-import { APP_VERSION_LABEL } from '../utils/appVersion';
-import { isDebugModeEnabled } from '../utils/debugLog';
 import {
   formatBalance,
   formatPersonalGreeting,
   formatWalletAccountStatus,
-  getNextUpcomingExpiry,
+  getWalletExpirySummary,
 } from '../utils/format';
 
 type FilterOption = 'all' | AccountCategory;
@@ -85,10 +84,11 @@ export function WalletScreen() {
       account.unit.toLowerCase().includes(searchTerm);
   }), [accounts, filter, searchTerm]);
 
-  const nextExpiry = useMemo(
-    () => getNextUpcomingExpiry(accounts, referenceToday),
+  const walletExpiry = useMemo(
+    () => getWalletExpirySummary(accounts, referenceToday),
     [accounts, referenceToday]
   );
+  const nextExpiry = walletExpiry.next;
 
   const portfolioSummary = useMemo(() => summarizePortfolioInr(accounts), [accounts]);
 
@@ -223,15 +223,8 @@ export function WalletScreen() {
             <View style={styles.brandRow}>
               <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
               <Text style={styles.brandText}>LibreMiles</Text>
-              <Text style={styles.versionText} accessibilityLabel={`Version ${APP_VERSION_LABEL}`}>
-                {APP_VERSION_LABEL}
-              </Text>
-              {isDebugModeEnabled() ? (
-                <View style={styles.debugPill}>
-                  <Text style={styles.debugPillText}>DEBUG</Text>
-                </View>
-              ) : null}
             </View>
+            <DebugHeaderButton />
           </View>
 
           <View style={styles.firstRunHeroText}>
@@ -464,10 +457,13 @@ export function WalletScreen() {
           accessibilityLabel={
             nextExpiry
               ? `Next expiry, ${nextExpiry.programName}, view all expiries`
-              : 'Next expiry'
+              : walletExpiry.hasLaterExpiry
+                ? 'No expiry in next 12 months, view all expiries'
+                : 'No upcoming expiry'
           }
           style={({ pressed }) => [
             styles.card,
+            !nextExpiry && styles.cardCompact,
             {
               backgroundColor: palette.surface,
               borderColor: palette.border,
@@ -475,7 +471,7 @@ export function WalletScreen() {
             pressed && { opacity: 0.92 },
           ]}
         >
-          <View style={styles.cardHeader}>
+          <View style={[styles.cardHeader, !nextExpiry && styles.cardHeaderCompact]}>
             <Text style={[styles.cardTitleSmall, { color: palette.ink }]}>Next expiry</Text>
             {nextExpiry ? (
               <View style={styles.validatedRow}>
@@ -488,9 +484,9 @@ export function WalletScreen() {
                       : 'Manual date'}
                 </Text>
               </View>
-            ) : (
-              <Text style={[styles.unknownText, { color: palette.dim }]}>No date set</Text>
-            )}
+            ) : !walletExpiry.hasLaterExpiry ? (
+              <Text style={[styles.unknownText, { color: palette.dim }]}>No upcoming expiry</Text>
+            ) : null}
           </View>
 
           {nextExpiry ? (
@@ -500,14 +496,11 @@ export function WalletScreen() {
               monthYearSubtitle="View expiries ›"
               style={styles.nextExpiryRow}
             />
-          ) : (
-            <View style={styles.noExpiryBody}>
-              <Text style={[styles.noExpiryText, { color: palette.dim }]}>
-                None of your accounts have an expiry date yet. Open an account to add an optional
-                calendar expiry date.
-              </Text>
-            </View>
-          )}
+          ) : walletExpiry.hasLaterExpiry ? (
+            <Text style={[styles.laterExpiryHint, { color: palette.dim }]}>
+              No expiry in next 12 months · View expiries ›
+            </Text>
+          ) : null}
         </Pressable>
 
         {/* Accounts List Card */}
@@ -830,6 +823,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  cardCompact: {
+    paddingBottom: 0,
+  },
+  cardHeaderCompact: {
+    height: 48,
+  },
+  laterExpiryHint: {
+    fontSize: 12.5,
+    fontFamily: FONT_FAMILY.medium,
+    paddingBottom: 12,
+    marginTop: -4,
+  },
   cardTitleSmall: {
     fontSize: 15.5,
     fontFamily: FONT_FAMILY.bold,
@@ -852,13 +857,6 @@ const styles = StyleSheet.create({
   },
   nextExpiryRow: {
     paddingBottom: 14,
-  },
-  noExpiryBody: {
-    paddingBottom: 14,
-  },
-  noExpiryText: {
-    fontSize: 13,
-    lineHeight: 19,
   },
   accountsHeader: {
     height: 50,
@@ -1019,29 +1017,6 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.bold,
     fontWeight: '700',
     letterSpacing: -0.9,
-  },
-  versionText: {
-    color: 'rgba(255, 255, 255, 0.72)',
-    fontSize: 11,
-    fontFamily: FONT_FAMILY.medium,
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  debugPill: {
-    borderWidth: 1,
-    borderColor: 'rgba(252, 211, 77, 0.7)',
-    backgroundColor: 'rgba(252, 211, 77, 0.16)',
-    borderRadius: 7,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    marginLeft: 2,
-  },
-  debugPillText: {
-    color: '#FCD34D',
-    fontSize: 9.5,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: 0.6,
   },
   modePill: {
     borderWidth: 1,

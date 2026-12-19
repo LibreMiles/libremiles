@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ExpiriesOverviewCard } from '../components/ExpiriesOverviewCard';
 import { ExpirySummaryRow } from '../components/ExpirySummaryRow';
+import { DebugHeaderButton } from '../components/DebugDiagnosticsPanel';
 import { BellIcon, ChevronRightIcon, PlusIcon } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
 import { BRAND_HEADER_ICON } from '../data/assets';
@@ -186,24 +187,27 @@ export function ExpiriesScreen() {
             ) : null}
           </View>
 
-          {!isGuestMode ? (
-            <Pressable
-              onPress={() => setModal({ type: 'add' })}
-              accessibilityRole="button"
-              accessibilityLabel="Add account"
-              style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
-            >
-              <PlusIcon color="#FFFFFF" size={18} />
-            </Pressable>
-          ) : (
-            <Pressable
-              onPress={exitGuestToSignIn}
-              accessibilityRole="button"
-              style={({ pressed }) => [pressed && { opacity: 0.75 }]}
-            >
-              <Text style={styles.signInAction}>Sign in</Text>
-            </Pressable>
-          )}
+          <View style={styles.topRightActions}>
+            <DebugHeaderButton />
+            {!isGuestMode ? (
+              <Pressable
+                onPress={() => setModal({ type: 'add' })}
+                accessibilityRole="button"
+                accessibilityLabel="Add account"
+                style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
+              >
+                <PlusIcon color="#FFFFFF" size={18} />
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={exitGuestToSignIn}
+                accessibilityRole="button"
+                style={({ pressed }) => [pressed && { opacity: 0.75 }]}
+              >
+                <Text style={styles.signInAction}>Sign in</Text>
+              </Pressable>
+            )}
+          </View>
         </View>
       </View>
 
@@ -424,6 +428,11 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.bold,
     fontWeight: '700',
     letterSpacing: 0.65,
+  },
+  topRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   addButton: {
     width: 36,

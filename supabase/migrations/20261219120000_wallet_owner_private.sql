@@ -1,21 +1,28 @@
--- Owner-private wallet. Public fields only: theme, hide balance, reminders,
--- account name, provider, category, unit, balance, tier, source,
--- last_airline_sync_at, exact date or month/year, confirmed vs estimated expiry,
--- and the original balance-history calendar dates.
+-- Owner-private wallet. Cloud tables hold the owner profile, account name,
+-- provider, category, unit, balance, tier, source, last_partner_sync_at,
+-- exact date or month/year, confirmed vs estimated expiry, and per-account
+-- balance history with the partner observation timestamp.
+-- Profile theme defaults to the system appearance. Hide-balance is not stored.
 -- No membership ids, notes, tokens, credentials, provider match keys, or raw payloads.
 -- Clients may select their own rows. Direct writes are revoked. Mutations go through
 -- security-definer RPCs owned by libremiles_wallet_rpc (NOLOGIN, NOBYPASSRLS), which
 -- remains subject to owner row level security.
 
-create role libremiles_wallet_rpc
-  noinherit
-  nologin
-  nobypassrls
-  nosuperuser
-  nocreatedb
-  nocreaterole
-  noreplication
-  connection limit 0;
+do $wallet_role$
+begin
+  if not exists (select 1 from pg_catalog.pg_roles where rolname = 'libremiles_wallet_rpc') then
+    create role libremiles_wallet_rpc
+      noinherit
+      nologin
+      nobypassrls
+      nosuperuser
+      nocreatedb
+      nocreaterole
+      noreplication
+      connection limit 0;
+  end if;
+end
+$wallet_role$;
 
 comment on role libremiles_wallet_rpc is
   'NOLOGIN NOBYPASSRLS owner of wallet RPCs. Subject to wallet owner RLS. Not granted to client roles.';
@@ -24,20 +31,23 @@ create schema if not exists libremiles_private;
 
 revoke all on schema libremiles_private from public;
 
-create table public.wallet_settings (
+create table public.wallet_profile (
   owner_id uuid primary key references auth.users (id) on delete cascade,
-  theme text not null default 'light',
-  hide_balances boolean not null default false,
+  theme text not null default 'system',
   expiry_reminders boolean not null default true,
   sync_issues boolean not null default true,
   monthly_summary boolean not null default false,
   revision bigint not null default 1,
-  tombstone_at timestamptz,
-  replay_token uuid not null,
   updated_at timestamptz not null default pg_catalog.now(),
-  constraint wallet_settings_theme_chk check (theme in ('light', 'dark', 'system')),
-  constraint wallet_settings_revision_chk check (revision >= 1)
+  constraint wallet_profile_theme_chk check (theme in ('light', 'dark', 'system')),
+  constraint wallet_profile_revision_chk check (revision >= 1)
 );
+
+comment on table public.wallet_profile is
+  'Owner wallet profile. Theme defaults to the system appearance. Hide-balance is not stored.';
+
+comment on column public.wallet_profile.revision is
+  'Optimistic concurrency counter. Starts at 1 and increments on each successful write. A write whose expected revision does not match is rejected.';
 
 create table public.wallet_accounts (
   id uuid primary key,
@@ -50,7 +60,7 @@ create table public.wallet_accounts (
   tier text,
   source text not null,
   balance_origin text not null default 'manual',
-  last_airline_sync_at timestamptz,
+  last_partner_sync_at timestamptz,
   revision bigint not null default 1,
   tombstone_at timestamptz,
   updated_at timestamptz not null default pg_catalog.now(),
@@ -81,6 +91,12 @@ create table public.wallet_accounts (
 
 create index wallet_accounts_owner_id_idx
   on public.wallet_accounts (owner_id);
+
+comment on column public.wallet_accounts.last_partner_sync_at is
+  'Timestamp of the latest successful partner observation for this account. Applies to any partner, not only airlines.';
+
+comment on column public.wallet_accounts.revision is
+  'Optimistic concurrency counter. Starts at 1 and increments on each successful write. A write whose expected revision does not match is rejected.';
 
 create table public.wallet_expiries (
   id uuid primary key,
@@ -121,36 +137,46 @@ create table public.wallet_expiries (
 create index wallet_expiries_owner_account_idx
   on public.wallet_expiries (owner_id, account_id);
 
-create table public.wallet_balance_history (
-  id uuid primary key,
-  owner_id uuid not null references auth.users (id) on delete cascade,
-  account_id uuid not null,
-  balance bigint not null,
-  balance_date date not null,
-  ordinal smallint not null default 0,
-  revision bigint not null default 1,
-  tombstone_at timestamptz,
-  updated_at timestamptz not null default pg_catalog.now(),
-  constraint wallet_balance_history_owner_account_fkey
-    foreign key (owner_id, account_id)
-    references public.wallet_accounts (owner_id, id)
-    on delete cascade,
-  constraint wallet_balance_history_balance_chk check (balance >= 0 and balance <= 9999999999),
-  constraint wallet_balance_history_ordinal_chk check (ordinal >= 0 and ordinal < 1000),
-  constraint wallet_balance_history_revision_chk check (revision >= 1)
-);
-
-create index wallet_balance_history_owner_account_idx
-  on public.wallet_balance_history (owner_id, account_id);
-
-comment on column public.wallet_balance_history.balance_date is
-  'Original calendar date from the client. Stored as a date so it is not shifted to a timestamp.';
-
 comment on column public.wallet_expiries.expires_on is
   'Exact calendar expiry date. Null when the expiry is month/year only.';
 
 comment on column public.wallet_expiries.confirmed is
   'True when the expiry is confirmed. False when it is estimated.';
+
+create table public.wallet_account_balance_history (
+  id uuid primary key,
+  owner_id uuid not null references auth.users (id) on delete cascade,
+  account_id uuid not null,
+  balance bigint not null,
+  balance_date date not null,
+  observed_at timestamptz not null,
+  ordinal smallint not null default 0,
+  revision bigint not null default 1,
+  tombstone_at timestamptz,
+  updated_at timestamptz not null default pg_catalog.now(),
+  constraint wallet_account_balance_history_owner_account_fkey
+    foreign key (owner_id, account_id)
+    references public.wallet_accounts (owner_id, id)
+    on delete cascade,
+  constraint wallet_account_balance_history_balance_chk check (balance >= 0 and balance <= 9999999999),
+  constraint wallet_account_balance_history_ordinal_chk check (ordinal >= 0 and ordinal < 1000),
+  constraint wallet_account_balance_history_revision_chk check (revision >= 1)
+);
+
+create index wallet_account_balance_history_owner_account_idx
+  on public.wallet_account_balance_history (owner_id, account_id);
+
+create index wallet_account_balance_history_owner_account_observed_idx
+  on public.wallet_account_balance_history (owner_id, account_id, observed_at);
+
+comment on table public.wallet_account_balance_history is
+  'Per-account balance observations. Home uses the latest observed_at; the partner page lists every row by that timestamp.';
+
+comment on column public.wallet_account_balance_history.balance_date is
+  'Original calendar date from the client. Stored as a date so it is not shifted to a timestamp.';
+
+comment on column public.wallet_account_balance_history.observed_at is
+  'Timestamp when this balance was observed from the partner website or recorded locally.';
 
 create function libremiles_private.wallet_reject_direct_write()
 returns trigger
@@ -189,8 +215,9 @@ grant usage on schema libremiles_private to libremiles_wallet_rpc;
 grant execute on function libremiles_private.wallet_reject_direct_write() to libremiles_wallet_rpc;
 grant execute on function libremiles_private.current_auth_uid() to libremiles_wallet_rpc;
 
-create trigger wallet_settings_reject_direct_write
-  before insert or update or delete on public.wallet_settings
+
+create trigger wallet_profile_reject_direct_write
+  before insert or update or delete on public.wallet_profile
   for each row
   execute function libremiles_private.wallet_reject_direct_write();
 
@@ -204,28 +231,28 @@ create trigger wallet_expiries_reject_direct_write
   for each row
   execute function libremiles_private.wallet_reject_direct_write();
 
-create trigger wallet_balance_history_reject_direct_write
-  before insert or update or delete on public.wallet_balance_history
+create trigger wallet_account_balance_history_reject_direct_write
+  before insert or update or delete on public.wallet_account_balance_history
   for each row
   execute function libremiles_private.wallet_reject_direct_write();
 
-alter table public.wallet_settings enable row level security;
-alter table public.wallet_settings force row level security;
+alter table public.wallet_profile enable row level security;
+alter table public.wallet_profile force row level security;
 alter table public.wallet_accounts enable row level security;
 alter table public.wallet_accounts force row level security;
 alter table public.wallet_expiries enable row level security;
 alter table public.wallet_expiries force row level security;
-alter table public.wallet_balance_history enable row level security;
-alter table public.wallet_balance_history force row level security;
+alter table public.wallet_account_balance_history enable row level security;
+alter table public.wallet_account_balance_history force row level security;
 
-create policy wallet_settings_select_owner
-  on public.wallet_settings
+create policy wallet_profile_select_owner
+  on public.wallet_profile
   for select
   to authenticated
   using (owner_id = (select auth.uid()));
 
-create policy wallet_settings_rpc_owner
-  on public.wallet_settings
+create policy wallet_profile_rpc_owner
+  on public.wallet_profile
   for all
   to libremiles_wallet_rpc
   using (owner_id = (select libremiles_private.current_auth_uid()))
@@ -257,66 +284,58 @@ create policy wallet_expiries_rpc_owner
   using (owner_id = (select libremiles_private.current_auth_uid()))
   with check (owner_id = (select libremiles_private.current_auth_uid()));
 
-create policy wallet_balance_history_select_owner
-  on public.wallet_balance_history
+create policy wallet_account_balance_history_select_owner
+  on public.wallet_account_balance_history
   for select
   to authenticated
   using (owner_id = (select auth.uid()));
 
-create policy wallet_balance_history_rpc_owner
-  on public.wallet_balance_history
+create policy wallet_account_balance_history_rpc_owner
+  on public.wallet_account_balance_history
   for all
   to libremiles_wallet_rpc
   using (owner_id = (select libremiles_private.current_auth_uid()))
   with check (owner_id = (select libremiles_private.current_auth_uid()));
 
-revoke all privileges on table public.wallet_settings from public;
+revoke all privileges on table public.wallet_profile from public;
 revoke all privileges on table public.wallet_accounts from public;
 revoke all privileges on table public.wallet_expiries from public;
-revoke all privileges on table public.wallet_balance_history from public;
+revoke all privileges on table public.wallet_account_balance_history from public;
 
-revoke all privileges on table public.wallet_settings from anon;
+revoke all privileges on table public.wallet_profile from anon;
 revoke all privileges on table public.wallet_accounts from anon;
 revoke all privileges on table public.wallet_expiries from anon;
-revoke all privileges on table public.wallet_balance_history from anon;
+revoke all privileges on table public.wallet_account_balance_history from anon;
 
-revoke all privileges on table public.wallet_settings from authenticated;
+revoke all privileges on table public.wallet_profile from authenticated;
 revoke all privileges on table public.wallet_accounts from authenticated;
 revoke all privileges on table public.wallet_expiries from authenticated;
-revoke all privileges on table public.wallet_balance_history from authenticated;
+revoke all privileges on table public.wallet_account_balance_history from authenticated;
 
-grant select on table public.wallet_settings to authenticated;
+grant select on table public.wallet_profile to authenticated;
 grant select on table public.wallet_accounts to authenticated;
 grant select on table public.wallet_expiries to authenticated;
-grant select on table public.wallet_balance_history to authenticated;
+grant select on table public.wallet_account_balance_history to authenticated;
 
-grant select, insert, update on table public.wallet_settings to libremiles_wallet_rpc;
+grant select, insert, update on table public.wallet_profile to libremiles_wallet_rpc;
 grant select, insert, update on table public.wallet_accounts to libremiles_wallet_rpc;
 grant select, insert, update on table public.wallet_expiries to libremiles_wallet_rpc;
-grant select, insert, update on table public.wallet_balance_history to libremiles_wallet_rpc;
+grant select, insert, update on table public.wallet_account_balance_history to libremiles_wallet_rpc;
 
 do $wallet_grants$
 begin
   if exists (select 1 from pg_catalog.pg_roles where rolname = 'service_role') then
-    execute 'revoke all privileges on table public.wallet_settings from service_role';
+    execute 'revoke all privileges on table public.wallet_profile from service_role';
     execute 'revoke all privileges on table public.wallet_accounts from service_role';
     execute 'revoke all privileges on table public.wallet_expiries from service_role';
-    execute 'revoke all privileges on table public.wallet_balance_history from service_role';
-    execute 'grant select on table public.wallet_settings to service_role';
+    execute 'revoke all privileges on table public.wallet_account_balance_history from service_role';
+    execute 'grant select on table public.wallet_profile to service_role';
     execute 'grant select on table public.wallet_accounts to service_role';
     execute 'grant select on table public.wallet_expiries to service_role';
-    execute 'grant select on table public.wallet_balance_history to service_role';
+    execute 'grant select on table public.wallet_account_balance_history to service_role';
   end if;
 end
 $wallet_grants$;
-
--- RPCs. wallet_restore is first. It reads one consistent snapshot and rejects a
--- caller owner that is not auth.uid(). Writes are compare-and-set. Settings
--- writes also honor a replay token. Account writes and deletes replace or
--- tombstone the account and its children in the same function.
-
--- wallet_restore, wallet_write_*, wallet_delete_account use libremiles_private.current_auth_uid()
--- so libremiles_wallet_rpc does not require a GRANT on the Supabase-owned auth schema.
 
 create function libremiles_private.wallet_owner_snapshot(p_owner_id uuid)
 returns jsonb
@@ -327,21 +346,18 @@ set search_path = ''
 as $$
   select pg_catalog.jsonb_build_object(
     'owner_id', p_owner_id,
-    'settings', (
+    'profile', (
       select pg_catalog.jsonb_build_object(
-        'owner_id', s.owner_id,
-        'theme', s.theme,
-        'hide_balances', s.hide_balances,
-        'expiry_reminders', s.expiry_reminders,
-        'sync_issues', s.sync_issues,
-        'monthly_summary', s.monthly_summary,
-        'revision', s.revision,
-        'tombstone_at', s.tombstone_at,
-        'replay_token', s.replay_token,
-        'updated_at', s.updated_at
+        'owner_id', p.owner_id,
+        'theme', p.theme,
+        'expiry_reminders', p.expiry_reminders,
+        'sync_issues', p.sync_issues,
+        'monthly_summary', p.monthly_summary,
+        'revision', p.revision,
+        'updated_at', p.updated_at
       )
-      from public.wallet_settings as s
-      where s.owner_id = p_owner_id
+      from public.wallet_profile as p
+      where p.owner_id = p_owner_id
     ),
     'accounts', coalesce((
       select pg_catalog.jsonb_agg(
@@ -356,7 +372,7 @@ as $$
           'tier', a.tier,
           'source', a.source,
           'balance_origin', a.balance_origin,
-          'last_airline_sync_at', a.last_airline_sync_at,
+          'last_partner_sync_at', a.last_partner_sync_at,
           'revision', a.revision,
           'tombstone_at', a.tombstone_at,
           'updated_at', a.updated_at
@@ -395,18 +411,20 @@ as $$
           'account_id', h.account_id,
           'balance', h.balance,
           'balance_date', h.balance_date,
+          'observed_at', h.observed_at,
           'ordinal', h.ordinal,
           'revision', h.revision,
           'tombstone_at', h.tombstone_at,
           'updated_at', h.updated_at
         )
-        order by h.account_id, h.ordinal, h.balance_date, h.id
+        order by h.account_id, h.observed_at, h.ordinal, h.balance_date, h.id
       )
-      from public.wallet_balance_history as h
+      from public.wallet_account_balance_history as h
       where h.owner_id = p_owner_id
     ), '[]'::jsonb)
   );
 $$;
+
 
 create function libremiles_private.wallet_account_snapshot(p_owner_id uuid, p_account_id uuid)
 returns jsonb
@@ -428,7 +446,7 @@ as $$
         'tier', a.tier,
         'source', a.source,
         'balance_origin', a.balance_origin,
-        'last_airline_sync_at', a.last_airline_sync_at,
+        'last_partner_sync_at', a.last_partner_sync_at,
         'revision', a.revision,
         'tombstone_at', a.tombstone_at,
         'updated_at', a.updated_at
@@ -467,168 +485,19 @@ as $$
           'account_id', h.account_id,
           'balance', h.balance,
           'balance_date', h.balance_date,
+          'observed_at', h.observed_at,
           'ordinal', h.ordinal,
           'revision', h.revision,
           'tombstone_at', h.tombstone_at,
           'updated_at', h.updated_at
         )
-        order by h.ordinal, h.balance_date, h.id
+        order by h.observed_at, h.ordinal, h.balance_date, h.id
       )
-      from public.wallet_balance_history as h
+      from public.wallet_account_balance_history as h
       where h.owner_id = p_owner_id
         and h.account_id = p_account_id
     ), '[]'::jsonb)
   );
-$$;
-
-revoke all on function libremiles_private.wallet_owner_snapshot(uuid) from public;
-revoke all on function libremiles_private.wallet_account_snapshot(uuid, uuid) from public;
-grant execute on function libremiles_private.wallet_owner_snapshot(uuid) to libremiles_wallet_rpc;
-grant execute on function libremiles_private.wallet_account_snapshot(uuid, uuid) to libremiles_wallet_rpc;
-
-create function public.wallet_restore(p_owner_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-set row_security = on
-as $$
-declare
-  v_uid uuid;
-begin
-  v_uid := libremiles_private.current_auth_uid();
-  if v_uid is null then
-    raise exception 'wallet authentication required'
-      using errcode = '28000';
-  end if;
-  if p_owner_id is null or p_owner_id is distinct from v_uid then
-    raise exception 'wallet owner mismatch'
-      using errcode = '42501';
-  end if;
-  return libremiles_private.wallet_owner_snapshot(v_uid);
-end;
-$$;
-
-create function public.wallet_write_settings(
-  p_owner_id uuid,
-  p_expected_revision bigint,
-  p_replay_token uuid,
-  p_theme text,
-  p_hide_balances boolean,
-  p_expiry_reminders boolean,
-  p_sync_issues boolean,
-  p_monthly_summary boolean
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-set row_security = on
-as $$
-declare
-  v_uid uuid;
-  v_row public.wallet_settings%rowtype;
-  v_theme text;
-begin
-  v_uid := libremiles_private.current_auth_uid();
-  if v_uid is null then
-    raise exception 'wallet authentication required'
-      using errcode = '28000';
-  end if;
-  if p_owner_id is null or p_owner_id is distinct from v_uid then
-    raise exception 'wallet owner mismatch'
-      using errcode = '42501';
-  end if;
-  if p_replay_token is null then
-    raise exception 'wallet replay token is required'
-      using errcode = '22023';
-  end if;
-  if p_expected_revision is null or p_expected_revision < 0 then
-    raise exception 'wallet revision conflict'
-      using errcode = '40001';
-  end if;
-  if p_hide_balances is null
-    or p_expiry_reminders is null
-    or p_sync_issues is null
-    or p_monthly_summary is null then
-    raise exception 'wallet settings payload is invalid'
-      using errcode = '22023';
-  end if;
-  v_theme := pg_catalog.btrim(coalesce(p_theme, ''));
-  if v_theme not in ('light', 'dark', 'system') then
-    raise exception 'wallet theme is invalid'
-      using errcode = '22023';
-  end if;
-
-  perform pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended('wallet_settings:' || v_uid::text, 0)
-  );
-
-  select *
-  into v_row
-  from public.wallet_settings
-  where owner_id = v_uid
-  for update;
-
-  if found and v_row.replay_token = p_replay_token then
-    return pg_catalog.jsonb_build_object(
-      'replayed', true,
-      'settings', libremiles_private.wallet_owner_snapshot(v_uid)->'settings'
-    );
-  end if;
-
-  if not found then
-    if p_expected_revision <> 0 then
-      raise exception 'wallet revision conflict'
-        using errcode = '40001';
-    end if;
-    insert into public.wallet_settings (
-      owner_id,
-      theme,
-      hide_balances,
-      expiry_reminders,
-      sync_issues,
-      monthly_summary,
-      revision,
-      tombstone_at,
-      replay_token,
-      updated_at
-    ) values (
-      v_uid,
-      v_theme,
-      p_hide_balances,
-      p_expiry_reminders,
-      p_sync_issues,
-      p_monthly_summary,
-      1,
-      null,
-      p_replay_token,
-      pg_catalog.now()
-    );
-  else
-    if v_row.revision <> p_expected_revision then
-      raise exception 'wallet revision conflict'
-        using errcode = '40001';
-    end if;
-    update public.wallet_settings
-    set theme = v_theme,
-        hide_balances = p_hide_balances,
-        expiry_reminders = p_expiry_reminders,
-        sync_issues = p_sync_issues,
-        monthly_summary = p_monthly_summary,
-        revision = v_row.revision + 1,
-        tombstone_at = null,
-        replay_token = p_replay_token,
-        updated_at = pg_catalog.now()
-    where owner_id = v_uid;
-  end if;
-
-  return pg_catalog.jsonb_build_object(
-    'replayed', false,
-    'settings', libremiles_private.wallet_owner_snapshot(v_uid)->'settings'
-  );
-end;
 $$;
 
 create function libremiles_private.wallet_parse_observation_time(p_raw text)
@@ -663,7 +532,8 @@ $$;
 
 -- Merges one successful partner balance observation onto the current account.
 -- The absolute observed_at wins, not upload order or the caller's base revision.
--- Only balance, last_airline_sync_at, and a new history row change. Tombstones
+-- Every applied observation appends a history row, including unchanged balances.
+-- Only balance, last_partner_sync_at, and a new history row change. Tombstones
 -- and manual balance edits are left untouched. Older and equal times are no-ops.
 create function libremiles_private.wallet_apply_partner_balance(
   p_owner_id uuid,
@@ -745,15 +615,15 @@ begin
   elsif v_existing.balance_origin is distinct from 'partner'
     or v_existing.source is distinct from 'synced' then
     v_reason := 'manual_ambiguous';
-  elsif v_existing.last_airline_sync_at is not null
-    and v_observed <= v_existing.last_airline_sync_at then
+  elsif v_existing.last_partner_sync_at is not null
+    and v_observed <= v_existing.last_partner_sync_at then
     v_reason := 'older_or_equal';
   else
     v_reason := 'newer';
     v_applied := true;
     update public.wallet_accounts
     set balance = v_balance,
-        last_airline_sync_at = v_observed,
+        last_partner_sync_at = v_observed,
         balance_origin = 'partner',
         revision = revision + 1,
         updated_at = pg_catalog.now()
@@ -761,35 +631,35 @@ begin
       and owner_id = p_owner_id
       and tombstone_at is null;
 
-    if v_existing.balance is distinct from v_balance then
-      insert into public.wallet_balance_history (
-        id,
-        owner_id,
-        account_id,
-        balance,
-        balance_date,
-        ordinal,
-        revision,
-        tombstone_at,
-        updated_at
-      ) values (
-        pg_catalog.gen_random_uuid(),
-        p_owner_id,
-        v_account_id,
-        v_balance,
-        (v_observed at time zone 'utc')::date,
-        coalesce((
-          select max(h.ordinal) + 1
-          from public.wallet_balance_history as h
-          where h.owner_id = p_owner_id
-            and h.account_id = v_account_id
-            and h.tombstone_at is null
-        ), 0),
-        1,
-        null,
-        pg_catalog.now()
-      );
-    end if;
+    insert into public.wallet_account_balance_history (
+      id,
+      owner_id,
+      account_id,
+      balance,
+      balance_date,
+      observed_at,
+      ordinal,
+      revision,
+      tombstone_at,
+      updated_at
+    ) values (
+      pg_catalog.gen_random_uuid(),
+      p_owner_id,
+      v_account_id,
+      v_balance,
+      (v_observed at time zone 'utc')::date,
+      v_observed,
+      coalesce((
+        select max(h.ordinal) + 1
+        from public.wallet_account_balance_history as h
+        where h.owner_id = p_owner_id
+          and h.account_id = v_account_id
+          and h.tombstone_at is null
+      ), 0),
+      1,
+      null,
+      pg_catalog.now()
+    );
   end if;
 
   return pg_catalog.jsonb_build_object(
@@ -804,10 +674,140 @@ begin
 end;
 $$;
 
+
+revoke all on function libremiles_private.wallet_owner_snapshot(uuid) from public;
+revoke all on function libremiles_private.wallet_account_snapshot(uuid, uuid) from public;
 revoke all on function libremiles_private.wallet_parse_observation_time(text) from public;
 revoke all on function libremiles_private.wallet_apply_partner_balance(uuid, jsonb) from public;
+grant execute on function libremiles_private.wallet_owner_snapshot(uuid) to libremiles_wallet_rpc;
+grant execute on function libremiles_private.wallet_account_snapshot(uuid, uuid) to libremiles_wallet_rpc;
 grant execute on function libremiles_private.wallet_parse_observation_time(text) to libremiles_wallet_rpc;
 grant execute on function libremiles_private.wallet_apply_partner_balance(uuid, jsonb) to libremiles_wallet_rpc;
+
+grant libremiles_wallet_rpc to current_user;
+grant usage, create on schema public to libremiles_wallet_rpc;
+set role libremiles_wallet_rpc;
+
+create function public.wallet_write_profile(
+  p_owner_id uuid,
+  p_expected_revision bigint,
+  p_theme text,
+  p_expiry_reminders boolean,
+  p_sync_issues boolean,
+  p_monthly_summary boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+set row_security = on
+as $$
+declare
+  v_uid uuid;
+  v_row public.wallet_profile%rowtype;
+  v_theme text;
+begin
+  v_uid := libremiles_private.current_auth_uid();
+  if v_uid is null then
+    raise exception 'wallet authentication required'
+      using errcode = '28000';
+  end if;
+  if p_owner_id is null or p_owner_id is distinct from v_uid then
+    raise exception 'wallet owner mismatch'
+      using errcode = '42501';
+  end if;
+  if p_expected_revision is null or p_expected_revision < 0 then
+    raise exception 'wallet revision conflict'
+      using errcode = '40001';
+  end if;
+  if p_expiry_reminders is null
+    or p_sync_issues is null
+    or p_monthly_summary is null then
+    raise exception 'wallet profile payload is invalid'
+      using errcode = '22023';
+  end if;
+  v_theme := pg_catalog.btrim(coalesce(p_theme, ''));
+  if v_theme not in ('light', 'dark', 'system') then
+    raise exception 'wallet theme is invalid'
+      using errcode = '22023';
+  end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('wallet_profile:' || v_uid::text, 0)
+  );
+
+  select *
+  into v_row
+  from public.wallet_profile
+  where owner_id = v_uid
+  for update;
+
+  if not found then
+    if p_expected_revision <> 0 then
+      raise exception 'wallet revision conflict'
+        using errcode = '40001';
+    end if;
+    insert into public.wallet_profile (
+      owner_id,
+      theme,
+      expiry_reminders,
+      sync_issues,
+      monthly_summary,
+      revision,
+      updated_at
+    ) values (
+      v_uid,
+      v_theme,
+      p_expiry_reminders,
+      p_sync_issues,
+      p_monthly_summary,
+      1,
+      pg_catalog.now()
+    );
+  else
+    if v_row.revision <> p_expected_revision then
+      raise exception 'wallet revision conflict'
+        using errcode = '40001';
+    end if;
+    update public.wallet_profile
+    set theme = v_theme,
+        expiry_reminders = p_expiry_reminders,
+        sync_issues = p_sync_issues,
+        monthly_summary = p_monthly_summary,
+        revision = v_row.revision + 1,
+        updated_at = pg_catalog.now()
+    where owner_id = v_uid;
+  end if;
+
+  return pg_catalog.jsonb_build_object(
+    'profile', libremiles_private.wallet_owner_snapshot(v_uid)->'profile'
+  );
+end;
+$$;
+
+create function public.wallet_restore(p_owner_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+set row_security = on
+as $$
+declare
+  v_uid uuid;
+begin
+  v_uid := libremiles_private.current_auth_uid();
+  if v_uid is null then
+    raise exception 'wallet authentication required'
+      using errcode = '28000';
+  end if;
+  if p_owner_id is null or p_owner_id is distinct from v_uid then
+    raise exception 'wallet owner mismatch'
+      using errcode = '42501';
+  end if;
+  return libremiles_private.wallet_owner_snapshot(v_uid);
+end;
+$$;
 
 create function public.wallet_write_account(
   p_owner_id uuid,
@@ -852,6 +852,7 @@ declare
   v_hist_balance bigint;
   v_hist_balance_text text;
   v_hist_date date;
+  v_hist_observed timestamptz;
   v_ordinal smallint := 0;
   v_row_account_id uuid;
 begin
@@ -931,14 +932,14 @@ begin
   else
     v_tier := null;
   end if;
-  if pg_catalog.jsonb_exists(p_account, 'last_airline_sync_at')
-    and p_account->>'last_airline_sync_at' is not null
-    and pg_catalog.btrim(p_account->>'last_airline_sync_at') <> '' then
+  if pg_catalog.jsonb_exists(p_account, 'last_partner_sync_at')
+    and p_account->>'last_partner_sync_at' is not null
+    and pg_catalog.btrim(p_account->>'last_partner_sync_at') <> '' then
     begin
-      v_synced_at := (p_account->>'last_airline_sync_at')::timestamptz;
+      v_synced_at := (p_account->>'last_partner_sync_at')::timestamptz;
     exception
       when others then
-        raise exception 'wallet last_airline_sync_at is invalid'
+        raise exception 'wallet last_partner_sync_at is invalid'
           using errcode = '22023';
     end;
   else
@@ -1092,6 +1093,17 @@ begin
         raise exception 'wallet balance history date is invalid'
           using errcode = '22023';
     end;
+    if pg_catalog.jsonb_exists(v_history, 'observed_at')
+      and v_history->>'observed_at' is not null
+      and pg_catalog.btrim(v_history->>'observed_at') <> '' then
+      begin
+        perform (v_history->>'observed_at')::timestamptz;
+      exception
+        when others then
+          raise exception 'wallet balance history timestamp is invalid'
+            using errcode = '22023';
+      end;
+    end if;
   end loop;
 
   perform pg_catalog.pg_advisory_xact_lock(
@@ -1121,7 +1133,7 @@ begin
         tier,
         source,
         balance_origin,
-        last_airline_sync_at,
+        last_partner_sync_at,
         revision,
         tombstone_at,
         updated_at
@@ -1172,9 +1184,9 @@ begin
         tier = v_tier,
         source = v_source,
         balance_origin = v_balance_origin,
-        last_airline_sync_at = case
-          when v_balance is distinct from v_existing.balance then v_existing.last_airline_sync_at
-          else greatest(v_existing.last_airline_sync_at, v_synced_at)
+        last_partner_sync_at = case
+          when v_balance is distinct from v_existing.balance then v_existing.last_partner_sync_at
+          else greatest(v_existing.last_partner_sync_at, v_synced_at)
         end,
         revision = v_existing.revision + 1,
         tombstone_at = null,
@@ -1291,7 +1303,7 @@ begin
     end if;
   end loop;
 
-  update public.wallet_balance_history as h
+  update public.wallet_account_balance_history as h
   set tombstone_at = coalesce(h.tombstone_at, pg_catalog.now()),
       revision = h.revision + 1,
       updated_at = pg_catalog.now()
@@ -1307,6 +1319,13 @@ begin
   loop
     v_hist_balance := (v_history->>'balance')::bigint;
     v_hist_date := (v_history->>'balance_date')::date;
+    if pg_catalog.jsonb_exists(v_history, 'observed_at')
+      and v_history->>'observed_at' is not null
+      and pg_catalog.btrim(v_history->>'observed_at') <> '' then
+      v_hist_observed := (v_history->>'observed_at')::timestamptz;
+    else
+      v_hist_observed := (v_hist_date::timestamp at time zone 'utc');
+    end if;
     if pg_catalog.jsonb_exists(v_history, 'id')
       and v_history->>'id' is not null
       and pg_catalog.btrim(v_history->>'id') <> '' then
@@ -1318,7 +1337,7 @@ begin
     v_row_account_id := null;
     select h.account_id
     into v_row_account_id
-    from public.wallet_balance_history as h
+    from public.wallet_account_balance_history as h
     where h.id = v_history_id
     for update;
 
@@ -1327,9 +1346,10 @@ begin
         raise exception 'wallet balance history id is not available'
           using errcode = '42501';
       end if;
-      update public.wallet_balance_history
+      update public.wallet_account_balance_history
       set balance = v_hist_balance,
           balance_date = v_hist_date,
+          observed_at = v_hist_observed,
           ordinal = v_ordinal,
           revision = revision + 1,
           tombstone_at = null,
@@ -1339,12 +1359,13 @@ begin
         and account_id = v_account_id;
     else
       begin
-        insert into public.wallet_balance_history (
+        insert into public.wallet_account_balance_history (
           id,
           owner_id,
           account_id,
           balance,
           balance_date,
+          observed_at,
           ordinal,
           revision,
           tombstone_at,
@@ -1355,6 +1376,7 @@ begin
           v_account_id,
           v_hist_balance,
           v_hist_date,
+          v_hist_observed,
           v_ordinal,
           1,
           null,
@@ -1372,6 +1394,7 @@ begin
   return libremiles_private.wallet_account_snapshot(v_uid, v_account_id);
 end;
 $$;
+
 
 create function public.wallet_delete_account(
   p_owner_id uuid,
@@ -1441,7 +1464,7 @@ begin
     and account_id = p_account_id
     and tombstone_at is null;
 
-  update public.wallet_balance_history
+  update public.wallet_account_balance_history
   set tombstone_at = pg_catalog.now(),
       revision = revision + 1,
       updated_at = pg_catalog.now()
@@ -1461,37 +1484,24 @@ begin
 end;
 $$;
 
-grant libremiles_wallet_rpc to current_user;
-grant usage, create on schema public to libremiles_wallet_rpc;
-
-alter function public.wallet_restore(uuid) owner to libremiles_wallet_rpc;
-alter function public.wallet_write_settings(uuid, bigint, uuid, text, boolean, boolean, boolean, boolean)
-  owner to libremiles_wallet_rpc;
-alter function public.wallet_write_account(uuid, bigint, jsonb, jsonb, jsonb)
-  owner to libremiles_wallet_rpc;
-alter function public.wallet_delete_account(uuid, uuid, bigint)
-  owner to libremiles_wallet_rpc;
-
-revoke create on schema public from libremiles_wallet_rpc;
-revoke libremiles_wallet_rpc from current_user;
 
 revoke all on function public.wallet_restore(uuid) from public;
-revoke all on function public.wallet_write_settings(uuid, bigint, uuid, text, boolean, boolean, boolean, boolean) from public;
+revoke all on function public.wallet_write_profile(uuid, bigint, text, boolean, boolean, boolean) from public;
 revoke all on function public.wallet_write_account(uuid, bigint, jsonb, jsonb, jsonb) from public;
 revoke all on function public.wallet_delete_account(uuid, uuid, bigint) from public;
 
 revoke all on function public.wallet_restore(uuid) from anon;
-revoke all on function public.wallet_write_settings(uuid, bigint, uuid, text, boolean, boolean, boolean, boolean) from anon;
+revoke all on function public.wallet_write_profile(uuid, bigint, text, boolean, boolean, boolean) from anon;
 revoke all on function public.wallet_write_account(uuid, bigint, jsonb, jsonb, jsonb) from anon;
 revoke all on function public.wallet_delete_account(uuid, uuid, bigint) from anon;
 
 revoke all on function public.wallet_restore(uuid) from authenticated;
-revoke all on function public.wallet_write_settings(uuid, bigint, uuid, text, boolean, boolean, boolean, boolean) from authenticated;
+revoke all on function public.wallet_write_profile(uuid, bigint, text, boolean, boolean, boolean) from authenticated;
 revoke all on function public.wallet_write_account(uuid, bigint, jsonb, jsonb, jsonb) from authenticated;
 revoke all on function public.wallet_delete_account(uuid, uuid, bigint) from authenticated;
 
 grant execute on function public.wallet_restore(uuid) to authenticated;
-grant execute on function public.wallet_write_settings(uuid, bigint, uuid, text, boolean, boolean, boolean, boolean) to authenticated;
+grant execute on function public.wallet_write_profile(uuid, bigint, text, boolean, boolean, boolean) to authenticated;
 grant execute on function public.wallet_write_account(uuid, bigint, jsonb, jsonb, jsonb) to authenticated;
 grant execute on function public.wallet_delete_account(uuid, uuid, bigint) to authenticated;
 
@@ -1499,9 +1509,13 @@ do $wallet_fn_grants$
 begin
   if exists (select 1 from pg_catalog.pg_roles where rolname = 'service_role') then
     execute 'revoke all on function public.wallet_restore(uuid) from service_role';
-    execute 'revoke all on function public.wallet_write_settings(uuid, bigint, uuid, text, boolean, boolean, boolean, boolean) from service_role';
+    execute 'revoke all on function public.wallet_write_profile(uuid, bigint, text, boolean, boolean, boolean) from service_role';
     execute 'revoke all on function public.wallet_write_account(uuid, bigint, jsonb, jsonb, jsonb) from service_role';
     execute 'revoke all on function public.wallet_delete_account(uuid, uuid, bigint) from service_role';
   end if;
 end
 $wallet_fn_grants$;
+
+reset role;
+revoke create on schema public from libremiles_wallet_rpc;
+revoke libremiles_wallet_rpc from current_user;

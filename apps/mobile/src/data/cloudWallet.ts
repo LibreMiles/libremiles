@@ -3,17 +3,19 @@ import {
   CloudAccountRow,
   CloudBalanceHistoryRow,
   CloudExpiryRow,
+  CloudProfileRow,
   CloudSnapshot,
   mapFullAccountWriteArgs,
   mapInitialAccountArgs,
   mapPartnerObservationArgs,
+  mapProfileWriteArgs,
   parseCloudSnapshot,
   resolvePartnerBalanceObservation,
 } from './partnerBalanceObservation';
-import { RewardAccount } from '../types/wallet';
+import { AppSettings, RewardAccount } from '../types/wallet';
 
 export const WALLET_CLOUD_NOTICE =
-  'LibreMiles can keep a cloud copy of this account’s balances, tiers, expiry dates, and balance history. Theme and notification settings stay on this device. It does not upload loyalty passwords, OTPs, cookies, member IDs, session tokens, notes, provider matching keys, or Feed data.';
+  'LibreMiles can keep a cloud copy of this account’s balances, tiers, expiry dates, balance history, and wallet profile. It does not upload loyalty passwords, OTPs, cookies, member IDs, session tokens, notes, provider matching keys, or Feed data.';
 
 const CLOUD_KEY_PREFIX = 'libremiles.wallet.cloud.v1:';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -27,6 +29,7 @@ export interface CloudRpcError {
 export interface CloudWalletTransport {
   restore(ownerId: string): Promise<{ data: unknown; error: CloudRpcError | null }>;
   writeAccount(args: Record<string, unknown>): Promise<{ data: unknown; error: CloudRpcError | null }>;
+  writeProfile?(args: Record<string, unknown>): Promise<{ data: unknown; error: CloudRpcError | null }>;
   deleteAccount?(args: Record<string, unknown>): Promise<{ data: unknown; error: CloudRpcError | null }>;
 }
 
@@ -54,8 +57,8 @@ export interface CloudAccountUpsertJob {
   remoteAccountId: string;
   expectedRevision: number;
   account: RewardAccount;
-  /** Optional explicit last_airline_sync_at (never restamped on enrichment or retry). */
-  preserveLastAirlineSyncAt?: string | null;
+  /** Optional explicit last_partner_sync_at (never restamped on enrichment or retry). */
+  preserveLastPartnerSyncAt?: string | null;
   enqueuedAt: string;
   attempts: number;
   lastError: string | null;
@@ -72,10 +75,21 @@ export interface CloudAccountDeleteJob {
   lastError: string | null;
 }
 
+export interface CloudProfileJob {
+  kind: 'profile_update';
+  id: string;
+  expectedRevision: number;
+  settings: AppSettings;
+  enqueuedAt: string;
+  attempts: number;
+  lastError: string | null;
+}
+
 export type CloudOutboxJob =
   | CloudBalanceJob
   | CloudAccountUpsertJob
-  | CloudAccountDeleteJob;
+  | CloudAccountDeleteJob
+  | CloudProfileJob;
 
 export type CloudConflict =
   | {
@@ -87,6 +101,15 @@ export type CloudConflict =
       message: string;
       attemptedAccount: RewardAccount;
       cloudAccount: CloudAccountRow;
+      detectedAt: string;
+    }
+  | {
+      id: string;
+      kind: 'profile_update';
+      title: string;
+      message: string;
+      attemptedSettings: AppSettings;
+      cloudProfile: CloudProfileRow;
       detectedAt: string;
     }
   | {
@@ -125,6 +148,7 @@ interface CloudOwnerState {
   lastSyncedAt: string | null;
   lastErrorCode: string | null;
   remoteIds: Record<string, string>;
+  profile: CloudProfileRow | null;
   accounts: Record<string, CloudAccountRow>;
   expiries: CloudExpiryRow[];
   balanceHistory: CloudBalanceHistoryRow[];
@@ -152,6 +176,7 @@ export interface CloudWalletRunResult {
   snapshot: CloudSnapshot | null;
   remoteIds: Record<string, string>;
   pendingLocalAccountIds: string[];
+  hasPendingProfile: boolean;
   pendingCount: number;
   lastSyncedAt: string | null;
   conflicts: CloudConflict[];
@@ -189,6 +214,7 @@ function emptyState(): CloudOwnerState {
     lastSyncedAt: null,
     lastErrorCode: null,
     remoteIds: {},
+    profile: null,
     accounts: {},
     expiries: [],
     balanceHistory: [],
@@ -198,24 +224,31 @@ function emptyState(): CloudOwnerState {
   };
 }
 
-function jobKind(job: CloudOutboxJob): 'partner_balance' | 'account_upsert' | 'account_delete' {
+function jobKind(job: CloudOutboxJob): 'partner_balance' | 'account_upsert' | 'account_delete' | 'profile_update' {
   return job.kind ?? 'partner_balance';
 }
 
 function jobRemoteAccountId(job: CloudOutboxJob): string {
+  if (job.kind === 'profile_update') return 'profile';
   return job.remoteAccountId;
 }
 
-function isAccountJob(job: unknown): job is CloudOutboxJob {
+function isCloudJob(job: unknown): job is CloudOutboxJob {
   if (!job || typeof job !== 'object') return false;
   const kind = (job as { kind?: unknown }).kind;
-  return kind === undefined || kind === 'partner_balance' || kind === 'account_upsert' || kind === 'account_delete';
+  return (
+    kind === undefined ||
+    kind === 'partner_balance' ||
+    kind === 'account_upsert' ||
+    kind === 'account_delete' ||
+    kind === 'profile_update'
+  );
 }
 
-function isAccountConflict(conflict: unknown): conflict is CloudConflict {
+function isCloudConflict(conflict: unknown): conflict is CloudConflict {
   if (!conflict || typeof conflict !== 'object') return false;
   const kind = (conflict as { kind?: unknown }).kind;
-  return kind === 'account_upsert' || kind === 'account_delete';
+  return kind === 'account_upsert' || kind === 'account_delete' || kind === 'profile_update';
 }
 
 function sanitizeAccountForOutbox(account: RewardAccount): RewardAccount {
@@ -262,11 +295,12 @@ async function loadState(
         lastSyncedAt: typeof parsed.lastSyncedAt === 'string' ? parsed.lastSyncedAt : null,
         lastErrorCode: typeof parsed.lastErrorCode === 'string' ? parsed.lastErrorCode : null,
         remoteIds: parsed.remoteIds,
+        profile: parsed.profile && typeof parsed.profile === 'object' ? parsed.profile : null,
         accounts: parsed.accounts && typeof parsed.accounts === 'object' ? parsed.accounts : {},
         expiries: Array.isArray(parsed.expiries) ? parsed.expiries : [],
         balanceHistory: Array.isArray(parsed.balanceHistory) ? parsed.balanceHistory : [],
-        jobs: parsed.jobs.filter(isAccountJob),
-        conflicts: Array.isArray(parsed.conflicts) ? parsed.conflicts.filter(isAccountConflict) : [],
+        jobs: parsed.jobs.filter(isCloudJob),
+        conflicts: Array.isArray(parsed.conflicts) ? parsed.conflicts.filter(isCloudConflict) : [],
         settled: Array.isArray(parsed.settled) ? parsed.settled : [],
       },
     };
@@ -289,6 +323,7 @@ async function saveState(store: KeyValueStore, ownerId: string, state: CloudOwne
 function stateToSnapshot(ownerId: string, state: CloudOwnerState): CloudSnapshot {
   return {
     ownerId,
+    profile: state.profile,
     accounts: Object.values(state.accounts),
     expiries: state.expiries,
     balanceHistory: state.balanceHistory,
@@ -300,6 +335,7 @@ function applySnapshotToState(state: CloudOwnerState, snapshot: CloudSnapshot): 
   for (const account of snapshot.accounts) {
     nextAccounts[account.id] = account;
   }
+  state.profile = snapshot.profile;
   state.accounts = nextAccounts;
   state.expiries = snapshot.expiries;
   state.balanceHistory = snapshot.balanceHistory;
@@ -330,12 +366,18 @@ function getOrCreateRemoteId(
 
 function pendingSets(jobs: CloudOutboxJob[]): {
   pendingLocalAccountIds: string[];
+  hasPendingProfile: boolean;
 } {
   const ids = new Set<string>();
+  let hasPendingProfile = false;
   for (const job of jobs) {
-    ids.add(job.localAccountId);
+    if (job.kind === 'profile_update') {
+      hasPendingProfile = true;
+    } else {
+      ids.add(job.localAccountId);
+    }
   }
-  return { pendingLocalAccountIds: Array.from(ids) };
+  return { pendingLocalAccountIds: Array.from(ids), hasPendingProfile };
 }
 
 export async function getCloudWalletStatus(
@@ -451,7 +493,7 @@ export async function enqueueCloudAccountUpsert(
     account: RewardAccount;
     enqueuedAt: string;
     expectedRevision?: number;
-    preserveLastAirlineSyncAt?: string | null;
+    preserveLastPartnerSyncAt?: string | null;
   },
   randomUuid: () => string
 ): Promise<{ ok: true; job: CloudAccountUpsertJob } | { ok: false; error: string }> {
@@ -476,7 +518,7 @@ export async function enqueueCloudAccountUpsert(
       remoteAccountId: remote.remoteAccountId,
       expectedRevision,
       account: sanitizeAccountForOutbox(input.account),
-      preserveLastAirlineSyncAt: input.preserveLastAirlineSyncAt,
+      preserveLastPartnerSyncAt: input.preserveLastPartnerSyncAt,
       enqueuedAt: input.enqueuedAt,
       attempts: 0,
       lastError: null,
@@ -527,6 +569,45 @@ export async function enqueueCloudAccountDelete(
   });
 }
 
+export async function enqueueCloudProfileUpdate(
+  store: KeyValueStore,
+  ownerId: string,
+  input: {
+    settings: AppSettings;
+    enqueuedAt: string;
+    expectedRevision?: number;
+  },
+  randomUuid: () => string
+): Promise<{ ok: true; job: CloudProfileJob } | { ok: false; error: string }> {
+  return withOwnerLock(ownerId, async () => {
+    const loaded = await loadState(store, ownerId);
+    if (!loaded.ok) return loaded;
+    if (!loaded.state.noticeAcceptedAt) {
+      return { ok: false, error: 'Cloud wallet notice has not been accepted for this account.' };
+    }
+    const jobId = randomUuid();
+    if (!UUID_RE.test(jobId)) {
+      return { ok: false, error: 'Cloud wallet could not assign a stable queue id.' };
+    }
+    const pending = loaded.state.jobs.find((job): job is CloudProfileJob => job.kind === 'profile_update');
+    const expectedRevision =
+      input.expectedRevision ?? pending?.expectedRevision ?? (loaded.state.profile ? loaded.state.profile.revision : 0);
+    const job: CloudProfileJob = {
+      kind: 'profile_update',
+      id: jobId,
+      expectedRevision,
+      settings: { ...input.settings },
+      enqueuedAt: input.enqueuedAt,
+      attempts: 0,
+      lastError: null,
+    };
+    loaded.state.jobs = loaded.state.jobs.filter((item) => item.kind !== 'profile_update');
+    loaded.state.jobs.push(job);
+    await saveState(store, ownerId, loaded.state);
+    return { ok: true, job };
+  });
+}
+
 /**
  * Queues existing local accounts that are absent from the restored cloud snapshot.
  * Never runs before notice acceptance AND a successful initial restore.
@@ -547,7 +628,11 @@ export async function enqueueMissingLocalAccounts(
     if (!loaded.state.restoredAt) {
       return { ok: false, error: 'Cloud wallet must restore before importing local accounts.' };
     }
-    const queuedLocalIds = new Set(loaded.state.jobs.map((j) => j.localAccountId));
+    const queuedLocalIds = new Set(
+      loaded.state.jobs
+        .filter((job): job is Exclude<CloudOutboxJob, CloudProfileJob> => job.kind !== 'profile_update')
+        .map((job) => job.localAccountId)
+    );
     let enqueuedCount = 0;
     let reboundCloudCopy = false;
     for (const account of localAccounts) {
@@ -624,6 +709,17 @@ export async function reapplyCloudConflict(
         remoteAccountId: conflict.remoteAccountId,
         expectedRevision: current.revision,
         account: sanitizeAccountForOutbox(conflict.attemptedAccount),
+        enqueuedAt,
+        attempts: 0,
+        lastError: null,
+      });
+    } else if (conflict.kind === 'profile_update') {
+      loaded.state.jobs = loaded.state.jobs.filter((job) => job.kind !== 'profile_update');
+      loaded.state.jobs.push({
+        kind: 'profile_update',
+        id: jobId,
+        expectedRevision: loaded.state.profile?.revision ?? conflict.cloudProfile.revision,
+        settings: { ...conflict.attemptedSettings },
         enqueuedAt,
         attempts: 0,
         lastError: null,
@@ -718,6 +814,7 @@ export async function runCloudWallet(
     snapshot: null,
     remoteIds: {},
     pendingLocalAccountIds: [],
+    hasPendingProfile: false,
     pendingCount: 0,
     lastSyncedAt: null,
     conflicts: [],
@@ -738,6 +835,7 @@ export async function runCloudWallet(
         snapshot: null,
         remoteIds: {},
         pendingLocalAccountIds: [],
+        hasPendingProfile: false,
         pendingCount: 0,
         lastSyncedAt: null,
         conflicts: [],
@@ -872,7 +970,7 @@ export async function runCloudWallet(
           balanceOrigin: 'partner' as const,
           source: 'synced' as const,
           tombstoneAt: null,
-          lastAirlineSyncAt: null,
+          lastPartnerSyncAt: null,
           accountName: balanceJob.accountName,
           tier: balanceJob.tier,
           history: [],
@@ -994,7 +1092,7 @@ export async function runCloudWallet(
         const args = {
           p_owner_id: ownerId,
           ...mapFullAccountWriteArgs(upsertJob.account, upsertJob.remoteAccountId, upsertJob.expectedRevision, {
-            lastAirlineSyncAt: upsertJob.preserveLastAirlineSyncAt,
+            lastPartnerSyncAt: upsertJob.preserveLastPartnerSyncAt,
           }),
         };
         const written = await transport.writeAccount(args);
@@ -1071,10 +1169,10 @@ export async function runCloudWallet(
               : upsertJob.account.source === 'synced'
                 ? 'partner'
                 : 'manual',
-          lastAirlineSyncAt:
-            respAccount && typeof respAccount.last_airline_sync_at === 'string'
-              ? respAccount.last_airline_sync_at
-              : (known?.lastAirlineSyncAt ?? upsertJob.account.lastSyncedAt ?? null),
+          lastPartnerSyncAt:
+            respAccount && typeof respAccount.last_partner_sync_at === 'string'
+              ? respAccount.last_partner_sync_at
+              : (known?.lastPartnerSyncAt ?? upsertJob.account.lastSyncedAt ?? null),
           tombstoneAt: null,
           revision: nextRevision,
           updatedAt: nowIso,
@@ -1199,6 +1297,72 @@ export async function runCloudWallet(
         state.settled.push(outcome);
         remaining.delete(deleteJob.id);
         continue;
+      }
+
+      if (kind === 'profile_update') {
+        const profileJob = job as CloudProfileJob;
+        if (!transport.writeProfile) {
+          return finishWithError(profileJob, 'Cloud wallet profile transport is not configured.');
+        }
+        const args = mapProfileWriteArgs(ownerId, profileJob.settings, profileJob.expectedRevision);
+        const written = await transport.writeProfile(args);
+        if (!isCurrent()) {
+          state.jobs = state.jobs.filter((item) => remaining.has(item.id));
+          await saveState(store, ownerId, state);
+          return fencedResult(true);
+        }
+        if (written.error) {
+          if (isRevisionConflict(written.error)) {
+            await refreshAfterConflict();
+            if (state.profile) {
+              state.conflicts.push({
+                id: profileJob.id,
+                kind: 'profile_update',
+                title: 'Wallet profile',
+                message: 'Your profile changed on another device. Cloud profile was kept so you can reapply yours.',
+                attemptedSettings: profileJob.settings,
+                cloudProfile: state.profile,
+                detectedAt: nowIso,
+              });
+            }
+            const outcome: CloudJobOutcome = {
+              jobId: profileJob.id,
+              remoteAccountId: 'profile',
+              applied: false,
+              reason: 'conflict',
+              error: written.error.message,
+            };
+            outcomes.push(outcome);
+            state.settled.push(outcome);
+            remaining.delete(profileJob.id);
+            continue;
+          }
+          return finishWithError(profileJob, written.error.message, written.error.code ?? null);
+        }
+        const resp = written.data && typeof written.data === 'object' ? (written.data as Record<string, unknown>) : null;
+        const profile = resp?.profile && typeof resp.profile === 'object' ? (resp.profile as Record<string, unknown>) : null;
+        state.profile = {
+          ownerId,
+          theme: profileJob.settings.theme,
+          expiryReminders: profileJob.settings.expiryReminders,
+          syncIssues: profileJob.settings.syncIssues,
+          monthlySummary: profileJob.settings.monthlySummary,
+          revision:
+            profile && typeof profile.revision === 'number'
+              ? profile.revision
+              : (state.profile?.revision ?? 0) + 1,
+          updatedAt: nowIso,
+        };
+        const outcome: CloudJobOutcome = {
+          jobId: profileJob.id,
+          remoteAccountId: 'profile',
+          applied: true,
+          reason: 'newer',
+          error: null,
+        };
+        outcomes.push(outcome);
+        state.settled.push(outcome);
+        remaining.delete(profileJob.id);
       }
     }
 

@@ -4,6 +4,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { BRAND_HEADER_ICON } from '../data/assets';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
+import { isDebugModeEnabled } from '../utils/debugLog';
+import { DebugHeaderButton } from './DebugDiagnosticsPanel';
 import { ChevronLeftIcon, PlusIcon } from './Icons';
 
 interface ContinuousHeaderProps {
@@ -84,16 +86,19 @@ export function ContinuousHeader({
               <Text style={styles.modeText}>{modeLabel}</Text>
             </View>
           ) : null)
-        ) : canShowAdd && onAddPress ? (
+        ) : canShowAdd || isDebugModeEnabled() ? (
           <View style={styles.topRightActions}>
-            <Pressable
-              onPress={onAddPress}
-              accessibilityRole="button"
-              accessibilityLabel="Add account"
-              style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
-            >
-              <PlusIcon color="#FFFFFF" size={18} />
-            </Pressable>
+            <DebugHeaderButton />
+            {canShowAdd && onAddPress ? (
+              <Pressable
+                onPress={onAddPress}
+                accessibilityRole="button"
+                accessibilityLabel="Add account"
+                style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
+              >
+                <PlusIcon color="#FFFFFF" size={18} />
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
       </View>

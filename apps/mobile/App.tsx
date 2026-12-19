@@ -10,6 +10,7 @@ import {
   useFonts,
 } from '@expo-google-fonts/inter';
 import { BottomTabBar } from './src/components/BottomTabBar';
+import { DebugDiagnosticsModal, DebugDiagnosticsProvider } from './src/components/DebugDiagnosticsPanel';
 import { useSwipeBack } from './src/components/useSwipeBack';
 import { AccountDetailsScreen } from './src/screens/AccountDetailsScreen';
 import { AddAccountScreen } from './src/screens/AddAccountScreen';
@@ -121,6 +122,7 @@ function AppShell() {
         </View>
       )}
       {showTabBar && <BottomTabBar bottomInset={insets.bottom} />}
+      <DebugDiagnosticsModal />
     </View>
   );
 
@@ -161,7 +163,9 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <WalletProvider>
-        <AppShell />
+        <DebugDiagnosticsProvider>
+          <AppShell />
+        </DebugDiagnosticsProvider>
       </WalletProvider>
     </SafeAreaProvider>
   );

@@ -31,7 +31,7 @@ function observationFromPayload(data: unknown): {
   applied: boolean;
   reason: ObservationReason;
   balance: number;
-  lastAirlineSyncAt: string | null;
+  lastPartnerSyncAt: string | null;
 } | null {
   const root = asRecord(data);
   const observation = asRecord(root?.balance_observation);
@@ -50,7 +50,7 @@ function observationFromPayload(data: unknown): {
     applied: observation.applied === true,
     reason,
     balance: account.balance,
-    lastAirlineSyncAt: typeof account.last_airline_sync_at === 'string' ? account.last_airline_sync_at : null,
+    lastPartnerSyncAt: typeof account.last_partner_sync_at === 'string' ? account.last_partner_sync_at : null,
   };
 }
 
@@ -137,6 +137,10 @@ export function supabaseCloudWalletTransport(): CloudWalletTransport | null {
     },
     async writeAccount(args) {
       const result = await client.rpc('wallet_write_account', args);
+      return { data: result.data, error: result.error };
+    },
+    async writeProfile(args) {
+      const result = await client.rpc('wallet_write_profile', args);
       return { data: result.data, error: result.error };
     },
     async deleteAccount(args) {

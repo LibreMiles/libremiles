@@ -198,3 +198,347 @@ publishing cadence or scheduling needs outgrow it.
   can transfer into (e.g. holds HDFC, item is about KrisFlyer) — needs
   the transfer-partner data from issue #12.
 - Language: English only at launch, or Hindi summaries later?
+
+---
+
+# High-level design (HLD)
+
+## Goals and non-goals
+
+Goals:
+
+- Give users a trustworthy, low-effort briefing on miles/points changes
+  that affect programs they hold: transfer bonuses, devaluations, offer
+  deadlines, policy changes, card benefit changes.
+- Personalise without collecting personal data: relevance matching runs
+  on-device against the local wallet.
+- Keep editorial cost sustainable for a small/open-source team: a few
+  verified items per week beat a high-volume automated stream.
+- Make every item actionable and checkable: source link, verified date,
+  end date, structured facts.
+
+Non-goals (at least for phase 1):
+
+- General travel news, flight deals, or award-space search.
+- Automated scraping/republishing of third-party articles.
+- Social features (comments, likes, follows), algorithmic engagement
+  ranking, or push-notification spam.
+- Server-side personalisation or reading analytics tied to identity.
+
+## System context
+
+```text
+Official program/bank pages ─┐
+Reputable blogs / RSS ───────┼─> Editorial process (human-verified)
+Community PRs ───────────────┘        │
+                                      v
+                          feed items as data (JSON in repo)
+                                      │
+                          CI validation (schema, dates, links)
+                                      │
+                          Static hosting / CDN (feed.json)
+                                      │
+        ┌─────────────────────────────┼─────────────────────────────┐
+        v                             v                             v
+  Mobile app fetch+cache      Website (later)             Other clients
+        │
+        v
+  On-device matching vs local wallet -> For You / Latest / Saved
+```
+
+Key properties:
+
+- The feed payload is identical for every user; personalisation is a
+  client-side join between feed items and wallet accounts.
+- Publishing is a data change, not an app release. App releases only
+  change rendering, matching or schema version.
+- The system degrades gracefully: offline or fetch failure shows the
+  last cached feed with a "last updated" indicator; an empty feed shows
+  an honest empty state, never fixture content in production.
+
+## Components
+
+1. **Editorial pipeline** — source watch list, item drafting (human or
+   agent-assisted), verification against source, PR review, merge.
+2. **Feed data + validation** — versioned JSON schema; CI checks required
+   fields, date sanity (endsAt >= publishedAt), provider IDs exist in the
+   catalog, summary length, source URL present and reachable-format.
+3. **Distribution** — static `feed.json` on CDN with cache headers and
+   ETag; app fetches on Feed tab open / pull-to-refresh, throttled.
+4. **Client feed module** — fetch, cache, schema-version handling,
+   matching, ordering, search, saved state, article rendering.
+5. **Notifications (phase 3)** — local notifications for saved items
+   nearing `endsAt`, reusing the reminder infrastructure of issue #9.
+
+## Alternatives considered
+
+- **Supabase table instead of static JSON:** easier scheduling, but adds
+  a runtime dependency and identity-adjacent reads. Deferred until
+  cadence demands it; schema below is designed to move unchanged.
+- **Third-party news API:** poor relevance to Indian loyalty programs,
+  licensing constraints, cost. Rejected.
+- **Fully automated AI aggregation:** accuracy and copyright risk;
+  rejected for publishing, allowed for drafting with human verification.
+- **Inshorts card stack as primary UI:** rejected for low item volume
+  (see analysis above); summary discipline retained.
+
+## Risks and mitigations
+
+- **Stale/wrong offer data** -> verified date on every item, end-date
+  auto-expiry from Latest, correction process, disclaimer copy.
+- **Editorial burnout** -> low cadence is acceptable by design;
+  community PRs; assisted monitoring.
+- **Copyright complaints** -> original summaries only, source links, no
+  copied images/text.
+- **Feed becomes ad vehicle** -> ads contextual, labelled, capped;
+  ad-free tier removes them; no tracking SDKs (consistent with product
+  positioning).
+- **Schema drift breaking old app versions** -> versioned payload,
+  additive changes only within a version, client ignores unknown fields.
+
+# Low-level design (LLD)
+
+## Data model
+
+Payload envelope:
+
+```json
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-19T12:00:00Z",
+  "items": [ /* FeedItemV1[] */ ]
+}
+```
+
+`FeedItemV1` (evolves today's `FeedItem` in `src/types/wallet.ts`):
+
+```ts
+type FeedKind =
+  | 'transfer-bonus' | 'devaluation' | 'offer'
+  | 'policy' | 'card-benefit' | 'award-note';
+
+interface FeedItemV1 {
+  id: string;                 // stable slug, e.g. '2026-12-hdfc-maharaja-20'
+  kind: FeedKind;
+  title: string;              // <= 80 chars
+  summary: string;            // <= 60 words, stands alone
+  body: string[];             // 2-4 short paragraphs, original wording
+  providerIds: ProviderId[];  // 1..n, catalog IDs only
+  providerName: string;       // display name for primary provider
+  tag: string;                // display label, e.g. 'Transfer bonus'
+  publishedAt: string;        // ISO date
+  endsAt?: string;            // ISO date, offer/policy effective end
+  verifiedAt: string;         // ISO date last checked against source
+  sourceUrl: string;          // official page preferred
+  sourceName: string;
+  artType: 'wing' | 'card-pink' | 'card-blue' | 'hotel' | 'route';
+  cardLabel?: string;
+  transferNote?: string;      // e.g. '10,000 pts -> 12,000 miles'
+  correctionNote?: string;    // set when an item is corrected
+}
+```
+
+Migration from current fixtures: `timeLabel`/`endsLabel` strings are
+replaced by `publishedAt`/`endsAt` and formatted in UI; `category` is
+removed (For You is computed, not stored); `providerId` becomes
+`providerIds[]`.
+
+## Client module layout
+
+```text
+apps/mobile/src/feed/
+  feedTypes.ts        FeedItemV1, payload envelope, schema version
+  feedClient.ts       fetch with timeout, ETag/If-None-Match, throttle
+  feedCache.ts        AsyncStorage cache: payload + fetchedAt
+  feedMatching.ts     pure: items + wallet providerIds -> For You set
+  feedOrdering.ts     pure: deadline urgency, then recency
+  feedSearch.ts       pure: title/summary/provider/tag matching
+  __tests__/          unit tests for matching, ordering, expiry, search
+```
+
+Screens keep using `FeedScreen.tsx`; it consumes a `useFeed()` hook
+exposing `{ items, forYou, saved, status: 'fresh'|'cached'|'offline'|
+'error', lastUpdatedAt, refresh() }`. Saved state stays in the persisted
+wallet (`savedFeedIds`) so it survives per-user scoping.
+
+## Matching and ordering rules (pure, tested)
+
+- For You: item matches if any `providerIds` entry is in the set of
+  provider IDs from the user's personal accounts. Guest mode matches
+  against the sample portfolio and is labelled as sample-based.
+- Latest ordering: items with `endsAt` within 14 days first (soonest
+  first), then by `publishedAt` descending.
+- Expired items (`endsAt` < today, local date): excluded from Latest and
+  For You; retained in Saved with an "Ended" state.
+- Search: case-insensitive substring over title, summary, providerName
+  and tag; searches all non-expired items plus saved.
+- Dates are calendar dates in the user's local timezone for display;
+  comparisons use date-only arithmetic consistent with existing
+  `src/utils/dates.ts` conventions (no invented days for month/year
+  precision).
+
+## Fetch, cache and failure behaviour
+
+- Fetch on first Feed tab open per app session and on pull-to-refresh;
+  minimum 15 minutes between automatic fetches.
+- Timeout 8s; on failure, serve cache and mark status `cached`/`offline`.
+- Cache stores the raw payload plus `fetchedAt`; a payload with a higher
+  `schemaVersion` than the app understands is ignored (keep old cache)
+  rather than crashing.
+- Unknown fields are ignored; items failing validation (missing title,
+  bad dates, unknown provider) are dropped individually, never fatal.
+- No auth header, no user identifier, no wallet data in the request.
+
+## Editorial workflow (repo-side)
+
+- Items live in `feed/feed.json` (or `apps/website/feed.json` if served
+  with the site) with a JSON schema beside it.
+- Contributor guide section: how to propose an item (template with all
+  required fields), verification checklist (open source link, confirm
+  dates/ratios/eligibility, write original summary), review SLA.
+- CI job validates schema, summary word count, date sanity, provider IDs
+  against the catalog, and duplicate IDs.
+- Corrections: edit the item, bump `verifiedAt`, add `correctionNote`;
+  never silently change a ratio or end date.
+
+## Notifications (phase 3, depends on issue #9)
+
+- Saving an item with `endsAt` offers a reminder 3 days and 1 day before
+  the end date, 09:00 local, using the same local-notification planner
+  as expiry reminders.
+- Notification tap deep-links to the article; ended items cancel pending
+  reminders.
+
+## Testing
+
+- Unit: matching (held/not-held/multi-provider), ordering (deadline vs
+  recency), expiry boundaries (today, tomorrow, month/year), search,
+  payload validation dropping bad items, schema-version guard.
+- Fixture payloads in tests only; production build must not bundle
+  `FEED_ITEMS` fixtures.
+- Manual: offline first launch, offline with cache, pull-to-refresh,
+  guest vs signed-in For You, saved item ending, large text/screen
+  reader on list and article, both themes vs design references.
+
+## Rollout
+
+1. Land schema + client module behind existing Feed UI; ship with a
+   small set of real, verified items.
+2. Publish contributor guide; announce item PRs as a contribution path.
+3. Add saved-offer reminders after issue #9 lands.
+4. Reassess Supabase delivery and card-swipe mode only with real usage
+   and volume data.
+
+## Decisions still open
+
+See "Open decisions for Ashish" in the analysis above. Implementation
+should not start phase 1 until format and delivery (static JSON vs
+Supabase) are confirmed.
+
+# Supabase design for the feed
+
+This section supersedes the "static JSON first" recommendation above:
+the feed will be served from Supabase, alongside the existing wallet
+tables, so publishing does not need a website deploy and scheduling /
+archiving are first-class. The client design (on-device matching,
+caching, ordering) is unchanged; only the transport changes.
+
+## Table: `public.feed_items`
+
+Migration: `supabase/migrations/20261219193000_feed_items.sql`
+(draft, on this branch; not yet applied to any hosted project).
+
+Columns mirror `FeedItemV1` one-to-one: `id` (stable slug, primary key),
+`kind`, `title`, `summary`, `body` (jsonb array of paragraph strings),
+`provider_ids` (text array, catalog IDs only), `provider_name`, `tag`,
+`published_at`, `ends_at`, `verified_at`, `source_url`, `source_name`,
+`art_type`, `card_label`, `transfer_note`, `correction_note`,
+`status` (`draft | published | archived`), `schema_version`,
+`created_at`, `updated_at` (trigger-maintained).
+
+Integrity is enforced in the database, not just the client: check
+constraints on kind/art_type/status enums, title/summary length,
+provider IDs being a subset of the catalog, `ends_at >= published_at`,
+`source_url` being HTTPS, and body being a 1–8 element JSON array.
+Indexes: published items by `published_at desc`, by `ends_at`, and a GIN
+index on `provider_ids` (for future server-side filtering if ever
+needed; phase 1 matching stays on-device).
+
+## Access model (RLS)
+
+- Row Level Security enabled; all privileges revoked from `public`,
+  `anon` and `authenticated`, then `SELECT` granted back to `anon` and
+  `authenticated`.
+- One policy: `feed_items_public_read_published` — clients may read rows
+  where `status = 'published'` only. Drafts and archived items are
+  invisible to clients, including signed-in users.
+- No INSERT/UPDATE/DELETE policies for client roles. Publishing happens
+  outside the app: Supabase dashboard/SQL editor, or a maintainer script
+  using the service-role key from a trusted environment. The
+  service-role key must never ship in the app or website.
+- Because reads are public and identical for everyone, the app can fetch
+  the feed before sign-in (guest mode included) and the request carries
+  no user identity or wallet data. This preserves the privacy property
+  that the server cannot learn a user's portfolio from feed traffic.
+
+## Client query
+
+```ts
+const { data, error } = await supabase
+  .from('feed_items')
+  .select('*')
+  .eq('status', 'published')          // belt and braces; RLS enforces it
+  .order('published_at', { ascending: false })
+  .limit(100);
+```
+
+- Map snake_case rows to `FeedItemV1` in `feedClient.ts`; validate and
+  drop malformed rows individually (defence in depth behind DB checks).
+- Cache the mapped payload with `fetchedAt` exactly as designed above;
+  offline/failure serves cache. Throttle automatic fetches to 15 min.
+- Volume is tiny (a few items/week, each <2 KB), so fetching the latest
+  100 published items whole is fine; no pagination needed in phase 1.
+  Revisit with cursor pagination only if the archive grows large.
+
+## Publishing workflow
+
+1. Draft item (maintainer or agent-assisted) with source link.
+2. Verify against the source: dates, ratios, eligibility.
+3. Insert as `draft`, review in dashboard, flip to `published` with
+   `published_at`/`verified_at` set.
+4. Corrections: update the row, set `correction_note`, bump
+   `verified_at`; `updated_at` trigger records the change. Clients pick
+   it up on next fetch; cached copies refresh within the throttle window.
+5. Expiry: clients hide items past `ends_at` from Latest/For You
+   automatically; maintainers periodically flip old items to `archived`
+   to keep the published set small. Optional `pg_cron` job can archive
+   items 90 days after `ends_at` — add only if manual archiving lapses.
+
+Community contributions: contributors propose items as GitHub issues or
+PRs against a template; a maintainer verifies and inserts. Direct
+community writes to the table are not planned.
+
+## What is deliberately not in Supabase
+
+- **Saved items / read state:** stays in the local persisted wallet
+  (`savedFeedIds`), scoped per user on-device. No server table, so no
+  reading-habit data leaves the device. Revisit only for cross-device
+  sync of saved items, as an explicit opt-in.
+- **Analytics:** no per-user read tracking. If aggregate counts are ever
+  needed, they must be anonymous counters, not event logs tied to users.
+- **Images:** `art_type` artwork ships in the app; no Storage bucket, no
+  hotlinked third-party images. If item images arrive later, use a
+  public Storage bucket with maintainer-only writes and original/
+  licensed artwork only.
+- **Realtime:** not needed at this cadence; fetch-on-open is enough.
+
+## Environments and rollout
+
+- Apply the migration locally first (`supabase db reset` / local stack),
+  seed 3–5 real verified items as drafts, verify RLS with anon and
+  authenticated keys (drafts invisible, writes rejected).
+- Then apply to the hosted project (Mumbai, `ap-south-1`, consistent
+  with the wallet backend decision) and publish the seed items.
+- Ship client fetch behind the existing Feed UI; keep fixtures only in
+  tests. Rollback is flipping items to `archived` — the app shows its
+  empty state, no release needed.

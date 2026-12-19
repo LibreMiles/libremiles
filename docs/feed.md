@@ -445,8 +445,41 @@ caching, ordering) is unchanged; only the transport changes.
 
 ## Table: `public.feed_items`
 
-Migration: `supabase/migrations/20261219193000_feed_items.sql`
-(draft, on this branch; not yet applied to any hosted project).
+Schema design only — no migration is included in this change. When
+implementation starts, this becomes
+`supabase/migrations/<timestamp>_feed_items.sql` following the existing
+migration conventions. Indicative DDL:
+
+```sql
+create table public.feed_items (
+  id text primary key,              -- stable slug
+  kind text not null,               -- transfer-bonus|devaluation|offer|policy|card-benefit|award-note
+  title text not null,
+  summary text not null,            -- <= 60 words, stands alone
+  body jsonb not null,              -- array of 1-8 paragraph strings
+  provider_ids text[] not null,     -- catalog ProviderIds only
+  provider_name text not null,
+  tag text not null,
+  published_at date not null,
+  ends_at date,                     -- >= published_at
+  verified_at date not null,
+  source_url text not null,         -- https only
+  source_name text not null,
+  art_type text not null default 'route',
+  card_label text,
+  transfer_note text,
+  correction_note text,
+  status text not null default 'draft',  -- draft|published|archived
+  schema_version integer not null default 1,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()  -- trigger-maintained
+);
+-- indexes: (published_at desc), (ends_at), GIN(provider_ids),
+-- all partial on status = 'published'
+-- RLS: enable; revoke all from public/anon/authenticated;
+-- grant select to anon, authenticated;
+-- policy: select using (status = 'published'); no client write policies
+```
 
 Columns mirror `FeedItemV1` one-to-one: `id` (stable slug, primary key),
 `kind`, `title`, `summary`, `body` (jsonb array of paragraph strings),

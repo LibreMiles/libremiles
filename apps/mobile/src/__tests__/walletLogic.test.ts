@@ -20,20 +20,20 @@ import {
   airIndiaPointsUrl,
   airIndiaRetryDelay,
   airIndiaTierStatusUrl,
-} from '../integrations/air-india';
-import { applyAirIndiaSync, readAirIndiaEnrichment, readAirIndiaSummary } from '../integrations/air-india/sync';
-import { AIR_INDIA_SUMMARY_SCRIPT, buildAirIndiaPilotScript } from '../integrations/air-india/summaryScript';
+} from '../loyalty-accounts/air-india';
+import { applyAirIndiaSync, readAirIndiaEnrichment, readAirIndiaSummary } from '../loyalty-accounts/air-india/sync';
+import { AIR_INDIA_SUMMARY_SCRIPT, buildAirIndiaPilotScript } from '../loyalty-accounts/air-india/summaryScript';
 import {
   isAllowedOfficialPortalUrl,
   launchPartnerPortal,
-} from '../integrations/portalLauncher';
+} from '../loyalty-accounts/portalLauncher';
 import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
   resolveAutoSyncStatus,
   resolvePartnerTierBadge,
-} from '../integrations/registry';
-import { PartnerIntegrationAdapter } from '../integrations/types';
+} from '../loyalty-accounts/registry';
+import { PartnerIntegrationAdapter } from '../loyalty-accounts/types';
 
 test('Air India retries only initial connection drops and stops after the public homepage fallback', () => {
   assert.equal(airIndiaRetryDelay(-1005, 0, true), 1000);
@@ -54,7 +54,7 @@ test('Air India keeps sign-in on the official site', () => {
   ]) assert.equal(airIndiaDestination(url), 'blocked');
 });
 
-test('Air India opens its collapsed mobile sign-in once, then follows the signed-in account', () => {
+test('Air India opens its collapsed mobile sign-in once, then pauses for verification', () => {
   const actions: string[] = [];
   const hidden: string[] = [];
   const sheet = {
@@ -105,11 +105,11 @@ test('Air India opens its collapsed mobile sign-in once, then follows the signed
   assert.deepEqual(actions, ['sign in']);
   phase = 'login';
   inspect();
-  assert.deepEqual(hidden, ['Sign In With Google', 'Sign In With Apple', 'OR']);
+  assert.deepEqual(hidden, []);
   phase = 'signed in';
   for (let i = 0; i < 7; i++) inspect();
-  assert.deepEqual(actions, ['sign in', 'my account']);
-  assert.deepEqual(stages, ['air-india-verification', 'air-india-checking']);
+  assert.deepEqual(actions, ['sign in']);
+  assert.deepEqual(stages, ['air-india-verification']);
 });
 
 test('Air India uses the signed-in menu after a homepage redirect without reopening sign-in', () => {
@@ -453,7 +453,7 @@ test('Air India tier extraction reads explicit tier on Account Summary and Tier 
   });
 });
 
-test('Air India sync preserves pointsExpiry and tier on incomplete refresh and formats privacy-masked values', () => {
+test('Air India sync preserves pointsExpiry and tier on incomplete refresh and formats balances', () => {
   const original = createDefaultUserWalletState('test-owner');
   const key = 'c'.repeat(64);
   const first = applyAirIndiaSync(
@@ -472,9 +472,11 @@ test('Air India sync preserves pointsExpiry and tier on incomplete refresh and f
   assert.equal(first.account.expiryDate, null);
   assert.equal(first.account.expiryConfirmed, false);
   assert.deepEqual(first.account.pointsExpiry, { amount: 4500, month: 11, year: 2028 });
-  assert.deepEqual(first.account.historyEntries, [{ balance: 42850, date: '2026-12-17' }]);
+  assert.deepEqual(first.account.historyEntries, [{ balance: 42850, date: '2026-12-17', syncedAt: '2026-12-17T10:00:00Z' }]);
   assert.equal(formatMonthYearExpiry(11, 2028), 'In Nov 2028');
-  assert.equal(formatBalance(4500, true), '•••••');
+  assert.equal(daysUntilMonthYearExpiry(11, 2028, '2026-12-19'), 683);
+  assert.equal(daysUntilMonthYearExpiry(11, 2028, '2028-11-15'), 0);
+  assert.equal(formatBalance(4500), '4,500');
 
   // Incomplete refresh (only new balance) preserves prior tier and pointsExpiry
   const refresh = applyAirIndiaSync(
@@ -490,8 +492,23 @@ test('Air India sync preserves pointsExpiry and tier on incomplete refresh and f
   assert.deepEqual(refresh.account.pointsExpiry, { amount: 4500, month: 11, year: 2028 });
   assert.deepEqual(refresh.account.history, [42850, 43100]);
   assert.deepEqual(refresh.account.historyEntries, [
-    { balance: 42850, date: '2026-12-17' },
-    { balance: 43100, date: '2026-12-18' },
+    { balance: 42850, date: '2026-12-17', syncedAt: '2026-12-17T10:00:00Z' },
+    { balance: 43100, date: '2026-12-18', syncedAt: '2026-12-18T10:00:00Z' },
+  ]);
+
+  const sameBalanceRefresh = applyAirIndiaSync(
+    refresh.state,
+    key,
+    { balance: 43100 },
+    first.account.id,
+    '2026-12-19T10:00:00Z'
+  );
+  assert.ok(sameBalanceRefresh);
+  assert.deepEqual(sameBalanceRefresh.account.history, [42850, 43100, 43100]);
+  assert.deepEqual(sameBalanceRefresh.account.historyEntries, [
+    { balance: 42850, date: '2026-12-17', syncedAt: '2026-12-17T10:00:00Z' },
+    { balance: 43100, date: '2026-12-18', syncedAt: '2026-12-18T10:00:00Z' },
+    { balance: 43100, date: '2026-12-19', syncedAt: '2026-12-19T10:00:00Z' },
   ]);
 
   // Different member key is rejected without mutating saved fields
@@ -510,8 +527,8 @@ test('Air India sync preserves pointsExpiry and tier on incomplete refresh and f
   const validPersisted = sanitizeUserWalletState(JSON.parse(JSON.stringify(refresh.state)), 'test-owner').state;
   assert.deepEqual(validPersisted.personalAccounts[0]?.pointsExpiry, { amount: 4500, month: 11, year: 2028 });
   assert.deepEqual(validPersisted.personalAccounts[0]?.historyEntries, [
-    { balance: 42850, date: '2026-12-17' },
-    { balance: 43100, date: '2026-12-18' },
+    { balance: 42850, date: '2026-12-17', syncedAt: '2026-12-17T10:00:00Z' },
+    { balance: 43100, date: '2026-12-18', syncedAt: '2026-12-18T10:00:00Z' },
   ]);
 });
 import {
@@ -531,6 +548,7 @@ import {
 import {
   buildMonthGrid,
   daysBetweenCalendarDates,
+  daysUntilMonthYearExpiry,
   formatDisplayDate,
   formatMonthYear,
   formatMonthYearExpiry,
@@ -879,13 +897,19 @@ test('Air India integration adapter, registry, portal launcher, and multi-accoun
     'https://www.airindia.com/in/en/maharaja-club.html'
   );
   assert.equal(airIndiaAdapter?.loginEntry.officialHost, 'www.airindia.com');
-  assert.equal(airIndiaAdapter?.automaticSyncAvailable, false);
+  assert.equal(airIndiaAdapter?.automaticSyncAvailable, true);
   assert.equal(
     airIndiaAdapter?.loginEntry.accountInstructions,
     'This version can open Air India’s website to view Maharaja Points, but cannot yet read them into LibreMiles automatically.'
   );
   for (const catalogEntry of POPULAR_PROVIDERS) {
-    if (catalogEntry.id === 'air-india') {
+    if (
+      catalogEntry.id === 'air-india' ||
+      catalogEntry.id === 'indigo' ||
+      catalogEntry.id === 'accor' ||
+      catalogEntry.id === 'marriott' ||
+      catalogEntry.id === 'singapore-airlines'
+    ) {
       assert.ok(getPartnerIntegration(catalogEntry.id));
     } else {
       assert.equal(getPartnerIntegration(catalogEntry.id), undefined);
@@ -931,13 +955,13 @@ test('Air India integration adapter, registry, portal launcher, and multi-accoun
   assert.equal(openedUrl, null);
 
   // Catalog-only providers without partner adapters stay manual
-  const indigoAttempt = await launchPartnerPortal({
-    providerId: 'indigo',
+  const emiratesAttempt = await launchPartnerPortal({
+    providerId: 'emirates',
     sessionKind: 'authenticated',
     openExternalBrowser: mockOpenBrowser,
   });
-  assert.equal(indigoAttempt.ok, false);
-  assert.equal(indigoAttempt.status, 'unavailable');
+  assert.equal(emiratesAttempt.ok, false);
+  assert.equal(emiratesAttempt.status, 'unavailable');
   assert.equal(openedUrl, null);
 
   // Authenticated Air India launch opens official Maharaja Club and only confirms balance unchanged on return
@@ -991,29 +1015,28 @@ test('auto-sync status mapping resolves true, false, and absent capability witho
     label: 'Auto-sync coming soon',
   });
 
-  const falseStatus = resolveAutoSyncStatus(airIndiaIntegration);
+  const falseStatus = resolveAutoSyncStatus({
+    ...airIndiaIntegration,
+    automaticSyncAvailable: false,
+  });
   assert.deepEqual(falseStatus, {
     supported: false,
     label: 'Auto-sync coming soon',
   });
 
-  const futureSupportedAdapter: PartnerIntegrationAdapter = {
-    ...airIndiaIntegration,
-    automaticSyncAvailable: true,
-  };
-  const trueStatus = resolveAutoSyncStatus(futureSupportedAdapter);
+  const trueStatus = resolveAutoSyncStatus(airIndiaIntegration);
   assert.deepEqual(trueStatus, {
     supported: true,
-    label: 'Auto-sync supported',
+    label: 'Sync supported',
   });
 
   assert.deepEqual(getProviderAutoSyncStatus('air-india'), {
-    supported: false,
-    label: 'Auto-sync coming soon',
+    supported: true,
+    label: 'Sync supported',
   });
   assert.deepEqual(getProviderAutoSyncStatus('indigo'), {
-    supported: false,
-    label: 'Auto-sync coming soon',
+    supported: true,
+    label: 'Sync supported',
   });
   assert.equal('pickerSubtitle' in airIndiaIntegration.loginEntry, false);
 });
@@ -1083,7 +1106,7 @@ test('getNextUpcomingExpiry handles synced Air India month/year alongside exact-
   assert.equal(nextMonthYear?.date, undefined);
   assert.equal(nextMonthYear?.daysLeft, null);
   assert.deepEqual(getMonthYearChip(11, 2028), { monthUpper: 'NOV', yearText: '2028' });
-  assert.equal(formatBalance(nextMonthYear!.amount, true), '•••••');
+  assert.equal(formatBalance(nextMonthYear!.amount), '4,500');
 
   // Current month is included; past months are skipped
   const currentMonth = applyAirIndiaSync(createDefaultUserWalletState('test-owner'), key, {
@@ -1247,6 +1270,8 @@ test('relative sync time formats valid timestamps, preserves timestamp across en
   assert.ok(enriched);
   assert.equal(enriched.account.lastSyncedAt, baseIso);
   assert.equal(enriched.account.updatedAt, baseIso);
+  assert.deepEqual(enriched.account.history, [42850]);
+  assert.deepEqual(enriched.account.historyEntries, [{ balance: 42850, date: '2026-12-18', syncedAt: '2026-12-18T14:00:00.000Z' }]);
   assert.equal(
     formatWalletAccountStatus(enriched.account, baseMs + 3_600_000),
     'Last synced 1 hour ago'
@@ -1409,7 +1434,7 @@ test('demo fixtures stay read-only and user sanitization strips demo accounts an
   assert.equal(sanitized.state.ownerUserId, 'user-1');
   assert.equal(sanitized.state.personalAccounts.length, 0);
   assert.equal(sanitized.state.settings.theme, 'dark');
-  assert.equal(sanitized.state.settings.hideBalances, true);
+  assert.equal('hideBalances' in sanitized.state.settings, false);
 
   const mismatched = sanitizeUserWalletState(
     {
@@ -1428,7 +1453,6 @@ test('partner INR valuations cover catalog providers and summarize mixed units a
   }
   assert.equal(getPartnerInrRate('custom'), null);
   assert.equal(formatInrValue(28519), '₹28,519');
-  assert.equal(formatInrValue(28519, true), '•••••');
   assert.equal(formatSignedInrDelta(1200), '+₹1,200');
   assert.equal(formatSignedInrDelta(-500), '-₹500');
   assert.equal(formatSignedInrDelta(0), '₹0');

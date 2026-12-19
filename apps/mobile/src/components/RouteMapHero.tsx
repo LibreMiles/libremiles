@@ -16,6 +16,8 @@ import { BRAND_HEADER_ICON } from '../data/assets';
 import { NATURAL_EARTH_LAND_PATH } from '../data/worldMapPath';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
+import { isDebugModeEnabled } from '../utils/debugLog';
+import { DebugHeaderButton } from './DebugDiagnosticsPanel';
 import { PlusIcon } from './Icons';
 
 interface RouteMapHeroProps {
@@ -160,26 +162,31 @@ export function RouteMapHero({
         <View style={styles.brandRow}>
           <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
           <Text style={styles.brandText}>LibreMiles</Text>
-          <Pressable
-            onPress={onModePress}
-            accessibilityRole="button"
-            accessibilityLabel={modeAccessibilityLabel}
-            style={({ pressed }) => [styles.modePill, pressed && { opacity: 0.75 }]}
-          >
-            <Text style={styles.modeText}>{modeLabel}</Text>
-          </Pressable>
+          {isGuestMode ? (
+            <Pressable
+              onPress={onModePress}
+              accessibilityRole="button"
+              accessibilityLabel={modeAccessibilityLabel}
+              style={({ pressed }) => [styles.modePill, pressed && { opacity: 0.75 }]}
+            >
+              <Text style={styles.modeText}>{modeLabel}</Text>
+            </Pressable>
+          ) : null}
         </View>
 
-        {canShowAdd && onAddPress ? (
+        {canShowAdd || isDebugModeEnabled() ? (
           <View style={styles.topRightActions}>
-            <Pressable
-              onPress={onAddPress}
-              accessibilityRole="button"
-              accessibilityLabel="Add account"
-              style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
-            >
-              <PlusIcon color="#FFFFFF" size={18} />
-            </Pressable>
+            <DebugHeaderButton />
+            {canShowAdd && onAddPress ? (
+              <Pressable
+                onPress={onAddPress}
+                accessibilityRole="button"
+                accessibilityLabel="Add account"
+                style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
+              >
+                <PlusIcon color="#FFFFFF" size={18} />
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
       </View>

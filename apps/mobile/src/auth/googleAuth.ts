@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { AuthSessionUser } from '../types/wallet';
 import { normalizeSupabaseAuthUser, parseOAuthCallbackUrl } from './callback';
-import { AUTH_REDIRECT_URL } from './config';
+import { AUTH_REDIRECT_URL, isLocalDevAuthEnabled } from './config';
 import { getSupabaseClient } from './supabase';
 
 try {
@@ -27,6 +27,40 @@ function toErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
+function isDeletedOrInvalidAuthError(err: {
+  name?: string;
+  status?: number;
+  code?: string;
+  message?: string;
+}): boolean {
+  if (err.name === 'AuthRetryableFetchError') {
+    return false;
+  }
+  if (typeof err.status === 'number' && (err.status === 0 || err.status >= 500)) {
+    return false;
+  }
+  const code = (err.code ?? '').toLowerCase();
+  const message = (err.message ?? '').toLowerCase();
+  if (
+    code === 'user_not_found' ||
+    code === 'session_not_found' ||
+    code === 'session_expired' ||
+    code === 'bad_jwt' ||
+    code === 'invalid_jwt'
+  ) {
+    return true;
+  }
+  if (
+    message.includes('user from sub claim in jwt does not exist') ||
+    message.includes('user not found') ||
+    message.includes('session not found') ||
+    message.includes('invalid jwt')
+  ) {
+    return true;
+  }
+  return err.status === 401 || err.status === 403 || err.status === 404;
+}
+
 export async function restoreGoogleSession(): Promise<RestoreSessionResult> {
   const { client } = getSupabaseClient();
   if (!client) {
@@ -41,8 +75,29 @@ export async function restoreGoogleSession(): Promise<RestoreSessionResult> {
     if (!data.session?.access_token) {
       return { user: null, error: null };
     }
+
+    const { data: userData, error: userError } = await client.auth.getUser(
+      data.session.access_token
+    );
+    if (userError) {
+      if (isDeletedOrInvalidAuthError(userError)) {
+        await client.auth.signOut({ scope: 'local' }).catch(() => {});
+        return { user: null, error: null };
+      }
+      // Keep cached session on transient network/offline errors.
+      return {
+        user: normalizeSupabaseAuthUser(data.session.user),
+        error: null,
+      };
+    }
+
+    if (!userData.user) {
+      await client.auth.signOut({ scope: 'local' }).catch(() => {});
+      return { user: null, error: null };
+    }
+
     return {
-      user: normalizeSupabaseAuthUser(data.session.user),
+      user: normalizeSupabaseAuthUser(userData.user),
       error: null,
     };
   } catch (err) {
@@ -185,6 +240,85 @@ export async function signInWithGoogle(): Promise<GoogleSignInResult> {
       ok: false,
       cancelled: false,
       error: toErrorMessage(err, 'Google sign-in failed unexpectedly.'),
+    };
+  }
+}
+
+const LOCAL_DEV_AUTH_EMAIL = 'dev@libremiles.local';
+const LOCAL_DEV_AUTH_PASSWORD = 'libremiles-local-dev-only';
+
+export async function signInWithLocalDevAuth(): Promise<GoogleSignInResult> {
+  if (!isLocalDevAuthEnabled()) {
+    return {
+      ok: false,
+      cancelled: false,
+      error:
+        'Local dev sign-in is only available when EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true and EXPO_PUBLIC_SUPABASE_URL points to a local host.',
+    };
+  }
+
+  const { client, error: configError } = getSupabaseClient();
+  if (!client) {
+    return {
+      ok: false,
+      cancelled: false,
+      error: configError,
+    };
+  }
+
+  try {
+    const signInResult = await client.auth.signInWithPassword({
+      email: LOCAL_DEV_AUTH_EMAIL,
+      password: LOCAL_DEV_AUTH_PASSWORD,
+    });
+
+    let session = signInResult.data.session;
+    let rawUser = signInResult.data.user;
+    let error = signInResult.error;
+
+    if (error) {
+      const signUpResult = await client.auth.signUp({
+        email: LOCAL_DEV_AUTH_EMAIL,
+        password: LOCAL_DEV_AUTH_PASSWORD,
+        options: {
+          data: {
+            full_name: 'Local Dev User',
+          },
+        },
+      });
+      session = signUpResult.data.session;
+      rawUser = signUpResult.data.user;
+      error = signUpResult.error;
+    }
+
+    if (error) {
+      return {
+        ok: false,
+        cancelled: false,
+        error:
+          error.message ||
+          'Local dev sign-in failed. Confirm local Supabase is running with email signup enabled.',
+      };
+    }
+
+    const user = session?.access_token
+      ? normalizeSupabaseAuthUser(session.user ?? rawUser)
+      : null;
+
+    if (!user) {
+      return {
+        ok: false,
+        cancelled: false,
+        error: 'Local dev sign-in finished without an authenticated session.',
+      };
+    }
+
+    return { ok: true, user };
+  } catch (err) {
+    return {
+      ok: false,
+      cancelled: false,
+      error: toErrorMessage(err, 'Local dev sign-in failed unexpectedly.'),
     };
   }
 }

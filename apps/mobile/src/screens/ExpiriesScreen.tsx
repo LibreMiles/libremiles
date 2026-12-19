@@ -14,7 +14,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ExpiriesOverviewCard } from '../components/ExpiriesOverviewCard';
 import { ExpirySummaryRow } from '../components/ExpirySummaryRow';
-import { BellIcon, ChevronRightIcon, PlusIcon } from '../components/Icons';
+import { DebugHeaderButton } from '../components/DebugDiagnosticsPanel';
+import { BellIcon, PlusIcon } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
 import { BRAND_HEADER_ICON } from '../data/assets';
 import { useWallet } from '../state/WalletContext';
@@ -24,7 +25,7 @@ import { formatBalance, getUpcomingExpiries } from '../utils/format';
 
 export function ExpiriesScreen() {
   const insets = useSafeAreaInsets();
-  const { palette, accounts, isGuestMode, exitGuestToSignIn, referenceToday, settings, setModal, setActiveTab } =
+  const { palette, accounts, isGuestMode, exitGuestToSignIn, referenceToday, setModal, setActiveTab } =
     useWallet();
   const modeLabel = isGuestMode ? 'GUEST DEMO' : 'PERSONAL';
 
@@ -179,29 +180,34 @@ export function ExpiriesScreen() {
           <View style={styles.brandRow}>
             <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
             <Text style={styles.brandText}>Expiries</Text>
-            <View style={styles.modePill}>
-              <Text style={styles.modeText}>{modeLabel}</Text>
-            </View>
+            {isGuestMode ? (
+              <View style={styles.modePill}>
+                <Text style={styles.modeText}>{modeLabel}</Text>
+              </View>
+            ) : null}
           </View>
 
-          {!isGuestMode ? (
-            <Pressable
-              onPress={() => setModal({ type: 'add' })}
-              accessibilityRole="button"
-              accessibilityLabel="Add account"
-              style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
-            >
-              <PlusIcon color="#FFFFFF" size={18} />
-            </Pressable>
-          ) : (
-            <Pressable
-              onPress={exitGuestToSignIn}
-              accessibilityRole="button"
-              style={({ pressed }) => [pressed && { opacity: 0.75 }]}
-            >
-              <Text style={styles.signInAction}>Sign in</Text>
-            </Pressable>
-          )}
+          <View style={styles.topRightActions}>
+            <DebugHeaderButton />
+            {!isGuestMode ? (
+              <Pressable
+                onPress={() => setModal({ type: 'add' })}
+                accessibilityRole="button"
+                accessibilityLabel="Add account"
+                style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
+              >
+                <PlusIcon color="#FFFFFF" size={18} />
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={exitGuestToSignIn}
+                accessibilityRole="button"
+                style={({ pressed }) => [pressed && { opacity: 0.75 }]}
+              >
+                <Text style={styles.signInAction}>Sign in</Text>
+              </Pressable>
+            )}
+          </View>
         </View>
       </View>
 
@@ -226,7 +232,6 @@ export function ExpiriesScreen() {
         <ExpiriesOverviewCard
           upcomingExpiries={upcomingExpiries}
           unknownCount={unknownExpiryAccounts.length}
-          hideBalances={settings.hideBalances}
           onInfoPress={() => setShowInfoNote((v) => !v)}
         />
       </Animated.View>
@@ -294,7 +299,7 @@ export function ExpiriesScreen() {
                   key={item.id}
                   onPress={() => setModal({ type: 'details', accountId: item.accountId })}
                   accessibilityRole="button"
-                  accessibilityLabel={`${item.programName}, ${formatBalance(item.amount, settings.hideBalances)} ${item.unit}, open account details`}
+                  accessibilityLabel={`${item.programName}, ${formatBalance(item.amount)} ${item.unit}, open account details`}
                   style={({ pressed }) => [
                     styles.upcomingRowWrap,
                     idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule },
@@ -303,10 +308,7 @@ export function ExpiriesScreen() {
                 >
                   <ExpirySummaryRow
                     item={item}
-                    hideBalances={settings.hideBalances}
                     palette={palette}
-                    monthYearSubtitle="Month & year"
-                    showChevron
                   />
                 </Pressable>
               ))
@@ -323,7 +325,7 @@ export function ExpiriesScreen() {
             >
               <Text style={[styles.panelTitle, { color: palette.ink }]}>Unknown expiry date</Text>
               <Text style={[styles.unknownHint, { color: palette.dim }]}>
-                These accounts have no expiry date set. Tap any account to inspect or add a date.
+                These loyalty accounts have no expiry date set. Tap any loyalty account to inspect or add a date.
               </Text>
               {unknownExpiryAccounts.map((acc, idx) => (
                 <Pressable
@@ -345,10 +347,9 @@ export function ExpiriesScreen() {
                       {acc.programName}
                     </Text>
                     <Text style={[styles.expiryMeta, { color: palette.dim }]}>
-                      {formatBalance(acc.balance, settings.hideBalances)} {acc.unit} · Date not set
+                      {formatBalance(acc.balance)} {acc.unit} · Date not set
                     </Text>
                   </View>
-                  <ChevronRightIcon color={palette.dim} size={16} />
                 </Pressable>
               ))}
             </View>
@@ -424,6 +425,11 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.bold,
     fontWeight: '700',
     letterSpacing: 0.65,
+  },
+  topRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   addButton: {
     width: 36,

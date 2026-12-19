@@ -35,7 +35,9 @@ export function WelcomeScreen() {
     authBusy,
     authError,
     clearAuthError,
+    localDevAuthEnabled,
     signInWithGoogle,
+    signInWithLocalDevAuth,
   } = useWallet();
 
   const handleExploreAsGuest = () => {
@@ -135,6 +137,28 @@ export function WelcomeScreen() {
               </Text>
             </Pressable>
 
+            {localDevAuthEnabled && !authUser && (
+              <Pressable
+                onPress={() => {
+                  void signInWithLocalDevAuth();
+                }}
+                disabled={authBusy}
+                accessibilityRole="button"
+                accessibilityLabel="Continue with Local Dev Auth"
+                accessibilityState={{ disabled: authBusy, busy: authBusy }}
+                style={({ pressed }) => [
+                  styles.devAuthBtn,
+                  { backgroundColor: palette.tint, borderColor: palette.accent },
+                  authBusy && { opacity: 0.6 },
+                  !authBusy && pressed && { opacity: 0.85 },
+                ]}
+              >
+                <Text style={[styles.devAuthBtnText, { color: palette.accent }]}>
+                  Continue with Local Dev Auth
+                </Text>
+              </Pressable>
+            )}
+
             {authError ? (
               <View style={[styles.authErrorBox, { backgroundColor: palette.warningTint }]}>
                 <Text style={[styles.authErrorText, { color: palette.warning }]}>{authError}</Text>
@@ -166,7 +190,7 @@ export function WelcomeScreen() {
           <View style={styles.noticeRow}>
             <ShieldCheckIcon color={palette.accent} size={18} />
             <Text style={[styles.noticeText, { color: palette.dim }]}>
-              Manual balances stay stored only on this device for your signed-in account. Enter
+              Free and open-source. LibreMiles never stores your loyalty account credentials. Enter
               loyalty passwords only on each provider’s website.
             </Text>
           </View>
@@ -316,6 +340,21 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.medium,
     fontWeight: '600',
     letterSpacing: -0.1,
+  },
+  devAuthBtn: {
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  devAuthBtnText: {
+    fontSize: 13.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
   },
   authErrorBox: {
     borderRadius: 12,

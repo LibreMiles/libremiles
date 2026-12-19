@@ -73,9 +73,6 @@ function prepareProject() {
   run('rsync', ['-a', '--delete', path.join(root, 'node_modules') + '/', path.join(project, 'node_modules') + '/']);
 
   const stagedEnv = stageSanitizedPublicEnv({ sourceDir: root, targetDir: project, env: process.env });
-  if (process.env.EXPO_PUBLIC_AIR_INDIA_BROWSER_PILOT === '1') {
-    stagedEnv.xcodeEnv.EXPO_PUBLIC_AIR_INDIA_BROWSER_PILOT = '1';
-  }
   if (stagedEnv.presentKeys.length > 0) {
     console.log(`Staged public Supabase env keys: ${stagedEnv.presentKeys.join(', ')}`);
   }
@@ -84,8 +81,8 @@ function prepareProject() {
   }
 
   const hash = createHash('sha256');
-  for (const file of ['expo-module.config.json', 'ios/AirIndiaSession.podspec']) {
-    hash.update(fs.readFileSync(path.join(root, 'modules', 'air-india-session', file)));
+  for (const file of ['expo-module.config.json', 'ios/PartnerSession.podspec']) {
+    hash.update(fs.readFileSync(path.join(root, 'modules', 'partner-session', file)));
   }
   for (const file of ['app.json', 'package.json', 'package-lock.json']) {
     hash.update(fs.readFileSync(path.join(root, file)));

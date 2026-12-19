@@ -1,13 +1,12 @@
 import { AppSettings, PersistedWalletState, RewardAccount } from '../types/wallet';
 import { isValidIsoTimestamp, sanitizePointsExpiry } from '../utils/dates';
-import { appendBalanceHistoryEntry, inferProviderAndCategory, sanitizeHistoryEntries } from '../utils/format';
+import { appendBalanceHistoryEntry, inferProviderAndCategory, MAX_BALANCE_HISTORY_ENTRIES, sanitizeHistoryEntries } from '../utils/format';
 
 export const LEGACY_UNOWNED_STORAGE_KEY = 'libremiles.wallet.state.v1';
 export const USER_STORAGE_KEY_PREFIX = 'libremiles.wallet.user.v1:';
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'light',
-  hideBalances: false,
+  theme: 'system',
   expiryReminders: true,
   syncIssues: true,
   monthlySummary: false,
@@ -74,9 +73,35 @@ export interface SanitizedUserStateResult {
   ownerMismatch: boolean;
 }
 
-function isLinkedAirIndiaAccount(account: RewardAccount): boolean {
-  return account.source === 'synced' && account.providerId === 'air-india' &&
-    typeof account.syncMemberKey === 'string' && /^[a-f0-9]{64}$/.test(account.syncMemberKey);
+function isPartnerProvider(providerId: RewardAccount['providerId']): boolean {
+  return (
+    providerId === 'air-india' ||
+    providerId === 'indigo' ||
+    providerId === 'accor' ||
+    providerId === 'marriott' ||
+    providerId === 'singapore-airlines'
+  );
+}
+
+function isLinkedSyncedAccount(account: RewardAccount): boolean {
+  return (
+    account.source === 'synced' &&
+    isPartnerProvider(account.providerId) &&
+    typeof account.syncMemberKey === 'string' &&
+    /^[a-f0-9]{64}$/.test(account.syncMemberKey)
+  );
+}
+
+function isCloudCopySyncedAccount(account: RewardAccount): boolean {
+  return (
+    account.source === 'synced' &&
+    isPartnerProvider(account.providerId) &&
+    (account.syncMemberKey == null || account.syncMemberKey === '')
+  );
+}
+
+function canPersistAccount(account: RewardAccount): boolean {
+  return account.source === 'manual' || isLinkedSyncedAccount(account) || isCloudCopySyncedAccount(account);
 }
 
 function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
@@ -85,6 +110,10 @@ function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
     return historyEntries ? { ...acc, historyEntries } : { ...acc, historyEntries: undefined };
   }
   const pointsExpiry = sanitizePointsExpiry(acc.pointsExpiry);
+  const membershipId =
+    typeof acc.membershipId === 'string' && /^[A-Za-z0-9 -]{4,32}$/.test(acc.membershipId.trim())
+      ? acc.membershipId.trim()
+      : undefined;
   const membershipTier =
     typeof acc.membershipTier === 'string' && acc.membershipTier.trim().length > 0
       ? acc.membershipTier.trim()
@@ -95,6 +124,7 @@ function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
     expiryDate: null,
     expiryConfirmed: false,
     pointsExpiry,
+    membershipId,
     membershipTier,
     lastSyncedAt,
     historyEntries,
@@ -137,7 +167,7 @@ export function sanitizeUserWalletState(
                 typeof acc.balance === 'number' &&
                 Number.isFinite(acc.balance) &&
                 typeof acc.unit === 'string' &&
-                (acc.source === 'manual' || isLinkedAirIndiaAccount(acc))
+                canPersistAccount(acc)
             )
         )
         .map(sanitizePersistedAccount)
@@ -158,7 +188,6 @@ export function sanitizeUserWalletState(
           settingsObj.theme === 'system'
             ? settingsObj.theme
             : DEFAULT_SETTINGS.theme,
-        hideBalances: Boolean(settingsObj.hideBalances),
         expiryReminders:
           typeof settingsObj.expiryReminders === 'boolean'
             ? settingsObj.expiryReminders
@@ -246,7 +275,7 @@ export async function saveUserWalletStateWithStore(
     version: 2,
     ownerUserId: normalizedUserId,
     personalAccounts: state.personalAccounts
-      .filter((acc) => acc.source === 'manual' || isLinkedAirIndiaAccount(acc))
+      .filter((acc) => canPersistAccount(acc))
       .map(sanitizePersistedAccount),
   };
 
@@ -328,7 +357,7 @@ export function upsertPersonalAccount(
       const prevHistory = acc.history && acc.history.length > 0 ? acc.history : [acc.balance];
       const lastRecorded = prevHistory[prevHistory.length - 1];
       const history =
-        lastRecorded === draft.balance ? prevHistory : [...prevHistory.slice(-5), draft.balance];
+        lastRecorded === draft.balance ? prevHistory : [...prevHistory.slice(-(MAX_BALANCE_HISTORY_ENTRIES - 1)), draft.balance];
       const historyEntries = appendBalanceHistoryEntry(acc.historyEntries, draft.balance, nowIso);
       updatedAccount = {
         ...acc,

@@ -6,6 +6,9 @@ const PUBLIC_SUPABASE_ENV_KEYS = Object.freeze([
   'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
 ]);
 
+const LOCAL_SUPABASE_HOST_RE =
+  /^(?:localhost|127\.0\.0\.1|10\.0\.2\.2|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})$/i;
+
 function stripInlineComment(raw) {
   let out = '';
   for (let i = 0; i < raw.length; i += 1) {
@@ -76,8 +79,11 @@ function assertSafePublicEnvValue(key, value) {
   }
 
   if (key === 'EXPO_PUBLIC_SUPABASE_URL') {
-    if (!/^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/.*)?$/i.test(value)) {
-      throw new Error('EXPO_PUBLIC_SUPABASE_URL must be an https:// URL.');
+    const match = /^(https?):\/\/([a-z0-9.-]+)(?::\d+)?(?:\/.*)?$/i.exec(value);
+    if (!match || (match[1].toLowerCase() !== 'https' && !LOCAL_SUPABASE_HOST_RE.test(match[2]))) {
+      throw new Error(
+        'EXPO_PUBLIC_SUPABASE_URL must be an https:// URL (or http:// for a local dev host).'
+      );
     }
     return value.replace(/\/+$/, '');
   }

@@ -1,6 +1,6 @@
 import type { PersistedWalletState, PointsExpiryMonthYear, RewardAccount } from '../../types/wallet';
 import { isValidIsoTimestamp, sanitizePointsExpiry } from '../../utils/dates';
-import { appendBalanceHistoryEntry } from '../../utils/format';
+import { appendBalanceHistoryEntry, MAX_BALANCE_HISTORY_ENTRIES } from '../../utils/format';
 
 const TIERS = ['Red', 'Silver', 'Gold', 'Platinum'] as const;
 export type AirIndiaTier = (typeof TIERS)[number];
@@ -75,7 +75,7 @@ export interface ApplyAirIndiaSyncOptions {
 export function applyAirIndiaSync(
   state: PersistedWalletState,
   memberKey: string,
-  summary: Pick<AirIndiaSummary, 'balance' | 'tier' | 'pointsExpiry'>,
+  summary: Pick<AirIndiaSummary, 'balance' | 'tier' | 'pointsExpiry'> & { memberId?: string },
   accountId?: string,
   syncedAt = new Date().toISOString(),
   options?: ApplyAirIndiaSyncOptions
@@ -90,14 +90,13 @@ export function applyAirIndiaSync(
   if (linked && linked.source !== 'synced') return null;
 
   const prevHistory = linked?.history && linked.history.length > 0 ? linked.history : undefined;
-  const history = prevHistory
-    ? (prevHistory[prevHistory.length - 1] === summary.balance
-        ? prevHistory
-        : [...prevHistory.slice(-5), summary.balance])
-    : [summary.balance];
-
   const validSyncedAt = isValidIsoTimestamp(syncedAt) ? syncedAt : new Date().toISOString();
   const preserveSyncTimestamp = Boolean(options?.preserveSyncTimestamp && linked);
+  const history = prevHistory
+    ? (preserveSyncTimestamp && prevHistory[prevHistory.length - 1] === summary.balance
+        ? prevHistory
+        : [...prevHistory.slice(-(MAX_BALANCE_HISTORY_ENTRIES - 1)), summary.balance])
+    : [summary.balance];
   const lastSyncedAt = preserveSyncTimestamp
     ? (linked?.lastSyncedAt ?? (isValidIsoTimestamp(linked?.updatedAt) ? linked.updatedAt : undefined))
     : validSyncedAt;
@@ -107,7 +106,8 @@ export function applyAirIndiaSync(
   const historyEntries = appendBalanceHistoryEntry(
     linked?.historyEntries,
     summary.balance,
-    lastSyncedAt ?? updatedAt
+    lastSyncedAt ?? updatedAt,
+    { alwaysAppend: !preserveSyncTimestamp }
   );
 
   const account: RewardAccount = {
@@ -127,6 +127,10 @@ export function applyAirIndiaSync(
     updatedAt,
     lastSyncedAt,
     syncMemberKey: memberKey,
+    membershipId:
+      typeof summary.memberId === 'string' && /^\d{9}$/.test(summary.memberId.trim())
+        ? summary.memberId.trim()
+        : linked?.membershipId,
     membershipTier: summary.tier ?? linked?.membershipTier,
     history,
     historyEntries,

@@ -1,23 +1,53 @@
 import React from 'react';
 import { StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY, ThemePalette } from '../theme/tokens';
 import {
+  daysUntilMonthYearExpiry,
   formatDisplayDate,
-  formatMonthYearExpiry,
-  formatRelativeDays,
   getMonthChip,
   getMonthYearChip,
 } from '../utils/dates';
 import { formatBalance, NextExpiryItem } from '../utils/format';
-import { ChevronRightIcon } from './Icons';
 
 interface ExpirySummaryRowProps {
   item: NextExpiryItem;
-  hideBalances: boolean;
   palette: ThemePalette;
-  monthYearSubtitle?: string;
-  showChevron?: boolean;
   style?: ViewStyle;
+}
+
+function daysLeftColor(daysLeft: number, palette: ThemePalette): string {
+  if (daysLeft < 30) return palette.mode === 'dark' ? '#FF7A7A' : '#B42318';
+  if (daysLeft < 100) return palette.mode === 'dark' ? '#FF9B7A' : '#C2410C';
+  if (daysLeft <= 300) return palette.warning;
+  return palette.accent;
+}
+
+function DaysLeftChip({
+  daysLeft,
+  palette,
+}: {
+  daysLeft: number | null;
+  palette: ThemePalette;
+}) {
+  if (daysLeft === null) {
+    return (
+      <View style={[styles.daysChip, { backgroundColor: palette.bg }]}>
+        <Text style={[styles.daysChipNumber, { color: palette.dim }]}>—</Text>
+        <Text style={[styles.daysChipLabel, { color: palette.dim }]}>SCHEDULED</Text>
+      </View>
+    );
+  }
+
+  const color = daysLeftColor(daysLeft, palette);
+  const label = daysLeft === 0 ? 'TODAY' : daysLeft === 1 ? 'DAY LEFT' : 'DAYS LEFT';
+
+  return (
+    <View style={[styles.daysChip, { backgroundColor: palette.bg }]}>
+      <Text style={[styles.daysChipNumber, { color }]}>{daysLeft}</Text>
+      <Text style={[styles.daysChipLabel, { color }]}>{label}</Text>
+    </View>
+  );
 }
 
 /**
@@ -25,15 +55,17 @@ interface ExpirySummaryRowProps {
  */
 export function ExpirySummaryRow({
   item,
-  hideBalances,
   palette,
-  monthYearSubtitle = 'Month & year',
-  showChevron = false,
   style,
 }: ExpirySummaryRowProps) {
+  const { referenceToday } = useWallet();
   const monthYearChip =
     item.precision === 'month-year' ? getMonthYearChip(item.month, item.year) : null;
   const dayChip = item.precision === 'day' ? getMonthChip(item.date) : null;
+  const daysLeft =
+    item.precision === 'month-year'
+      ? daysUntilMonthYearExpiry(item.month, item.year, referenceToday)
+      : item.daysLeft;
 
   return (
     <View style={[styles.dueRow, style]}>
@@ -59,36 +91,19 @@ export function ExpirySummaryRow({
 
       <View style={styles.dueInfo}>
         <Text style={[styles.dueAmount, { color: palette.ink }]}>
-          {formatBalance(item.amount, hideBalances)} {item.unit}
+          {formatBalance(item.amount)} {item.unit}
         </Text>
         <Text style={[styles.dueProgram, { color: palette.dim }]} numberOfLines={1}>
           {item.programName}
         </Text>
+        {item.precision === 'day' ? (
+          <Text style={[styles.dateFormatted, { color: palette.dim }]}>
+            {formatDisplayDate(item.date)}
+          </Text>
+        ) : null}
       </View>
 
-      <View style={styles.dueRight}>
-        {item.precision === 'month-year' ? (
-          <>
-            <Text style={[styles.daysLeft, { color: palette.warning }]}>
-              {formatMonthYearExpiry(item.month, item.year)}
-            </Text>
-            <Text style={[styles.dateFormatted, { color: palette.dim }]}>
-              {monthYearSubtitle}
-            </Text>
-          </>
-        ) : (
-          <>
-            <Text style={[styles.daysLeft, { color: palette.warning }]}>
-              {item.daysLeft !== null ? formatRelativeDays(item.daysLeft) : 'Scheduled'}
-            </Text>
-            <Text style={[styles.dateFormatted, { color: palette.dim }]}>
-              {formatDisplayDate(item.date)}
-            </Text>
-          </>
-        )}
-      </View>
-
-      {showChevron && <ChevronRightIcon color={palette.dim} size={16} />}
+      <DaysLeftChip daysLeft={daysLeft} palette={palette} />
     </View>
   );
 }
@@ -144,17 +159,32 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.regular,
     marginTop: 2,
   },
-  dueRight: {
-    alignItems: 'flex-end',
-  },
-  daysLeft: {
-    fontSize: 12.5,
-    fontFamily: FONT_FAMILY.semiBold,
-    fontWeight: '600',
-  },
   dateFormatted: {
     fontSize: 12,
     fontFamily: FONT_FAMILY.regular,
     marginTop: 2,
+  },
+  daysChip: {
+    minWidth: 58,
+    borderRadius: 13,
+    paddingTop: 6,
+    paddingBottom: 6,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+  },
+  daysChipNumber: {
+    fontSize: 18,
+    lineHeight: 22,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -0.6,
+    fontVariant: ['tabular-nums'],
+  },
+  daysChipLabel: {
+    fontSize: 8.5,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    marginTop: 1,
   },
 });

@@ -56,13 +56,11 @@ export function getPartnerInrRate(providerId: ProviderId): number | null {
   return PARTNER_INR_VALUATIONS[providerId]?.inrPerUnit ?? null;
 }
 
-export function formatInrValue(amount: number, hideBalances = false): string {
-  if (hideBalances) return '•••••';
+export function formatInrValue(amount: number): string {
   return `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.round(amount))}`;
 }
 
-export function formatSignedInrDelta(delta: number, hideBalances = false): string {
-  if (hideBalances) return '•••••';
+export function formatSignedInrDelta(delta: number): string {
   const rounded = Math.round(delta);
   if (rounded === 0) return '₹0';
   const prefix = rounded > 0 ? '+' : '-';

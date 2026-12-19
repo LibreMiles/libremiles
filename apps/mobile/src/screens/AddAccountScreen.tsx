@@ -10,25 +10,52 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ContinuousHeader } from '../components/ContinuousHeader';
-import { ChevronRightIcon, LinkIcon, SearchIcon } from '../components/Icons';
+import {
+  CheckCircleIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  FilterIcon,
+  LinkIcon,
+  SearchIcon,
+} from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
+import { TierBadge } from '../components/TierBadge';
 import {
   POPULAR_PROVIDERS,
   ProviderCatalogEntry,
   resolveProviderAccountTarget,
 } from '../data/providers';
-import { openPartnerPortalInAppBrowser } from '../integrations/browserTransport';
+import { openPartnerPortalInAppBrowser } from '../loyalty-accounts/browserTransport';
 import {
   AirIndiaBrowserPilot,
   airIndiaBrowserPilotEnabled,
-} from '../integrations/air-india/AirIndiaBrowserPilot';
+} from '../loyalty-accounts/air-india/AirIndiaBrowserPilot';
+import {
+  IndiGoBrowserPilot,
+  indigoBrowserPilotEnabled,
+} from '../loyalty-accounts/indigo/IndiGoBrowserPilot';
+import {
+  AccorBrowserPilot,
+  accorBrowserPilotEnabled,
+} from '../loyalty-accounts/accor/AccorBrowserPilot';
+import {
+  MarriottBrowserPilot,
+  marriottBrowserPilotEnabled,
+} from '../loyalty-accounts/marriott/MarriottBrowserPilot';
+import {
+  KrisFlyerBrowserPilot,
+  krisflyerBrowserPilotEnabled,
+} from '../loyalty-accounts/singapore-airlines/KrisFlyerBrowserPilot';
 import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
-} from '../integrations/registry';
+} from '../loyalty-accounts/registry';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
-import { formatBalance } from '../utils/format';
+import { AccountCategory } from '../types/wallet';
+import { formatBalance, formatWalletAccountStatus } from '../utils/format';
+
+type FilterOption = 'all' | AccountCategory;
 
 interface AddAccountScreenProps {
   onClose: () => void;
@@ -36,11 +63,17 @@ interface AddAccountScreenProps {
 
 export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
   const insets = useSafeAreaInsets();
-  const { palette, personalAccounts, authUser, sessionKind, settings, setModal, setActiveTab } = useWallet();
+  const { palette, personalAccounts, authUser, sessionKind, setModal, setActiveTab } = useWallet();
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<FilterOption>('all');
+  const [showFilters, setShowFilters] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [selectedPreview, setSelectedPreview] = useState<ProviderCatalogEntry | null>(null);
   const [browserBusy, setBrowserBusy] = useState(false);
-  const [pilotUserId, setPilotUserId] = useState<string | null>(null);
+  const [pilotSession, setPilotSession] = useState<{
+    providerId: 'air-india' | 'indigo' | 'accor' | 'marriott' | 'singapore-airlines';
+    userId: string;
+  } | null>(null);
   const [browserNotice, setBrowserNotice] = useState<{
     isError: boolean;
     text: string;
@@ -61,26 +94,110 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
 
   useEffect(() => {
     mountedRef.current = true;
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
     return () => {
       mountedRef.current = false;
+      clearInterval(timer);
     };
   }, []);
 
   const providers = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return POPULAR_PROVIDERS;
-    return POPULAR_PROVIDERS.filter((p) => p.programName.toLowerCase().includes(q));
-  }, [query]);
+    const filtered = POPULAR_PROVIDERS.filter((p) => {
+      if (filter !== 'all' && p.category !== filter) return false;
+      if (!q) return true;
+      return (
+        p.programName.toLowerCase().includes(q) ||
+        p.defaultUnit.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q)
+      );
+    });
+    const syncedByProvider = new Map(
+      personalAccounts
+        .filter((entry) => entry.source === 'synced')
+        .map((entry) => [entry.providerId, entry])
+    );
+    const rank = (p: ProviderCatalogEntry): number => {
+      if (syncedByProvider.has(p.id)) return 0;
+      if (
+        p.id === 'air-india' ||
+        (indigoBrowserPilotEnabled && p.id === 'indigo') ||
+        (accorBrowserPilotEnabled && p.id === 'accor') ||
+        (marriottBrowserPilotEnabled && p.id === 'marriott') ||
+        (krisflyerBrowserPilotEnabled && p.id === 'singapore-airlines')
+      ) {
+        return 1;
+      }
+      return 2;
+    };
+    return [...filtered].sort((a, b) => {
+      const rankDiff = rank(a) - rank(b);
+      if (rankDiff !== 0) return rankDiff;
+      if (rank(a) === 0) {
+        return (syncedByProvider.get(b.id)?.balance ?? 0) - (syncedByProvider.get(a.id)?.balance ?? 0);
+      }
+      return 0;
+    });
+  }, [query, filter, personalAccounts]);
 
   if (sessionKind !== 'authenticated') {
     return null;
   }
 
-  if (pilotUserId && pilotUserId === authUser?.id) {
+  if (pilotSession && pilotSession.userId === authUser?.id) {
+    if (pilotSession.providerId === 'indigo') {
+      return (
+        <IndiGoBrowserPilot
+          ownerId={pilotSession.userId}
+          onClose={() => setPilotSession(null)}
+          onSynced={() => {
+            setActiveTab('wallet');
+            onClose();
+          }}
+        />
+      );
+    }
+    if (pilotSession.providerId === 'accor') {
+      return (
+        <AccorBrowserPilot
+          ownerId={pilotSession.userId}
+          onClose={() => setPilotSession(null)}
+          onSynced={() => {
+            setActiveTab('wallet');
+            onClose();
+          }}
+        />
+      );
+    }
+    if (pilotSession.providerId === 'marriott') {
+      return (
+        <MarriottBrowserPilot
+          ownerId={pilotSession.userId}
+          onClose={() => setPilotSession(null)}
+          onSynced={() => {
+            setActiveTab('wallet');
+            onClose();
+          }}
+        />
+      );
+    }
+    if (pilotSession.providerId === 'singapore-airlines') {
+      return (
+        <KrisFlyerBrowserPilot
+          ownerId={pilotSession.userId}
+          onClose={() => setPilotSession(null)}
+          onSynced={() => {
+            setActiveTab('wallet');
+            onClose();
+          }}
+        />
+      );
+    }
     return (
       <AirIndiaBrowserPilot
-        ownerId={pilotUserId}
-        onClose={() => setPilotUserId(null)}
+        ownerId={pilotSession.userId}
+        onClose={() => setPilotSession(null)}
         onSynced={() => {
           setActiveTab('wallet');
           onClose();
@@ -99,6 +216,11 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
     ? getProviderAutoSyncStatus(selectedPreview.id)
     : null;
   const showAirIndiaConnect = airIndiaBrowserPilotEnabled && selectedPreview?.id === 'air-india' && authUser;
+  const showIndiGoConnect = indigoBrowserPilotEnabled && selectedPreview?.id === 'indigo' && authUser;
+  const showAccorConnect = accorBrowserPilotEnabled && selectedPreview?.id === 'accor' && authUser;
+  const showMarriottConnect = marriottBrowserPilotEnabled && selectedPreview?.id === 'marriott' && authUser;
+  const showKrisFlyerConnect =
+    krisflyerBrowserPilotEnabled && selectedPreview?.id === 'singapore-airlines' && authUser;
 
   const handleSelectProvider = (provider: ProviderCatalogEntry) => {
     setSelectedPreview(provider);
@@ -240,6 +362,14 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
             <Text style={[styles.previewBody, { color: palette.dim }]}>
               {showAirIndiaConnect
                 ? 'Sign in to Air India to update your Maharaja Points.'
+                : showIndiGoConnect
+                ? 'Sign in to IndiGo to check your IndiGo BluChips balance.'
+                : showAccorConnect
+                ? 'Sign in to ALL Accor to check your Reward points balance.'
+                : showMarriottConnect
+                ? 'Sign in to Marriott Bonvoy to check your Points balance.'
+                : showKrisFlyerConnect
+                ? 'Sign in to Singapore Airlines to check your KrisFlyer miles balance.'
                 : selectedIntegration
                 ? selectedIntegration.loginEntry.accountInstructions
                 : 'Add or update this balance manually on this device.'}
@@ -247,7 +377,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
 
             {target.status === 'single' && (
               <Text style={[styles.existingHint, { color: palette.accent }]}>
-                Saved account: {formatBalance(target.account.balance, settings.hideBalances)}{' '}
+                Saved account: {formatBalance(target.account.balance)}{' '}
                 {target.account.unit}. Updating keeps this entry without duplicating it.
               </Text>
             )}
@@ -276,12 +406,52 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
 
             {showAirIndiaConnect ? (
               <Pressable
-                onPress={() => setPilotUserId(showAirIndiaConnect.id)}
+                onPress={() => setPilotSession({ providerId: 'air-india', userId: showAirIndiaConnect.id })}
                 accessibilityRole="button"
                 style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
               >
                 <Text style={[styles.primaryBtnText, { color: palette.accentButtonText }]}>
                   Connect Air India
+                </Text>
+              </Pressable>
+            ) : showIndiGoConnect ? (
+              <Pressable
+                onPress={() => setPilotSession({ providerId: 'indigo', userId: showIndiGoConnect.id })}
+                accessibilityRole="button"
+                style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
+              >
+                <Text style={[styles.primaryBtnText, { color: palette.accentButtonText }]}>
+                  Connect IndiGo
+                </Text>
+              </Pressable>
+            ) : showAccorConnect ? (
+              <Pressable
+                onPress={() => setPilotSession({ providerId: 'accor', userId: showAccorConnect.id })}
+                accessibilityRole="button"
+                style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
+              >
+                <Text style={[styles.primaryBtnText, { color: palette.accentButtonText }]}>
+                  Connect ALL Accor
+                </Text>
+              </Pressable>
+            ) : showMarriottConnect ? (
+              <Pressable
+                onPress={() => setPilotSession({ providerId: 'marriott', userId: showMarriottConnect.id })}
+                accessibilityRole="button"
+                style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
+              >
+                <Text style={[styles.primaryBtnText, { color: palette.accentButtonText }]}>
+                  Connect Marriott Bonvoy
+                </Text>
+              </Pressable>
+            ) : showKrisFlyerConnect ? (
+              <Pressable
+                onPress={() => setPilotSession({ providerId: 'singapore-airlines', userId: showKrisFlyerConnect.id })}
+                accessibilityRole="button"
+                style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
+              >
+                <Text style={[styles.primaryBtnText, { color: palette.accentButtonText }]}>
+                  Connect KrisFlyer
                 </Text>
               </Pressable>
             ) : selectedIntegration ? (
@@ -334,7 +504,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
                         {acc.programName}
                       </Text>
                       <Text style={[styles.accountPickSub, { color: palette.dim }]}>
-                        {formatBalance(acc.balance, settings.hideBalances)} {acc.unit} ·{' '}
+                        {formatBalance(acc.balance)} {acc.unit} ·{' '}
                         {acc.statusText}
                       </Text>
                     </View>
@@ -387,7 +557,67 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
             { backgroundColor: palette.surface, borderColor: palette.border },
           ]}
         >
-          <Text style={[styles.panelTitle, { color: palette.ink }]}>Popular providers</Text>
+          <View style={styles.panelHeaderRow}>
+            <View style={styles.panelTitleRow}>
+              <Text style={[styles.panelTitle, styles.panelTitleFlush, { color: palette.ink }]}>
+                Loyalty accounts
+              </Text>
+              <Text style={[styles.countText, { color: palette.dim }]}>
+                {providers.length}
+              </Text>
+            </View>
+
+            <Pressable
+              onPress={() => setShowFilters((v) => !v)}
+              accessibilityRole="button"
+              accessibilityLabel="Filter providers"
+              style={({ pressed }) => [styles.filterBtn, pressed && { opacity: 0.72 }]}
+            >
+              <FilterIcon color={palette.accent} size={16} />
+              <Text style={[styles.filterText, { color: palette.accent }]}>
+                {filter === 'all' ? 'Filter' : filter.charAt(0).toUpperCase() + filter.slice(1)}
+              </Text>
+            </Pressable>
+          </View>
+
+          {showFilters && (
+            <View style={styles.filterChipsRow}>
+              {(['all', 'airline', 'hotel', 'card'] as FilterOption[]).map((option) => {
+                const active = filter === option;
+                const label =
+                  option === 'all'
+                    ? 'All'
+                    : option === 'airline'
+                      ? 'Airlines'
+                      : option === 'hotel'
+                        ? 'Hotels'
+                        : 'Cards';
+                return (
+                  <Pressable
+                    key={option}
+                    onPress={() => setFilter(option)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    style={[
+                      styles.filterChip,
+                      {
+                        backgroundColor: active ? palette.accentButton : palette.surfaceSoft,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.filterChipText,
+                        { color: active ? palette.accentButtonText : palette.dim },
+                      ]}
+                    >
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
 
           {providers.length === 0 ? (
             <View style={styles.emptySearchBox}>
@@ -419,41 +649,103 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
             </View>
           ) : (
             providers.map((provider, idx) => {
-              const available = provider.id === 'air-india';
-              const syncStatus = getProviderAutoSyncStatus(provider.id);
+              const available =
+                provider.id === 'air-india' ||
+                (indigoBrowserPilotEnabled && provider.id === 'indigo') ||
+                (accorBrowserPilotEnabled && provider.id === 'accor') ||
+                (marriottBrowserPilotEnabled && provider.id === 'marriott') ||
+                (krisflyerBrowserPilotEnabled && provider.id === 'singapore-airlines');
+              const syncedAccount = personalAccounts.find(
+                (entry) => entry.providerId === provider.id && entry.source === 'synced'
+              );
               return (
                 <Pressable
                   key={provider.id}
-                  onPress={() => handleSelectProvider(provider)}
-                  disabled={!available}
+                  onPress={() =>
+                    syncedAccount
+                      ? setModal({ type: 'details', accountId: syncedAccount.id })
+                      : handleSelectProvider(provider)
+                  }
+                  disabled={!available && !syncedAccount}
                   accessibilityRole="button"
-                  accessibilityState={{ disabled: !available }}
+                  accessibilityState={{ disabled: !available && !syncedAccount }}
                   style={({ pressed }) => [
                     styles.row,
                     idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule },
                     pressed && { opacity: 0.72 },
                   ]}
                 >
-                  <ProviderMark providerId={provider.id} size={38} />
+                  <ProviderMark
+                    providerId={provider.id}
+                    programName={syncedAccount?.programName}
+                    size={38}
+                  />
                   <View style={styles.rowCenter}>
-                    <Text style={[styles.rowTitle, { color: palette.ink }]}>
+                    <Text style={[styles.rowTitle, { color: palette.ink }]} numberOfLines={1}>
                       {provider.programName}
                     </Text>
-                    <Text
+                    {syncedAccount ? (
+                      <View style={styles.statusRow}>
+                        {syncedAccount.syncStatus === 'stale' ? (
+                          <ClockIcon color={palette.warning} size={13} />
+                        ) : (
+                          <CheckCircleIcon color={palette.accent} size={13} />
+                        )}
+                        <Text
+                          style={[
+                            styles.rowSub,
+                            styles.rowSubInline,
+                            {
+                              color:
+                                syncedAccount.syncStatus === 'stale'
+                                  ? palette.warning
+                                  : palette.dim,
+                            },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {formatWalletAccountStatus(syncedAccount, nowMs)}
+                        </Text>
+                        <TierBadge
+                          providerId={syncedAccount.providerId}
+                          tier={syncedAccount.membershipTier}
+                          size="sm"
+                        />
+                      </View>
+                    ) : null}
+                  </View>
+                  {syncedAccount ? (
+                    <View style={styles.balanceCol}>
+                      <Text style={[styles.balanceValue, { color: palette.ink }]}>
+                        {formatBalance(syncedAccount.balance)}
+                      </Text>
+                      <Text style={[styles.balanceUnit, { color: palette.dim }]}>
+                        {syncedAccount.unit}
+                      </Text>
+                    </View>
+                  ) : available ? (
+                    <View
                       style={[
-                        styles.rowSub,
-                        {
-                          color: syncStatus.supported ? palette.accent : palette.dim,
-                          fontFamily: syncStatus.supported
-                            ? FONT_FAMILY.semiBold
-                            : FONT_FAMILY.regular,
-                        },
+                        styles.setupPill,
+                        { backgroundColor: palette.tint, borderColor: palette.accent },
                       ]}
                     >
-                      {available ? syncStatus.label : 'Coming soon'}
-                    </Text>
-                  </View>
-                  {available && <ChevronRightIcon color={palette.dim} size={16} />}
+                      <Text style={[styles.setupPillText, { color: palette.accent }]}>
+                        Setup
+                      </Text>
+                    </View>
+                  ) : (
+                    <View
+                      style={[
+                        styles.setupPill,
+                        { backgroundColor: palette.warningTint, borderColor: palette.warning },
+                      ]}
+                    >
+                      <Text style={[styles.setupPillText, { color: palette.warning }]}>
+                        Coming soon
+                      </Text>
+                    </View>
+                  )}
                 </Pressable>
               );
             })
@@ -549,6 +841,46 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.semiBold,
     fontWeight: '600',
   },
+  setupPill: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  setupPillText: {
+    fontSize: 13,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+  },
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 3,
+    flexWrap: 'nowrap',
+  },
+  rowSubInline: {
+    marginTop: 0,
+    flexShrink: 1,
+  },
+  balanceCol: {
+    alignItems: 'flex-end',
+    marginLeft: 6,
+  },
+  balanceValue: {
+    fontSize: 16.5,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+  },
+  balanceUnit: {
+    fontSize: 11.5,
+    fontFamily: FONT_FAMILY.medium,
+    fontWeight: '500',
+    marginTop: 1,
+  },
   previewBody: {
     fontSize: 13,
     lineHeight: 19,
@@ -634,6 +966,53 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: -0.5,
     marginBottom: 8,
+  },
+  panelTitleFlush: {
+    marginBottom: 0,
+  },
+  panelHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  panelTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+  },
+  countText: {
+    fontSize: 13.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+  },
+  filterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+    paddingLeft: 8,
+  },
+  filterText: {
+    fontSize: 13.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+  },
+  filterChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+    paddingBottom: 12,
+  },
+  filterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
+  filterChipText: {
+    fontSize: 12.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
   },
   row: {
     minHeight: 58,

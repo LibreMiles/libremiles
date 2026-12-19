@@ -4,13 +4,17 @@ MOBILE_DIR := apps/mobile
 MOBILE_PORT ?= 8091
 MOBILE_NPM := npm --prefix $(MOBILE_DIR)
 WEBSITE_PORT ?= 8000
+SUPABASE ?= npx supabase
+NAME ?=
+DB_URL ?=
 
-.PHONY: help website mobile-install mobile-ios mobile-ios-install mobile-android mobile-web mobile-typecheck mobile-test-unit
+.PHONY: help website mobile-install mobile-port-free mobile-ios mobile-ios-install mobile-android mobile-web mobile-typecheck mobile-test-unit \
+	sb-start sb-up sb-stop sb-restart sb-status sb-reset sb-push sb-migration-new sb-diff sb-login
 
 help:
 	@echo "make website           Serve the website at http://localhost:$(WEBSITE_PORT)"
 	@echo "make mobile-install    Install locked mobile dependencies"
-	@echo "make mobile-ios        Open LibreMiles in Expo Go on iOS Simulator"
+	@echo "make mobile-ios        Build and open LibreMiles native dev app on iOS Simulator"
 	@echo "make mobile-ios-install Build, install, and open LibreMiles on a USB-connected iPhone"
 	@echo "make mobile-android    Open LibreMiles in Expo Go on Android Emulator"
 	@echo "make mobile-web        Open the Expo web preview"
@@ -18,6 +22,19 @@ help:
 	@echo "make mobile-test-unit Run wallet unit tests"
 	@echo "Set MOBILE_PORT to override the default Metro port ($(MOBILE_PORT))."
 	@echo "Set WEBSITE_PORT to override the website port ($(WEBSITE_PORT))."
+	@echo ""
+	@echo "Local Supabase:"
+	@echo "make sb-start          Start the local Supabase stack"
+	@echo "make sb-up             Start local Supabase containers if not already running"
+	@echo "make sb-stop           Stop the local Supabase stack"
+	@echo "make sb-restart        Restart the local Supabase stack"
+	@echo "make sb-status         Show local Supabase service status"
+	@echo "make sb-reset          Reset the local database and reapply migrations plus configured seed files"
+	@echo "make sb-push           Push local migrations to the local database"
+	@echo "make sb-migration-new  Create a migration: make sb-migration-new NAME=describe_change"
+	@echo "make sb-diff           Generate a migration diff: make sb-diff NAME=describe_change [DB_URL=postgresql://...]"
+	@echo "make sb-login          Log in to the Supabase CLI"
+	@echo "Set NAME for sb-migration-new and sb-diff. Set DB_URL to diff against a specific database."
 
 website:
 	python3 -m http.server $(WEBSITE_PORT) --bind 127.0.0.1 --directory apps/website
@@ -25,10 +42,42 @@ website:
 mobile-install:
 	$(MOBILE_NPM) ci
 
-mobile-ios:
-	$(MOBILE_NPM) run ios -- --go --localhost --port $(MOBILE_PORT)
+mobile-port-free:
+	@pids=$$(lsof -tiTCP:$(MOBILE_PORT) -sTCP:LISTEN 2>/dev/null || true); \
+	if [ -n "$$pids" ]; then \
+		for pid in $$pids; do \
+			cmd=$$(ps -p $$pid -o command= 2>/dev/null || true); \
+			case "$$cmd" in \
+				*expo*|*metro*|*apps/mobile*) \
+					echo "Stopping existing Expo/Metro process $$pid on port $(MOBILE_PORT)…"; \
+					kill $$pid 2>/dev/null || true; \
+					for _ in 1 2 3 4 5 6 7 8 9 10; do \
+						kill -0 $$pid 2>/dev/null || break; \
+						sleep 0.2; \
+					done; \
+					kill -9 $$pid 2>/dev/null || true; \
+					;; \
+				*) \
+					echo "Port $(MOBILE_PORT) is in use by another process ($$pid): $$cmd"; \
+					exit 1; \
+					;; \
+			esac; \
+		done; \
+	fi
+
+mobile-ios: mobile-port-free
+	cd $(MOBILE_DIR) && ./node_modules/.bin/expo run:ios --port $(MOBILE_PORT)
 
 mobile-ios-install:
+	@lock="$(MOBILE_DIR)/.expo/ios-device/install.lock"; \
+	if [ -e "$$lock" ]; then \
+		if pgrep -f "install-ios-device|xcodebuild|devicectl" >/dev/null 2>&1; then \
+			echo "An iPhone install is currently running; leaving $$lock in place."; \
+			exit 1; \
+		fi; \
+		echo "Removing stale iPhone install lock $$lock…"; \
+		rmdir "$$lock" 2>/dev/null || rm -rf "$$lock"; \
+	fi
 	node $(MOBILE_DIR)/scripts/install-ios-device.cjs
 
 mobile-android:
@@ -42,3 +91,43 @@ mobile-typecheck:
 
 mobile-test-unit:
 	$(MOBILE_NPM) test
+
+sb-migration-new: ## Create a new migration: make sb-migration-new NAME=describe_change
+	@test -n "$(NAME)" || (echo "NAME is required. Example: make sb-migration-new NAME=add_profile_indexes" && exit 1)
+	$(SUPABASE) migration new $(NAME)
+
+sb-diff: ## Generate a migration diff: make sb-diff NAME=describe_change [DB_URL=postgresql://...]
+	@test -n "$(NAME)" || (echo "NAME is required. Example: make sb-diff NAME=normalize_lesson_content" && exit 1)
+	@if [ -n "$(DB_URL)" ]; then \
+		$(SUPABASE) db diff --db-url "$(DB_URL)" -f $(NAME); \
+	else \
+		$(SUPABASE) db diff -f $(NAME); \
+	fi
+
+sb-start: ## Start the local Supabase stack
+	$(SUPABASE) start
+
+sb-up: ## Start local Supabase containers if not already running
+	@if ! $(SUPABASE) status >/dev/null 2>&1; then \
+		echo "Starting local Supabase stack..."; \
+		$(SUPABASE) start || echo "Warning: Could not start local Supabase. Ensure Docker Desktop is running."; \
+	else \
+		echo "Local Supabase stack is already running."; \
+	fi
+
+sb-stop: ## Stop the local Supabase stack
+	$(SUPABASE) stop
+
+sb-restart: sb-stop sb-start ## Restart the local Supabase stack
+
+sb-status: ## Show local Supabase service status
+	$(SUPABASE) status
+
+sb-push: ## Push local migrations to the local database
+	$(SUPABASE) db push --local
+
+sb-reset: ## Reset the local database and reapply migrations plus configured seed files
+	$(SUPABASE) db reset
+
+sb-login: ## Log in to the Supabase CLI
+	$(SUPABASE) login

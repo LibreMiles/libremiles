@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { requireOptionalNativeModule } from 'expo';
 import {
   ActivityIndicator,
   Animated,
@@ -30,13 +29,21 @@ import {
 } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
 import { TierBadge } from '../components/TierBadge';
-import { openPartnerPortalInAppBrowser } from '../integrations/browserTransport';
-import { AirIndiaBrowserPilot, airIndiaBrowserPilotEnabled } from '../integrations/air-india/AirIndiaBrowserPilot';
+import { openPartnerPortalInAppBrowser } from '../loyalty-accounts/browserTransport';
+import { AccorBrowserPilot, accorBrowserPilotEnabled } from '../loyalty-accounts/accor/AccorBrowserPilot';
+import { AirIndiaBrowserPilot, airIndiaBrowserPilotEnabled } from '../loyalty-accounts/air-india/AirIndiaBrowserPilot';
+import { IndiGoBrowserPilot, indigoBrowserPilotEnabled } from '../loyalty-accounts/indigo/IndiGoBrowserPilot';
+import { MarriottBrowserPilot, marriottBrowserPilotEnabled } from '../loyalty-accounts/marriott/MarriottBrowserPilot';
+import {
+  KrisFlyerBrowserPilot,
+  krisflyerBrowserPilotEnabled,
+} from '../loyalty-accounts/singapore-airlines/KrisFlyerBrowserPilot';
+import { clearPartnerSession } from '../loyalty-accounts/partnerSession';
 import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
   resolvePartnerTierBadge,
-} from '../integrations/registry';
+} from '../loyalty-accounts/registry';
 import {
   getPartnerInrRate,
   PARTNER_INR_VALUATIONS,
@@ -47,18 +54,17 @@ import { FONT_FAMILY } from '../theme/tokens';
 import {
   daysBetweenCalendarDates,
   formatDisplayDate,
+  formatHistoryTimestamp,
   formatMonthYearExpiry,
   getMonthChip,
   parseSyncTimestamp,
 } from '../utils/dates';
-import { formatBalance, NextExpiryItem } from '../utils/format';
+import { formatBalance, NextExpiryItem, sortHistoryEntries } from '../utils/format';
 
 interface AccountDetailsScreenProps {
   accountId: string;
   onClose: () => void;
 }
-
-const airIndiaSession = requireOptionalNativeModule<{ clear(): Promise<boolean> }>('AirIndiaSession');
 
 export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScreenProps) {
   const insets = useSafeAreaInsets();
@@ -68,7 +74,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     accounts,
     referenceToday,
     authUser,
-    settings,
     sessionKind,
     isGuestMode,
     exitGuestToSignIn,
@@ -226,7 +231,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     }
     const points =
       account.historyEntries && account.historyEntries.length > 0
-        ? account.historyEntries.map((entry) => ({ valueInr: entry.balance, date: entry.date }))
+        ? sortHistoryEntries(account.historyEntries).map((entry) => ({ valueInr: entry.balance, date: entry.date }))
         : (account.history && account.history.length > 0 ? account.history : [account.balance]).map(
             (balance) => ({ valueInr: balance, date: null })
           );
@@ -252,6 +257,15 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   }, [account]);
   const canSyncAirIndia = airIndiaBrowserPilotEnabled && sessionKind === 'authenticated' &&
     account?.providerId === 'air-india' && account.source === 'synced' && authUser;
+  const canSyncIndiGo = indigoBrowserPilotEnabled && sessionKind === 'authenticated' &&
+    account?.providerId === 'indigo' && account.source === 'synced' && authUser;
+  const canSyncAccor = accorBrowserPilotEnabled && sessionKind === 'authenticated' &&
+    account?.providerId === 'accor' && account.source === 'synced' && authUser;
+  const canSyncMarriott = marriottBrowserPilotEnabled && sessionKind === 'authenticated' &&
+    account?.providerId === 'marriott' && account.source === 'synced' && authUser;
+  const canSyncKrisFlyer = krisflyerBrowserPilotEnabled && sessionKind === 'authenticated' &&
+    account?.providerId === 'singapore-airlines' && account.source === 'synced' && authUser;
+  const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || canSyncMarriott || canSyncKrisFlyer || null;
   const partnerIntegration = account ? getPartnerIntegration(account.providerId) : undefined;
   const canCheckOfficialPortal =
     !isGuestMode &&
@@ -294,6 +308,46 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       />
     );
   }
+  if (canSyncIndiGo && pilotUserId === canSyncIndiGo.id) {
+    return (
+      <IndiGoBrowserPilot
+        accountId={accountId}
+        ownerId={pilotUserId}
+        onClose={() => setPilotUserId(null)}
+        onSynced={() => setPilotUserId(null)}
+      />
+    );
+  }
+  if (canSyncAccor && pilotUserId === canSyncAccor.id) {
+    return (
+      <AccorBrowserPilot
+        accountId={accountId}
+        ownerId={pilotUserId}
+        onClose={() => setPilotUserId(null)}
+        onSynced={() => setPilotUserId(null)}
+      />
+    );
+  }
+  if (canSyncMarriott && pilotUserId === canSyncMarriott.id) {
+    return (
+      <MarriottBrowserPilot
+        accountId={accountId}
+        ownerId={pilotUserId}
+        onClose={() => setPilotUserId(null)}
+        onSynced={() => setPilotUserId(null)}
+      />
+    );
+  }
+  if (canSyncKrisFlyer && pilotUserId === canSyncKrisFlyer.id) {
+    return (
+      <KrisFlyerBrowserPilot
+        accountId={accountId}
+        ownerId={pilotUserId}
+        onClose={() => setPilotUserId(null)}
+        onSynced={() => setPilotUserId(null)}
+      />
+    );
+  }
 
   if (!account) {
     return (
@@ -315,15 +369,20 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
 
   const recordedHistory =
     account.historyEntries && account.historyEntries.length > 0
-      ? account.historyEntries.map((entry) => entry.balance)
+      ? sortHistoryEntries(account.historyEntries).map((entry) => entry.balance)
       : (account.history ?? [account.balance]);
   const fallbackLatestDate = parseSyncTimestamp(account.lastSyncedAt ?? account.updatedAt)?.isoDate ?? null;
   const historyRows = (
     account.historyEntries && account.historyEntries.length > 0
-      ? account.historyEntries.map((entry) => ({ balance: entry.balance, date: entry.date as string | null }))
+      ? sortHistoryEntries(account.historyEntries).map((entry) => ({
+          balance: entry.balance,
+          date: entry.date as string | null,
+          syncedAt: entry.syncedAt ?? null,
+        }))
       : recordedHistory.map((balance, idx) => ({
           balance,
           date: idx === recordedHistory.length - 1 ? fallbackLatestDate : null,
+          syncedAt: idx === recordedHistory.length - 1 ? (account.lastSyncedAt ?? account.updatedAt) : null,
         }))
   )
     .map((row, idx, arr) => ({
@@ -336,12 +395,29 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     setRemoving(true);
     setRemovalError(null);
     try {
-      if (account.providerId === 'air-india') {
-        if (!airIndiaSession) {
-          setRemovalError('Open the latest installed LibreMiles app to clear your Air India session.');
+      if (
+        account.providerId === 'air-india' ||
+        account.providerId === 'indigo' ||
+        account.providerId === 'accor' ||
+        account.providerId === 'marriott' ||
+        account.providerId === 'singapore-airlines'
+      ) {
+        const providerLabel =
+          account.providerId === 'indigo'
+            ? 'IndiGo'
+            : account.providerId === 'accor'
+              ? 'ALL Accor'
+              : account.providerId === 'marriott'
+                ? 'Marriott Bonvoy'
+                : account.providerId === 'singapore-airlines'
+                  ? 'Singapore KrisFlyer'
+                  : 'Air India';
+        const clearResult = await clearPartnerSession(account.providerId);
+        if (clearResult === 'unavailable') {
+          setRemovalError(`Open the latest installed LibreMiles app to clear your ${providerLabel} session.`);
           return;
         }
-        if (!await airIndiaSession.clear()) throw new Error('Session still active');
+        if (clearResult !== 'cleared') throw new Error('Session still active');
       }
       const current = sessionSnapshotRef.current;
       if (!mountedRef.current || current.userId !== authUser.id ||
@@ -376,15 +452,29 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const isConnectedAirIndia =
     account.providerId === 'air-india' &&
     (account.source === 'synced' || account.source === 'demo');
+  const isConnectedIndiGo =
+    account.providerId === 'indigo' &&
+    (account.source === 'synced' || account.source === 'demo');
+  const isConnectedAccor =
+    account.providerId === 'accor' &&
+    (account.source === 'synced' || account.source === 'demo');
+  const isConnectedMarriott =
+    account.providerId === 'marriott' &&
+    (account.source === 'synced' || account.source === 'demo');
+  const isConnectedKrisFlyer =
+    account.providerId === 'singapore-airlines' &&
+    (account.source === 'synced' || account.source === 'demo');
+  const isConnectedPartner =
+    isConnectedAirIndia || isConnectedIndiGo || isConnectedAccor || isConnectedMarriott || isConnectedKrisFlyer;
   const pointsExpiryMonthYear =
     account.pointsExpiry
       ? formatMonthYearExpiry(account.pointsExpiry.month, account.pointsExpiry.year)
       : '';
-  const parsedSyncTime = isConnectedAirIndia
+  const parsedSyncTime = isConnectedPartner
     ? parseSyncTimestamp(account.lastSyncedAt ?? account.updatedAt)
     : null;
   const updatedLabel = parsedSyncTime ? formatDisplayDate(parsedSyncTime.isoDate) : null;
-  const tierBadge = isConnectedAirIndia
+  const tierBadge = isConnectedPartner
     ? resolvePartnerTierBadge(account.providerId, account.membershipTier, resolvedTheme)
     : null;
   const providerSyncStatus =
@@ -419,21 +509,21 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             <Text style={styles.backText}>Back</Text>
           </Pressable>
 
-          {canSyncAirIndia ? (
+          {activeSyncUser ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Sync now"
-              onPress={() => setPilotUserId(canSyncAirIndia.id)}
+              onPress={() => setPilotUserId(activeSyncUser.id)}
               style={({ pressed }) => [styles.headerSyncBtn, pressed && { opacity: 0.78 }]}
             >
               <RefreshIcon color="#FFFFFF" size={14} />
               <Text style={styles.headerSyncText}>Sync now</Text>
             </Pressable>
-          ) : (
+          ) : isGuestMode ? (
             <View style={styles.modePill}>
-              <Text style={styles.modeText}>{isGuestMode ? 'GUEST DEMO' : 'PERSONAL'}</Text>
+              <Text style={styles.modeText}>GUEST DEMO</Text>
             </View>
-          )}
+          ) : null}
         </View>
       </View>
 
@@ -459,7 +549,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           isGuestMode={isGuestMode}
           totalAccounts={1}
           summary={partnerSummary}
-          hideBalances={settings.hideBalances}
           onInfoPress={() => setShowValuationNote((v) => !v)}
           eyebrowLabel={account.programName.toUpperCase()}
           displayMode="units"
@@ -518,7 +607,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               </View>
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={[styles.compactPartnerBalance, { color: palette.ink }]}>
-                  {formatBalance(account.balance, settings.hideBalances)} {account.unit}
+                  {formatBalance(account.balance)} {account.unit}
                 </Text>
               </View>
             </View>
@@ -541,7 +630,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
 
           <View style={styles.sheetBody}>
 
-        {isConnectedAirIndia && (
+        {isConnectedPartner && (
           <>
             {/* Points Expiry (Month & Year) */}
             <View
@@ -555,8 +644,22 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                   Points expiry
                 </Text>
                 {!(account.pointsExpiry && pointsExpiryMonthYear) && (
-                  <View style={[styles.statusPill, { backgroundColor: palette.surfaceSoft }]}>
-                    <Text style={[styles.statusPillText, { color: palette.dim }]}>Unavailable</Text>
+                  <View
+                    style={[
+                      styles.statusPill,
+                      {
+                        backgroundColor: isConnectedIndiGo ? palette.tint : palette.surfaceSoft,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.statusPillText,
+                        { color: isConnectedIndiGo ? palette.accent : palette.dim },
+                      ]}
+                    >
+                      {isConnectedIndiGo ? 'No fixed expiry' : 'Unavailable'}
+                    </Text>
                   </View>
                 )}
               </View>
@@ -580,10 +683,19 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       daysLeft: null,
                     } satisfies NextExpiryItem
                   }
-                  hideBalances={settings.hideBalances}
                   palette={palette}
-                  monthYearSubtitle="Month & year"
                 />
+              ) : isConnectedIndiGo ? (
+                <View style={styles.detailRow}>
+                  <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
+                    <ExpiriesTabIcon color={palette.accent} size={18} />
+                  </View>
+                  <View style={styles.detailTextCol}>
+                    <Text style={[styles.unknownSub, { color: palette.dim }]}>
+                      Valid for life with at least one earn or redeem every 24 months.
+                    </Text>
+                  </View>
+                </View>
               ) : (
                 <View style={styles.detailRow}>
                   <View style={[styles.symbolTile, { backgroundColor: palette.surfaceSoft }]}>
@@ -594,59 +706,114 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       No expiry details available
                     </Text>
                     <Text style={[styles.unknownSub, { color: palette.dim }]}>
-                      Air India’s Points page didn’t show an expiring points amount and month/year
-                      during your last sync.
+                      {isConnectedKrisFlyer
+                        ? 'Singapore KrisFlyer did not show an expiring miles amount and month/year during your last sync.'
+                        : isConnectedMarriott
+                          ? 'Marriott Bonvoy did not show an expiring Points amount and month/year during your last sync.'
+                          : isConnectedAccor
+                            ? 'ALL Accor did not show an expiring Reward points amount and month/year during your last sync.'
+                            : 'Air India’s Points page didn’t show an expiring points amount and month/year during your last sync.'}
                     </Text>
                   </View>
                 </View>
               )}
             </View>
 
-            {/* Current Membership Tier */}
+            {/* Membership (ID above Tier) */}
             <View
               style={[
                 styles.panel,
                 { backgroundColor: palette.surface, borderColor: palette.border },
               ]}
             >
-              {tierBadge ? (
-                <View style={styles.tierSingleRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
-                      Membership tier
-                    </Text>
-                    <Text style={[styles.detailSub, { color: palette.dim }]}>
-                      Current Maharaja Club tier
-                    </Text>
-                  </View>
-                  <TierBadge providerId={account.providerId} tier={account.membershipTier} size="md" />
+              <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
+                Membership
+              </Text>
+
+              {/* Row 1: Membership ID */}
+              <View style={styles.membershipRow}>
+                <View style={[styles.membershipIconTile, { backgroundColor: palette.tint }]}>
+                  <LinkIcon color={palette.accent} size={17} />
                 </View>
-              ) : (
-                <>
-                  <View style={styles.detailCardHeader}>
-                    <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
-                      Membership tier
+                <View style={styles.detailTextCol}>
+                  <Text style={[styles.membershipLabel, { color: palette.ink }]}>
+                    Membership ID
+                  </Text>
+                  <Text style={[styles.membershipSub, { color: palette.dim }]}>
+                    {isConnectedKrisFlyer
+                      ? 'KrisFlyer number'
+                      : isConnectedMarriott
+                        ? 'Marriott Bonvoy member number'
+                        : isConnectedIndiGo
+                          ? 'IndiGo BluChip ID'
+                          : isConnectedAccor
+                            ? 'ALL Accor member number'
+                            : 'Maharaja Club member number'}
+                  </Text>
+                </View>
+                {account.membershipId ? (
+                  <View
+                    style={[
+                      styles.memberIdChip,
+                      {
+                        backgroundColor: palette.surfaceSoft,
+                        borderColor: palette.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      selectable
+                      style={[
+                        styles.memberIdText,
+                        {
+                          color: palette.ink,
+                          letterSpacing: 0.6,
+                        },
+                      ]}
+                    >
+                      {account.membershipId}
                     </Text>
-                    <View style={[styles.statusPill, { backgroundColor: palette.surfaceSoft }]}>
-                      <Text style={[styles.statusPillText, { color: palette.dim }]}>Unavailable</Text>
-                    </View>
                   </View>
-                  <View style={styles.detailRow}>
-                    <View style={[styles.symbolTile, { backgroundColor: palette.surfaceSoft }]}>
-                      <BadgeCheckIcon color={palette.dim} size={18} />
-                    </View>
-                    <View style={styles.detailTextCol}>
-                      <Text style={[styles.unknownTitle, { color: palette.ink }]}>
-                        Tier unavailable
-                      </Text>
-                      <Text style={[styles.unknownSub, { color: palette.dim }]}>
-                        Air India didn’t display an explicit current tier on Account Summary or Tier
-                        Status during your last sync.
-                      </Text>
-                    </View>
+                ) : (
+                  <View style={[styles.statusPill, { backgroundColor: palette.surfaceSoft }]}>
+                    <Text style={[styles.statusPillText, { color: palette.dim }]}>Unavailable</Text>
                   </View>
-                </>
-              )}
+                )}
+              </View>
+
+              <View style={[styles.membershipDivider, { backgroundColor: palette.border }]} />
+
+              {/* Row 2: Membership tier */}
+              <View style={styles.membershipRow}>
+                <View style={[styles.membershipIconTile, { backgroundColor: palette.surfaceSoft }]}>
+                  <BadgeCheckIcon color={tierBadge ? palette.ink : palette.dim} size={17} />
+                </View>
+                <View style={styles.detailTextCol}>
+                  <Text style={[styles.membershipLabel, { color: palette.ink }]}>
+                    Membership tier
+                  </Text>
+                  <Text style={[styles.membershipSub, { color: palette.dim }]}>
+                    {tierBadge
+                      ? isConnectedKrisFlyer
+                        ? 'Current KrisFlyer tier'
+                        : isConnectedMarriott
+                          ? 'Current Marriott Bonvoy tier'
+                          : isConnectedIndiGo
+                            ? 'Current IndiGo BluChip tier'
+                            : isConnectedAccor
+                              ? 'Current ALL Accor tier'
+                              : 'Current Maharaja Club tier'
+                      : 'Not shown on last sync'}
+                  </Text>
+                </View>
+                {tierBadge ? (
+                  <TierBadge providerId={account.providerId} tier={account.membershipTier} size="md" />
+                ) : (
+                  <View style={[styles.statusPill, { backgroundColor: palette.surfaceSoft }]}>
+                    <Text style={[styles.statusPillText, { color: palette.dim }]}>Unavailable</Text>
+                  </View>
+                )}
+              </View>
             </View>
           </>
         )}
@@ -839,13 +1006,11 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               const deltaLabel =
                 delta === null
                   ? 'Initial'
-                  : settings.hideBalances
-                    ? '••••'
-                    : delta > 0
-                      ? `+${formatBalance(delta)}`
-                      : delta < 0
-                        ? `-${formatBalance(Math.abs(delta))}`
-                        : 'No change';
+                  : delta > 0
+                    ? `+${formatBalance(delta)}`
+                    : delta < 0
+                      ? `-${formatBalance(Math.abs(delta))}`
+                      : 'No change';
               const deltaColor =
                 delta === null
                   ? palette.dim
@@ -856,7 +1021,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       : palette.dim;
               return (
                 <View
-                  key={`${row.date ?? 'prior'}-${idx}-${row.balance}`}
+                  key={`${row.syncedAt ?? row.date ?? 'prior'}-${idx}-${row.balance}`}
                   style={[
                     styles.historyRow,
                     idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule },
@@ -873,10 +1038,14 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
 
                   <View style={styles.historyInfo}>
                     <Text style={[styles.historyAmount, { color: palette.ink }]}>
-                      {formatBalance(row.balance, settings.hideBalances)} {account.unit}
+                      {formatBalance(row.balance)} {account.unit}
                     </Text>
                     <Text style={[styles.historyDateText, { color: palette.dim }]}>
-                      {row.date ? formatDisplayDate(row.date) : 'Recorded earlier'}
+                      {row.syncedAt
+                        ? formatHistoryTimestamp(row.syncedAt)
+                        : row.date
+                          ? formatDisplayDate(row.date)
+                          : 'Recorded earlier'}
                     </Text>
                   </View>
 
@@ -895,7 +1064,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
         </View>
 
         {/* Expiry Batches */}
-        {(!isConnectedAirIndia || batches.length > 0) && (
+        {(!isConnectedPartner || batches.length > 0) && (
         <View
           style={[
             styles.panel,
@@ -937,7 +1106,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       daysLeft: daysBetweenCalendarDates(referenceToday, batch.date),
                     } satisfies NextExpiryItem
                   }
-                  hideBalances={settings.hideBalances}
                   palette={palette}
                 />
               </View>
@@ -992,7 +1160,15 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           <Text style={[styles.statusBody, { color: palette.dim }]}>
             {account.providerId === 'air-india'
               ? 'This clears your Air India sign-in, balance and history from LibreMiles on this device. Your membership and points stay with Air India.'
-              : 'This removes the balance and history from LibreMiles on this device. Your membership and points stay with the provider.'}
+              : account.providerId === 'indigo'
+                ? 'This clears your IndiGo sign-in, balance and history from LibreMiles on this device. Your membership and BluChips stay with IndiGo.'
+                : account.providerId === 'accor'
+                  ? 'This clears your ALL Accor sign-in, balance and history from LibreMiles on this device. Your membership and Reward points stay with Accor.'
+                  : account.providerId === 'marriott'
+                    ? 'This clears your Marriott Bonvoy sign-in, balance and history from LibreMiles on this device. Your membership and Points stay with Marriott Bonvoy.'
+                    : account.providerId === 'singapore-airlines'
+                      ? 'This clears your Singapore Airlines sign-in, balance and history from LibreMiles on this device. Your KrisFlyer membership and miles stay with Singapore Airlines.'
+                      : 'This removes the balance and history from LibreMiles on this device. Your membership and points stay with the provider.'}
           </Text>
           {removalError ? (
             <Text accessibilityRole="alert" style={[styles.confirmError, { color: palette.warning }]}>
@@ -1526,5 +1702,46 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: FONT_FAMILY.regular,
     marginTop: 2,
+  },
+  membershipRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 6,
+  },
+  membershipIconTile: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  membershipLabel: {
+    fontSize: 15,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  membershipSub: {
+    fontSize: 12.5,
+    fontFamily: FONT_FAMILY.regular,
+    marginTop: 2,
+  },
+  membershipDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginVertical: 8,
+    marginLeft: 48,
+  },
+  memberIdChip: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  memberIdText: {
+    fontSize: 13.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
 });

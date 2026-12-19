@@ -1,6 +1,10 @@
 import { ThemeMode } from '../theme/tokens';
 import { ProviderId } from '../types/wallet';
+import { accorIntegration } from './accor';
 import { airIndiaIntegration } from './air-india';
+import { indigoIntegration } from './indigo';
+import { marriottIntegration } from './marriott';
+import { krisflyerIntegration } from './singapore-airlines';
 import {
   PartnerIntegrationAdapter,
   PartnerTierIconKind,
@@ -8,7 +12,11 @@ import {
 } from './types';
 
 const PARTNER_INTEGRATIONS: Partial<Record<ProviderId, PartnerIntegrationAdapter>> = {
+  accor: accorIntegration,
   'air-india': airIndiaIntegration,
+  indigo: indigoIntegration,
+  marriott: marriottIntegration,
+  'singapore-airlines': krisflyerIntegration,
 };
 
 export function getPartnerIntegration(
@@ -61,7 +69,7 @@ export function resolvePartnerTierBadge(
   };
 }
 
-export type AutoSyncStatusLabel = 'Auto-sync supported' | 'Auto-sync coming soon';
+export type AutoSyncStatusLabel = 'Sync supported' | 'Auto-sync coming soon';
 
 export interface AutoSyncStatus {
   supported: boolean;
@@ -75,7 +83,7 @@ export function resolveAutoSyncStatus(
   const supported = adapter?.automaticSyncAvailable === true;
   return {
     supported,
-    label: supported ? 'Auto-sync supported' : 'Auto-sync coming soon',
+    label: supported ? 'Sync supported' : 'Auto-sync coming soon',
   };
 }
 

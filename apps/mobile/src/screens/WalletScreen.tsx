@@ -28,6 +28,7 @@ import {
   TrendingUpIcon,
 } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
+import { DebugHeaderButton } from '../components/DebugDiagnosticsPanel';
 import { RouteMapHero } from '../components/RouteMapHero';
 import { TierBadge } from '../components/TierBadge';
 import { useWallet } from '../state/WalletContext';
@@ -37,7 +38,7 @@ import {
   formatBalance,
   formatPersonalGreeting,
   formatWalletAccountStatus,
-  getNextUpcomingExpiry,
+  getUpcomingExpiries,
 } from '../utils/format';
 
 type FilterOption = 'all' | AccountCategory;
@@ -50,7 +51,6 @@ export function WalletScreen() {
     authUser,
     accounts,
     referenceToday,
-    settings,
     setModal,
     setActiveTab,
     exitGuestToSignIn,
@@ -85,7 +85,7 @@ export function WalletScreen() {
   }), [accounts, filter, searchTerm]);
 
   const nextExpiry = useMemo(
-    () => getNextUpcomingExpiry(accounts, referenceToday),
+    () => getUpcomingExpiries(accounts, referenceToday)[0] ?? null,
     [accounts, referenceToday]
   );
 
@@ -222,10 +222,8 @@ export function WalletScreen() {
             <View style={styles.brandRow}>
               <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
               <Text style={styles.brandText}>LibreMiles</Text>
-              <View style={styles.modePill}>
-                <Text style={styles.modeText}>PERSONAL</Text>
-              </View>
             </View>
+            <DebugHeaderButton />
           </View>
 
           <View style={styles.firstRunHeroText}>
@@ -240,7 +238,7 @@ export function WalletScreen() {
         <View style={[styles.firstRunSheet, { backgroundColor: palette.surface }]}>
           <Text style={[styles.emptyHeading, { color: palette.ink }]}>Your wallet is empty</Text>
           <Text style={[styles.emptyBody, { color: palette.dim }]}>
-            Choose a rewards program to check availability or keep a balance on this device.
+            Choose a rewards program to check availability or track a balance manually.
           </Text>
 
           <View style={styles.emptyActions}>
@@ -299,7 +297,6 @@ export function WalletScreen() {
           isGuestMode={isGuestMode}
           totalAccounts={accounts.length}
           summary={portfolioSummary}
-          hideBalances={settings.hideBalances}
           onInfoPress={() => setShowEstimateNote((v) => !v)}
         />
       </Animated.View>
@@ -378,7 +375,7 @@ export function WalletScreen() {
               </Pressable>
               <Text style={[styles.bigBalance, { color: palette.ink }]}>
                 {portfolioSummary.valuedAccountCount > 0
-                  ? formatInrValue(portfolioSummary.totalInr, settings.hideBalances)
+                  ? formatInrValue(portfolioSummary.totalInr)
                   : '—'}
               </Text>
             </View>
@@ -459,10 +456,11 @@ export function WalletScreen() {
           accessibilityLabel={
             nextExpiry
               ? `Next expiry, ${nextExpiry.programName}, view all expiries`
-              : 'Next expiry'
+              : 'No upcoming expiry'
           }
           style={({ pressed }) => [
             styles.card,
+            !nextExpiry && styles.cardCompact,
             {
               backgroundColor: palette.surface,
               borderColor: palette.border,
@@ -470,40 +468,27 @@ export function WalletScreen() {
             pressed && { opacity: 0.92 },
           ]}
         >
-          <View style={styles.cardHeader}>
+          <View style={[styles.cardHeader, !nextExpiry && styles.cardHeaderCompact]}>
             <Text style={[styles.cardTitleSmall, { color: palette.ink }]}>Next expiry</Text>
-            {nextExpiry ? (
+            {nextExpiry && nextExpiry.precision === 'day' ? (
               <View style={styles.validatedRow}>
                 <BadgeCheckIcon color={palette.accent} size={15} />
                 <Text style={[styles.validatedText, { color: palette.accent }]}>
-                  {nextExpiry.precision === 'month-year'
-                    ? 'Month & year'
-                    : nextExpiry.confirmed
-                      ? 'Confirmed'
-                      : 'Manual date'}
+                  {nextExpiry.confirmed ? 'Confirmed' : 'Manual date'}
                 </Text>
               </View>
-            ) : (
-              <Text style={[styles.unknownText, { color: palette.dim }]}>No date set</Text>
-            )}
+            ) : !nextExpiry ? (
+              <Text style={[styles.unknownText, { color: palette.dim }]}>No upcoming expiry</Text>
+            ) : null}
           </View>
 
           {nextExpiry ? (
             <ExpirySummaryRow
               item={nextExpiry}
-              hideBalances={settings.hideBalances}
               palette={palette}
-              monthYearSubtitle="View expiries ›"
               style={styles.nextExpiryRow}
             />
-          ) : (
-            <View style={styles.noExpiryBody}>
-              <Text style={[styles.noExpiryText, { color: palette.dim }]}>
-                None of your accounts have an expiry date yet. Open an account to add an optional
-                calendar expiry date.
-              </Text>
-            </View>
-          )}
+          ) : null}
         </Pressable>
 
         {/* Accounts List Card */}
@@ -519,7 +504,7 @@ export function WalletScreen() {
         >
           <View style={styles.accountsHeader}>
             <View style={styles.accountsTitleRow}>
-              <Text style={[styles.cardTitleLarge, { color: palette.ink }]}>Accounts</Text>
+              <Text style={[styles.cardTitleLarge, { color: palette.ink }]}>Loyalty accounts</Text>
               <Text style={[styles.countText, { color: palette.dim }]}>
                 {filteredAccounts.length}
               </Text>
@@ -528,7 +513,7 @@ export function WalletScreen() {
             <Pressable
               onPress={() => setShowFilters((v) => !v)}
               accessibilityRole="button"
-              accessibilityLabel="Filter accounts"
+              accessibilityLabel="Filter loyalty accounts"
               style={({ pressed }) => [styles.filterBtn, pressed && { opacity: 0.72 }]}
             >
               <FilterIcon color={palette.accent} size={16} />
@@ -543,8 +528,8 @@ export function WalletScreen() {
             <TextInput
               value={query}
               onChangeText={setQuery}
-              accessibilityLabel="Search accounts"
-              placeholder="Search accounts"
+              accessibilityLabel="Search loyalty accounts"
+              placeholder="Search loyalty accounts"
               placeholderTextColor={palette.dim}
               autoCorrect={false}
               returnKeyType="search"
@@ -593,7 +578,7 @@ export function WalletScreen() {
           {filteredAccounts.length === 0 ? (
             <View style={[styles.emptyFilterRow, { borderTopColor: palette.rule }]}>
               <Text style={[styles.emptyFilterText, { color: palette.dim }]}>
-                {searchTerm ? 'No accounts match your search.' : 'No accounts match this category.'}
+                {searchTerm ? 'No loyalty accounts match your search.' : 'No loyalty accounts match this category.'}
               </Text>
             </View>
           ) : (
@@ -601,7 +586,6 @@ export function WalletScreen() {
               <AccountRow
                 key={account.id}
                 account={account}
-                hideBalances={settings.hideBalances}
                 nowMs={nowMs}
                 onPress={() => setModal({ type: 'details', accountId: account.id })}
               />
@@ -616,12 +600,10 @@ export function WalletScreen() {
 
 function AccountRow({
   account,
-  hideBalances,
   nowMs,
   onPress,
 }: {
   account: RewardAccount;
-  hideBalances: boolean;
   nowMs: number;
   onPress: () => void;
 }) {
@@ -632,7 +614,7 @@ function AccountRow({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${account.programName}${account.membershipTier ? `, ${account.membershipTier}` : ''}, ${statusLabel}, ${formatBalance(account.balance, hideBalances)} ${account.unit}`}
+      accessibilityLabel={`${account.programName}${account.membershipTier ? `, ${account.membershipTier}` : ''}, ${statusLabel}, ${formatBalance(account.balance)} ${account.unit}`}
       style={({ pressed }) => [
         styles.accountRow,
         { borderTopColor: palette.rule },
@@ -670,7 +652,7 @@ function AccountRow({
 
       <View style={styles.balanceCol}>
         <Text style={[styles.balanceValue, { color: palette.ink }]}>
-          {formatBalance(account.balance, hideBalances)}
+          {formatBalance(account.balance)}
         </Text>
         <Text style={[styles.balanceUnit, { color: palette.dim }]}>{account.unit}</Text>
       </View>
@@ -829,6 +811,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  cardCompact: {
+    paddingBottom: 0,
+  },
+  cardHeaderCompact: {
+    height: 48,
+  },
   cardTitleSmall: {
     fontSize: 15.5,
     fontFamily: FONT_FAMILY.bold,
@@ -851,13 +839,6 @@ const styles = StyleSheet.create({
   },
   nextExpiryRow: {
     paddingBottom: 14,
-  },
-  noExpiryBody: {
-    paddingBottom: 14,
-  },
-  noExpiryText: {
-    fontSize: 13,
-    lineHeight: 19,
   },
   accountsHeader: {
     height: 50,

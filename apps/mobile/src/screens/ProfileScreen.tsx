@@ -10,20 +10,23 @@ import {
   Text,
   View,
 } from 'react-native';
+import { WalletPrivacyModal } from '../components/WalletPrivacyModal';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ProfileAvatar } from '../components/HeaderProfileButton';
+import { DebugHeaderButton } from '../components/DebugDiagnosticsPanel';
+import { APP_VERSION_LABEL } from '../utils/appVersion';
+import { formatLastSyncedToCloud, isDebugModeEnabled } from '../utils/debugLog';
 import {
   BellIcon,
+  ChevronRightIcon,
   CompassIcon,
   MailIcon,
   MoonIcon,
   PlusIcon,
-  RefreshIcon,
   ShieldCheckIcon,
   SunIcon,
-  TrashIcon,
 } from '../components/Icons';
 import { BRAND_HEADER_ICON, GOOGLE_MARK_ICON } from '../data/assets';
 import { useWallet } from '../state/WalletContext';
@@ -41,8 +44,6 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
     resolvedTheme,
     themePreference,
     setThemePreference,
-    personalAccounts,
-    clearPersonalWallet,
     settings,
     updateSettings,
     isGuestMode,
@@ -54,9 +55,16 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
     clearAuthError,
     signInWithGoogle,
     signOutGoogle,
+    cloudSync,
   } = useWallet();
   const modeLabel = isGuestMode ? 'GUEST DEMO' : 'PERSONAL';
-  const [confirmClear, setConfirmClear] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const [containerHeight, setContainerHeight] = useState(0);
   const [overviewHeight, setOverviewHeight] = useState(84);
@@ -200,29 +208,34 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
           <View style={styles.brandRow}>
             <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
             <Text style={styles.brandText}>Profile</Text>
-            <View style={styles.modePill}>
-              <Text style={styles.modeText}>{modeLabel}</Text>
-            </View>
+            {isGuestMode ? (
+              <View style={styles.modePill}>
+                <Text style={styles.modeText}>{modeLabel}</Text>
+              </View>
+            ) : null}
           </View>
 
-          {!isGuestMode ? (
-            <Pressable
-              onPress={() => setModal({ type: 'add' })}
-              accessibilityRole="button"
-              accessibilityLabel="Add account"
-              style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
-            >
-              <PlusIcon color="#FFFFFF" size={18} />
-            </Pressable>
-          ) : (
-            <Pressable
-              onPress={exitGuestToSignIn}
-              accessibilityRole="button"
-              style={({ pressed }) => [pressed && { opacity: 0.75 }]}
-            >
-              <Text style={styles.signInAction}>Sign in</Text>
-            </Pressable>
-          )}
+          <View style={styles.topRightActions}>
+            <DebugHeaderButton />
+            {!isGuestMode ? (
+              <Pressable
+                onPress={() => setModal({ type: 'add' })}
+                accessibilityRole="button"
+                accessibilityLabel="Add account"
+                style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
+              >
+                <PlusIcon color="#FFFFFF" size={18} />
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={exitGuestToSignIn}
+                accessibilityRole="button"
+                style={({ pressed }) => [pressed && { opacity: 0.75 }]}
+              >
+                <Text style={styles.signInAction}>Sign in</Text>
+              </Pressable>
+            )}
+          </View>
         </View>
       </View>
 
@@ -254,9 +267,22 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
               <Text style={styles.heroSub} numberOfLines={1}>
                 {displaySub}
               </Text>
+              {!isGuestMode && authUser && isDebugModeEnabled() && cloudSync.lastError ? (
+                <Text style={[styles.heroSyncStatus, styles.heroSyncError]} numberOfLines={1}>
+                  {cloudSync.lastErrorCode
+                    ? `Cloud sync error (${cloudSync.lastErrorCode})`
+                    : 'Cloud sync error'}
+                </Text>
+              ) : null}
             </View>
             <View style={styles.providerPill}>
-              <Text style={styles.providerPillText}>{isGuestMode ? 'Guest' : 'Google'}</Text>
+              <Text style={styles.providerPillText} numberOfLines={2}>
+                {isGuestMode
+                  ? 'Guest'
+                  : cloudSync.syncing
+                    ? 'Syncing…'
+                    : compactCloudSyncLabel(cloudSync.lastSyncedAt, nowMs)}
+              </Text>
             </View>
           </View>
         </View>
@@ -446,23 +472,6 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
 
                 <View style={[styles.itemRow, { borderTopWidth: 1, borderTopColor: palette.rule }]}>
                   <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
-                    <RefreshIcon color={palette.accent} size={18} />
-                  </View>
-                  <View style={styles.itemCenter}>
-                    <Text style={[styles.itemTitle, { color: palette.ink }]}>Sync issues</Text>
-                    <Text style={[styles.itemSub, { color: palette.dim }]}>
-                      When a balance needs attention
-                    </Text>
-                  </View>
-                  <ToggleSwitch
-                    value={settings.syncIssues}
-                    onToggle={() => updateSettings({ syncIssues: !settings.syncIssues })}
-                    label="Sync issues"
-                  />
-                </View>
-
-                <View style={[styles.itemRow, { borderTopWidth: 1, borderTopColor: palette.rule }]}>
-                  <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
                     <MailIcon color={palette.accent} size={18} />
                   </View>
                   <View style={styles.itemCenter}>
@@ -488,47 +497,27 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
               >
                 <Text style={[styles.panelTitle, { color: palette.ink }]}>Privacy</Text>
 
-                <View style={styles.itemRow}>
+                <Pressable
+                  onPress={() => setPrivacyOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Wallet privacy"
+                  style={styles.itemRow}
+                >
                   <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
                     <ShieldCheckIcon color={palette.accent} size={18} />
                   </View>
                   <View style={styles.itemCenter}>
                     <Text style={[styles.itemTitle, { color: palette.ink }]}>
-                      Local device storage
+                      Wallet privacy
                     </Text>
                     <Text style={[styles.itemSub, { color: palette.dim }]}>
-                      Wallet balances are isolated per signed-in profile on this device
+                      What LibreMiles stores and what stays on the provider site
                     </Text>
                   </View>
-                </View>
-
-                {personalAccounts.length > 0 && (
-                  <Pressable
-                    onPress={() => {
-                      if (!confirmClear) {
-                        setConfirmClear(true);
-                        return;
-                      }
-                      clearPersonalWallet();
-                      setConfirmClear(false);
-                    }}
-                    accessibilityRole="button"
-                    style={[styles.itemRow, { borderTopWidth: 1, borderTopColor: palette.rule }]}
-                  >
-                    <View style={[styles.symbolTile, { backgroundColor: palette.warningTint }]}>
-                      <TrashIcon color={palette.warning} size={18} />
-                    </View>
-                    <View style={styles.itemCenter}>
-                      <Text style={[styles.itemTitle, { color: palette.warning }]}>
-                        {confirmClear ? 'Tap again to clear personal wallet' : 'Clear personal wallet'}
-                      </Text>
-                      <Text style={[styles.itemSub, { color: palette.dim }]}>
-                        Removes saved balances for this signed-in account only
-                      </Text>
-                    </View>
-                  </Pressable>
-                )}
+                  <ChevronRightIcon color={palette.dim} size={16} />
+                </Pressable>
               </View>
+
             </>
           )}
 
@@ -562,10 +551,24 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
               )}
             </Pressable>
           ) : null}
+          <Text
+            style={[styles.versionFooter, { color: palette.dim }]}
+            accessibilityLabel={`Version ${APP_VERSION_LABEL}`}
+          >
+            {APP_VERSION_LABEL}
+          </Text>
         </ScrollView>
       </Animated.View>
+      <WalletPrivacyModal visible={privacyOpen} onClose={() => setPrivacyOpen(false)} />
     </View>
   );
+}
+
+function compactCloudSyncLabel(iso: string | null, nowMs: number): string {
+  const full = formatLastSyncedToCloud(iso, nowMs);
+  if (full === 'Not synced to cloud yet') return 'Not synced yet';
+  if (full === 'Cloud sync time unknown') return 'Sync time unknown';
+  return full.replace(/^Last synced to cloud /, 'Synced ');
 }
 
 function ToggleSwitch({
@@ -649,6 +652,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.65,
   },
+  topRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   addButton: {
     width: 36,
     height: 36,
@@ -705,12 +713,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 12,
+    maxWidth: 118,
   },
   providerPillText: {
     color: '#88F5CE',
     fontSize: 11,
     fontFamily: FONT_FAMILY.semiBold,
     fontWeight: '600',
+    textAlign: 'right',
   },
   sheet: {
     position: 'absolute',
@@ -883,6 +893,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 4,
   },
+  versionFooter: {
+    textAlign: 'center',
+    fontSize: 12,
+    fontFamily: FONT_FAMILY.medium,
+    marginTop: 4,
+    marginBottom: 8,
+  },
   signOutBottomText: {
     fontSize: 14,
     fontFamily: FONT_FAMILY.semiBold,
@@ -919,5 +936,15 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     lineHeight: 19,
+  },
+  heroSyncStatus: {
+    color: 'rgba(136, 245, 206, 0.9)',
+    fontSize: 11.5,
+    fontFamily: FONT_FAMILY.medium,
+    fontWeight: '500',
+    marginTop: 4,
+  },
+  heroSyncError: {
+    color: '#FCD34D',
   },
 });

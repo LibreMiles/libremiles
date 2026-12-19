@@ -1,0 +1,18 @@
+import ExpoModulesCore
+import WebKit
+
+public final class PartnerSessionModule: Module {
+  public func definition() -> ModuleDefinition {
+    Name("PartnerSession")
+
+    // Legacy Air India clear kept for backward compatibility.
+    AsyncFunction("clear") { () async -> Bool in
+      await PartnerWebsiteData.clear(in: .default())
+    }
+
+    // Allowlisted per-provider domain clearing; returns false for unknown providers.
+    AsyncFunction("clearProvider") { (providerId: String) async -> Bool in
+      await PartnerWebsiteData.clear(providerId: providerId, in: .default())
+    }
+  }
+}

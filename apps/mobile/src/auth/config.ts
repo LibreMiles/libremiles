@@ -61,6 +61,32 @@ function inspectJwtRole(token: string): string | null {
   }
 }
 
+const LOCAL_SUPABASE_HOST_RE =
+  /^(?:localhost|127\.0\.0\.1|10\.0\.2\.2|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})$/i;
+
+const HTTP_OR_HTTPS_URL_RE = /^(https?):\/\/([a-z0-9.-]+)(?::\d+)?(?:\/.*)?$/i;
+
+export function isLocalSupabaseUrl(rawUrl: string | undefined | null): boolean {
+  const value = (rawUrl ?? '').trim();
+  const match = HTTP_OR_HTTPS_URL_RE.exec(value);
+  if (!match || !match[2]) {
+    return false;
+  }
+  return LOCAL_SUPABASE_HOST_RE.test(match[2]);
+}
+
+export function isLocalDevAuthEnabled(input?: {
+  flag?: string;
+  url?: string;
+}): boolean {
+  const rawFlag = input ? input.flag : process.env.EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH;
+  if ((rawFlag ?? '').trim().toLowerCase() !== 'true') {
+    return false;
+  }
+  const rawUrl = input ? input.url : process.env.EXPO_PUBLIC_SUPABASE_URL;
+  return isLocalSupabaseUrl(rawUrl);
+}
+
 export function validateSupabasePublicConfig(input?: {
   url?: string;
   publishableKey?: string;
@@ -84,7 +110,15 @@ export function validateSupabasePublicConfig(input?: {
     };
   }
 
-  if (!/^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/.*)?$/i.test(url)) {
+  const urlMatch = HTTP_OR_HTTPS_URL_RE.exec(url);
+  if (!urlMatch || !urlMatch[1] || !urlMatch[2]) {
+    return {
+      ok: false,
+      error: 'Configured EXPO_PUBLIC_SUPABASE_URL is not a valid https:// URL.',
+    };
+  }
+  const isHttps = urlMatch[1].toLowerCase() === 'https';
+  if (!isHttps && !LOCAL_SUPABASE_HOST_RE.test(urlMatch[2])) {
     return {
       ok: false,
       error: 'Configured EXPO_PUBLIC_SUPABASE_URL is not a valid https:// URL.',

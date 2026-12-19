@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { useColorScheme } from 'react-native';
+import { AppState, useColorScheme } from 'react-native';
 import { DARK_THEME, LIGHT_THEME, ThemeMode, ThemePalette } from '../theme/tokens';
 import {
   ActiveModalScreen,
@@ -12,14 +12,42 @@ import {
   ThemePreference,
 } from '../types/wallet';
 import { getTodayCalendarDate } from '../utils/dates';
-import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
-import { AirIndiaSummary, applyAirIndiaSync, ApplyAirIndiaSyncOptions } from '../integrations/air-india/sync';
+import { CryptoDigestAlgorithm, digestStringAsync, randomUUID } from 'expo-crypto';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  acceptCloudWalletNotice,
+  CloudConflict,
+  dismissCloudConflict,
+  enqueueCloudAccountDelete,
+  enqueueCloudAccountUpsert,
+  enqueueCloudBalanceObservation,
+  enqueueCloudProfileUpdate,
+  enqueueMissingLocalAccounts,
+  getCloudWalletStatus,
+  reapplyCloudConflict,
+  runCloudWallet,
+} from '../data/cloudWallet';
+import { collapseSyncedPartnerAccounts, reconcileCloudWalletIntoLocal } from '../data/partnerBalanceObservation';
+import { supabaseCloudWalletTransport } from '../data/walletRemote';
+import { getSupabaseClient } from '../auth/supabase';
+import { installDebugErrorHandler, recordDebugError, recordDebugEvent } from '../utils/debugLog';
+import { AccorSummary, applyAccorSync, ApplyAccorSyncOptions } from '../loyalty-accounts/accor/sync';
+import { AirIndiaSummary, applyAirIndiaSync, ApplyAirIndiaSyncOptions } from '../loyalty-accounts/air-india/sync';
+import { IndiGoSummary, applyIndiGoSync, ApplyIndiGoSyncOptions } from '../loyalty-accounts/indigo/sync';
+import { ApplyMarriottSyncOptions, applyMarriottSync, MarriottSummary } from '../loyalty-accounts/marriott/sync';
+import {
+  ApplyKrisFlyerSyncOptions,
+  applyKrisFlyerSync,
+  KrisFlyerSummary,
+} from '../loyalty-accounts/singapore-airlines/sync';
 import {
   restoreGoogleSession,
   signInWithGoogle as startGoogleOAuth,
+  signInWithLocalDevAuth as startLocalDevAuth,
   signOutGoogle as endGoogleSession,
   subscribeGoogleAuthChanges,
 } from '../auth/googleAuth';
+import { isLocalDevAuthEnabled } from '../auth/config';
 import { DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY } from '../data/fixtures';
 import {
   applySaveManualAccount,
@@ -28,6 +56,22 @@ import {
   deletePersonalAccount,
   ManualAccountInput,
 } from '../data/storage';
+
+export interface CloudSyncContextValue {
+  noticeAccepted: boolean;
+  noticeVisible: boolean;
+  syncing: boolean;
+  lastSyncedAt: string | null;
+  lastError: string | null;
+  lastErrorCode: string | null;
+  pendingCount: number;
+  conflicts: CloudConflict[];
+  enableCloudSync: () => Promise<boolean>;
+  dismissNoticeForNow: () => void;
+  syncNow: () => Promise<boolean>;
+  reapplyConflict: (conflictId: string) => Promise<boolean>;
+  dismissConflict: (conflictId: string) => Promise<boolean>;
+}
 
 interface WalletContextValue {
   hydrated: boolean;
@@ -59,6 +103,30 @@ interface WalletContextValue {
     accountId?: string,
     options?: ApplyAirIndiaSyncOptions
   ) => Promise<string | null>;
+  saveIndiGoSync: (
+    ownerId: string,
+    summary: IndiGoSummary,
+    accountId?: string,
+    options?: ApplyIndiGoSyncOptions
+  ) => Promise<string | null>;
+  saveAccorSync: (
+    ownerId: string,
+    summary: AccorSummary,
+    accountId?: string,
+    options?: ApplyAccorSyncOptions
+  ) => Promise<string | null>;
+  saveMarriottSync: (
+    ownerId: string,
+    summary: MarriottSummary,
+    accountId?: string,
+    options?: ApplyMarriottSyncOptions
+  ) => Promise<string | null>;
+  saveKrisFlyerSync: (
+    ownerId: string,
+    summary: KrisFlyerSummary,
+    accountId?: string,
+    options?: ApplyKrisFlyerSyncOptions
+  ) => Promise<string | null>;
   removePersonalAccount: (accountId: string) => void;
   clearPersonalWallet: () => void;
   toggleSavedFeed: (feedId: string) => void;
@@ -67,8 +135,11 @@ interface WalletContextValue {
   authBusy: boolean;
   authError: string | null;
   clearAuthError: () => void;
+  localDevAuthEnabled: boolean;
   signInWithGoogle: () => Promise<boolean>;
+  signInWithLocalDevAuth: () => Promise<boolean>;
   signOutGoogle: () => Promise<boolean>;
+  cloudSync: CloudSyncContextValue;
 }
 
 const WalletContext = createContext<WalletContextValue | null>(null);
@@ -89,10 +160,30 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [activeTab, setActiveTab] = useState<TabRoute>('wallet');
   const [modal, setModalRaw] = useState<ActiveModalScreen>({ type: 'none' });
 
+  const [cloudNoticeAccepted, setCloudNoticeAccepted] = useState(false);
+  const [cloudNoticeDismissed, setCloudNoticeDismissed] = useState(false);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [cloudLastSyncedAt, setCloudLastSyncedAt] = useState<string | null>(null);
+  const [cloudLastError, setCloudLastError] = useState<string | null>(null);
+  const [cloudLastErrorCode, setCloudLastErrorCode] = useState<string | null>(null);
+  const [cloudPendingCount, setCloudPendingCount] = useState(0);
+  const [cloudConflicts, setCloudConflicts] = useState<CloudConflict[]>([]);
+
   const authUserRef = useRef<AuthSessionUser | null>(null);
   authUserRef.current = authUser;
   const authBusyRef = useRef(false);
   const mountedRef = useRef(true);
+  const sessionEpochRef = useRef(0);
+  const cloudNoticeAcceptedRef = useRef(false);
+  cloudNoticeAcceptedRef.current = cloudNoticeAccepted;
+  const cloudSyncingRef = useRef(false);
+  cloudSyncingRef.current = cloudSyncing;
+  const cloudPendingCountRef = useRef(0);
+  cloudPendingCountRef.current = cloudPendingCount;
+  const cloudLastErrorRef = useRef<string | null>(null);
+  cloudLastErrorRef.current = cloudLastError;
+  const cloudLastSyncedAtRef = useRef<string | null>(null);
+  cloudLastSyncedAtRef.current = cloudLastSyncedAt;
 
   const coordinatorRef = useRef(
     createDeviceWalletCoordinator((error) => {
@@ -102,8 +193,166 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     })
   );
 
+  const runCloudCycle = useCallback(async (ownerId: string, epoch: number, importMissingLocal: boolean): Promise<boolean> => {
+    const isCurrent = () =>
+      mountedRef.current && authUserRef.current?.id === ownerId && sessionEpochRef.current === epoch;
+    if (!isCurrent()) return false;
+    if (cloudSyncingRef.current) return false;
+    const transport = supabaseCloudWalletTransport();
+    if (!transport) {
+      const lookup = getSupabaseClient();
+      const message = lookup.client ? 'Cloud sync is not configured in this build.' : lookup.error;
+      setCloudLastError(message);
+      setCloudLastErrorCode('CONFIG_MISSING');
+      recordDebugEvent('warn', 'CloudSync', message, { code: 'CONFIG_MISSING' });
+      if (__DEV__) {
+        console.warn('[CloudSync] Transport unavailable:', message);
+      }
+      return false;
+    }
+
+    cloudSyncingRef.current = true;
+    setCloudSyncing(true);
+    recordDebugEvent('info', 'CloudSync', importMissingLocal ? 'Starting restore + sync cycle' : 'Starting sync flush');
+    try {
+      const result = await runCloudWallet(AsyncStorage, transport, ownerId, Date.now(), {
+        isCurrentSession: isCurrent,
+      });
+      if (!isCurrent() || result.fenced) return false;
+
+      if (result.restored && result.snapshot) {
+        const pendingSet = new Set(result.pendingLocalAccountIds);
+        const reconciled = coordinatorRef.current.commitForActiveUser(ownerId, (prev) =>
+          reconcileCloudWalletIntoLocal(
+            prev,
+            result.snapshot!,
+            result.remoteIds,
+            pendingSet,
+            result.hasPendingProfile
+          )
+        );
+        if (reconciled.ok && isCurrent()) {
+          setWalletState(reconciled.state);
+        }
+        if (importMissingLocal && reconciled.ok) {
+          let queuedProfile = false;
+          if (!result.snapshot.profile && !result.hasPendingProfile) {
+            const queued = await enqueueCloudProfileUpdate(
+              AsyncStorage,
+              ownerId,
+              { settings: reconciled.state.settings, enqueuedAt: new Date().toISOString() },
+              randomUUID
+            );
+            queuedProfile = queued.ok;
+          }
+          const imported = await enqueueMissingLocalAccounts(
+            AsyncStorage,
+            ownerId,
+            reconciled.state.personalAccounts,
+            new Date().toISOString(),
+            randomUUID
+          );
+          if (((imported.ok && imported.enqueuedCount > 0) || queuedProfile) && isCurrent()) {
+            recordDebugEvent(
+              'info',
+              'CloudSync',
+              queuedProfile
+                ? `Queued wallet profile${imported.ok && imported.enqueuedCount > 0 ? ` and ${imported.enqueuedCount} missing local account(s)` : ''}`
+                : `Queued ${imported.ok ? imported.enqueuedCount : 0} missing local account(s)`
+            );
+            const flushed = await runCloudWallet(AsyncStorage, transport, ownerId, Date.now(), {
+              isCurrentSession: isCurrent,
+            });
+            if (!isCurrent() || flushed.fenced) return false;
+            setCloudConflicts(flushed.conflicts);
+            setCloudPendingCount(flushed.pendingCount);
+            setCloudLastError(flushed.error);
+            setCloudLastErrorCode(flushed.errorCode);
+            setCloudLastSyncedAt(flushed.lastSyncedAt);
+            if (!flushed.ok) {
+              recordDebugEvent('error', 'CloudSync', flushed.error ?? 'Flush failed', { code: flushed.errorCode });
+              if (__DEV__) {
+                console.warn('[CloudSync] Flush failed:', flushed.errorCode, flushed.error);
+              }
+            } else {
+              recordDebugEvent('info', 'CloudSync', 'Cloud sync completed');
+            }
+            return flushed.ok;
+          }
+        }
+      }
+
+      setCloudConflicts(result.conflicts);
+      setCloudPendingCount(result.pendingCount);
+      setCloudLastError(result.error);
+      setCloudLastErrorCode(result.errorCode);
+      setCloudLastSyncedAt(result.lastSyncedAt);
+      if (!result.ok) {
+        recordDebugEvent('error', 'CloudSync', result.error ?? 'Sync failed', { code: result.errorCode });
+        if (__DEV__) {
+          console.warn('[CloudSync] Sync failed:', result.errorCode, result.error);
+        }
+      } else {
+        recordDebugEvent('info', 'CloudSync', `Cloud sync completed (pending=${result.pendingCount}, conflicts=${result.conflicts.length})`);
+      }
+      return result.ok;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unexpected cloud sync error.';
+      if (isCurrent()) {
+        setCloudLastError(message);
+        setCloudLastErrorCode('EXCEPTION');
+      }
+      recordDebugError('CloudSync', error, 'EXCEPTION');
+      if (__DEV__) {
+        console.warn('[CloudSync] Unexpected exception:', error);
+      }
+      return false;
+    } finally {
+      cloudSyncingRef.current = false;
+      if (isCurrent()) setCloudSyncing(false);
+    }
+  }, []);
+
+  const refreshCloudStatusForOwner = useCallback(async (ownerId: string, epoch: number) => {
+    const isCurrent = () =>
+      mountedRef.current && authUserRef.current?.id === ownerId && sessionEpochRef.current === epoch;
+    const statusRes = await getCloudWalletStatus(AsyncStorage, ownerId);
+    if (!isCurrent()) return;
+    if (!statusRes.ok) {
+      setCloudLastError(statusRes.error);
+      setCloudLastErrorCode(null);
+      return;
+    }
+    const accepted = Boolean(statusRes.status.noticeAcceptedAt);
+    setCloudLastSyncedAt(statusRes.status.lastSyncedAt);
+    setCloudLastError(statusRes.status.restoreError);
+    setCloudLastErrorCode(statusRes.status.lastErrorCode);
+    setCloudPendingCount(statusRes.status.pendingCount);
+    setCloudConflicts(statusRes.status.conflicts);
+    if (!accepted) {
+      // Cloud sync is enabled by default for signed-in accounts.
+      const autoAccepted = await acceptCloudWalletNotice(AsyncStorage, ownerId, new Date().toISOString());
+      if (!isCurrent()) return;
+      if (!autoAccepted.ok) {
+        setCloudLastError(autoAccepted.error);
+        setCloudLastErrorCode(null);
+        recordDebugEvent('error', 'CloudSync', autoAccepted.error);
+        return;
+      }
+      setCloudNoticeAccepted(true);
+      cloudNoticeAcceptedRef.current = true;
+      recordDebugEvent('info', 'CloudSync', 'Cloud sync auto-enabled for signed-in account');
+      void runCloudCycle(ownerId, epoch, true);
+      return;
+    }
+    setCloudNoticeAccepted(true);
+    cloudNoticeAcceptedRef.current = true;
+    void runCloudCycle(ownerId, epoch, true);
+  }, [runCloudCycle]);
+
   const applyAuthenticatedIdentity = useCallback((nextUser: AuthSessionUser | null) => {
     const { changed, snapshot } = coordinatorRef.current.setAuthenticatedUser(nextUser?.id ?? null);
+    authUserRef.current = nextUser;
     setAuthUser(nextUser);
 
     if (nextUser) {
@@ -114,35 +363,52 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    // Fence any in-flight cloud work from the previous account or session.
+    sessionEpochRef.current += 1;
+    const epoch = sessionEpochRef.current;
+
     // Fail closed synchronously on sign-out or account switch so prior account data never flashes.
     setWalletState(snapshot.state);
     setHydratedUserId(null);
     setStorageError(null);
     setActiveTab('wallet');
     setModalRaw({ type: 'none' });
+    setCloudNoticeAccepted(false);
+    cloudNoticeAcceptedRef.current = false;
+    setCloudNoticeDismissed(false);
+    setCloudSyncing(false);
+    setCloudLastSyncedAt(null);
+    setCloudLastError(null);
+    setCloudLastErrorCode(null);
+    setCloudPendingCount(0);
+    setCloudConflicts([]);
 
     if (snapshot.activeUserId) {
+      const ownerId = snapshot.activeUserId;
       void coordinatorRef.current
         .hydrateActiveUser()
         .then((result) => {
-          if (!mountedRef.current || result.stale) {
+          if (!mountedRef.current || result.stale || sessionEpochRef.current !== epoch) {
             return;
           }
           setWalletState(result.snapshot.state);
           setHydratedUserId(result.snapshot.hydratedUserId);
           if (!result.ok) {
             setStorageError(result.error ?? 'Could not read saved wallet state.');
+            return;
           }
+          void refreshCloudStatusForOwner(ownerId, epoch);
         })
         .catch(() => {
           if (!mountedRef.current) return;
           setStorageError('Could not read saved wallet state.');
         });
     }
-  }, []);
+  }, [refreshCloudStatusForOwner]);
 
   useEffect(() => {
     mountedRef.current = true;
+    installDebugErrorHandler();
     let active = true;
 
     const unsubscribeAuth = subscribeGoogleAuthChanges((user) => {
@@ -156,8 +422,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         applyAuthenticatedIdentity(res.user);
         setAuthHydrated(true);
       })
-      .catch(() => {
+      .catch((error) => {
         if (!active) return;
+        recordDebugError('AuthRestore', error);
         applyAuthenticatedIdentity(null);
         setAuthHydrated(true);
       });
@@ -168,6 +435,32 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       unsubscribeAuth();
     };
   }, [applyAuthenticatedIdentity]);
+
+  // Automatic cloud sync when returning to foreground and periodic retries while active.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') return;
+      const currentUser = authUserRef.current;
+      if (!currentUser || !cloudNoticeAcceptedRef.current || cloudSyncingRef.current) return;
+      void runCloudCycle(currentUser.id, sessionEpochRef.current, true);
+    });
+
+    const interval = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
+      const currentUser = authUserRef.current;
+      if (!currentUser || !cloudNoticeAcceptedRef.current || cloudSyncingRef.current) return;
+      const lastSyncMs = cloudLastSyncedAtRef.current ? Date.parse(cloudLastSyncedAtRef.current) : 0;
+      const stale = !Number.isFinite(lastSyncMs) || Date.now() - lastSyncMs >= 5 * 60 * 1000;
+      if (cloudPendingCountRef.current > 0 || cloudLastErrorRef.current !== null || stale) {
+        void runCloudCycle(currentUser.id, sessionEpochRef.current, false);
+      }
+    }, 60_000);
+
+    return () => {
+      subscription.remove();
+      clearInterval(interval);
+    };
+  }, [runCloudCycle]);
 
   const sessionKind: SessionKind = authUser
     ? 'authenticated'
@@ -245,23 +538,111 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     setModalRaw({ type: 'none' });
   }, []);
 
+  const triggerCloudFlush = useCallback((ownerId: string, epoch: number) => {
+    if (!cloudNoticeAcceptedRef.current) return;
+    void getCloudWalletStatus(AsyncStorage, ownerId).then((statusRes) => {
+      if (statusRes.ok && authUserRef.current?.id === ownerId && sessionEpochRef.current === epoch) {
+        setCloudPendingCount(statusRes.status.pendingCount);
+      }
+    });
+    void runCloudCycle(ownerId, epoch, false);
+  }, [runCloudCycle]);
+
+  const queueProfileForCloud = useCallback((ownerId: string, settings: AppSettings, epoch: number) => {
+    if (!cloudNoticeAcceptedRef.current) return;
+    void enqueueCloudProfileUpdate(
+      AsyncStorage,
+      ownerId,
+      { settings, enqueuedAt: new Date().toISOString() },
+      randomUUID
+    ).then((res) => {
+      if (res.ok && authUserRef.current?.id === ownerId && sessionEpochRef.current === epoch) {
+        triggerCloudFlush(ownerId, epoch);
+      }
+    });
+  }, [triggerCloudFlush]);
+
+  const queuePartnerSyncForCloud = useCallback((
+    ownerId: string,
+    epoch: number,
+    before: RewardAccount | undefined,
+    after: RewardAccount
+  ) => {
+    if (!cloudNoticeAcceptedRef.current) return;
+    const balanceChanged = !before || before.balance !== after.balance;
+    const syncObserved = Boolean(after.lastSyncedAt) && (!before || before.lastSyncedAt !== after.lastSyncedAt);
+    const enrichmentChanged =
+      Boolean(before) &&
+      (before!.membershipTier !== after.membershipTier ||
+        before!.pointsExpiry?.month !== after.pointsExpiry?.month ||
+        before!.pointsExpiry?.year !== after.pointsExpiry?.year ||
+        before!.pointsExpiry?.amount !== after.pointsExpiry?.amount ||
+        before!.expiryDate !== after.expiryDate ||
+        before!.expiryConfirmed !== after.expiryConfirmed);
+
+    if ((balanceChanged || syncObserved) && after.lastSyncedAt) {
+      void enqueueCloudBalanceObservation(
+        AsyncStorage,
+        ownerId,
+        {
+          localAccountId: after.id,
+          accountName: after.programName,
+          provider: after.providerId,
+          category: after.category,
+          unit: after.unit,
+          tier: after.membershipTier ?? null,
+          balance: after.balance,
+          observedAt: after.lastSyncedAt,
+          enqueuedAt: new Date().toISOString(),
+        },
+        randomUUID
+      ).then((res) => {
+        if (res.ok && authUserRef.current?.id === ownerId && sessionEpochRef.current === epoch) {
+          triggerCloudFlush(ownerId, epoch);
+        }
+      });
+    } else if (enrichmentChanged) {
+      // Never restamp last_partner_sync_at during enrichment-only updates.
+      void enqueueCloudAccountUpsert(
+        AsyncStorage,
+        ownerId,
+        {
+          localAccountId: after.id,
+          account: after,
+          preserveLastPartnerSyncAt: null,
+          enqueuedAt: new Date().toISOString(),
+        },
+        randomUUID
+      ).then((res) => {
+        if (res.ok && authUserRef.current?.id === ownerId && sessionEpochRef.current === epoch) {
+          triggerCloudFlush(ownerId, epoch);
+        }
+      });
+    }
+  }, [triggerCloudFlush]);
+
   const setThemePreference = useCallback(
     (theme: ThemePreference) => {
-      if (authUserRef.current) {
-        commitForCurrentUser((prev) => ({
+      const currentUser = authUserRef.current;
+      if (currentUser) {
+        const epoch = sessionEpochRef.current;
+        const next = commitForCurrentUser((prev) => ({
           ...prev,
           settings: { ...prev.settings, theme },
         }));
+        if (next) queueProfileForCloud(currentUser.id, next.settings, epoch);
       } else {
         setEphemeralTheme(theme);
       }
     },
-    [commitForCurrentUser]
+    [commitForCurrentUser, queueProfileForCloud]
   );
 
   const toggleLightDark = useCallback(() => {
-    if (authUserRef.current) {
-      commitForCurrentUser((prev) => {
+    const currentUser = authUserRef.current;
+    if (currentUser) {
+      const epoch = sessionEpochRef.current;
+      const next = commitForCurrentUser((prev) => {
         const current =
           prev.settings.theme === 'system'
             ? systemScheme === 'dark'
@@ -274,6 +655,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           settings: { ...prev.settings, theme: nextTheme },
         };
       });
+      if (next) queueProfileForCloud(currentUser.id, next.settings, epoch);
     } else {
       setEphemeralTheme((prevTheme) => {
         const current =
@@ -285,16 +667,20 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         return current === 'dark' ? 'light' : 'dark';
       });
     }
-  }, [commitForCurrentUser, systemScheme]);
+  }, [commitForCurrentUser, queueProfileForCloud, systemScheme]);
 
   const updateSettings = useCallback(
     (patch: Partial<AppSettings>) => {
-      commitForCurrentUser((prev) => ({
+      const currentUser = authUserRef.current;
+      if (!currentUser) return;
+      const epoch = sessionEpochRef.current;
+      const next = commitForCurrentUser((prev) => ({
         ...prev,
         settings: { ...prev.settings, ...patch },
       }));
+      if (next) queueProfileForCloud(currentUser.id, next.settings, epoch);
     },
-    [commitForCurrentUser]
+    [commitForCurrentUser, queueProfileForCloud]
   );
 
   const saveManualAccount = useCallback((input: ManualAccountInput): RewardAccount | null => {
@@ -302,14 +688,31 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     if (!currentUser) {
       return null;
     }
+    const epoch = sessionEpochRef.current;
     let savedAccount: RewardAccount | null = null;
     const nextState = commitForCurrentUser((prev) => {
       const result = applySaveManualAccount(prev, input);
       savedAccount = result.saved;
       return result.nextState;
     });
+    if (nextState && savedAccount && cloudNoticeAcceptedRef.current) {
+      void enqueueCloudAccountUpsert(
+        AsyncStorage,
+        currentUser.id,
+        {
+          localAccountId: (savedAccount as RewardAccount).id,
+          account: savedAccount,
+          enqueuedAt: new Date().toISOString(),
+        },
+        randomUUID
+      ).then((res) => {
+        if (res.ok && authUserRef.current?.id === currentUser.id && sessionEpochRef.current === epoch) {
+          triggerCloudFlush(currentUser.id, epoch);
+        }
+      });
+    }
     return nextState ? savedAccount : null;
-  }, [commitForCurrentUser]);
+  }, [commitForCurrentUser, triggerCloudFlush]);
 
   const saveAirIndiaSync = useCallback(async (
     ownerId: string,
@@ -323,7 +726,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
-    const update = applyAirIndiaSync(snapshot.state, key, summary, accountId, undefined, options);
+    const update = applyAirIndiaSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
     if (!update) return 'This Air India account doesn’t match the linked account. Close and sign in with the linked account.';
     const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
     if (!commit.ok) return commit.error;
@@ -335,25 +738,194 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     }
     if (!write.ok) return 'LibreMiles couldn’t save the balance. Close this window and try again.';
     if (authUserRef.current?.id !== ownerId) return 'Your LibreMiles session changed.';
+    const beforeAcc = snapshot.state.personalAccounts.find((a) => a.id === update.account.id);
+    const afterAcc = commit.state.personalAccounts.find((a) => a.id === update.account.id);
+    if (afterAcc) queuePartnerSyncForCloud(ownerId, sessionEpochRef.current, beforeAcc, afterAcc);
     return null;
-  }, []);
+  }, [queuePartnerSyncForCloud]);
+
+  const saveIndiGoSync = useCallback(async (
+    ownerId: string,
+    { memberId, ...summary }: IndiGoSummary,
+    accountId?: string,
+    options?: ApplyIndiGoSyncOptions
+  ): Promise<string | null> => {
+    // Scope IndiGo identity hash per owner and provider so member keys cannot collide across providers.
+    const key = await digestStringAsync(CryptoDigestAlgorithm.SHA256, JSON.stringify([ownerId, 'indigo', memberId]));
+    const coordinator = coordinatorRef.current;
+    const snapshot = coordinator.getSnapshot();
+    if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
+      return 'Your LibreMiles session changed. Start the update again.';
+    }
+    const update = applyIndiGoSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
+    if (!update) return 'This IndiGo account doesn’t match the linked account. Close and sign in with the linked account.';
+    const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
+    if (!commit.ok) return commit.error;
+    setWalletState(commit.state);
+    const write = await commit.writePromise;
+    if (!write.ok && coordinator.getSnapshot().state === commit.state) {
+      const rollback = coordinator.commitForActiveUser(ownerId, () => snapshot.state!);
+      if (rollback.ok) setWalletState(rollback.state);
+    }
+    if (!write.ok) return 'LibreMiles couldn’t save the balance. Close this window and try again.';
+    if (authUserRef.current?.id !== ownerId) return 'Your LibreMiles session changed.';
+    const beforeAcc = snapshot.state.personalAccounts.find((a) => a.id === update.account.id);
+    const afterAcc = commit.state.personalAccounts.find((a) => a.id === update.account.id);
+    if (afterAcc) queuePartnerSyncForCloud(ownerId, sessionEpochRef.current, beforeAcc, afterAcc);
+    return null;
+  }, [queuePartnerSyncForCloud]);
+
+  const saveAccorSync = useCallback(async (
+    ownerId: string,
+    { memberId, ...summary }: AccorSummary,
+    accountId?: string,
+    options?: ApplyAccorSyncOptions
+  ): Promise<string | null> => {
+    // Scope ALL Accor identity hash per owner and provider so member keys cannot collide across providers.
+    const key = await digestStringAsync(CryptoDigestAlgorithm.SHA256, JSON.stringify([ownerId, 'accor', memberId]));
+    const coordinator = coordinatorRef.current;
+    const snapshot = coordinator.getSnapshot();
+    if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
+      return 'Your LibreMiles session changed. Start the update again.';
+    }
+    const update = applyAccorSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
+    if (!update) return 'This ALL Accor account doesn’t match the linked account. Close and sign in with the linked account.';
+    const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
+    if (!commit.ok) return commit.error;
+    setWalletState(commit.state);
+    const write = await commit.writePromise;
+    if (!write.ok && coordinator.getSnapshot().state === commit.state) {
+      const rollback = coordinator.commitForActiveUser(ownerId, () => snapshot.state!);
+      if (rollback.ok) setWalletState(rollback.state);
+    }
+    if (!write.ok) return 'LibreMiles couldn’t save the balance. Close this window and try again.';
+    if (authUserRef.current?.id !== ownerId) return 'Your LibreMiles session changed.';
+    const beforeAcc = snapshot.state.personalAccounts.find((a) => a.id === update.account.id);
+    const afterAcc = commit.state.personalAccounts.find((a) => a.id === update.account.id);
+    if (afterAcc) queuePartnerSyncForCloud(ownerId, sessionEpochRef.current, beforeAcc, afterAcc);
+    return null;
+  }, [queuePartnerSyncForCloud]);
+
+  const saveMarriottSync = useCallback(async (
+    ownerId: string,
+    { memberId, ...summary }: MarriottSummary,
+    accountId?: string,
+    options?: ApplyMarriottSyncOptions
+  ): Promise<string | null> => {
+    // Scope Marriott Bonvoy identity hash per owner and provider so member keys cannot collide across providers.
+    const key = await digestStringAsync(
+      CryptoDigestAlgorithm.SHA256,
+      JSON.stringify([ownerId, 'marriott', memberId])
+    );
+    const coordinator = coordinatorRef.current;
+    const snapshot = coordinator.getSnapshot();
+    if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
+      return 'Your LibreMiles session changed. Start the update again.';
+    }
+    const update = applyMarriottSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
+    if (!update) {
+      return 'This Marriott Bonvoy account doesn’t match the linked account. Close and sign in with the linked account.';
+    }
+    const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
+    if (!commit.ok) return commit.error;
+    setWalletState(commit.state);
+    const write = await commit.writePromise;
+    if (!write.ok && coordinator.getSnapshot().state === commit.state) {
+      const rollback = coordinator.commitForActiveUser(ownerId, () => snapshot.state!);
+      if (rollback.ok) setWalletState(rollback.state);
+    }
+    if (!write.ok) return 'LibreMiles couldn’t save the balance. Close this window and try again.';
+    if (authUserRef.current?.id !== ownerId) return 'Your LibreMiles session changed.';
+    const beforeAcc = snapshot.state.personalAccounts.find((a) => a.id === update.account.id);
+    const afterAcc = commit.state.personalAccounts.find((a) => a.id === update.account.id);
+    if (afterAcc) queuePartnerSyncForCloud(ownerId, sessionEpochRef.current, beforeAcc, afterAcc);
+    return null;
+  }, [queuePartnerSyncForCloud]);
+
+  const saveKrisFlyerSync = useCallback(async (
+    ownerId: string,
+    { memberId, ...summary }: KrisFlyerSummary,
+    accountId?: string,
+    options?: ApplyKrisFlyerSyncOptions
+  ): Promise<string | null> => {
+    // Scope KrisFlyer identity hash per owner and provider so member keys cannot collide across providers.
+    const key = await digestStringAsync(
+      CryptoDigestAlgorithm.SHA256,
+      JSON.stringify([ownerId, 'singapore-airlines', memberId])
+    );
+    const coordinator = coordinatorRef.current;
+    const snapshot = coordinator.getSnapshot();
+    if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
+      return 'Your LibreMiles session changed. Start the update again.';
+    }
+    const update = applyKrisFlyerSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
+    if (!update) {
+      return 'This Singapore KrisFlyer account doesn’t match the linked account. Close and sign in with the linked account.';
+    }
+    const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
+    if (!commit.ok) return commit.error;
+    setWalletState(commit.state);
+    const write = await commit.writePromise;
+    if (!write.ok && coordinator.getSnapshot().state === commit.state) {
+      const rollback = coordinator.commitForActiveUser(ownerId, () => snapshot.state!);
+      if (rollback.ok) setWalletState(rollback.state);
+    }
+    if (!write.ok) return 'LibreMiles couldn’t save the balance. Close this window and try again.';
+    if (authUserRef.current?.id !== ownerId) return 'Your LibreMiles session changed.';
+    const beforeAcc = snapshot.state.personalAccounts.find((a) => a.id === update.account.id);
+    const afterAcc = commit.state.personalAccounts.find((a) => a.id === update.account.id);
+    if (afterAcc) queuePartnerSyncForCloud(ownerId, sessionEpochRef.current, beforeAcc, afterAcc);
+    return null;
+  }, [queuePartnerSyncForCloud]);
 
   const removePersonalAccount = useCallback(
     (accountId: string) => {
-      commitForCurrentUser((prev) => ({
+      const currentUser = authUserRef.current;
+      const epoch = sessionEpochRef.current;
+      const next = commitForCurrentUser((prev) => ({
         ...prev,
         personalAccounts: deletePersonalAccount(prev.personalAccounts, accountId),
       }));
+      if (next && currentUser && cloudNoticeAcceptedRef.current) {
+        void enqueueCloudAccountDelete(
+          AsyncStorage,
+          currentUser.id,
+          { localAccountId: accountId, enqueuedAt: new Date().toISOString() },
+          randomUUID
+        ).then((res) => {
+          if (res.ok && authUserRef.current?.id === currentUser.id && sessionEpochRef.current === epoch) {
+            triggerCloudFlush(currentUser.id, epoch);
+          }
+        });
+      }
     },
-    [commitForCurrentUser]
+    [commitForCurrentUser, triggerCloudFlush]
   );
 
   const clearPersonalWallet = useCallback(() => {
-    commitForCurrentUser((prev) => ({
-      ...prev,
-      personalAccounts: [],
-    }));
-  }, [commitForCurrentUser]);
+    const currentUser = authUserRef.current;
+    const epoch = sessionEpochRef.current;
+    let removedIds: string[] = [];
+    const next = commitForCurrentUser((prev) => {
+      removedIds = prev.personalAccounts.map((a) => a.id);
+      return {
+        ...prev,
+        personalAccounts: [],
+      };
+    });
+    if (next && currentUser && cloudNoticeAcceptedRef.current && removedIds.length > 0) {
+      const enqueuedAt = new Date().toISOString();
+      void Promise.all(
+        removedIds.map((localAccountId) =>
+          enqueueCloudAccountDelete(AsyncStorage, currentUser.id, { localAccountId, enqueuedAt }, randomUUID)
+        )
+      ).then(() => {
+        if (authUserRef.current?.id === currentUser.id && sessionEpochRef.current === epoch) {
+          triggerCloudFlush(currentUser.id, epoch);
+        }
+      });
+    }
+  }, [commitForCurrentUser, triggerCloudFlush]);
 
   const toggleSavedFeed = useCallback(
     (feedId: string) => {
@@ -373,6 +945,39 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const clearAuthError = useCallback(() => {
     setAuthError(null);
   }, []);
+
+  const localDevAuthEnabled = isLocalDevAuthEnabled();
+
+  const signInWithLocalDevAuth = useCallback(async (): Promise<boolean> => {
+    if (authBusyRef.current) {
+      return false;
+    }
+    authBusyRef.current = true;
+    setAuthBusy(true);
+    setAuthError(null);
+
+    try {
+      const result = await startLocalDevAuth();
+      if (!mountedRef.current) {
+        return result.ok;
+      }
+
+      if (result.ok) {
+        applyAuthenticatedIdentity(result.user);
+        return true;
+      }
+
+      if (!result.cancelled && result.error) {
+        setAuthError(result.error);
+      }
+      return false;
+    } finally {
+      authBusyRef.current = false;
+      if (mountedRef.current) {
+        setAuthBusy(false);
+      }
+    }
+  }, [applyAuthenticatedIdentity]);
 
   const signInWithGoogle = useCallback(async (): Promise<boolean> => {
     if (authBusyRef.current) {
@@ -435,11 +1040,109 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     }
   }, [applyAuthenticatedIdentity]);
 
+  const enableCloudSync = useCallback(async (): Promise<boolean> => {
+    const currentUser = authUserRef.current;
+    if (!currentUser) return false;
+    const epoch = sessionEpochRef.current;
+    const accepted = await acceptCloudWalletNotice(AsyncStorage, currentUser.id, new Date().toISOString());
+    if (!accepted.ok) {
+      setCloudLastError(accepted.error);
+      return false;
+    }
+    if (authUserRef.current?.id !== currentUser.id || sessionEpochRef.current !== epoch) {
+      return false;
+    }
+    setCloudNoticeAccepted(true);
+    cloudNoticeAcceptedRef.current = true;
+    setCloudNoticeDismissed(false);
+    return runCloudCycle(currentUser.id, epoch, true);
+  }, [runCloudCycle]);
+
+  const dismissNoticeForNow = useCallback(() => {
+    setCloudNoticeDismissed(true);
+  }, []);
+
+  const syncCloudNow = useCallback(async (): Promise<boolean> => {
+    const currentUser = authUserRef.current;
+    if (!currentUser) return false;
+    const epoch = sessionEpochRef.current;
+    if (!cloudNoticeAcceptedRef.current) {
+      const accepted = await acceptCloudWalletNotice(AsyncStorage, currentUser.id, new Date().toISOString());
+      if (!accepted.ok) {
+        setCloudLastError(accepted.error);
+        setCloudLastErrorCode(null);
+        return false;
+      }
+      if (authUserRef.current?.id !== currentUser.id || sessionEpochRef.current !== epoch) {
+        return false;
+      }
+      setCloudNoticeAccepted(true);
+      cloudNoticeAcceptedRef.current = true;
+    }
+    return runCloudCycle(currentUser.id, epoch, true);
+  }, [runCloudCycle]);
+
+  const reapplyConflict = useCallback(async (conflictId: string): Promise<boolean> => {
+    const currentUser = authUserRef.current;
+    if (!currentUser) return false;
+    const epoch = sessionEpochRef.current;
+    const res = await reapplyCloudConflict(AsyncStorage, currentUser.id, conflictId, new Date().toISOString(), randomUUID);
+    if (!res.ok) {
+      setCloudLastError(res.error);
+      return false;
+    }
+    return runCloudCycle(currentUser.id, epoch, false);
+  }, [runCloudCycle]);
+
+  const dismissConflict = useCallback(async (conflictId: string): Promise<boolean> => {
+    const currentUser = authUserRef.current;
+    if (!currentUser) return false;
+    const res = await dismissCloudConflict(AsyncStorage, currentUser.id, conflictId);
+    if (!res.ok) {
+      setCloudLastError(res.error);
+      return false;
+    }
+    setCloudConflicts((prev) => prev.filter((c) => c.id !== conflictId));
+    return true;
+  }, []);
+
+  const cloudSync: CloudSyncContextValue = useMemo(() => ({
+    noticeAccepted: cloudNoticeAccepted,
+    noticeVisible: sessionKind === 'authenticated' && hydrated && !cloudNoticeAccepted && !cloudNoticeDismissed,
+    syncing: cloudSyncing,
+    lastSyncedAt: cloudLastSyncedAt,
+    lastError: cloudLastError,
+    lastErrorCode: cloudLastErrorCode,
+    pendingCount: cloudPendingCount,
+    conflicts: cloudConflicts,
+    enableCloudSync,
+    dismissNoticeForNow,
+    syncNow: syncCloudNow,
+    reapplyConflict,
+    dismissConflict,
+  }), [
+    cloudConflicts,
+    cloudLastError,
+    cloudLastErrorCode,
+    cloudLastSyncedAt,
+    cloudNoticeAccepted,
+    cloudNoticeDismissed,
+    cloudPendingCount,
+    cloudSyncing,
+    dismissConflict,
+    dismissNoticeForNow,
+    enableCloudSync,
+    hydrated,
+    reapplyConflict,
+    sessionKind,
+    syncCloudNow,
+  ]);
+
   const personalAccounts = useMemo(() => {
     if (sessionKind !== 'authenticated' || !hydrated || !walletState) {
       return [];
     }
-    return walletState.personalAccounts;
+    return collapseSyncedPartnerAccounts(walletState.personalAccounts);
   }, [hydrated, sessionKind, walletState]);
 
   const accounts = sessionKind === 'guest' ? DEMO_ACCOUNTS : personalAccounts;
@@ -472,6 +1175,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     updateSettings,
     saveManualAccount,
     saveAirIndiaSync,
+    saveIndiGoSync,
+    saveAccorSync,
+    saveMarriottSync,
+    saveKrisFlyerSync,
     removePersonalAccount,
     clearPersonalWallet,
     toggleSavedFeed,
@@ -480,8 +1187,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     authBusy,
     authError,
     clearAuthError,
+    localDevAuthEnabled,
     signInWithGoogle,
+    signInWithLocalDevAuth,
     signOutGoogle,
+    cloudSync,
   };
 
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;

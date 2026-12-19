@@ -4,6 +4,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { BRAND_HEADER_ICON } from '../data/assets';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
+import { isDebugModeEnabled } from '../utils/debugLog';
+import { DebugHeaderButton } from './DebugDiagnosticsPanel';
 import { ChevronLeftIcon, PlusIcon } from './Icons';
 
 interface ContinuousHeaderProps {
@@ -69,28 +71,34 @@ export function ContinuousHeader({
             <Text style={styles.brandText} numberOfLines={1}>
               {title}
             </Text>
-            <View style={styles.modePill}>
-              <Text style={styles.modeText}>{modeLabel}</Text>
-            </View>
+            {isGuestMode ? (
+              <View style={styles.modePill}>
+                <Text style={styles.modeText}>{modeLabel}</Text>
+              </View>
+            ) : null}
           </View>
         )}
 
         {onBack ? (
-          rightHeaderSlot ?? (
+          rightHeaderSlot ??
+          (isGuestMode ? (
             <View style={styles.modePill}>
               <Text style={styles.modeText}>{modeLabel}</Text>
             </View>
-          )
-        ) : canShowAdd && onAddPress ? (
+          ) : null)
+        ) : canShowAdd || isDebugModeEnabled() ? (
           <View style={styles.topRightActions}>
-            <Pressable
-              onPress={onAddPress}
-              accessibilityRole="button"
-              accessibilityLabel="Add account"
-              style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
-            >
-              <PlusIcon color="#FFFFFF" size={18} />
-            </Pressable>
+            <DebugHeaderButton />
+            {canShowAdd && onAddPress ? (
+              <Pressable
+                onPress={onAddPress}
+                accessibilityRole="button"
+                accessibilityLabel="Add account"
+                style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
+              >
+                <PlusIcon color="#FFFFFF" size={18} />
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
       </View>

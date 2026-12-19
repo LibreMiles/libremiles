@@ -54,11 +54,12 @@ import { FONT_FAMILY } from '../theme/tokens';
 import {
   daysBetweenCalendarDates,
   formatDisplayDate,
+  formatHistoryTimestamp,
   formatMonthYearExpiry,
   getMonthChip,
   parseSyncTimestamp,
 } from '../utils/dates';
-import { formatBalance, NextExpiryItem } from '../utils/format';
+import { formatBalance, NextExpiryItem, sortHistoryEntries } from '../utils/format';
 
 interface AccountDetailsScreenProps {
   accountId: string;
@@ -73,7 +74,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     accounts,
     referenceToday,
     authUser,
-    settings,
     sessionKind,
     isGuestMode,
     exitGuestToSignIn,
@@ -231,7 +231,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     }
     const points =
       account.historyEntries && account.historyEntries.length > 0
-        ? account.historyEntries.map((entry) => ({ valueInr: entry.balance, date: entry.date }))
+        ? sortHistoryEntries(account.historyEntries).map((entry) => ({ valueInr: entry.balance, date: entry.date }))
         : (account.history && account.history.length > 0 ? account.history : [account.balance]).map(
             (balance) => ({ valueInr: balance, date: null })
           );
@@ -369,15 +369,20 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
 
   const recordedHistory =
     account.historyEntries && account.historyEntries.length > 0
-      ? account.historyEntries.map((entry) => entry.balance)
+      ? sortHistoryEntries(account.historyEntries).map((entry) => entry.balance)
       : (account.history ?? [account.balance]);
   const fallbackLatestDate = parseSyncTimestamp(account.lastSyncedAt ?? account.updatedAt)?.isoDate ?? null;
   const historyRows = (
     account.historyEntries && account.historyEntries.length > 0
-      ? account.historyEntries.map((entry) => ({ balance: entry.balance, date: entry.date as string | null }))
+      ? sortHistoryEntries(account.historyEntries).map((entry) => ({
+          balance: entry.balance,
+          date: entry.date as string | null,
+          syncedAt: entry.syncedAt ?? null,
+        }))
       : recordedHistory.map((balance, idx) => ({
           balance,
           date: idx === recordedHistory.length - 1 ? fallbackLatestDate : null,
+          syncedAt: idx === recordedHistory.length - 1 ? (account.lastSyncedAt ?? account.updatedAt) : null,
         }))
   )
     .map((row, idx, arr) => ({
@@ -544,7 +549,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           isGuestMode={isGuestMode}
           totalAccounts={1}
           summary={partnerSummary}
-          hideBalances={settings.hideBalances}
           onInfoPress={() => setShowValuationNote((v) => !v)}
           eyebrowLabel={account.programName.toUpperCase()}
           displayMode="units"
@@ -603,7 +607,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               </View>
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={[styles.compactPartnerBalance, { color: palette.ink }]}>
-                  {formatBalance(account.balance, settings.hideBalances)} {account.unit}
+                  {formatBalance(account.balance)} {account.unit}
                 </Text>
               </View>
             </View>
@@ -679,7 +683,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       daysLeft: null,
                     } satisfies NextExpiryItem
                   }
-                  hideBalances={settings.hideBalances}
                   palette={palette}
                   monthYearSubtitle="Month & year"
                 />
@@ -760,18 +763,16 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     ]}
                   >
                     <Text
-                      selectable={!settings.hideBalances}
+                      selectable
                       style={[
                         styles.memberIdText,
                         {
                           color: palette.ink,
-                          letterSpacing: settings.hideBalances ? 1.2 : 0.6,
+                          letterSpacing: 0.6,
                         },
                       ]}
                     >
-                      {settings.hideBalances
-                        ? `•••••${account.membershipId.slice(-4)}`
-                        : account.membershipId}
+                      {account.membershipId}
                     </Text>
                   </View>
                 ) : (
@@ -1006,13 +1007,11 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               const deltaLabel =
                 delta === null
                   ? 'Initial'
-                  : settings.hideBalances
-                    ? '••••'
-                    : delta > 0
-                      ? `+${formatBalance(delta)}`
-                      : delta < 0
-                        ? `-${formatBalance(Math.abs(delta))}`
-                        : 'No change';
+                  : delta > 0
+                    ? `+${formatBalance(delta)}`
+                    : delta < 0
+                      ? `-${formatBalance(Math.abs(delta))}`
+                      : 'No change';
               const deltaColor =
                 delta === null
                   ? palette.dim
@@ -1023,7 +1022,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       : palette.dim;
               return (
                 <View
-                  key={`${row.date ?? 'prior'}-${idx}-${row.balance}`}
+                  key={`${row.syncedAt ?? row.date ?? 'prior'}-${idx}-${row.balance}`}
                   style={[
                     styles.historyRow,
                     idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule },
@@ -1040,10 +1039,14 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
 
                   <View style={styles.historyInfo}>
                     <Text style={[styles.historyAmount, { color: palette.ink }]}>
-                      {formatBalance(row.balance, settings.hideBalances)} {account.unit}
+                      {formatBalance(row.balance)} {account.unit}
                     </Text>
                     <Text style={[styles.historyDateText, { color: palette.dim }]}>
-                      {row.date ? formatDisplayDate(row.date) : 'Recorded earlier'}
+                      {row.syncedAt
+                        ? formatHistoryTimestamp(row.syncedAt)
+                        : row.date
+                          ? formatDisplayDate(row.date)
+                          : 'Recorded earlier'}
                     </Text>
                   </View>
 
@@ -1104,7 +1107,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       daysLeft: daysBetweenCalendarDates(referenceToday, batch.date),
                     } satisfies NextExpiryItem
                   }
-                  hideBalances={settings.hideBalances}
                   palette={palette}
                 />
               </View>

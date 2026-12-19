@@ -24,7 +24,7 @@ import { formatBalance, getUpcomingExpiries } from '../utils/format';
 
 export function ExpiriesScreen() {
   const insets = useSafeAreaInsets();
-  const { palette, accounts, isGuestMode, exitGuestToSignIn, referenceToday, settings, setModal, setActiveTab } =
+  const { palette, accounts, isGuestMode, exitGuestToSignIn, referenceToday, setModal, setActiveTab } =
     useWallet();
   const modeLabel = isGuestMode ? 'GUEST DEMO' : 'PERSONAL';
 
@@ -228,7 +228,6 @@ export function ExpiriesScreen() {
         <ExpiriesOverviewCard
           upcomingExpiries={upcomingExpiries}
           unknownCount={unknownExpiryAccounts.length}
-          hideBalances={settings.hideBalances}
           onInfoPress={() => setShowInfoNote((v) => !v)}
         />
       </Animated.View>
@@ -296,7 +295,7 @@ export function ExpiriesScreen() {
                   key={item.id}
                   onPress={() => setModal({ type: 'details', accountId: item.accountId })}
                   accessibilityRole="button"
-                  accessibilityLabel={`${item.programName}, ${formatBalance(item.amount, settings.hideBalances)} ${item.unit}, open account details`}
+                  accessibilityLabel={`${item.programName}, ${formatBalance(item.amount)} ${item.unit}, open account details`}
                   style={({ pressed }) => [
                     styles.upcomingRowWrap,
                     idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule },
@@ -305,7 +304,6 @@ export function ExpiriesScreen() {
                 >
                   <ExpirySummaryRow
                     item={item}
-                    hideBalances={settings.hideBalances}
                     palette={palette}
                     monthYearSubtitle="Month & year"
                     showChevron
@@ -347,7 +345,7 @@ export function ExpiriesScreen() {
                       {acc.programName}
                     </Text>
                     <Text style={[styles.expiryMeta, { color: palette.dim }]}>
-                      {formatBalance(acc.balance, settings.hideBalances)} {acc.unit} · Date not set
+                      {formatBalance(acc.balance)} {acc.unit} · Date not set
                     </Text>
                   </View>
                   <ChevronRightIcon color={palette.dim} size={16} />

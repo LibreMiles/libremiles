@@ -42,6 +42,8 @@ export interface BalanceHistoryEntry {
   balance: number;
   /** Calendar date in YYYY-MM-DD format */
   date: string;
+  /** ISO-8601 timestamp when this balance was synced from the partner website */
+  syncedAt?: string;
 }
 
 export interface RewardAccount {
@@ -89,7 +91,6 @@ export interface FeedItem {
 
 export interface AppSettings {
   theme: ThemePreference;
-  hideBalances: boolean;
   expiryReminders: boolean;
   syncIssues: boolean;
   monthlySummary: boolean;

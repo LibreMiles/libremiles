@@ -69,7 +69,7 @@ The mobile client allows `http://` only for local dev hosts (`127.0.0.1`, `local
 
 ### Local dev sign-in shortcut
 
-To test signed-in flows against local Docker Supabase without Google OAuth credentials, enable the anonymous sign-in shortcut in `apps/mobile/.env.local`:
+To test signed-in flows against local Docker Supabase without Google OAuth credentials, enable the local dev sign-in shortcut in `apps/mobile/.env.local` (add `EXPO_PUBLIC_DEBUG_MODE=true` to show the Debug diagnostics panel):
 
 ```env
 EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
@@ -79,11 +79,11 @@ EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true
 
 When `EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true` **and** `EXPO_PUBLIC_SUPABASE_URL` points to a local host, the welcome screen shows **Continue with Local Dev Auth**. It signs into a persistent local dev account (`dev@libremiles.local`, auto-created on first sign-in) so signing out and back in keeps the same user ID and restores your cloud-synced wallet.
 
-> **Safety:** Leave `EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH` unset or `false` in production and release builds. The app also refuses to enable it for any non-local Supabase URL.
+> **Safety:** Leave `EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH` unset or `false` in production and release builds. The app also refuses to enable it for any non-local Supabase URL. Restart Metro (`make mobile-ios` / `make mobile-android`) after changing `apps/mobile/.env.local`.
 
 ## Database migrations
 
-Checked-in SQL lives in `supabase/migrations/`. The current migration is [`supabase/migrations/20261219120000_wallet_owner_private.sql`](../supabase/migrations/20261219120000_wallet_owner_private.sql). It creates the owner-private wallet: `wallet_settings`, `wallet_accounts`, `wallet_expiries`, and `wallet_balance_history`, plus owner row level security. Clients can read their own rows. Direct writes are revoked. Changes go through security-definer RPCs owned by `libremiles_wallet_rpc`.
+Checked-in SQL lives in `supabase/migrations/`. [`supabase/migrations/20261219120000_wallet_owner_private.sql`](../supabase/migrations/20261219120000_wallet_owner_private.sql) creates the owner-private wallet: `wallet_accounts`, `wallet_expiries`, and `wallet_balance_history`, plus owner row level security. [`supabase/migrations/20261219130000_always_append_balance_history.sql`](../supabase/migrations/20261219130000_always_append_balance_history.sql) records a `wallet_balance_history` row for every applied partner sync, including resyncs whose balance is unchanged. [`supabase/migrations/20261219150000_local_wallet_settings.sql`](../supabase/migrations/20261219150000_local_wallet_settings.sql) keeps theme and notification settings on the device and drops the cloud `wallet_settings` table. Clients can read their own rows. Direct writes are revoked. Changes go through security-definer RPCs owned by `libremiles_wallet_rpc`.
 
 There is no seed SQL in the repository yet. `make sb-reset` still runs any seed paths configured in `supabase/config.jsonc`.
 
@@ -135,3 +135,9 @@ These do not need a running Supabase stack or an `.env.local` file.
 **Stale iPhone install lock.** `make mobile-ios-install` uses `apps/mobile/.expo/ios-device/install.lock`. If an install, `xcodebuild`, or `devicectl` process is still running, the target leaves the lock in place and exits. Wait for that install to finish. If those processes are gone and the lock remains, run `make mobile-ios-install` again. It removes the stale lock and continues. Do not delete the lock while an install is running.
 
 **Analytics and the vector collector.** Local analytics is disabled in [`supabase/config.jsonc`](../supabase/config.jsonc) (`"analytics": { "enabled": false }`) so `make sb-start` does not depend on the optional `vector` log collector container. Turning analytics off does not change the API, Auth, or database. If you re-enable it and `vector` fails to become healthy, set `"enabled": false` again and restart with `make sb-restart`.
+
+**`PGRST202` / missing `wallet_restore`.** Confirm `apps/mobile/.env.local` points to `http://127.0.0.1:54321` (not the hosted URL) and restart Metro so Expo picks up the new `EXPO_PUBLIC_*` values. If you are already on local, run `make sb-reset` to apply migrations and reload PostgREST's schema cache.
+
+**Empty Users list or stale session after `make sb-reset`.** `make sb-reset` wipes `auth.users` and local tables. Reloading the app validates the cached session via `auth.getUser()` and automatically signs out deleted users (transient network/offline errors keep the cached session).
+
+**Inspecting the local DB.** Open Studio at `http://127.0.0.1:54323`, or run one-off SQL with `npx supabase db query "<sql>"`.

@@ -14,7 +14,6 @@ import { InfoIcon } from './Icons';
 interface ExpiriesOverviewCardProps {
   upcomingExpiries: NextExpiryItem[];
   unknownCount: number;
-  hideBalances: boolean;
   onInfoPress: () => void;
 }
 
@@ -77,7 +76,6 @@ const BAR_MAX_H = 34;
 export function ExpiriesOverviewCard({
   upcomingExpiries,
   unknownCount,
-  hideBalances,
   onInfoPress,
 }: ExpiriesOverviewCardProps) {
   const totalExpiringInr = upcomingExpiries.reduce((sum, item) => {
@@ -154,7 +152,7 @@ export function ExpiriesOverviewCard({
           {upcomingExpiries.length === 0
             ? '₹0'
             : hasValuedExpiring
-              ? formatInrValue(totalExpiringInr, hideBalances)
+              ? formatInrValue(totalExpiringInr)
               : '—'}
         </Text>
         <View style={styles.valueRight}>
@@ -232,7 +230,7 @@ export function ExpiriesOverviewCard({
         <View style={styles.statCol}>
           <Text style={styles.statLabel}>90D AT RISK</Text>
           <Text style={[styles.statValue, atRisk90Inr > 0 && { color: '#FFB275' }]}>
-            {formatInrValue(atRisk90Inr, hideBalances)}
+            {formatInrValue(atRisk90Inr)}
           </Text>
         </View>
         <View style={styles.statCol}>

@@ -14,9 +14,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ProfileAvatar } from '../components/HeaderProfileButton';
-import { CloudSyncPanel } from '../components/CloudSyncPanel';
 import { DebugDiagnosticsPanel } from '../components/DebugDiagnosticsPanel';
-import { formatLastSyncedToCloud, isDebugModeEnabled } from '../utils/debugLog';
+import { isDebugModeEnabled } from '../utils/debugLog';
 import {
   BellIcon,
   CompassIcon,
@@ -61,12 +60,6 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
   } = useWallet();
   const modeLabel = isGuestMode ? 'GUEST DEMO' : 'PERSONAL';
   const [confirmClear, setConfirmClear] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-
-  useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
 
   const [containerHeight, setContainerHeight] = useState(0);
   const [overviewHeight, setOverviewHeight] = useState(84);
@@ -266,25 +259,11 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
               <Text style={styles.heroSub} numberOfLines={1}>
                 {displaySub}
               </Text>
-              {!isGuestMode && authUser ? (
-                <Text
-                  style={[
-                    styles.heroSyncStatus,
-                    cloudSync.lastError ? styles.heroSyncError : null,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {!cloudSync.noticeAccepted
-                    ? 'Starting cloud sync…'
-                    : cloudSync.syncing
-                      ? 'Syncing to cloud…'
-                      : cloudSync.lastError
-                        ? isDebugModeEnabled() && cloudSync.lastErrorCode
-                          ? `Cloud sync error (${cloudSync.lastErrorCode})`
-                          : 'Cloud sync error'
-                        : cloudSync.pendingCount > 0
-                          ? `${cloudSync.pendingCount} pending · ${formatLastSyncedToCloud(cloudSync.lastSyncedAt, nowMs)}`
-                          : formatLastSyncedToCloud(cloudSync.lastSyncedAt, nowMs)}
+              {!isGuestMode && authUser && isDebugModeEnabled() && cloudSync.lastError ? (
+                <Text style={[styles.heroSyncStatus, styles.heroSyncError]} numberOfLines={1}>
+                  {cloudSync.lastErrorCode
+                    ? `Cloud sync error (${cloudSync.lastErrorCode})`
+                    : 'Cloud sync error'}
                 </Text>
               ) : null}
             </View>
@@ -511,9 +490,6 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
                   />
                 </View>
               </View>
-
-              {/* Cloud Sync */}
-              <CloudSyncPanel />
 
               {/* Privacy */}
               <View

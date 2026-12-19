@@ -3,19 +3,17 @@ import {
   CloudAccountRow,
   CloudBalanceHistoryRow,
   CloudExpiryRow,
-  CloudSettingsRow,
   CloudSnapshot,
   mapFullAccountWriteArgs,
   mapInitialAccountArgs,
   mapPartnerObservationArgs,
-  mapSettingsWriteArgs,
   parseCloudSnapshot,
   resolvePartnerBalanceObservation,
 } from './partnerBalanceObservation';
-import { AppSettings, RewardAccount } from '../types/wallet';
+import { RewardAccount } from '../types/wallet';
 
 export const WALLET_CLOUD_NOTICE =
-  'LibreMiles can keep a cloud copy of this account’s balances, tiers, expiry dates, balance history dates, and wallet settings. It does not upload loyalty passwords, OTPs, cookies, member IDs, session tokens, notes, provider matching keys, or Feed data.';
+  'LibreMiles can keep a cloud copy of this account’s balances, tiers, expiry dates, and balance history. Theme and notification settings stay on this device. It does not upload loyalty passwords, OTPs, cookies, member IDs, session tokens, notes, provider matching keys, or Feed data.';
 
 const CLOUD_KEY_PREFIX = 'libremiles.wallet.cloud.v1:';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -29,7 +27,6 @@ export interface CloudRpcError {
 export interface CloudWalletTransport {
   restore(ownerId: string): Promise<{ data: unknown; error: CloudRpcError | null }>;
   writeAccount(args: Record<string, unknown>): Promise<{ data: unknown; error: CloudRpcError | null }>;
-  writeSettings?(args: Record<string, unknown>): Promise<{ data: unknown; error: CloudRpcError | null }>;
   deleteAccount?(args: Record<string, unknown>): Promise<{ data: unknown; error: CloudRpcError | null }>;
 }
 
@@ -75,22 +72,10 @@ export interface CloudAccountDeleteJob {
   lastError: string | null;
 }
 
-export interface CloudSettingsJob {
-  kind: 'settings_update';
-  id: string;
-  replayToken: string;
-  expectedRevision: number;
-  settings: AppSettings;
-  enqueuedAt: string;
-  attempts: number;
-  lastError: string | null;
-}
-
 export type CloudOutboxJob =
   | CloudBalanceJob
   | CloudAccountUpsertJob
-  | CloudAccountDeleteJob
-  | CloudSettingsJob;
+  | CloudAccountDeleteJob;
 
 export type CloudConflict =
   | {
@@ -102,15 +87,6 @@ export type CloudConflict =
       message: string;
       attemptedAccount: RewardAccount;
       cloudAccount: CloudAccountRow;
-      detectedAt: string;
-    }
-  | {
-      id: string;
-      kind: 'settings_update';
-      title: string;
-      message: string;
-      attemptedSettings: AppSettings;
-      cloudSettings: CloudSettingsRow;
       detectedAt: string;
     }
   | {
@@ -149,7 +125,6 @@ interface CloudOwnerState {
   lastSyncedAt: string | null;
   lastErrorCode: string | null;
   remoteIds: Record<string, string>;
-  settings: CloudSettingsRow | null;
   accounts: Record<string, CloudAccountRow>;
   expiries: CloudExpiryRow[];
   balanceHistory: CloudBalanceHistoryRow[];
@@ -177,7 +152,6 @@ export interface CloudWalletRunResult {
   snapshot: CloudSnapshot | null;
   remoteIds: Record<string, string>;
   pendingLocalAccountIds: string[];
-  hasPendingSettings: boolean;
   pendingCount: number;
   lastSyncedAt: string | null;
   conflicts: CloudConflict[];
@@ -215,7 +189,6 @@ function emptyState(): CloudOwnerState {
     lastSyncedAt: null,
     lastErrorCode: null,
     remoteIds: {},
-    settings: null,
     accounts: {},
     expiries: [],
     balanceHistory: [],
@@ -225,13 +198,24 @@ function emptyState(): CloudOwnerState {
   };
 }
 
-function jobKind(job: CloudOutboxJob): 'partner_balance' | 'account_upsert' | 'account_delete' | 'settings_update' {
+function jobKind(job: CloudOutboxJob): 'partner_balance' | 'account_upsert' | 'account_delete' {
   return job.kind ?? 'partner_balance';
 }
 
 function jobRemoteAccountId(job: CloudOutboxJob): string {
-  if (job.kind === 'settings_update') return 'settings';
   return job.remoteAccountId;
+}
+
+function isAccountJob(job: unknown): job is CloudOutboxJob {
+  if (!job || typeof job !== 'object') return false;
+  const kind = (job as { kind?: unknown }).kind;
+  return kind === undefined || kind === 'partner_balance' || kind === 'account_upsert' || kind === 'account_delete';
+}
+
+function isAccountConflict(conflict: unknown): conflict is CloudConflict {
+  if (!conflict || typeof conflict !== 'object') return false;
+  const kind = (conflict as { kind?: unknown }).kind;
+  return kind === 'account_upsert' || kind === 'account_delete';
 }
 
 function sanitizeAccountForOutbox(account: RewardAccount): RewardAccount {
@@ -278,12 +262,11 @@ async function loadState(
         lastSyncedAt: typeof parsed.lastSyncedAt === 'string' ? parsed.lastSyncedAt : null,
         lastErrorCode: typeof parsed.lastErrorCode === 'string' ? parsed.lastErrorCode : null,
         remoteIds: parsed.remoteIds,
-        settings: parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : null,
         accounts: parsed.accounts && typeof parsed.accounts === 'object' ? parsed.accounts : {},
         expiries: Array.isArray(parsed.expiries) ? parsed.expiries : [],
         balanceHistory: Array.isArray(parsed.balanceHistory) ? parsed.balanceHistory : [],
-        jobs: parsed.jobs,
-        conflicts: Array.isArray(parsed.conflicts) ? parsed.conflicts : [],
+        jobs: parsed.jobs.filter(isAccountJob),
+        conflicts: Array.isArray(parsed.conflicts) ? parsed.conflicts.filter(isAccountConflict) : [],
         settled: Array.isArray(parsed.settled) ? parsed.settled : [],
       },
     };
@@ -306,7 +289,6 @@ async function saveState(store: KeyValueStore, ownerId: string, state: CloudOwne
 function stateToSnapshot(ownerId: string, state: CloudOwnerState): CloudSnapshot {
   return {
     ownerId,
-    settings: state.settings,
     accounts: Object.values(state.accounts),
     expiries: state.expiries,
     balanceHistory: state.balanceHistory,
@@ -318,10 +300,17 @@ function applySnapshotToState(state: CloudOwnerState, snapshot: CloudSnapshot): 
   for (const account of snapshot.accounts) {
     nextAccounts[account.id] = account;
   }
-  state.settings = snapshot.settings;
   state.accounts = nextAccounts;
   state.expiries = snapshot.expiries;
   state.balanceHistory = snapshot.balanceHistory;
+  bindRestoredRemoteIds(state);
+}
+
+function bindRestoredRemoteIds(state: CloudOwnerState): void {
+  for (const account of Object.values(state.accounts)) {
+    if (account.tombstoneAt) continue;
+    state.remoteIds[`cloud-${account.id}`] = account.id;
+  }
 }
 
 function getOrCreateRemoteId(
@@ -341,18 +330,12 @@ function getOrCreateRemoteId(
 
 function pendingSets(jobs: CloudOutboxJob[]): {
   pendingLocalAccountIds: string[];
-  hasPendingSettings: boolean;
 } {
   const ids = new Set<string>();
-  let hasPendingSettings = false;
   for (const job of jobs) {
-    if (job.kind === 'settings_update') {
-      hasPendingSettings = true;
-    } else {
-      ids.add(job.localAccountId);
-    }
+    ids.add(job.localAccountId);
   }
-  return { pendingLocalAccountIds: Array.from(ids), hasPendingSettings };
+  return { pendingLocalAccountIds: Array.from(ids) };
 }
 
 export async function getCloudWalletStatus(
@@ -544,44 +527,6 @@ export async function enqueueCloudAccountDelete(
   });
 }
 
-export async function enqueueCloudSettingsUpdate(
-  store: KeyValueStore,
-  ownerId: string,
-  input: {
-    settings: AppSettings;
-    enqueuedAt: string;
-    expectedRevision?: number;
-  },
-  randomUuid: () => string
-): Promise<{ ok: true; job: CloudSettingsJob } | { ok: false; error: string }> {
-  return withOwnerLock(ownerId, async () => {
-    const loaded = await loadState(store, ownerId);
-    if (!loaded.ok) return loaded;
-    if (!loaded.state.noticeAcceptedAt) {
-      return { ok: false, error: 'Cloud wallet notice has not been accepted for this account.' };
-    }
-    const jobId = randomUuid();
-    const replayToken = randomUuid();
-    if (!UUID_RE.test(jobId) || !UUID_RE.test(replayToken)) {
-      return { ok: false, error: 'Cloud wallet could not assign a stable queue id.' };
-    }
-    const expectedRevision = input.expectedRevision ?? (loaded.state.settings ? loaded.state.settings.revision : 0);
-    const job: CloudSettingsJob = {
-      kind: 'settings_update',
-      id: jobId,
-      replayToken,
-      expectedRevision,
-      settings: { ...input.settings },
-      enqueuedAt: input.enqueuedAt,
-      attempts: 0,
-      lastError: null,
-    };
-    loaded.state.jobs.push(job);
-    await saveState(store, ownerId, loaded.state);
-    return { ok: true, job };
-  });
-}
-
 /**
  * Queues existing local accounts that are absent from the restored cloud snapshot.
  * Never runs before notice acceptance AND a successful initial restore.
@@ -602,15 +547,22 @@ export async function enqueueMissingLocalAccounts(
     if (!loaded.state.restoredAt) {
       return { ok: false, error: 'Cloud wallet must restore before importing local accounts.' };
     }
-    const queuedLocalIds = new Set(
-      loaded.state.jobs
-        .filter((j): j is Exclude<CloudOutboxJob, CloudSettingsJob> => j.kind !== 'settings_update')
-        .map((j) => j.localAccountId)
-    );
+    const queuedLocalIds = new Set(loaded.state.jobs.map((j) => j.localAccountId));
     let enqueuedCount = 0;
+    let reboundCloudCopy = false;
     for (const account of localAccounts) {
       if (account.source === 'demo') continue;
       if (queuedLocalIds.has(account.id)) continue;
+      if (account.id.startsWith('cloud-')) {
+        const restoredRemoteId = account.id.slice('cloud-'.length);
+        if (UUID_RE.test(restoredRemoteId) && loaded.state.accounts[restoredRemoteId]) {
+          if (loaded.state.remoteIds[account.id] !== restoredRemoteId) {
+            loaded.state.remoteIds[account.id] = restoredRemoteId;
+            reboundCloudCopy = true;
+          }
+          continue;
+        }
+      }
       const remote = getOrCreateRemoteId(loaded.state, account.id, randomUuid);
       if (!remote.ok) return remote;
       // Skip if already present in cloud (active OR tombstoned).
@@ -633,7 +585,7 @@ export async function enqueueMissingLocalAccounts(
       queuedLocalIds.add(account.id);
       enqueuedCount += 1;
     }
-    if (enqueuedCount > 0) {
+    if (enqueuedCount > 0 || reboundCloudCopy) {
       await saveState(store, ownerId, loaded.state);
     }
     return { ok: true, enqueuedCount };
@@ -672,21 +624,6 @@ export async function reapplyCloudConflict(
         remoteAccountId: conflict.remoteAccountId,
         expectedRevision: current.revision,
         account: sanitizeAccountForOutbox(conflict.attemptedAccount),
-        enqueuedAt,
-        attempts: 0,
-        lastError: null,
-      });
-    } else if (conflict.kind === 'settings_update') {
-      const replayToken = randomUuid();
-      if (!UUID_RE.test(replayToken)) {
-        return { ok: false, error: 'Cloud wallet could not assign a stable queue id.' };
-      }
-      loaded.state.jobs.push({
-        kind: 'settings_update',
-        id: jobId,
-        replayToken,
-        expectedRevision: loaded.state.settings?.revision ?? conflict.cloudSettings.revision,
-        settings: { ...conflict.attemptedSettings },
         enqueuedAt,
         attempts: 0,
         lastError: null,
@@ -746,7 +683,7 @@ function initialAccount(job: CloudBalanceJob): RewardAccount {
     updatedAt: job.observedAt,
     lastSyncedAt: job.observedAt,
     membershipTier: job.tier ?? undefined,
-    historyEntries: [{ balance: job.balance, date: job.observedAt.slice(0, 10) }],
+    historyEntries: [{ balance: job.balance, date: job.observedAt.slice(0, 10), syncedAt: job.observedAt }],
   };
 }
 
@@ -781,7 +718,6 @@ export async function runCloudWallet(
     snapshot: null,
     remoteIds: {},
     pendingLocalAccountIds: [],
-    hasPendingSettings: false,
     pendingCount: 0,
     lastSyncedAt: null,
     conflicts: [],
@@ -802,7 +738,6 @@ export async function runCloudWallet(
         snapshot: null,
         remoteIds: {},
         pendingLocalAccountIds: [],
-        hasPendingSettings: false,
         pendingCount: 0,
         lastSyncedAt: null,
         conflicts: [],
@@ -1264,77 +1199,6 @@ export async function runCloudWallet(
         state.settled.push(outcome);
         remaining.delete(deleteJob.id);
         continue;
-      }
-
-      if (kind === 'settings_update') {
-        const settingsJob = job as CloudSettingsJob;
-        if (!transport.writeSettings) {
-          return finishWithError(settingsJob, 'Cloud wallet settings transport is not configured.');
-        }
-        const args = mapSettingsWriteArgs(
-          ownerId,
-          settingsJob.settings,
-          settingsJob.expectedRevision,
-          settingsJob.replayToken
-        );
-        const written = await transport.writeSettings(args);
-        if (!isCurrent()) {
-          state.jobs = state.jobs.filter((item) => remaining.has(item.id));
-          await saveState(store, ownerId, state);
-          return fencedResult(true);
-        }
-        if (written.error) {
-          if (isRevisionConflict(written.error)) {
-            await refreshAfterConflict();
-            if (state.settings) {
-              state.conflicts.push({
-                id: settingsJob.id,
-                kind: 'settings_update',
-                title: 'Wallet settings',
-                message: 'Your settings changed on another device. Cloud settings were kept so you can reapply yours.',
-                attemptedSettings: settingsJob.settings,
-                cloudSettings: state.settings,
-                detectedAt: nowIso,
-              });
-            }
-            const outcome: CloudJobOutcome = {
-              jobId: settingsJob.id,
-              remoteAccountId: 'settings',
-              applied: false,
-              reason: 'conflict',
-              error: written.error.message,
-            };
-            outcomes.push(outcome);
-            state.settled.push(outcome);
-            remaining.delete(settingsJob.id);
-            continue;
-          }
-          return finishWithError(settingsJob, written.error.message, written.error.code ?? null);
-        }
-        const resp = written.data && typeof written.data === 'object' ? (written.data as Record<string, unknown>) : null;
-        const s = resp?.settings && typeof resp.settings === 'object' ? (resp.settings as Record<string, unknown>) : null;
-        state.settings = {
-          ownerId,
-          theme: settingsJob.settings.theme,
-          hideBalances: settingsJob.settings.hideBalances,
-          expiryReminders: settingsJob.settings.expiryReminders,
-          syncIssues: settingsJob.settings.syncIssues,
-          monthlySummary: settingsJob.settings.monthlySummary,
-          revision: s && typeof s.revision === 'number' ? s.revision : (state.settings?.revision ?? 0) + 1,
-          tombstoneAt: null,
-          replayToken: settingsJob.replayToken,
-          updatedAt: nowIso,
-        };
-        const outcome: CloudJobOutcome = {
-          jobId: settingsJob.id,
-          remoteAccountId: 'settings',
-          applied: true,
-          reason: 'newer',
-          error: null,
-        };
-        outcomes.push(outcome);
-        state.settled.push(outcome);
-        remaining.delete(settingsJob.id);
       }
     }
 

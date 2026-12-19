@@ -13,7 +13,6 @@ import { ChevronRightIcon } from './Icons';
 
 interface ExpirySummaryRowProps {
   item: NextExpiryItem;
-  hideBalances: boolean;
   palette: ThemePalette;
   monthYearSubtitle?: string;
   showChevron?: boolean;
@@ -25,7 +24,6 @@ interface ExpirySummaryRowProps {
  */
 export function ExpirySummaryRow({
   item,
-  hideBalances,
   palette,
   monthYearSubtitle = 'Month & year',
   showChevron = false,
@@ -59,7 +57,7 @@ export function ExpirySummaryRow({
 
       <View style={styles.dueInfo}>
         <Text style={[styles.dueAmount, { color: palette.ink }]}>
-          {formatBalance(item.amount, hideBalances)} {item.unit}
+          {formatBalance(item.amount)} {item.unit}
         </Text>
         <Text style={[styles.dueProgram, { color: palette.dim }]} numberOfLines={1}>
           {item.programName}

@@ -63,7 +63,7 @@ interface AddAccountScreenProps {
 
 export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
   const insets = useSafeAreaInsets();
-  const { palette, personalAccounts, authUser, sessionKind, settings, setModal, setActiveTab } = useWallet();
+  const { palette, personalAccounts, authUser, sessionKind, setModal, setActiveTab } = useWallet();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterOption>('all');
   const [showFilters, setShowFilters] = useState(false);
@@ -377,7 +377,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
 
             {target.status === 'single' && (
               <Text style={[styles.existingHint, { color: palette.accent }]}>
-                Saved account: {formatBalance(target.account.balance, settings.hideBalances)}{' '}
+                Saved account: {formatBalance(target.account.balance)}{' '}
                 {target.account.unit}. Updating keeps this entry without duplicating it.
               </Text>
             )}
@@ -504,7 +504,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
                         {acc.programName}
                       </Text>
                       <Text style={[styles.accountPickSub, { color: palette.dim }]}>
-                        {formatBalance(acc.balance, settings.hideBalances)} {acc.unit} ·{' '}
+                        {formatBalance(acc.balance)} {acc.unit} ·{' '}
                         {acc.statusText}
                       </Text>
                     </View>
@@ -717,7 +717,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
                   {syncedAccount ? (
                     <View style={styles.balanceCol}>
                       <Text style={[styles.balanceValue, { color: palette.ink }]}>
-                        {formatBalance(syncedAccount.balance, settings.hideBalances)}
+                        {formatBalance(syncedAccount.balance)}
                       </Text>
                       <Text style={[styles.balanceUnit, { color: palette.dim }]}>
                         {syncedAccount.unit}

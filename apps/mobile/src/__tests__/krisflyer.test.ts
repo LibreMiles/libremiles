@@ -950,16 +950,21 @@ test('applyKrisFlyerSync creates, updates, caps history, persists membershipId, 
     historyState = step.state;
     latest = step.account;
   }
-  assert.deepEqual(latest.history, [300, 400, 500, 600, 700, 800]);
+  assert.deepEqual(latest.history, [10000, 10500, 10600, 11000, 100, 200, 300, 400, 500, 600, 700, 800]);
   assert.equal(latest.membershipId, memberId);
   assert.deepEqual(
     latest.historyEntries?.map((entry) => entry.balance),
-    [300, 400, 500, 600, 700, 800]
+    [10000, 10500, 10600, 11000, 100, 200, 300, 400, 500, 600, 700, 800]
   );
   const duplicate = applyKrisFlyerSync(historyState, krisflyerKey, { balance: 800 }, latest.id, '2026-12-14T00:00:00.000Z');
   assert.ok(duplicate);
-  assert.deepEqual(duplicate.account.history, latest.history);
-  assert.equal(duplicate.account.historyEntries?.length, latest.historyEntries?.length);
+  assert.deepEqual(duplicate.account.history, [10000, 10500, 10600, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800]);
+  assert.deepEqual(
+    duplicate.account.historyEntries?.map((entry) => entry.balance),
+    [10000, 10500, 10600, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800]
+  );
+  assert.equal(duplicate.account.historyEntries?.at(-1)?.date, '2026-12-14');
+  assert.equal(duplicate.account.historyEntries?.at(-1)?.syncedAt, '2026-12-14T00:00:00.000Z');
   assert.equal(duplicate.account.membershipId, memberId);
 
   assert.equal(applyKrisFlyerSync(duplicate.state, otherKey, { balance: 100, memberId: otherMemberId }), null);

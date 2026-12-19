@@ -7,7 +7,6 @@ import {
   enqueueCloudAccountDelete,
   enqueueCloudAccountUpsert,
   enqueueCloudBalanceObservation,
-  enqueueCloudSettingsUpdate,
   enqueueMissingLocalAccounts,
   getCloudWalletStatus,
   reapplyCloudConflict,
@@ -15,7 +14,7 @@ import {
   runCloudWallet,
   WALLET_CLOUD_NOTICE,
 } from '../data/cloudWallet';
-import { AppSettings, RewardAccount } from '../types/wallet';
+import { RewardAccount } from '../types/wallet';
 import { KeyValueStore } from '../data/walletStore';
 
 const OWNER_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -425,14 +424,10 @@ test('concurrent enqueues are serialized and never drop jobs', async () => {
       observedAt: T2,
       enqueuedAt: T2,
     }, randomA),
-    enqueueCloudSettingsUpdate(store, OWNER_A, {
-      settings: { theme: 'dark', hideBalances: true, expiryReminders: true, syncIssues: true, monthlySummary: false },
-      enqueuedAt: T3,
-    }, randomA),
   ]);
   assert.equal(results.every((r) => r.ok), true);
   const status = await getCloudWalletStatus(store, OWNER_A);
-  assert.equal(status.ok && status.status.pendingCount, 3);
+  assert.equal(status.ok && status.status.pendingCount, 2);
 });
 
 test('session fencing stops in-flight run without settling queued work', async () => {
@@ -550,40 +545,10 @@ test('manual upsert conflict keeps cloud value, strips private fields, and suppo
   assert.equal(dismissed.ok, true);
 });
 
-test('settings sync uses replay token, handles conflicts, and account delete tombstones safely', async () => {
+test('account delete tombstones safely', async () => {
   const store = memoryStore();
   await acceptCloudWalletNotice(store, OWNER_A, T1);
   const randomA = ids('aaaaaaaa-1111-4111-8111-');
-  const nextSettings: AppSettings = {
-    theme: 'dark',
-    hideBalances: true,
-    expiryReminders: false,
-    syncIssues: true,
-    monthlySummary: true,
-  };
-  const queued = await enqueueCloudSettingsUpdate(store, OWNER_A, {
-    settings: nextSettings,
-    enqueuedAt: T2,
-    expectedRevision: 0,
-  }, randomA);
-  assert.equal(queued.ok, true);
-  if (!queued.ok) return;
-
-  let seenReplayToken: unknown = null;
-  const ranSettings = await runCloudWallet(store, {
-    async restore() {
-      return { data: { owner_id: OWNER_A, settings: null, accounts: [] }, error: null };
-    },
-    async writeAccount() {
-      return { data: {}, error: null };
-    },
-    async writeSettings(args) {
-      seenReplayToken = args.p_replay_token;
-      return { data: { settings: { revision: 1 } }, error: null };
-    },
-  }, OWNER_A, NOW);
-  assert.equal(ranSettings.ok, true);
-  assert.equal(seenReplayToken, queued.job.replayToken);
 
   // Account delete against a remote account that is never uploaded settles cleanly.
   const delNever = await enqueueCloudAccountDelete(store, OWNER_A, {
@@ -604,6 +569,135 @@ test('settings sync uses replay token, handles conflicts, and account delete tom
   }, OWNER_A, NOW);
   assert.equal(ranDel.ok, true);
   assert.equal(ranDel.outcomes[0]?.reason, 'missing');
+});
+
+test('restore binds cloud copies so a later import does not upload duplicate partner accounts', async () => {
+  const store = memoryStore();
+  await acceptCloudWalletNotice(store, OWNER_A, T1);
+  const remoteId = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+  const transport: CloudWalletTransport = {
+    async restore() {
+      return {
+        data: {
+          owner_id: OWNER_A,
+          accounts: [
+            restoredAccount(remoteId, 10783, T2, {
+              account_name: 'IndiGo BluChip',
+              provider: 'indigo',
+              unit: 'BluChips',
+              tier: 'Blu 3',
+            }),
+          ],
+        },
+        error: null,
+      };
+    },
+    async writeAccount() {
+      return { data: {}, error: null };
+    },
+  };
+
+  const restored = await runCloudWallet(store, transport, OWNER_A, NOW);
+  assert.equal(restored.ok, true);
+  assert.equal(restored.remoteIds[`cloud-${remoteId}`], remoteId);
+
+  const imported = await enqueueMissingLocalAccounts(
+    store,
+    OWNER_A,
+    [
+      {
+        id: `cloud-${remoteId}`,
+        programName: 'IndiGo BluChip',
+        providerId: 'indigo',
+        category: 'airline',
+        balance: 10783,
+        unit: 'BluChips',
+        expiryDate: null,
+        expiryConfirmed: false,
+        source: 'synced',
+        syncStatus: 'stale',
+        statusText: 'Cloud copy · Reconnect to refresh',
+        updatedAt: T2,
+      },
+    ],
+    T3,
+    ids('bbbbbbbb-1111-4111-8111-')
+  );
+  assert.equal(imported.ok && imported.enqueuedCount, 0);
+});
+
+test('restore rebinds a cloud copy even when an older local id already points at that remote account', async () => {
+  const store = memoryStore();
+  await acceptCloudWalletNotice(store, OWNER_A, T1);
+  const remoteId = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+  const staleLocalId = 'cloud-bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb';
+  await store.setItem(
+    `libremiles.wallet.cloud.v1:${encodeURIComponent(OWNER_A)}`,
+    JSON.stringify({
+      noticeAcceptedAt: T1,
+      restoredAt: T1,
+      restoreError: null,
+      lastSyncedAt: T1,
+      lastErrorCode: null,
+      remoteIds: { [staleLocalId]: remoteId },
+      settings: null,
+      accounts: {},
+      expiries: [],
+      balanceHistory: [],
+      jobs: [],
+      conflicts: [],
+      settled: [],
+    })
+  );
+  const transport: CloudWalletTransport = {
+    async restore() {
+      return {
+        data: {
+          owner_id: OWNER_A,
+          accounts: [
+            restoredAccount(remoteId, 10783, T2, {
+              account_name: 'IndiGo BluChip',
+              provider: 'indigo',
+              unit: 'BluChips',
+              tier: 'Blu 3',
+            }),
+          ],
+        },
+        error: null,
+      };
+    },
+    async writeAccount() {
+      return { data: {}, error: null };
+    },
+  };
+
+  const restored = await runCloudWallet(store, transport, OWNER_A, NOW);
+  assert.equal(restored.ok, true);
+  assert.equal(restored.remoteIds[`cloud-${remoteId}`], remoteId);
+
+  const imported = await enqueueMissingLocalAccounts(
+    store,
+    OWNER_A,
+    [
+      {
+        id: `cloud-${remoteId}`,
+        programName: 'IndiGo BluChip',
+        providerId: 'indigo',
+        category: 'airline',
+        balance: 10783,
+        unit: 'BluChips',
+        expiryDate: null,
+        expiryConfirmed: false,
+        source: 'synced',
+        syncStatus: 'stale',
+        statusText: 'Cloud copy · Reconnect to refresh',
+        updatedAt: T2,
+      },
+    ],
+    T3,
+    ids('cccccccc-1111-4111-8111-')
+  );
+  assert.equal(imported.ok && imported.enqueuedCount, 0);
 });
 
 test('first restore imports only missing non-demo local accounts and skips tombstoned ones', async () => {

@@ -87,6 +87,19 @@ test('an older upload after a newer one is an idempotent balance no-op', () => {
   assert.deepEqual(older.account.history, newer.account.history);
 });
 
+test('a newer observation with the same balance still appends a history entry', () => {
+  const sameBalance = resolvePartnerBalanceObservation(row(), { balance: 100, observedAt: T2 }, NOW);
+  assert.equal(sameBalance.ok, true);
+  if (!sameBalance.ok) return;
+  assert.equal(sameBalance.applied, true);
+  assert.equal(sameBalance.account.balance, 100);
+  assert.equal(sameBalance.account.lastAirlineSyncAt, T2);
+  assert.deepEqual(sameBalance.account.history, [
+    { balance: 100, date: '2026-12-17' },
+    { balance: 100, date: '2026-12-18' },
+  ]);
+});
+
 test('an equal observation timestamp does not change balance', () => {
   const equal = resolvePartnerBalanceObservation(row(), { balance: 999, observedAt: T1 }, NOW);
   assert.equal(equal.ok, true);
@@ -197,8 +210,8 @@ test('observation RPC args carry the successful observation time and no private 
   assert.equal('note' in created.p_expiries[0]!, false);
   assert.equal(created.p_expiries[0]!.expires_on, '2026-12-31');
   assert.deepEqual(created.p_balance_history, [
-    { balance: 18000, balance_date: '2026-06-17' },
-    { balance: 31500, balance_date: '2026-12-18' },
+    { balance: 18000, balance_date: '2026-06-17', observed_at: null },
+    { balance: 31500, balance_date: '2026-12-18', observed_at: null },
   ]);
 });
 
@@ -299,18 +312,6 @@ test('reconcileCloudWalletIntoLocal drops tombstoned accounts, keeps savedFeedId
   const parsed = parseCloudSnapshot(
     {
       owner_id: ownerId,
-      settings: {
-        owner_id: ownerId,
-        theme: 'dark',
-        hide_balances: true,
-        expiry_reminders: true,
-        sync_issues: false,
-        monthly_summary: false,
-        revision: 3,
-        tombstone_at: null,
-        replay_token: '44444444-4444-4444-8444-444444444444',
-        updated_at: T2,
-      },
       accounts: [
         { id: rActive, owner_id: ownerId, account_name: 'Cloud Active', provider: 'hdfc', category: 'card', unit: 'Points', balance: 500, source: 'manual', balance_origin: 'manual', revision: 1, tombstone_at: null },
         { id: rDeleted, owner_id: ownerId, account_name: 'Deleted', provider: 'axis', category: 'card', unit: 'Points', balance: 99, source: 'manual', balance_origin: 'manual', revision: 2, tombstone_at: T2 },
@@ -344,7 +345,7 @@ test('reconcileCloudWalletIntoLocal drops tombstoned accounts, keeps savedFeedId
       { ...baseAcc, id: 'l-deleted', programName: 'Should Disappear', providerId: 'axis', balance: 99 },
       { ...baseAcc, id: 'l-pending', programName: 'Pending Local Edit', providerId: 'amex', balance: 250 },
     ],
-    settings: { theme: 'light', hideBalances: false, expiryReminders: true, syncIssues: true, monthlySummary: false },
+    settings: { theme: 'light', expiryReminders: true, syncIssues: true, monthlySummary: false },
     savedFeedIds: ['feed-item-1'],
   };
 
@@ -352,12 +353,10 @@ test('reconcileCloudWalletIntoLocal drops tombstoned accounts, keeps savedFeedId
     localState,
     parsed.snapshot,
     { 'l-deleted': rDeleted, 'l-pending': rPending },
-    new Set(['l-pending']),
-    false
+    new Set(['l-pending'])
   );
   assert.deepEqual(reconciled.savedFeedIds, ['feed-item-1']);
-  assert.equal(reconciled.settings.theme, 'dark');
-  assert.equal(reconciled.settings.hideBalances, true);
+  assert.equal(reconciled.settings.theme, 'light');
   assert.equal(reconciled.personalAccounts.some((a) => a.id === 'l-deleted'), false);
   const pending = reconciled.personalAccounts.find((a) => a.id === 'l-pending');
   assert.equal(pending?.programName, 'Pending Local Edit');
@@ -372,4 +371,94 @@ test('reconcileCloudWalletIntoLocal drops tombstoned accounts, keeps savedFeedId
   );
   assert.equal('membershipId' in writeArgs.p_account, false);
   assert.equal('syncMemberKey' in writeArgs.p_account, false);
+});
+
+test('reconcileCloudWalletIntoLocal keeps only the latest synced partner account and merges history', () => {
+  const ownerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const olderRemote = '11111111-1111-4111-8111-111111111111';
+  const newerRemote = '22222222-2222-4222-8222-222222222222';
+  const parsed = parseCloudSnapshot(
+    {
+      owner_id: ownerId,
+      accounts: [
+        {
+          id: olderRemote,
+          owner_id: ownerId,
+          account_name: 'IndiGo BluChip',
+          provider: 'indigo',
+          category: 'airline',
+          unit: 'BluChips',
+          balance: 10783,
+          tier: 'Blu 3',
+          source: 'synced',
+          balance_origin: 'partner',
+          last_airline_sync_at: T1,
+          revision: 1,
+          tombstone_at: null,
+          updated_at: T1,
+        },
+        {
+          id: newerRemote,
+          owner_id: ownerId,
+          account_name: 'IndiGo BluChip',
+          provider: 'indigo',
+          category: 'airline',
+          unit: 'BluChips',
+          balance: 10800,
+          tier: 'Blu 3',
+          source: 'synced',
+          balance_origin: 'partner',
+          last_airline_sync_at: T3,
+          revision: 1,
+          tombstone_at: null,
+          updated_at: T3,
+        },
+      ],
+      expiries: [],
+      balance_history: [
+        {
+          id: '55555555-5555-4555-8555-555555555555',
+          owner_id: ownerId,
+          account_id: olderRemote,
+          balance: 10783,
+          balance_date: '2026-12-17',
+          ordinal: 0,
+          revision: 1,
+          tombstone_at: null,
+        },
+        {
+          id: '66666666-6666-4666-8666-666666666666',
+          owner_id: ownerId,
+          account_id: newerRemote,
+          balance: 10800,
+          balance_date: '2026-12-19',
+          ordinal: 0,
+          revision: 1,
+          tombstone_at: null,
+        },
+      ],
+    },
+    ownerId
+  );
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+
+  const localState: PersistedWalletState = {
+    version: 2,
+    ownerUserId: ownerId,
+    hasCompletedOnboarding: true,
+    personalAccounts: [],
+    settings: { theme: 'light', expiryReminders: true, syncIssues: true, monthlySummary: false },
+    savedFeedIds: [],
+  };
+
+  const reconciled = reconcileCloudWalletIntoLocal(localState, parsed.snapshot, {}, new Set());
+  const indigoAccounts = reconciled.personalAccounts.filter((account) => account.providerId === 'indigo');
+  assert.equal(indigoAccounts.length, 1);
+  assert.equal(indigoAccounts[0]?.balance, 10800);
+  assert.equal(indigoAccounts[0]?.id, `cloud-${newerRemote}`);
+  assert.deepEqual(indigoAccounts[0]?.historyEntries, [
+    { balance: 10783, date: '2026-12-17' },
+    { balance: 10800, date: '2026-12-19' },
+  ]);
 });

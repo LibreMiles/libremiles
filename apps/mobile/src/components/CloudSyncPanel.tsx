@@ -85,7 +85,7 @@ export function CloudSyncPanel() {
             hitSlop={10}
             style={({ pressed }) => [styles.infoBtn, pressed && { opacity: 0.6 }]}
           >
-            <InfoIcon color={palette.dim} size={17} />
+            <InfoIcon color={palette.dim} size={15} />
           </Pressable>
         </View>
         <View style={[styles.statusBadge, { backgroundColor: statusMeta.bg }]}>
@@ -95,16 +95,16 @@ export function CloudSyncPanel() {
         </View>
       </View>
 
-      <View style={styles.itemRow}>
+      <View style={styles.statusRow}>
         <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
           {cloudSync.syncing ? (
             <ActivityIndicator size="small" color={palette.accent} />
           ) : (
-            <RefreshIcon color={palette.accent} size={18} />
+            <RefreshIcon color={palette.accent} size={15} />
           )}
         </View>
         <View style={styles.itemCenter}>
-          <Text style={[styles.itemTitle, { color: palette.ink }]}>
+          <Text style={[styles.itemTitle, { color: palette.ink }]} numberOfLines={1}>
             {cloudSync.syncing
               ? 'Syncing to cloud…'
               : cloudSync.lastError
@@ -112,13 +112,38 @@ export function CloudSyncPanel() {
                 : lastSyncedLabel}
           </Text>
           {cloudSync.pendingCount > 0 ? (
-            <Text style={[styles.itemSub, { color: palette.dim }]}>
+            <Text style={[styles.itemSub, { color: palette.dim }]} numberOfLines={1}>
               {cloudSync.pendingCount} change{cloudSync.pendingCount === 1 ? '' : 's'} waiting to upload
             </Text>
           ) : cloudSync.lastError && cloudSync.lastSyncedAt ? (
-            <Text style={[styles.itemSub, { color: palette.dim }]}>{lastSyncedLabel}</Text>
+            <Text style={[styles.itemSub, { color: palette.dim }]} numberOfLines={1}>
+              {lastSyncedLabel}
+            </Text>
           ) : null}
         </View>
+        <Pressable
+          onPress={() => {
+            void cloudSync.syncNow();
+          }}
+          disabled={cloudSync.syncing}
+          accessibilityRole="button"
+          style={[
+            styles.syncButton,
+            {
+              backgroundColor: palette.tint,
+              borderColor: palette.accent,
+              opacity: cloudSync.syncing ? 0.6 : 1,
+            },
+          ]}
+        >
+          <Text style={[styles.syncButtonText, { color: palette.accent }]}>
+            {cloudSync.syncing
+              ? 'Syncing…'
+              : cloudSync.lastError
+                ? 'Retry'
+                : 'Sync now'}
+          </Text>
+        </Pressable>
       </View>
 
       {cloudSync.lastError ? (
@@ -145,32 +170,6 @@ export function CloudSyncPanel() {
           ) : null}
         </View>
       ) : null}
-
-      <View style={[styles.actionsRow, { borderTopColor: palette.rule }]}>
-        <Pressable
-          onPress={() => {
-            void cloudSync.syncNow();
-          }}
-          disabled={cloudSync.syncing}
-          accessibilityRole="button"
-          style={[
-            styles.actionButton,
-            {
-              backgroundColor: palette.tint,
-              borderColor: palette.accent,
-              opacity: cloudSync.syncing ? 0.6 : 1,
-            },
-          ]}
-        >
-          <Text style={[styles.actionButtonText, { color: palette.accent }]}>
-            {cloudSync.syncing
-              ? 'Syncing…'
-              : cloudSync.lastError
-                ? 'Retry sync'
-                : 'Sync now'}
-          </Text>
-        </Pressable>
-      </View>
 
       {cloudSync.conflicts.map((conflict) => (
         <View
@@ -219,7 +218,8 @@ const styles = StyleSheet.create({
   panel: {
     borderRadius: 21,
     borderWidth: 1,
-    padding: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     shadowColor: '#0A1C2E',
     shadowOpacity: 0.05,
     shadowRadius: 14,
@@ -235,10 +235,10 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   infoBtn: {
-    padding: 2,
+    padding: 1,
   },
   panelTitle: {
     fontSize: 17,
@@ -247,26 +247,24 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   statusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: 999,
   },
   statusBadgeText: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontFamily: FONT_FAMILY.semiBold,
     fontWeight: '600',
   },
-  itemRow: {
-    minHeight: 52,
-    paddingVertical: 6,
+  statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
+    gap: 8,
   },
   symbolTile: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
+    width: 28,
+    height: 28,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -275,65 +273,72 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   itemTitle: {
-    fontSize: 14.5,
+    fontSize: 13,
     fontFamily: FONT_FAMILY.semiBold,
     fontWeight: '600',
   },
   itemSub: {
-    fontSize: 12.5,
-    lineHeight: 17,
-    marginTop: 2,
+    fontSize: 11.5,
+    lineHeight: 15,
+    marginTop: 1,
   },
   errorBox: {
     marginTop: 8,
-    padding: 10,
-    borderRadius: 12,
+    padding: 8,
+    borderRadius: 10,
     borderWidth: 1,
-    gap: 4,
+    gap: 3,
   },
   errorTitle: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontFamily: FONT_FAMILY.bold,
     fontWeight: '700',
   },
   errorText: {
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  errorHint: {
     fontSize: 11.5,
     lineHeight: 16,
-    marginTop: 2,
   },
-  actionsRow: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingTop: 12,
-    marginTop: 10,
-    borderTopWidth: 1,
+  errorHint: {
+    fontSize: 11,
+    lineHeight: 15,
+    marginTop: 1,
+  },
+  syncButton: {
+    height: 30,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  syncButtonText: {
+    fontSize: 12,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
   },
   actionButton: {
     flex: 1,
-    height: 38,
-    borderRadius: 12,
+    height: 32,
+    borderRadius: 10,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   actionButtonText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontFamily: FONT_FAMILY.semiBold,
     fontWeight: '600',
   },
   conflictCard: {
-    paddingTop: 12,
-    marginTop: 12,
+    paddingTop: 8,
+    marginTop: 8,
     borderTopWidth: 1,
-    gap: 8,
+    gap: 6,
   },
   conflictActions: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 4,
+    marginTop: 2,
   },
 });

@@ -453,7 +453,7 @@ test('Air India tier extraction reads explicit tier on Account Summary and Tier 
   });
 });
 
-test('Air India sync preserves pointsExpiry and tier on incomplete refresh and formats privacy-masked values', () => {
+test('Air India sync preserves pointsExpiry and tier on incomplete refresh and formats balances', () => {
   const original = createDefaultUserWalletState('test-owner');
   const key = 'c'.repeat(64);
   const first = applyAirIndiaSync(
@@ -472,9 +472,9 @@ test('Air India sync preserves pointsExpiry and tier on incomplete refresh and f
   assert.equal(first.account.expiryDate, null);
   assert.equal(first.account.expiryConfirmed, false);
   assert.deepEqual(first.account.pointsExpiry, { amount: 4500, month: 11, year: 2028 });
-  assert.deepEqual(first.account.historyEntries, [{ balance: 42850, date: '2026-12-17' }]);
+  assert.deepEqual(first.account.historyEntries, [{ balance: 42850, date: '2026-12-17', syncedAt: '2026-12-17T10:00:00Z' }]);
   assert.equal(formatMonthYearExpiry(11, 2028), 'In Nov 2028');
-  assert.equal(formatBalance(4500, true), '•••••');
+  assert.equal(formatBalance(4500), '4,500');
 
   // Incomplete refresh (only new balance) preserves prior tier and pointsExpiry
   const refresh = applyAirIndiaSync(
@@ -490,8 +490,23 @@ test('Air India sync preserves pointsExpiry and tier on incomplete refresh and f
   assert.deepEqual(refresh.account.pointsExpiry, { amount: 4500, month: 11, year: 2028 });
   assert.deepEqual(refresh.account.history, [42850, 43100]);
   assert.deepEqual(refresh.account.historyEntries, [
-    { balance: 42850, date: '2026-12-17' },
-    { balance: 43100, date: '2026-12-18' },
+    { balance: 42850, date: '2026-12-17', syncedAt: '2026-12-17T10:00:00Z' },
+    { balance: 43100, date: '2026-12-18', syncedAt: '2026-12-18T10:00:00Z' },
+  ]);
+
+  const sameBalanceRefresh = applyAirIndiaSync(
+    refresh.state,
+    key,
+    { balance: 43100 },
+    first.account.id,
+    '2026-12-19T10:00:00Z'
+  );
+  assert.ok(sameBalanceRefresh);
+  assert.deepEqual(sameBalanceRefresh.account.history, [42850, 43100, 43100]);
+  assert.deepEqual(sameBalanceRefresh.account.historyEntries, [
+    { balance: 42850, date: '2026-12-17', syncedAt: '2026-12-17T10:00:00Z' },
+    { balance: 43100, date: '2026-12-18', syncedAt: '2026-12-18T10:00:00Z' },
+    { balance: 43100, date: '2026-12-19', syncedAt: '2026-12-19T10:00:00Z' },
   ]);
 
   // Different member key is rejected without mutating saved fields
@@ -510,8 +525,8 @@ test('Air India sync preserves pointsExpiry and tier on incomplete refresh and f
   const validPersisted = sanitizeUserWalletState(JSON.parse(JSON.stringify(refresh.state)), 'test-owner').state;
   assert.deepEqual(validPersisted.personalAccounts[0]?.pointsExpiry, { amount: 4500, month: 11, year: 2028 });
   assert.deepEqual(validPersisted.personalAccounts[0]?.historyEntries, [
-    { balance: 42850, date: '2026-12-17' },
-    { balance: 43100, date: '2026-12-18' },
+    { balance: 42850, date: '2026-12-17', syncedAt: '2026-12-17T10:00:00Z' },
+    { balance: 43100, date: '2026-12-18', syncedAt: '2026-12-18T10:00:00Z' },
   ]);
 });
 import {
@@ -1088,7 +1103,7 @@ test('getNextUpcomingExpiry handles synced Air India month/year alongside exact-
   assert.equal(nextMonthYear?.date, undefined);
   assert.equal(nextMonthYear?.daysLeft, null);
   assert.deepEqual(getMonthYearChip(11, 2028), { monthUpper: 'NOV', yearText: '2028' });
-  assert.equal(formatBalance(nextMonthYear!.amount, true), '•••••');
+  assert.equal(formatBalance(nextMonthYear!.amount), '4,500');
 
   // Current month is included; past months are skipped
   const currentMonth = applyAirIndiaSync(createDefaultUserWalletState('test-owner'), key, {
@@ -1252,6 +1267,8 @@ test('relative sync time formats valid timestamps, preserves timestamp across en
   assert.ok(enriched);
   assert.equal(enriched.account.lastSyncedAt, baseIso);
   assert.equal(enriched.account.updatedAt, baseIso);
+  assert.deepEqual(enriched.account.history, [42850]);
+  assert.deepEqual(enriched.account.historyEntries, [{ balance: 42850, date: '2026-12-18', syncedAt: '2026-12-18T14:00:00.000Z' }]);
   assert.equal(
     formatWalletAccountStatus(enriched.account, baseMs + 3_600_000),
     'Last synced 1 hour ago'
@@ -1414,7 +1431,7 @@ test('demo fixtures stay read-only and user sanitization strips demo accounts an
   assert.equal(sanitized.state.ownerUserId, 'user-1');
   assert.equal(sanitized.state.personalAccounts.length, 0);
   assert.equal(sanitized.state.settings.theme, 'dark');
-  assert.equal(sanitized.state.settings.hideBalances, true);
+  assert.equal('hideBalances' in sanitized.state.settings, false);
 
   const mismatched = sanitizeUserWalletState(
     {
@@ -1433,7 +1450,6 @@ test('partner INR valuations cover catalog providers and summarize mixed units a
   }
   assert.equal(getPartnerInrRate('custom'), null);
   assert.equal(formatInrValue(28519), '₹28,519');
-  assert.equal(formatInrValue(28519, true), '•••••');
   assert.equal(formatSignedInrDelta(1200), '+₹1,200');
   assert.equal(formatSignedInrDelta(-500), '-₹500');
   assert.equal(formatSignedInrDelta(0), '₹0');

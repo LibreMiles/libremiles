@@ -485,4 +485,32 @@ test('applyIndiGoSync and walletStore preserve legacy Air India, manual accounts
   const reloaded = await loadUserWalletStateWithStore(ownerId, store);
   assert.equal(reloaded.state.personalAccounts.some((a) => a.providerId === 'indigo'), false);
   assert.equal(reloaded.state.personalAccounts.some((a) => a.providerId === 'air-india'), true);
+
+  const cloudCopyState = {
+    ...partialSync.state,
+    personalAccounts: [
+      {
+        id: 'cloud-aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
+        programName: 'IndiGo BluChip',
+        providerId: 'indigo' as const,
+        category: 'airline' as const,
+        balance: 10783,
+        unit: 'BluChips',
+        expiryDate: null,
+        expiryConfirmed: false,
+        source: 'synced' as const,
+        syncStatus: 'stale' as const,
+        statusText: 'Cloud copy · Reconnect to refresh',
+        updatedAt: '2026-12-19T10:40:34.846Z',
+        membershipTier: 'Blu 3',
+      },
+    ],
+  };
+  const savedCloudCopy = await saveUserWalletStateWithStore(ownerId, cloudCopyState, store);
+  assert.equal(savedCloudCopy.ok, true);
+  const loadedCloudCopy = await loadUserWalletStateWithStore(ownerId, store);
+  assert.equal(loadedCloudCopy.ok, true);
+  assert.equal(loadedCloudCopy.state.personalAccounts.length, 1);
+  assert.equal(loadedCloudCopy.state.personalAccounts[0]?.id, 'cloud-aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa');
+  assert.equal(loadedCloudCopy.state.personalAccounts[0]?.balance, 10783);
 });

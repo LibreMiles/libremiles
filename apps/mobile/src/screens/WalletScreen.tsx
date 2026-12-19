@@ -52,7 +52,6 @@ export function WalletScreen() {
     authUser,
     accounts,
     referenceToday,
-    settings,
     setModal,
     setActiveTab,
     exitGuestToSignIn,
@@ -306,7 +305,6 @@ export function WalletScreen() {
           isGuestMode={isGuestMode}
           totalAccounts={accounts.length}
           summary={portfolioSummary}
-          hideBalances={settings.hideBalances}
           onInfoPress={() => setShowEstimateNote((v) => !v)}
         />
       </Animated.View>
@@ -385,7 +383,7 @@ export function WalletScreen() {
               </Pressable>
               <Text style={[styles.bigBalance, { color: palette.ink }]}>
                 {portfolioSummary.valuedAccountCount > 0
-                  ? formatInrValue(portfolioSummary.totalInr, settings.hideBalances)
+                  ? formatInrValue(portfolioSummary.totalInr)
                   : '—'}
               </Text>
             </View>
@@ -498,7 +496,6 @@ export function WalletScreen() {
           {nextExpiry ? (
             <ExpirySummaryRow
               item={nextExpiry}
-              hideBalances={settings.hideBalances}
               palette={palette}
               monthYearSubtitle="View expiries ›"
               style={styles.nextExpiryRow}
@@ -608,7 +605,6 @@ export function WalletScreen() {
               <AccountRow
                 key={account.id}
                 account={account}
-                hideBalances={settings.hideBalances}
                 nowMs={nowMs}
                 onPress={() => setModal({ type: 'details', accountId: account.id })}
               />
@@ -623,12 +619,10 @@ export function WalletScreen() {
 
 function AccountRow({
   account,
-  hideBalances,
   nowMs,
   onPress,
 }: {
   account: RewardAccount;
-  hideBalances: boolean;
   nowMs: number;
   onPress: () => void;
 }) {
@@ -639,7 +633,7 @@ function AccountRow({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${account.programName}${account.membershipTier ? `, ${account.membershipTier}` : ''}, ${statusLabel}, ${formatBalance(account.balance, hideBalances)} ${account.unit}`}
+      accessibilityLabel={`${account.programName}${account.membershipTier ? `, ${account.membershipTier}` : ''}, ${statusLabel}, ${formatBalance(account.balance)} ${account.unit}`}
       style={({ pressed }) => [
         styles.accountRow,
         { borderTopColor: palette.rule },
@@ -677,7 +671,7 @@ function AccountRow({
 
       <View style={styles.balanceCol}>
         <Text style={[styles.balanceValue, { color: palette.ink }]}>
-          {formatBalance(account.balance, hideBalances)}
+          {formatBalance(account.balance)}
         </Text>
         <Text style={[styles.balanceUnit, { color: palette.dim }]}>{account.unit}</Text>
       </View>

@@ -79,6 +79,16 @@ export function formatDisplayDate(isoDate: string): string {
   return `${parts.day} ${MONTH_SHORT[parts.month - 1]} ${parts.year}`;
 }
 
+export function formatHistoryTimestamp(raw: string): string {
+  const parsed = parseSyncTimestamp(raw);
+  if (!parsed) return raw;
+  if (parsed.kind === 'date-only') return formatDisplayDate(parsed.isoDate);
+  const local = new Date(parsed.epochMs);
+  const hours = String(local.getHours()).padStart(2, '0');
+  const minutes = String(local.getMinutes()).padStart(2, '0');
+  return `${formatDisplayDate(parsed.isoDate)}, ${hours}:${minutes}`;
+}
+
 export function formatDayMonth(isoDate: string): string {
   const parts = parseCalendarDate(isoDate);
   if (!parts) return isoDate;

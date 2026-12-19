@@ -9,12 +9,27 @@ import {
   sanitizePointsExpiry,
 } from './dates';
 
+export const MAX_BALANCE_HISTORY_ENTRIES = 64;
+
+export function historyEntryTimestamp(entry: Pick<BalanceHistoryEntry, 'date' | 'syncedAt'>): string {
+  return entry.syncedAt ?? entry.date;
+}
+
+export function sortHistoryEntries(entries: BalanceHistoryEntry[]): BalanceHistoryEntry[] {
+  return [...entries].sort((a, b) => {
+    const left = historyEntryTimestamp(a);
+    const right = historyEntryTimestamp(b);
+    if (left !== right) return left < right ? -1 : 1;
+    return a.balance - b.balance;
+  });
+}
+
 export function sanitizeHistoryEntries(raw: unknown): BalanceHistoryEntry[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const cleaned: BalanceHistoryEntry[] = [];
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
-    const candidate = item as { balance?: unknown; date?: unknown };
+    const candidate = item as { balance?: unknown; date?: unknown; syncedAt?: unknown };
     if (
       typeof candidate.balance !== 'number' ||
       !Number.isSafeInteger(candidate.balance) ||
@@ -26,32 +41,41 @@ export function sanitizeHistoryEntries(raw: unknown): BalanceHistoryEntry[] | un
     }
     const parsedDate = parseCalendarDate(candidate.date);
     if (!parsedDate) continue;
-    cleaned.push({
+    const entry: BalanceHistoryEntry = {
       balance: candidate.balance,
       date: formatIsoCalendarDate(parsedDate),
-    });
+    };
+    if (typeof candidate.syncedAt === 'string' && parseSyncTimestamp(candidate.syncedAt)?.kind === 'timestamp') {
+      entry.syncedAt = candidate.syncedAt.trim();
+    }
+    cleaned.push(entry);
   }
-  return cleaned.length > 0 ? cleaned.slice(-6) : undefined;
+  return cleaned.length > 0 ? sortHistoryEntries(cleaned).slice(-MAX_BALANCE_HISTORY_ENTRIES) : undefined;
 }
 
 export function appendBalanceHistoryEntry(
   prevEntries: BalanceHistoryEntry[] | undefined,
   balance: number,
-  timestampOrDate: unknown
+  timestampOrDate: unknown,
+  options?: { alwaysAppend?: boolean }
 ): BalanceHistoryEntry[] {
-  const date = parseSyncTimestamp(timestampOrDate)?.isoDate ?? getTodayCalendarDate();
+  const parsed = parseSyncTimestamp(timestampOrDate);
+  const date = parsed?.isoDate ?? getTodayCalendarDate();
+  const entry: BalanceHistoryEntry =
+    parsed?.kind === 'timestamp' && typeof timestampOrDate === 'string'
+      ? { balance, date, syncedAt: timestampOrDate.trim() }
+      : { balance, date };
   if (!prevEntries || prevEntries.length === 0) {
-    return [{ balance, date }];
+    return [entry];
   }
   const last = prevEntries[prevEntries.length - 1]!;
-  if (last.balance === balance) {
+  if (!options?.alwaysAppend && last.balance === balance) {
     return prevEntries;
   }
-  return [...prevEntries.slice(-5), { balance, date }];
+  return [...prevEntries.slice(-(MAX_BALANCE_HISTORY_ENTRIES - 1)), entry];
 }
 
-export function formatBalance(amount: number, hideBalances = false): string {
-  if (hideBalances) return '•••••';
+export function formatBalance(amount: number): string {
   return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(amount);
 }
 

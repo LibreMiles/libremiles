@@ -139,10 +139,6 @@ export function supabaseCloudWalletTransport(): CloudWalletTransport | null {
       const result = await client.rpc('wallet_write_account', args);
       return { data: result.data, error: result.error };
     },
-    async writeSettings(args) {
-      const result = await client.rpc('wallet_write_settings', args);
-      return { data: result.data, error: result.error };
-    },
     async deleteAccount(args) {
       const result = await client.rpc('wallet_delete_account', args);
       return { data: result.data, error: result.error };

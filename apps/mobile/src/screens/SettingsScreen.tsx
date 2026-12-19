@@ -8,7 +8,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ContinuousHeader } from '../components/ContinuousHeader';
-import { CloudSyncPanel } from '../components/CloudSyncPanel';
 import { DebugDiagnosticsPanel } from '../components/DebugDiagnosticsPanel';
 import {
   BellIcon,
@@ -181,9 +180,6 @@ export function SettingsScreen({ onClose }: SettingsScreenProps) {
                 />
               </View>
             </View>
-
-            {/* Cloud Sync */}
-            <CloudSyncPanel />
 
             {/* Privacy */}
             <View

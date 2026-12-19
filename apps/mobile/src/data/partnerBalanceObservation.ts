@@ -1,14 +1,23 @@
 import {
   AccountCategory,
-  AppSettings,
   BalanceHistoryEntry,
   ExpiryBatch,
   PersistedWalletState,
   PointsExpiryMonthYear,
   ProviderId,
   RewardAccount,
-  ThemePreference,
 } from '../types/wallet';
+import { parseSyncTimestamp } from '../utils/dates';
+import { historyEntryTimestamp, MAX_BALANCE_HISTORY_ENTRIES, sortHistoryEntries } from '../utils/format';
+
+function normalizeObservedAt(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (parseSyncTimestamp(trimmed)?.kind === 'timestamp') return trimmed;
+  const epochMs = Date.parse(trimmed);
+  return Number.isFinite(epochMs) ? new Date(epochMs).toISOString() : null;
+}
 
 export const OBSERVATION_FUTURE_SKEW_MS = 10 * 60 * 1000;
 
@@ -105,9 +114,7 @@ export function resolvePartnerBalanceObservation(
   }
 
   const history = current.history.map((entry) => ({ ...entry }));
-  if (current.balance !== observation.balance) {
-    history.push({ balance: observation.balance, date: utcBalanceDate(observedAt) });
-  }
+  history.push({ balance: observation.balance, date: utcBalanceDate(observedAt) });
   return {
     ok: true,
     applied: true,
@@ -210,6 +217,7 @@ export function mapInitialAccountArgs(
     p_balance_history: (account.historyEntries ?? []).map((entry) => ({
       balance: entry.balance,
       balance_date: entry.date,
+      observed_at: entry.syncedAt ?? null,
     })),
   };
 }
@@ -236,19 +244,6 @@ export function reconcileLocalPartnerAccount(
     history: before?.history ?? after.history,
     historyEntries: before?.historyEntries ?? after.historyEntries,
   };
-}
-
-export interface CloudSettingsRow {
-  ownerId: string;
-  theme: ThemePreference;
-  hideBalances: boolean;
-  expiryReminders: boolean;
-  syncIssues: boolean;
-  monthlySummary: boolean;
-  revision: number;
-  tombstoneAt: string | null;
-  replayToken: string | null;
-  updatedAt: string | null;
 }
 
 export interface CloudAccountRow extends PartnerBalanceAccount {
@@ -286,11 +281,11 @@ export interface CloudBalanceHistoryRow {
   revision: number;
   tombstoneAt: string | null;
   updatedAt: string | null;
+  observedAt: string | null;
 }
 
 export interface CloudSnapshot {
   ownerId: string;
-  settings: CloudSettingsRow | null;
   accounts: CloudAccountRow[];
   expiries: CloudExpiryRow[];
   balanceHistory: CloudBalanceHistoryRow[];
@@ -309,7 +304,6 @@ const VALID_PROVIDERS = new Set<ProviderId>([
   'custom',
 ]);
 const VALID_CATEGORIES = new Set<AccountCategory>(['airline', 'hotel', 'card', 'other']);
-const VALID_THEMES = new Set<ThemePreference>(['light', 'dark', 'system']);
 
 function asObj(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
@@ -330,27 +324,6 @@ export function parseCloudSnapshot(
   const root = asObj(data);
   if (!root) return { ok: false, error: 'Wallet restore reply was incomplete.' };
   if (root.owner_id !== ownerId) return { ok: false, error: 'wallet owner mismatch' };
-
-  let settings: CloudSettingsRow | null = null;
-  if (root.settings !== null && root.settings !== undefined) {
-    const s = asObj(root.settings);
-    const rev = s ? asRevision(s.revision) : null;
-    if (!s || rev === null || s.owner_id !== ownerId || !VALID_THEMES.has(s.theme as ThemePreference)) {
-      return { ok: false, error: 'Wallet settings restore reply was incomplete.' };
-    }
-    settings = {
-      ownerId,
-      theme: s.theme as ThemePreference,
-      hideBalances: s.hide_balances === true,
-      expiryReminders: s.expiry_reminders !== false,
-      syncIssues: s.sync_issues !== false,
-      monthlySummary: s.monthly_summary === true,
-      revision: rev,
-      tombstoneAt: typeof s.tombstone_at === 'string' ? s.tombstone_at : null,
-      replayToken: typeof s.replay_token === 'string' ? s.replay_token : null,
-      updatedAt: typeof s.updated_at === 'string' ? s.updated_at : null,
-    };
-  }
 
   const rawAccounts = Array.isArray(root.accounts) ? root.accounts : null;
   if (!rawAccounts) return { ok: false, error: 'Wallet restore reply was incomplete.' };
@@ -440,6 +413,7 @@ export function parseCloudSnapshot(
       revision: rev,
       tombstoneAt: typeof h.tombstone_at === 'string' ? h.tombstone_at : null,
       updatedAt: typeof h.updated_at === 'string' ? h.updated_at : null,
+      observedAt: normalizeObservedAt(h.observed_at),
     });
   }
 
@@ -448,16 +422,19 @@ export function parseCloudSnapshot(
   for (const h of balanceHistory) {
     if (h.tombstoneAt) continue;
     const list = activeHistoryByAccount.get(h.accountId) ?? [];
-    list.push({ balance: h.balance, date: h.balanceDate });
+    const entry: BalanceHistoryEntry = { balance: h.balance, date: h.balanceDate };
+    const syncedAt = h.observedAt ?? normalizeObservedAt(h.updatedAt);
+    if (syncedAt) entry.syncedAt = syncedAt;
+    list.push(entry);
     activeHistoryByAccount.set(h.accountId, list);
   }
   for (const account of accounts) {
-    account.history = activeHistoryByAccount.get(account.id) ?? [];
+    account.history = sortHistoryEntries(activeHistoryByAccount.get(account.id) ?? []);
   }
 
   return {
     ok: true,
-    snapshot: { ownerId, settings, accounts, expiries, balanceHistory },
+    snapshot: { ownerId, accounts, expiries, balanceHistory },
   };
 }
 
@@ -513,6 +490,7 @@ export function mapFullAccountWriteArgs(
     const row: Record<string, unknown> = {
       balance: entry.balance,
       balance_date: entry.date,
+      observed_at: entry.syncedAt ?? null,
     };
     if (!options?.omitBalanceHistoryIds) {
       row.id = deterministicChildUuid(remoteAccountId, 'h', index + 1);
@@ -540,24 +518,6 @@ export function mapFullAccountWriteArgs(
     },
     p_expiries: expiries,
     p_balance_history,
-  };
-}
-
-export function mapSettingsWriteArgs(
-  ownerId: string,
-  settings: AppSettings,
-  expectedRevision: number,
-  replayToken: string
-): Record<string, unknown> {
-  return {
-    p_owner_id: ownerId,
-    p_expected_revision: expectedRevision,
-    p_replay_token: replayToken,
-    p_theme: settings.theme,
-    p_hide_balances: settings.hideBalances,
-    p_expiry_reminders: settings.expiryReminders,
-    p_sync_issues: settings.syncIssues,
-    p_monthly_summary: settings.monthlySummary,
   };
 }
 
@@ -617,12 +577,26 @@ export function mergeCloudAccountIntoLocal(
     batches = undefined;
   }
 
-  const historyEntries: BalanceHistoryEntry[] =
+  const historyEntries: BalanceHistoryEntry[] = sortHistoryEntries(
     activeHistory.length > 0
-      ? activeHistory.map((h) => ({ balance: h.balance, date: h.balanceDate }))
-      : (local?.historyEntries ?? [{ balance: remote.balance, date: (remote.lastAirlineSyncAt ?? remote.updatedAt ?? new Date().toISOString()).slice(0, 10) }]);
+      ? activeHistory.map((h) => {
+          const entry: BalanceHistoryEntry = { balance: h.balance, date: h.balanceDate };
+          const syncedAt = h.observedAt ?? normalizeObservedAt(h.updatedAt);
+          if (syncedAt) entry.syncedAt = syncedAt;
+          return entry;
+        })
+      : (local?.historyEntries ?? [{
+          balance: remote.balance,
+          date: (remote.lastAirlineSyncAt ?? remote.updatedAt ?? new Date().toISOString()).slice(0, 10),
+          syncedAt: remote.lastAirlineSyncAt ?? remote.updatedAt ?? undefined,
+        }])
+  ).slice(-MAX_BALANCE_HISTORY_ENTRIES);
 
-  const history = historyEntries.slice(-6).map((e) => e.balance);
+  const history = historyEntries.map((e) => e.balance);
+  const latestHistory = historyEntries.at(-1);
+  const remoteStamp = remote.lastAirlineSyncAt ?? remote.updatedAt ?? '';
+  const historyStamp = latestHistory ? historyEntryTimestamp(latestHistory) : '';
+  const useHistoryAsLatest = Boolean(latestHistory && historyStamp >= remoteStamp);
   const effectiveSource = remote.source === 'synced' ? 'synced' : 'manual';
   const hasLocalPartnerLink = Boolean(local?.syncMemberKey);
   const syncStatus =
@@ -637,7 +611,7 @@ export function mergeCloudAccountIntoLocal(
     programName: remote.accountName,
     providerId: remote.provider,
     category: remote.category,
-    balance: remote.balance,
+    balance: useHistoryAsLatest ? latestHistory!.balance : remote.balance,
     unit: remote.unit,
     expiryDate,
     expiryConfirmed,
@@ -655,7 +629,9 @@ export function mergeCloudAccountIntoLocal(
           ? 'Cloud copy · Reconnect to refresh'
           : 'Manual · Synced',
     updatedAt: remote.updatedAt ?? local?.updatedAt ?? new Date().toISOString(),
-    lastSyncedAt: remote.lastAirlineSyncAt ?? local?.lastSyncedAt,
+    lastSyncedAt: useHistoryAsLatest
+      ? (latestHistory?.syncedAt ?? remote.lastAirlineSyncAt ?? local?.lastSyncedAt)
+      : (remote.lastAirlineSyncAt ?? local?.lastSyncedAt),
     history,
     historyEntries,
   };
@@ -665,8 +641,7 @@ export function reconcileCloudWalletIntoLocal(
   localState: PersistedWalletState,
   snapshot: CloudSnapshot,
   remoteIds: Record<string, string>,
-  pendingLocalAccountIds: Set<string>,
-  hasPendingSettings: boolean
+  pendingLocalAccountIds: Set<string>
 ): PersistedWalletState {
   const localByRemoteId = new Map<string, RewardAccount>();
   const localIdByRemoteId = new Map<string, string>();
@@ -702,22 +677,121 @@ export function reconcileCloudWalletIntoLocal(
     nextAccounts.push(acc);
   }
 
-  const nextSettings: AppSettings =
-    !hasPendingSettings && snapshot.settings && !snapshot.settings.tombstoneAt
-      ? {
-          theme: snapshot.settings.theme,
-          hideBalances: snapshot.settings.hideBalances,
-          expiryReminders: snapshot.settings.expiryReminders,
-          syncIssues: snapshot.settings.syncIssues,
-          monthlySummary: snapshot.settings.monthlySummary,
-        }
-      : localState.settings;
+  const collapsedAccounts = collapseSyncedPartnerAccounts(nextAccounts);
 
   return {
     ...localState,
-    personalAccounts: nextAccounts,
-    settings: nextSettings,
+    personalAccounts: collapsedAccounts,
+    settings: localState.settings,
     // Feed data is strictly local-only.
     savedFeedIds: localState.savedFeedIds,
   };
+}
+
+const SYNCED_PARTNER_PROVIDERS = new Set<ProviderId>([
+  'air-india',
+  'indigo',
+  'accor',
+  'marriott',
+  'singapore-airlines',
+]);
+
+function partnerAccountTimestamp(account: RewardAccount): string {
+  const latestHistory = account.historyEntries && account.historyEntries.length > 0
+    ? sortHistoryEntries(account.historyEntries).at(-1)
+    : undefined;
+  return latestHistory ? historyEntryTimestamp(latestHistory) : (account.lastSyncedAt ?? account.updatedAt ?? '');
+}
+
+function mergeHistoryEntries(accounts: RewardAccount[]): BalanceHistoryEntry[] {
+  const merged: BalanceHistoryEntry[] = [];
+  for (const account of accounts) {
+    const entries =
+      account.historyEntries && account.historyEntries.length > 0
+        ? account.historyEntries
+        : [{
+            balance: account.balance,
+            date: (account.lastSyncedAt ?? account.updatedAt ?? '').slice(0, 10),
+            syncedAt: account.lastSyncedAt ?? account.updatedAt,
+          }];
+    for (const entry of entries) {
+      if (!entry.date) continue;
+      const stamp = historyEntryTimestamp(entry);
+      const existing = merged.find(
+        (item) => historyEntryTimestamp(item) === stamp && item.balance === entry.balance
+      );
+      if (!existing) merged.push({ ...entry });
+    }
+  }
+  return sortHistoryEntries(merged);
+}
+
+export function collapseSyncedPartnerAccounts(accounts: RewardAccount[]): RewardAccount[] {
+  const groups = new Map<string, RewardAccount[]>();
+  const passthrough: RewardAccount[] = [];
+  const order: Array<{ kind: 'keep'; account: RewardAccount } | { kind: 'group'; key: string }> = [];
+
+  for (const account of accounts) {
+    if (account.source === 'synced' && SYNCED_PARTNER_PROVIDERS.has(account.providerId)) {
+      const key = account.providerId;
+      const group = groups.get(key);
+      if (group) {
+        group.push(account);
+      } else {
+        groups.set(key, [account]);
+        order.push({ kind: 'group', key });
+      }
+      continue;
+    }
+    passthrough.push(account);
+    order.push({ kind: 'keep', account });
+  }
+
+  const collapsed: RewardAccount[] = [];
+  for (const item of order) {
+    if (item.kind === 'keep') {
+      collapsed.push(item.account);
+      continue;
+    }
+    const group = groups.get(item.key) ?? [];
+    if (group.length === 1) {
+      const account = group[0]!;
+      if (!account.historyEntries || account.historyEntries.length === 0) {
+        collapsed.push(account);
+        continue;
+      }
+      const historyEntries = mergeHistoryEntries([account]);
+      const latestEntry = historyEntries.at(-1);
+      const accountStamp = account.lastSyncedAt ?? account.updatedAt ?? '';
+      const latestStamp = latestEntry ? historyEntryTimestamp(latestEntry) : '';
+      const useLatest = Boolean(latestEntry && latestStamp >= accountStamp);
+      collapsed.push({
+        ...account,
+        balance: useLatest ? latestEntry!.balance : account.balance,
+        lastSyncedAt: useLatest ? (latestEntry?.syncedAt ?? account.lastSyncedAt) : account.lastSyncedAt,
+        historyEntries: historyEntries.length > 0 ? historyEntries : account.historyEntries,
+        history: historyEntries.length > 0
+          ? historyEntries.slice(-MAX_BALANCE_HISTORY_ENTRIES).map((entry) => entry.balance)
+          : account.history,
+      });
+      continue;
+    }
+    const latest = [...group].sort((a, b) => partnerAccountTimestamp(b).localeCompare(partnerAccountTimestamp(a)))[0]!;
+    const linked = group.find((account) => Boolean(account.syncMemberKey));
+    const historyEntries = mergeHistoryEntries(group);
+    const latestEntry = historyEntries.at(-1);
+    collapsed.push({
+      ...latest,
+      id: linked?.id ?? latest.id,
+      syncMemberKey: linked?.syncMemberKey ?? latest.syncMemberKey,
+      membershipId: linked?.membershipId ?? latest.membershipId,
+      syncStatus: linked?.syncMemberKey ? 'synced' : latest.syncStatus,
+      statusText: linked?.syncMemberKey ? 'Synced' : latest.statusText,
+      balance: latestEntry?.balance ?? latest.balance,
+      lastSyncedAt: latestEntry?.syncedAt ?? latest.lastSyncedAt,
+      historyEntries,
+      history: historyEntries.slice(-MAX_BALANCE_HISTORY_ENTRIES).map((entry) => entry.balance),
+    });
+  }
+  return collapsed;
 }

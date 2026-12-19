@@ -16,7 +16,6 @@ interface PortfolioOverviewCardProps {
   isGuestMode: boolean;
   totalAccounts: number;
   summary: PortfolioInrSummary;
-  hideBalances: boolean;
   onInfoPress: () => void;
   eyebrowLabel?: string;
   badgeText?: string;
@@ -58,7 +57,6 @@ export function PortfolioOverviewCard({
   isGuestMode,
   totalAccounts,
   summary,
-  hideBalances,
   onInfoPress,
   eyebrowLabel = 'ESTIMATED PORTFOLIO VALUE',
   badgeText,
@@ -72,15 +70,14 @@ export function PortfolioOverviewCard({
   const isUnitsMode = displayMode === 'units';
   const hasValuedAccounts = isUnitsMode || summary.valuedAccountCount > 0;
   const formatVal = (val: number) =>
-    isUnitsMode ? formatBalance(val, hideBalances) : formatInrValue(val, hideBalances);
+    isUnitsMode ? formatBalance(val) : formatInrValue(val);
   const formatDelta = (delta: number) => {
     if (isUnitsMode) {
-      if (hideBalances) return '•••••';
       const rounded = Math.round(delta);
       if (rounded === 0) return '0';
       return `${rounded > 0 ? '+' : '-'}${formatBalance(Math.abs(rounded))}`;
     }
-    return formatSignedInrDelta(delta, hideBalances);
+    return formatSignedInrDelta(delta);
   };
   const values = hasValuedAccounts ? summary.historyPoints.map((pt) => pt.valueInr) : [0];
   const chart = buildChartGeometry(values);

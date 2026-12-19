@@ -17,6 +17,7 @@ import { NATURAL_EARTH_LAND_PATH } from '../data/worldMapPath';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { APP_VERSION_LABEL } from '../utils/appVersion';
+import { isDebugModeEnabled } from '../utils/debugLog';
 import { PlusIcon } from './Icons';
 
 interface RouteMapHeroProps {
@@ -164,6 +165,11 @@ export function RouteMapHero({
           <Text style={styles.versionText} accessibilityLabel={`Version ${APP_VERSION_LABEL}`}>
             {APP_VERSION_LABEL}
           </Text>
+          {isDebugModeEnabled() ? (
+            <View style={styles.debugPill}>
+              <Text style={styles.debugPillText}>DEBUG</Text>
+            </View>
+          ) : null}
           {isGuestMode ? (
             <Pressable
               onPress={onModePress}
@@ -261,6 +267,22 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.bold,
     fontWeight: '700',
     letterSpacing: 0.65,
+  },
+  debugPill: {
+    borderWidth: 1,
+    borderColor: 'rgba(252, 211, 77, 0.7)',
+    backgroundColor: 'rgba(252, 211, 77, 0.16)',
+    borderRadius: 7,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    marginLeft: 2,
+  },
+  debugPillText: {
+    color: '#FCD34D',
+    fontSize: 9.5,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: 0.6,
   },
   topRightActions: {
     flexDirection: 'row',

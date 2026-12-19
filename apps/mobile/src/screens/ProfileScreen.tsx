@@ -16,7 +16,7 @@ import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg'
 import { ProfileAvatar } from '../components/HeaderProfileButton';
 import { CloudSyncPanel } from '../components/CloudSyncPanel';
 import { DebugDiagnosticsPanel } from '../components/DebugDiagnosticsPanel';
-import { formatLastSyncedToCloud } from '../utils/debugLog';
+import { formatLastSyncedToCloud, isDebugModeEnabled } from '../utils/debugLog';
 import {
   BellIcon,
   CompassIcon,
@@ -275,11 +275,11 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
                   numberOfLines={1}
                 >
                   {!cloudSync.noticeAccepted
-                    ? 'Cloud sync off'
+                    ? 'Starting cloud sync…'
                     : cloudSync.syncing
                       ? 'Syncing to cloud…'
                       : cloudSync.lastError
-                        ? cloudSync.lastErrorCode
+                        ? isDebugModeEnabled() && cloudSync.lastErrorCode
                           ? `Cloud sync error (${cloudSync.lastErrorCode})`
                           : 'Cloud sync error'
                         : cloudSync.pendingCount > 0

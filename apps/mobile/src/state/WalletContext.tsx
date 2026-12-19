@@ -298,16 +298,30 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     const accepted = Boolean(statusRes.status.noticeAcceptedAt);
-    setCloudNoticeAccepted(accepted);
-    cloudNoticeAcceptedRef.current = accepted;
     setCloudLastSyncedAt(statusRes.status.lastSyncedAt);
     setCloudLastError(statusRes.status.restoreError);
     setCloudLastErrorCode(statusRes.status.lastErrorCode);
     setCloudPendingCount(statusRes.status.pendingCount);
     setCloudConflicts(statusRes.status.conflicts);
-    if (accepted) {
+    if (!accepted) {
+      // Cloud sync is enabled by default for signed-in accounts.
+      const autoAccepted = await acceptCloudWalletNotice(AsyncStorage, ownerId, new Date().toISOString());
+      if (!isCurrent()) return;
+      if (!autoAccepted.ok) {
+        setCloudLastError(autoAccepted.error);
+        setCloudLastErrorCode(null);
+        recordDebugEvent('error', 'CloudSync', autoAccepted.error);
+        return;
+      }
+      setCloudNoticeAccepted(true);
+      cloudNoticeAcceptedRef.current = true;
+      recordDebugEvent('info', 'CloudSync', 'Cloud sync auto-enabled for signed-in account');
       void runCloudCycle(ownerId, epoch, true);
+      return;
     }
+    setCloudNoticeAccepted(true);
+    cloudNoticeAcceptedRef.current = true;
+    void runCloudCycle(ownerId, epoch, true);
   }, [runCloudCycle]);
 
   const applyAuthenticatedIdentity = useCallback((nextUser: AuthSessionUser | null) => {
@@ -989,8 +1003,22 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const syncCloudNow = useCallback(async (): Promise<boolean> => {
     const currentUser = authUserRef.current;
-    if (!currentUser || !cloudNoticeAcceptedRef.current) return false;
-    return runCloudCycle(currentUser.id, sessionEpochRef.current, true);
+    if (!currentUser) return false;
+    const epoch = sessionEpochRef.current;
+    if (!cloudNoticeAcceptedRef.current) {
+      const accepted = await acceptCloudWalletNotice(AsyncStorage, currentUser.id, new Date().toISOString());
+      if (!accepted.ok) {
+        setCloudLastError(accepted.error);
+        setCloudLastErrorCode(null);
+        return false;
+      }
+      if (authUserRef.current?.id !== currentUser.id || sessionEpochRef.current !== epoch) {
+        return false;
+      }
+      setCloudNoticeAccepted(true);
+      cloudNoticeAcceptedRef.current = true;
+    }
+    return runCloudCycle(currentUser.id, epoch, true);
   }, [runCloudCycle]);
 
   const reapplyConflict = useCallback(async (conflictId: string): Promise<boolean> => {

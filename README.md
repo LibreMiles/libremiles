@@ -14,6 +14,8 @@ Open `design/review.html` locally to compare the 32 views in both themes. Use `d
 
 ## Where to start
 
+- [Documentation index](docs/README.md) lists the guides in this repository.
+- [Local testing](docs/local-testing.md) covers the local Supabase stack, environment setup, and how to run the mobile app and its checks.
 - [Mobile plan](docs/mobile.md) outlines the first end-to-end flow, product decisions and integration questions.
 - [Design guide](design/README.md) covers screen references, assets, rendering and verification.
 - [Icon preview](design/brand/icons/preview.png) shows the approved wallet artwork and interface glyphs.

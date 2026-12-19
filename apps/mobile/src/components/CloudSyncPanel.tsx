@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { RefreshIcon } from './Icons';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { InfoIcon, RefreshIcon } from './Icons';
 import { WALLET_CLOUD_NOTICE } from '../data/cloudWallet';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
-import { formatLastSyncedToCloud } from '../utils/debugLog';
+import { formatLastSyncedToCloud, isDebugModeEnabled } from '../utils/debugLog';
 
 export function formatCloudSyncTimestamp(iso: string | null, nowMs: number = Date.now()): string {
   return formatLastSyncedToCloud(iso, nowMs);
@@ -24,6 +24,7 @@ export function isMissingMigrationError(error: string | null, code: string | nul
 
 export function CloudSyncPanel() {
   const { palette, cloudSync } = useWallet();
+  const debugEnabled = isDebugModeEnabled();
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -32,9 +33,6 @@ export function CloudSyncPanel() {
   }, []);
 
   const statusMeta = useMemo(() => {
-    if (!cloudSync.noticeAccepted) {
-      return { label: 'Off', tone: palette.dim, bg: palette.surfaceSoft };
-    }
     if (cloudSync.syncing) {
       return { label: 'Syncing', tone: palette.accent, bg: palette.tint };
     }
@@ -47,16 +45,17 @@ export function CloudSyncPanel() {
     if (cloudSync.pendingCount > 0) {
       return { label: 'Pending', tone: palette.accent, bg: palette.tint };
     }
-    return { label: 'Synced', tone: palette.accent, bg: palette.tint };
+    if (cloudSync.lastSyncedAt) {
+      return { label: 'Synced', tone: palette.accent, bg: palette.tint };
+    }
+    return { label: 'Syncing', tone: palette.accent, bg: palette.tint };
   }, [
     cloudSync.conflicts.length,
     cloudSync.lastError,
-    cloudSync.noticeAccepted,
+    cloudSync.lastSyncedAt,
     cloudSync.pendingCount,
     cloudSync.syncing,
     palette.accent,
-    palette.dim,
-    palette.surfaceSoft,
     palette.tint,
     palette.warning,
     palette.warningTint,
@@ -64,6 +63,10 @@ export function CloudSyncPanel() {
 
   const missingMigration = isMissingMigrationError(cloudSync.lastError, cloudSync.lastErrorCode);
   const lastSyncedLabel = formatLastSyncedToCloud(cloudSync.lastSyncedAt, nowMs);
+
+  const openInfoPopup = () => {
+    Alert.alert('About cloud sync', WALLET_CLOUD_NOTICE, [{ text: 'OK' }]);
+  };
 
   return (
     <View
@@ -73,7 +76,18 @@ export function CloudSyncPanel() {
       ]}
     >
       <View style={styles.headerRow}>
-        <Text style={[styles.panelTitle, { color: palette.ink }]}>Cloud sync</Text>
+        <View style={styles.titleRow}>
+          <Text style={[styles.panelTitle, { color: palette.ink }]}>Cloud sync</Text>
+          <Pressable
+            onPress={openInfoPopup}
+            accessibilityRole="button"
+            accessibilityLabel="About cloud sync"
+            hitSlop={10}
+            style={({ pressed }) => [styles.infoBtn, pressed && { opacity: 0.6 }]}
+          >
+            <InfoIcon color={palette.dim} size={17} />
+          </Pressable>
+        </View>
         <View style={[styles.statusBadge, { backgroundColor: statusMeta.bg }]}>
           <Text style={[styles.statusBadgeText, { color: statusMeta.tone }]}>
             {statusMeta.label}
@@ -91,46 +105,19 @@ export function CloudSyncPanel() {
         </View>
         <View style={styles.itemCenter}>
           <Text style={[styles.itemTitle, { color: palette.ink }]}>
-            {cloudSync.noticeAccepted
-              ? cloudSync.syncing
-                ? 'Syncing wallet…'
-                : cloudSync.lastError
-                  ? 'Sync needs attention'
-                  : 'Automatic cloud sync enabled'
-              : 'Keep a cloud copy of your wallet'}
+            {cloudSync.syncing
+              ? 'Syncing to cloud…'
+              : cloudSync.lastError
+                ? 'Could not sync to cloud'
+                : lastSyncedLabel}
           </Text>
-          <Text style={[styles.itemSub, { color: palette.dim }]}>
-            {cloudSync.noticeAccepted
-              ? cloudSync.pendingCount > 0
-                ? `${cloudSync.pendingCount} change${cloudSync.pendingCount === 1 ? '' : 's'} waiting to upload`
-                : 'Balances, expiries, tiers, history dates, and settings sync for this signed-in account'
-              : WALLET_CLOUD_NOTICE}
-          </Text>
-        </View>
-      </View>
-
-      {/* Diagnostic summary rows */}
-      <View style={[styles.statsGrid, { borderTopColor: palette.rule }]}>
-        <View style={styles.statRow}>
-          <Text style={[styles.statLabel, { color: palette.dim }]}>Last synced</Text>
-          <Text style={[styles.statValue, { color: palette.ink }]}>
-            {cloudSync.noticeAccepted ? lastSyncedLabel : 'Not enabled'}
-          </Text>
-        </View>
-        <View style={styles.statRow}>
-          <Text style={[styles.statLabel, { color: palette.dim }]}>Pending changes</Text>
-          <Text style={[styles.statValue, { color: palette.ink }]}>{cloudSync.pendingCount}</Text>
-        </View>
-        <View style={styles.statRow}>
-          <Text style={[styles.statLabel, { color: palette.dim }]}>Conflicts</Text>
-          <Text
-            style={[
-              styles.statValue,
-              { color: cloudSync.conflicts.length > 0 ? palette.warning : palette.ink },
-            ]}
-          >
-            {cloudSync.conflicts.length}
-          </Text>
+          {cloudSync.pendingCount > 0 ? (
+            <Text style={[styles.itemSub, { color: palette.dim }]}>
+              {cloudSync.pendingCount} change{cloudSync.pendingCount === 1 ? '' : 's'} waiting to upload
+            </Text>
+          ) : cloudSync.lastError && cloudSync.lastSyncedAt ? (
+            <Text style={[styles.itemSub, { color: palette.dim }]}>{lastSyncedLabel}</Text>
+          ) : null}
         </View>
       </View>
 
@@ -142,10 +129,16 @@ export function CloudSyncPanel() {
           ]}
         >
           <Text style={[styles.errorTitle, { color: palette.warning }]}>
-            {cloudSync.lastErrorCode ? `Sync error (${cloudSync.lastErrorCode})` : 'Sync error'}
+            {debugEnabled && cloudSync.lastErrorCode
+              ? `Sync error (${cloudSync.lastErrorCode})`
+              : 'Sync error'}
           </Text>
-          <Text style={[styles.errorText, { color: palette.ink }]}>{cloudSync.lastError}</Text>
-          {missingMigration ? (
+          <Text style={[styles.errorText, { color: palette.ink }]}>
+            {debugEnabled
+              ? cloudSync.lastError
+              : 'Your changes are saved on this device and will sync automatically when available.'}
+          </Text>
+          {debugEnabled && missingMigration ? (
             <Text style={[styles.errorHint, { color: palette.dim }]}>
               The wallet sync SQL migration has not been applied to your Supabase project yet.
             </Text>
@@ -156,11 +149,7 @@ export function CloudSyncPanel() {
       <View style={[styles.actionsRow, { borderTopColor: palette.rule }]}>
         <Pressable
           onPress={() => {
-            if (cloudSync.noticeAccepted) {
-              void cloudSync.syncNow();
-            } else {
-              void cloudSync.enableCloudSync();
-            }
+            void cloudSync.syncNow();
           }}
           disabled={cloudSync.syncing}
           accessibilityRole="button"
@@ -174,13 +163,11 @@ export function CloudSyncPanel() {
           ]}
         >
           <Text style={[styles.actionButtonText, { color: palette.accent }]}>
-            {cloudSync.noticeAccepted
-              ? cloudSync.syncing
-                ? 'Syncing…'
-                : cloudSync.lastError
-                  ? 'Retry sync'
-                  : 'Sync now'
-              : 'Enable cloud sync'}
+            {cloudSync.syncing
+              ? 'Syncing…'
+              : cloudSync.lastError
+                ? 'Retry sync'
+                : 'Sync now'}
           </Text>
         </Pressable>
       </View>
@@ -245,6 +232,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 8,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  infoBtn: {
+    padding: 2,
+  },
   panelTitle: {
     fontSize: 17,
     fontFamily: FONT_FAMILY.bold,
@@ -262,8 +257,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   itemRow: {
-    minHeight: 56,
-    paddingVertical: 8,
+    minHeight: 52,
+    paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 11,
@@ -289,27 +284,8 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     marginTop: 2,
   },
-  statsGrid: {
-    borderTopWidth: 1,
-    paddingTop: 10,
-    marginTop: 6,
-    gap: 6,
-  },
-  statRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  statLabel: {
-    fontSize: 12.5,
-  },
-  statValue: {
-    fontSize: 12.5,
-    fontFamily: FONT_FAMILY.semiBold,
-    fontWeight: '600',
-  },
   errorBox: {
-    marginTop: 10,
+    marginTop: 8,
     padding: 10,
     borderRadius: 12,
     borderWidth: 1,
@@ -333,7 +309,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
     paddingTop: 12,
-    marginTop: 12,
+    marginTop: 10,
     borderTopWidth: 1,
   },
   actionButton: {

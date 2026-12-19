@@ -38,7 +38,7 @@ import {
   formatBalance,
   formatPersonalGreeting,
   formatWalletAccountStatus,
-  getWalletExpirySummary,
+  getUpcomingExpiries,
 } from '../utils/format';
 
 type FilterOption = 'all' | AccountCategory;
@@ -84,11 +84,10 @@ export function WalletScreen() {
       account.unit.toLowerCase().includes(searchTerm);
   }), [accounts, filter, searchTerm]);
 
-  const walletExpiry = useMemo(
-    () => getWalletExpirySummary(accounts, referenceToday),
+  const nextExpiry = useMemo(
+    () => getUpcomingExpiries(accounts, referenceToday)[0] ?? null,
     [accounts, referenceToday]
   );
-  const nextExpiry = walletExpiry.next;
 
   const portfolioSummary = useMemo(() => summarizePortfolioInr(accounts), [accounts]);
 
@@ -457,9 +456,7 @@ export function WalletScreen() {
           accessibilityLabel={
             nextExpiry
               ? `Next expiry, ${nextExpiry.programName}, view all expiries`
-              : walletExpiry.hasLaterExpiry
-                ? 'No expiry in next 12 months, view all expiries'
-                : 'No upcoming expiry'
+              : 'No upcoming expiry'
           }
           style={({ pressed }) => [
             styles.card,
@@ -484,22 +481,17 @@ export function WalletScreen() {
                       : 'Manual date'}
                 </Text>
               </View>
-            ) : !walletExpiry.hasLaterExpiry ? (
+            ) : (
               <Text style={[styles.unknownText, { color: palette.dim }]}>No upcoming expiry</Text>
-            ) : null}
+            )}
           </View>
 
           {nextExpiry ? (
             <ExpirySummaryRow
               item={nextExpiry}
               palette={palette}
-              monthYearSubtitle="View expiries ›"
               style={styles.nextExpiryRow}
             />
-          ) : walletExpiry.hasLaterExpiry ? (
-            <Text style={[styles.laterExpiryHint, { color: palette.dim }]}>
-              No expiry in next 12 months · View expiries ›
-            </Text>
           ) : null}
         </Pressable>
 
@@ -828,12 +820,6 @@ const styles = StyleSheet.create({
   },
   cardHeaderCompact: {
     height: 48,
-  },
-  laterExpiryHint: {
-    fontSize: 12.5,
-    fontFamily: FONT_FAMILY.medium,
-    paddingBottom: 12,
-    marginTop: -4,
   },
   cardTitleSmall: {
     fontSize: 15.5,

@@ -684,7 +684,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     } satisfies NextExpiryItem
                   }
                   palette={palette}
-                  monthYearSubtitle="Month & year"
                 />
               ) : isConnectedIndiGo ? (
                 <View style={styles.detailRow}>

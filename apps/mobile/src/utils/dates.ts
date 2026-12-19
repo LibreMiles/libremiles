@@ -127,6 +127,27 @@ export function formatMonthYearExpiry(month: number, year: number): string {
   return label ? `In ${label}` : '';
 }
 
+export function monthYearExpiryIsoDate(month: number, year: number): string | null {
+  if (!MONTH_SHORT[month - 1] || !Number.isInteger(year) || year < 2000 || year > 2100) {
+    return null;
+  }
+  return formatIsoCalendarDate({
+    year,
+    month,
+    day: daysInMonth(year, month),
+  });
+}
+
+export function daysUntilMonthYearExpiry(
+  month: number,
+  year: number,
+  referenceIsoDate: string
+): number | null {
+  const expiryIsoDate = monthYearExpiryIsoDate(month, year);
+  if (!expiryIsoDate) return null;
+  return daysBetweenCalendarDates(referenceIsoDate, expiryIsoDate);
+}
+
 export function sanitizePointsExpiry(
   raw: unknown
 ): { amount: number; month: number; year: number } | undefined {

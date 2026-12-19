@@ -309,7 +309,6 @@ export function ExpiriesScreen() {
                   <ExpirySummaryRow
                     item={item}
                     palette={palette}
-                    monthYearSubtitle="Month & year"
                     showChevron
                   />
                 </Pressable>
@@ -352,7 +351,7 @@ export function ExpiriesScreen() {
                       {formatBalance(acc.balance)} {acc.unit} · Date not set
                     </Text>
                   </View>
-                  <ChevronRightIcon color={palette.dim} size={16} />
+                  <ChevronRightIcon color={palette.dim} size={18} />
                 </Pressable>
               ))}
             </View>

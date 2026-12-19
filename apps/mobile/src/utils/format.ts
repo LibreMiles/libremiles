@@ -1,6 +1,5 @@
 import { AccountCategory, BalanceHistoryEntry, ProviderId, RewardAccount } from '../types/wallet';
 import {
-  addMonths,
   daysBetweenCalendarDates,
   formatIsoCalendarDate,
   formatRelativeSyncTime,
@@ -364,59 +363,6 @@ export function getNextUpcomingExpiry(
   }
   const fallbackDay = extractExpiries(accounts, referenceIsoDate)[0];
   return fallbackDay ? { ...fallbackDay, precision: 'day' } : null;
-}
-
-export const WALLET_EXPIRY_HORIZON_MONTHS = 12;
-
-export interface WalletExpirySummary {
-  next: NextExpiryItem | null;
-  hasLaterExpiry: boolean;
-}
-
-function expiryHorizonEnd(
-  referenceIsoDate: string,
-  months: number
-): { isoDate: string; yearMonth: number } | null {
-  const parts = parseCalendarDate(referenceIsoDate);
-  if (!parts) return null;
-  const end = addMonths(parts.year, parts.month, months);
-  const lastDay = new Date(Date.UTC(end.year, end.month, 0)).getUTCDate();
-  return {
-    isoDate: formatIsoCalendarDate({
-      year: end.year,
-      month: end.month,
-      day: Math.min(parts.day, lastDay),
-    }),
-    yearMonth: end.year * 12 + end.month,
-  };
-}
-
-export function isExpiryWithinHorizon(
-  item: NextExpiryItem,
-  referenceIsoDate: string,
-  months: number = WALLET_EXPIRY_HORIZON_MONTHS
-): boolean {
-  const horizon = expiryHorizonEnd(referenceIsoDate, months);
-  if (!horizon) return false;
-  if (item.precision === 'month-year') {
-    return item.year * 12 + item.month <= horizon.yearMonth;
-  }
-  return item.date <= horizon.isoDate;
-}
-
-export function getWalletExpirySummary(
-  accounts: RewardAccount[],
-  referenceIsoDate: string,
-  months: number = WALLET_EXPIRY_HORIZON_MONTHS
-): WalletExpirySummary {
-  const upcoming = getUpcomingExpiries(accounts, referenceIsoDate);
-  const withinHorizon = upcoming.filter((item) =>
-    isExpiryWithinHorizon(item, referenceIsoDate, months)
-  );
-  return {
-    next: withinHorizon[0] ?? null,
-    hasLaterExpiry: upcoming.length > withinHorizon.length,
-  };
 }
 
 export interface UnitSummary {

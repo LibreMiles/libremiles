@@ -2,8 +2,10 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line, Rect } from 'react-native-svg';
 import { formatInrValue, getPartnerInrRate } from '../data/valuations';
+import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import {
+  daysUntilMonthYearExpiry,
   formatMonthYear,
   formatRelativeDays,
   parseCalendarDate,
@@ -78,6 +80,7 @@ export function ExpiriesOverviewCard({
   unknownCount,
   onInfoPress,
 }: ExpiriesOverviewCardProps) {
+  const { referenceToday } = useWallet();
   const totalExpiringInr = upcomingExpiries.reduce((sum, item) => {
     const rate = getPartnerInrRate(item.providerId);
     return rate !== null ? sum + Math.round(item.amount * rate) : sum;
@@ -94,23 +97,26 @@ export function ExpiriesOverviewCard({
   );
 
   const nextItem = upcomingExpiries[0] ?? null;
+  const nextDaysLeft = !nextItem
+    ? null
+    : nextItem.precision === 'month-year'
+      ? daysUntilMonthYearExpiry(nextItem.month, nextItem.year, referenceToday)
+      : nextItem.daysLeft;
   const nextStatText = !nextItem
     ? '—'
     : nextItem.precision === 'month-year'
       ? formatMonthYear(nextItem.month, nextItem.year)
-      : nextItem.daysLeft !== null
-        ? nextItem.daysLeft === 0
+      : nextDaysLeft !== null
+        ? nextDaysLeft === 0
           ? 'Today'
-          : `${nextItem.daysLeft}d`
+          : `${nextDaysLeft}d`
         : 'Scheduled';
 
   const nextRightTop = !nextItem
     ? 'No dates'
-    : nextItem.precision === 'month-year'
-      ? `In ${formatMonthYear(nextItem.month, nextItem.year)}`
-      : nextItem.daysLeft !== null
-        ? formatRelativeDays(nextItem.daysLeft)
-        : 'Scheduled';
+    : nextDaysLeft !== null
+      ? formatRelativeDays(nextDaysLeft)
+      : 'Scheduled';
 
   const buckets = buildMonthBuckets(upcomingExpiries);
   const maxBucket = Math.max(1, ...buckets.map((b) => b.valueInr));

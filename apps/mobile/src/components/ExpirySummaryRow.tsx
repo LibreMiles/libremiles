@@ -1,9 +1,11 @@
 import React from 'react';
 import { StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY, ThemePalette } from '../theme/tokens';
 import {
+  daysUntilMonthYearExpiry,
   formatDisplayDate,
-  formatMonthYearExpiry,
+  formatMonthYear,
   formatRelativeDays,
   getMonthChip,
   getMonthYearChip,
@@ -14,7 +16,6 @@ import { ChevronRightIcon } from './Icons';
 interface ExpirySummaryRowProps {
   item: NextExpiryItem;
   palette: ThemePalette;
-  monthYearSubtitle?: string;
   showChevron?: boolean;
   style?: ViewStyle;
 }
@@ -25,13 +26,17 @@ interface ExpirySummaryRowProps {
 export function ExpirySummaryRow({
   item,
   palette,
-  monthYearSubtitle = 'Month & year',
   showChevron = false,
   style,
 }: ExpirySummaryRowProps) {
+  const { referenceToday } = useWallet();
   const monthYearChip =
     item.precision === 'month-year' ? getMonthYearChip(item.month, item.year) : null;
   const dayChip = item.precision === 'day' ? getMonthChip(item.date) : null;
+  const daysLeft =
+    item.precision === 'month-year'
+      ? daysUntilMonthYearExpiry(item.month, item.year, referenceToday)
+      : item.daysLeft;
 
   return (
     <View style={[styles.dueRow, style]}>
@@ -65,28 +70,21 @@ export function ExpirySummaryRow({
       </View>
 
       <View style={styles.dueRight}>
-        {item.precision === 'month-year' ? (
-          <>
-            <Text style={[styles.daysLeft, { color: palette.warning }]}>
-              {formatMonthYearExpiry(item.month, item.year)}
-            </Text>
-            <Text style={[styles.dateFormatted, { color: palette.dim }]}>
-              {monthYearSubtitle}
-            </Text>
-          </>
-        ) : (
-          <>
-            <Text style={[styles.daysLeft, { color: palette.warning }]}>
-              {item.daysLeft !== null ? formatRelativeDays(item.daysLeft) : 'Scheduled'}
-            </Text>
-            <Text style={[styles.dateFormatted, { color: palette.dim }]}>
-              {formatDisplayDate(item.date)}
-            </Text>
-          </>
-        )}
+        <Text style={[styles.daysLeft, { color: palette.warning }]}>
+          {daysLeft !== null ? formatRelativeDays(daysLeft) : 'Scheduled'}
+        </Text>
+        <Text style={[styles.dateFormatted, { color: palette.dim }]}>
+          {item.precision === 'month-year'
+            ? formatMonthYear(item.month, item.year)
+            : formatDisplayDate(item.date)}
+        </Text>
       </View>
 
-      {showChevron && <ChevronRightIcon color={palette.dim} size={16} />}
+      {showChevron ? (
+        <View style={styles.chevronWrap}>
+          <ChevronRightIcon color={palette.dim} size={18} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -154,5 +152,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: FONT_FAMILY.regular,
     marginTop: 2,
+  },
+  chevronWrap: {
+    width: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 2,
   },
 });

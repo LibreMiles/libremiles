@@ -9,7 +9,11 @@ import {
   RawSecureStore,
   splitIntoUtf8Chunks,
 } from '../auth/chunkedStorage';
-import { validateSupabasePublicConfig } from '../auth/config';
+import {
+  isLocalDevAuthEnabled,
+  isLocalSupabaseUrl,
+  validateSupabasePublicConfig,
+} from '../auth/config';
 import { normalizeSupabaseAuthUser, parseOAuthCallbackUrl } from '../auth/callback';
 
 interface PublicEnvModule {
@@ -122,6 +126,34 @@ test('validateSupabasePublicConfig accepts public publishable or anon keys and r
     publishableKey: 'sb_publishable_example',
   });
   assert.equal(httpRejected.ok, false);
+
+  for (const localUrl of [
+    'http://127.0.0.1:54321/',
+    'http://localhost:54321',
+    'http://10.0.2.2:54321',
+    'http://192.168.1.42:54321',
+  ]) {
+    const okLocal = validateSupabasePublicConfig({
+      url: localUrl,
+      publishableKey: 'sb_publishable_local_example',
+    });
+    assert.equal(okLocal.ok, true, `expected ${localUrl} to be accepted`);
+    assert.equal(isLocalSupabaseUrl(localUrl), true);
+  }
+
+  assert.equal(isLocalSupabaseUrl('https://acjwapufyghhphvgypsb.supabase.co'), false);
+  assert.equal(
+    isLocalDevAuthEnabled({ flag: 'true', url: 'http://127.0.0.1:54321' }),
+    true
+  );
+  assert.equal(
+    isLocalDevAuthEnabled({ flag: 'false', url: 'http://127.0.0.1:54321' }),
+    false
+  );
+  assert.equal(
+    isLocalDevAuthEnabled({ flag: 'true', url: 'https://acjwapufyghhphvgypsb.supabase.co' }),
+    false
+  );
 
   const sbSecretRejected = validateSupabasePublicConfig({
     url: 'https://acjwapufyghhphvgypsb.supabase.co',

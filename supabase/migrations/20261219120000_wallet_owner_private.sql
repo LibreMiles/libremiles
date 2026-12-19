@@ -172,9 +172,22 @@ $$;
 
 revoke all on function libremiles_private.wallet_reject_direct_write() from public;
 
+create function libremiles_private.current_auth_uid()
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select auth.uid();
+$$;
+
+revoke all on function libremiles_private.current_auth_uid() from public;
+
 grant usage on schema libremiles_private to libremiles_wallet_rpc;
 
 grant execute on function libremiles_private.wallet_reject_direct_write() to libremiles_wallet_rpc;
+grant execute on function libremiles_private.current_auth_uid() to libremiles_wallet_rpc;
 
 create trigger wallet_settings_reject_direct_write
   before insert or update or delete on public.wallet_settings
@@ -215,8 +228,8 @@ create policy wallet_settings_rpc_owner
   on public.wallet_settings
   for all
   to libremiles_wallet_rpc
-  using (owner_id = (select auth.uid()))
-  with check (owner_id = (select auth.uid()));
+  using (owner_id = (select libremiles_private.current_auth_uid()))
+  with check (owner_id = (select libremiles_private.current_auth_uid()));
 
 create policy wallet_accounts_select_owner
   on public.wallet_accounts
@@ -228,8 +241,8 @@ create policy wallet_accounts_rpc_owner
   on public.wallet_accounts
   for all
   to libremiles_wallet_rpc
-  using (owner_id = (select auth.uid()))
-  with check (owner_id = (select auth.uid()));
+  using (owner_id = (select libremiles_private.current_auth_uid()))
+  with check (owner_id = (select libremiles_private.current_auth_uid()));
 
 create policy wallet_expiries_select_owner
   on public.wallet_expiries
@@ -241,8 +254,8 @@ create policy wallet_expiries_rpc_owner
   on public.wallet_expiries
   for all
   to libremiles_wallet_rpc
-  using (owner_id = (select auth.uid()))
-  with check (owner_id = (select auth.uid()));
+  using (owner_id = (select libremiles_private.current_auth_uid()))
+  with check (owner_id = (select libremiles_private.current_auth_uid()));
 
 create policy wallet_balance_history_select_owner
   on public.wallet_balance_history
@@ -254,8 +267,8 @@ create policy wallet_balance_history_rpc_owner
   on public.wallet_balance_history
   for all
   to libremiles_wallet_rpc
-  using (owner_id = (select auth.uid()))
-  with check (owner_id = (select auth.uid()));
+  using (owner_id = (select libremiles_private.current_auth_uid()))
+  with check (owner_id = (select libremiles_private.current_auth_uid()));
 
 revoke all privileges on table public.wallet_settings from public;
 revoke all privileges on table public.wallet_accounts from public;
@@ -302,8 +315,8 @@ $wallet_grants$;
 -- writes also honor a replay token. Account writes and deletes replace or
 -- tombstone the account and its children in the same function.
 
-grant usage on schema auth to libremiles_wallet_rpc;
-grant execute on function auth.uid() to libremiles_wallet_rpc;
+-- wallet_restore, wallet_write_*, wallet_delete_account use libremiles_private.current_auth_uid()
+-- so libremiles_wallet_rpc does not require a GRANT on the Supabase-owned auth schema.
 
 create function libremiles_private.wallet_owner_snapshot(p_owner_id uuid)
 returns jsonb
@@ -484,7 +497,7 @@ as $$
 declare
   v_uid uuid;
 begin
-  v_uid := auth.uid();
+  v_uid := libremiles_private.current_auth_uid();
   if v_uid is null then
     raise exception 'wallet authentication required'
       using errcode = '28000';
@@ -518,7 +531,7 @@ declare
   v_row public.wallet_settings%rowtype;
   v_theme text;
 begin
-  v_uid := auth.uid();
+  v_uid := libremiles_private.current_auth_uid();
   if v_uid is null then
     raise exception 'wallet authentication required'
       using errcode = '28000';
@@ -670,7 +683,7 @@ declare
   v_reason text;
   v_applied boolean := false;
 begin
-  if p_owner_id is null or p_owner_id is distinct from auth.uid() then
+  if p_owner_id is null or p_owner_id is distinct from libremiles_private.current_auth_uid() then
     raise exception 'wallet owner mismatch'
       using errcode = '42501';
   end if;
@@ -842,7 +855,7 @@ declare
   v_ordinal smallint := 0;
   v_row_account_id uuid;
 begin
-  v_uid := auth.uid();
+  v_uid := libremiles_private.current_auth_uid();
   if v_uid is null then
     raise exception 'wallet authentication required'
       using errcode = '28000';
@@ -1375,7 +1388,7 @@ declare
   v_uid uuid;
   v_existing public.wallet_accounts%rowtype;
 begin
-  v_uid := auth.uid();
+  v_uid := libremiles_private.current_auth_uid();
   if v_uid is null then
     raise exception 'wallet authentication required'
       using errcode = '28000';
@@ -1448,6 +1461,9 @@ begin
 end;
 $$;
 
+grant libremiles_wallet_rpc to current_user;
+grant usage, create on schema public to libremiles_wallet_rpc;
+
 alter function public.wallet_restore(uuid) owner to libremiles_wallet_rpc;
 alter function public.wallet_write_settings(uuid, bigint, uuid, text, boolean, boolean, boolean, boolean)
   owner to libremiles_wallet_rpc;
@@ -1455,6 +1471,9 @@ alter function public.wallet_write_account(uuid, bigint, jsonb, jsonb, jsonb)
   owner to libremiles_wallet_rpc;
 alter function public.wallet_delete_account(uuid, uuid, bigint)
   owner to libremiles_wallet_rpc;
+
+revoke create on schema public from libremiles_wallet_rpc;
+revoke libremiles_wallet_rpc from current_user;
 
 revoke all on function public.wallet_restore(uuid) from public;
 revoke all on function public.wallet_write_settings(uuid, bigint, uuid, text, boolean, boolean, boolean, boolean) from public;

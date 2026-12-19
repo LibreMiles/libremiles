@@ -35,7 +35,9 @@ export function WelcomeScreen() {
     authBusy,
     authError,
     clearAuthError,
+    localDevAuthEnabled,
     signInWithGoogle,
+    signInWithLocalDevAuth,
   } = useWallet();
 
   const handleExploreAsGuest = () => {
@@ -134,6 +136,28 @@ export function WelcomeScreen() {
                 {authBusy ? 'Signing in with Google…' : 'Continue with Google'}
               </Text>
             </Pressable>
+
+            {localDevAuthEnabled && !authUser && (
+              <Pressable
+                onPress={() => {
+                  void signInWithLocalDevAuth();
+                }}
+                disabled={authBusy}
+                accessibilityRole="button"
+                accessibilityLabel="Continue with Local Dev Auth"
+                accessibilityState={{ disabled: authBusy, busy: authBusy }}
+                style={({ pressed }) => [
+                  styles.devAuthBtn,
+                  { backgroundColor: palette.tint, borderColor: palette.accent },
+                  authBusy && { opacity: 0.6 },
+                  !authBusy && pressed && { opacity: 0.85 },
+                ]}
+              >
+                <Text style={[styles.devAuthBtnText, { color: palette.accent }]}>
+                  Continue with Local Dev Auth
+                </Text>
+              </Pressable>
+            )}
 
             {authError ? (
               <View style={[styles.authErrorBox, { backgroundColor: palette.warningTint }]}>
@@ -316,6 +340,21 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.medium,
     fontWeight: '600',
     letterSpacing: -0.1,
+  },
+  devAuthBtn: {
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  devAuthBtnText: {
+    fontSize: 13.5,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
   },
   authErrorBox: {
     borderRadius: 12,

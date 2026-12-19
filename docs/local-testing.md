@@ -12,35 +12,17 @@ Run LibreMiles against a Supabase stack on your machine, then launch the Expo ap
 ## Quick start
 
 1. Start Docker.
-2. If the repo has no `supabase/config.toml` or `supabase/config.jsonc`, create the local config with `npx supabase init` (see below).
-3. Run `make sb-up` and then `make sb-status`.
-4. Copy `apps/mobile/.env.example` to `apps/mobile/.env.local` and fill the local API URL and publishable key.
-5. Run `make mobile-install` once.
-6. Start the app with `make mobile-ios`, `make mobile-android`, or `make mobile-web`.
-7. Run `make mobile-typecheck` and `make mobile-test-unit`.
+2. Run `make sb-up` and then `make sb-status`.
+3. Copy `apps/mobile/.env.example` to `apps/mobile/.env.local` and fill the local API URL and publishable key.
+4. Run `make mobile-install` once.
+5. Start the app with `make mobile-ios`, `make mobile-android`, or `make mobile-web`.
+6. Run `make mobile-typecheck` and `make mobile-test-unit`.
 
 ## Local Supabase
 
 The CLI is `npx supabase` (`SUPABASE` in the Makefile). Local commands talk to Docker. They do not link a hosted project.
 
-### Create the local config when it is missing
-
-This repository ships migrations only. There is no `supabase/config.toml` or `supabase/config.jsonc` in the tree. From the repository root:
-
-```sh
-npx supabase init
-```
-
-`init` adds a local config file beside `supabase/migrations/` and leaves those SQL files in place. It does not log you in or link a hosted project. Do not pass `--force`; that replaces an existing config file.
-
-Which file you get depends on the CLI that `npx` runs:
-
-- CLI 3.4.0 and later (24 November 2026) writes `supabase/config.jsonc`.
-- Earlier versions write `supabase/config.toml`.
-
-The CLI reads either file. The same keys work in both. A `config.json` or `config.jsonc` file takes precedence over `config.toml`. Having both `config.json` and `config.jsonc` is an error. To turn a new JSONC config into TOML, run `npx supabase config convert --to toml` (CLI 3.3.0 or later). That writes `config.toml` and moves `config.jsonc` to a backup. Delete the backup after you check the result so it is not committed.
-
-`make sb-start`, `make sb-status`, `make sb-push`, and `make sb-reset` need one of these config files. Ports come from it. The default API port is `54321`.
+Local configuration is checked in at [`supabase/config.jsonc`](../supabase/config.jsonc) with `project_id: "milesapp"`, default API port `54321`, and `analytics.enabled` set to `false` so local startup does not depend on the optional `vector` log collector service.
 
 ### Commands
 
@@ -53,7 +35,8 @@ The CLI reads either file. The same keys work in both. A `config.json` or `confi
 | `make sb-status` | Show local URLs and keys. Use the API URL and the publishable key. |
 | `make sb-reset` | Recreate the local database, reapply `supabase/migrations/`, then load seed files enabled in the local config. |
 | `make sb-push` | Apply pending local migrations without wiping the local database. |
-| `make sb-migration-new NAME=describe_change` | Create a new file in `supabase/migrations/`. `NAME` is required. |
+| `make sb-migration-new NAME=describe_change` | Create a new file in `supabase/migrations/`. `NAME` is requiredeibccbnkkbleveigkfvcjjrtjlvhvihbedcdieihkfdf
+. |
 | `make sb-diff NAME=describe_change` | Write a migration from a schema diff. `NAME` is required. Set `DB_URL=postgresql://...` to diff that database; otherwise the command uses the local database. |
 | `make sb-login` | Log the Supabase CLI into a hosted account. Local Docker does not require this. |
 
@@ -82,13 +65,27 @@ cp apps/mobile/.env.example apps/mobile/.env.local
 
 `apps/mobile/.env.local` is gitignored (`.env.*`, with an exception for `.env.example`). Do not commit it. Do not put a secret key, a `service_role` JWT, an `sb_secret_…` value, or a Google OAuth client secret in that file. The mobile client rejects those values. `make sb-*` does not read `.env.local`.
 
-The mobile client accepts only an `https://` URL for `EXPO_PUBLIC_SUPABASE_URL` (`apps/mobile/src/auth/config.ts` and `apps/mobile/scripts/public-env.cjs`). `make sb-status` prints an `http://` API URL unless local API TLS is enabled. Use the host and port above with a scheme the client accepts.
+The mobile client allows `http://` only for local dev hosts (`127.0.0.1`, `localhost`, `10.0.2.2`, and private LAN IPv4 addresses). Remote hosts still require `https://`.
+
+### Local dev sign-in shortcut
+
+To test signed-in flows against local Docker Supabase without Google OAuth credentials, enable the anonymous sign-in shortcut in `apps/mobile/.env.local`:
+
+```env
+EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable-key-from-make-sb-status>
+EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true
+```
+
+When `EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true` **and** `EXPO_PUBLIC_SUPABASE_URL` points to a local host, the welcome screen shows **Continue with Local Dev Auth**. It signs into a persistent local dev account (`dev@libremiles.local`, auto-created on first sign-in) so signing out and back in keeps the same user ID and restores your cloud-synced wallet.
+
+> **Safety:** Leave `EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH` unset or `false` in production and release builds. The app also refuses to enable it for any non-local Supabase URL.
 
 ## Database migrations
 
 Checked-in SQL lives in `supabase/migrations/`. The current migration is [`supabase/migrations/20261219120000_wallet_owner_private.sql`](../supabase/migrations/20261219120000_wallet_owner_private.sql). It creates the owner-private wallet: `wallet_settings`, `wallet_accounts`, `wallet_expiries`, and `wallet_balance_history`, plus owner row level security. Clients can read their own rows. Direct writes are revoked. Changes go through security-definer RPCs owned by `libremiles_wallet_rpc`.
 
-There is no seed SQL in the repository yet. `make sb-reset` still runs whatever seed paths the local config enables after you run `npx supabase init`.
+There is no seed SQL in the repository yet. `make sb-reset` still runs any seed paths configured in `supabase/config.jsonc`.
 
 Workflow:
 
@@ -137,21 +134,4 @@ These do not need a running Supabase stack or an `.env.local` file.
 
 **Stale iPhone install lock.** `make mobile-ios-install` uses `apps/mobile/.expo/ios-device/install.lock`. If an install, `xcodebuild`, or `devicectl` process is still running, the target leaves the lock in place and exits. Wait for that install to finish. If those processes are gone and the lock remains, run `make mobile-ios-install` again. It removes the stale lock and continues. Do not delete the lock while an install is running.
 
-**Analytics and the vector collector.** Local analytics starts an optional `vector` log collector. That container can fail to become healthy when Docker does not expose the expected log socket, and then `make sb-start` fails. After `npx supabase init`, turn analytics off in the local config so the stack does not depend on vector.
-
-In `supabase/config.toml`:
-
-```toml
-[analytics]
-enabled = false
-```
-
-In `supabase/config.jsonc`, set the same key on the existing `analytics` object. Do not add a second `analytics` key:
-
-```jsonc
-"analytics": {
-  "enabled": false
-}
-```
-
-Then run `make sb-start` again. Turning analytics off does not change the API, Auth, or database. This repository does not commit a config file; keep that edit in the file you generated locally.
+**Analytics and the vector collector.** Local analytics is disabled in [`supabase/config.jsonc`](../supabase/config.jsonc) (`"analytics": { "enabled": false }`) so `make sb-start` does not depend on the optional `vector` log collector container. Turning analytics off does not change the API, Auth, or database. If you re-enable it and `vector` fails to become healthy, set `"enabled": false` again and restart with `make sb-restart`.

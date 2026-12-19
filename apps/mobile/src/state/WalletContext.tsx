@@ -43,9 +43,11 @@ import {
 import {
   restoreGoogleSession,
   signInWithGoogle as startGoogleOAuth,
+  signInWithLocalDevAuth as startLocalDevAuth,
   signOutGoogle as endGoogleSession,
   subscribeGoogleAuthChanges,
 } from '../auth/googleAuth';
+import { isLocalDevAuthEnabled } from '../auth/config';
 import { DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY } from '../data/fixtures';
 import {
   applySaveManualAccount,
@@ -133,7 +135,9 @@ interface WalletContextValue {
   authBusy: boolean;
   authError: string | null;
   clearAuthError: () => void;
+  localDevAuthEnabled: boolean;
   signInWithGoogle: () => Promise<boolean>;
+  signInWithLocalDevAuth: () => Promise<boolean>;
   signOutGoogle: () => Promise<boolean>;
   cloudSync: CloudSyncContextValue;
 }
@@ -918,6 +922,39 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     setAuthError(null);
   }, []);
 
+  const localDevAuthEnabled = isLocalDevAuthEnabled();
+
+  const signInWithLocalDevAuth = useCallback(async (): Promise<boolean> => {
+    if (authBusyRef.current) {
+      return false;
+    }
+    authBusyRef.current = true;
+    setAuthBusy(true);
+    setAuthError(null);
+
+    try {
+      const result = await startLocalDevAuth();
+      if (!mountedRef.current) {
+        return result.ok;
+      }
+
+      if (result.ok) {
+        applyAuthenticatedIdentity(result.user);
+        return true;
+      }
+
+      if (!result.cancelled && result.error) {
+        setAuthError(result.error);
+      }
+      return false;
+    } finally {
+      authBusyRef.current = false;
+      if (mountedRef.current) {
+        setAuthBusy(false);
+      }
+    }
+  }, [applyAuthenticatedIdentity]);
+
   const signInWithGoogle = useCallback(async (): Promise<boolean> => {
     if (authBusyRef.current) {
       return false;
@@ -1126,7 +1163,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     authBusy,
     authError,
     clearAuthError,
+    localDevAuthEnabled,
     signInWithGoogle,
+    signInWithLocalDevAuth,
     signOutGoogle,
     cloudSync,
   };

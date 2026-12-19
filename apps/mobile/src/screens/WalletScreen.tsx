@@ -470,20 +470,16 @@ export function WalletScreen() {
         >
           <View style={[styles.cardHeader, !nextExpiry && styles.cardHeaderCompact]}>
             <Text style={[styles.cardTitleSmall, { color: palette.ink }]}>Next expiry</Text>
-            {nextExpiry ? (
+            {nextExpiry && nextExpiry.precision === 'day' ? (
               <View style={styles.validatedRow}>
                 <BadgeCheckIcon color={palette.accent} size={15} />
                 <Text style={[styles.validatedText, { color: palette.accent }]}>
-                  {nextExpiry.precision === 'month-year'
-                    ? 'Month & year'
-                    : nextExpiry.confirmed
-                      ? 'Confirmed'
-                      : 'Manual date'}
+                  {nextExpiry.confirmed ? 'Confirmed' : 'Manual date'}
                 </Text>
               </View>
-            ) : (
+            ) : !nextExpiry ? (
               <Text style={[styles.unknownText, { color: palette.dim }]}>No upcoming expiry</Text>
-            )}
+            ) : null}
           </View>
 
           {nextExpiry ? (

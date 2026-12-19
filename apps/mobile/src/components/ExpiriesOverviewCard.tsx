@@ -165,9 +165,13 @@ export function ExpiriesOverviewCard({
           <Text
             style={[
               styles.nextValue,
-              nextItem && nextItem.daysLeft !== null && nextItem.daysLeft <= 90
-                ? { color: '#FFB275' }
-                : { color: '#88F5CE' },
+              nextDaysLeft !== null && nextDaysLeft < 30
+                ? { color: '#FF7A7A' }
+                : nextDaysLeft !== null && nextDaysLeft < 100
+                  ? { color: '#FF9B7A' }
+                  : nextDaysLeft !== null && nextDaysLeft <= 300
+                    ? { color: '#FFB275' }
+                    : { color: '#88F5CE' },
             ]}
           >
             {nextRightTop}

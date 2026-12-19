@@ -474,7 +474,8 @@ test('Air India sync preserves pointsExpiry and tier on incomplete refresh and f
   assert.deepEqual(first.account.pointsExpiry, { amount: 4500, month: 11, year: 2028 });
   assert.deepEqual(first.account.historyEntries, [{ balance: 42850, date: '2026-12-17', syncedAt: '2026-12-17T10:00:00Z' }]);
   assert.equal(formatMonthYearExpiry(11, 2028), 'In Nov 2028');
-  assert.equal(daysUntilMonthYearExpiry(11, 2028, '2026-12-19'), 712);
+  assert.equal(daysUntilMonthYearExpiry(11, 2028, '2026-12-19'), 683);
+  assert.equal(daysUntilMonthYearExpiry(11, 2028, '2028-11-15'), 0);
   assert.equal(formatBalance(4500), '4,500');
 
   // Incomplete refresh (only new balance) preserves prior tier and pointsExpiry

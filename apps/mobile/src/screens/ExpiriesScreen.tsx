@@ -15,7 +15,7 @@ import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg'
 import { ExpiriesOverviewCard } from '../components/ExpiriesOverviewCard';
 import { ExpirySummaryRow } from '../components/ExpirySummaryRow';
 import { DebugHeaderButton } from '../components/DebugDiagnosticsPanel';
-import { BellIcon, ChevronRightIcon, PlusIcon } from '../components/Icons';
+import { BellIcon, PlusIcon } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
 import { BRAND_HEADER_ICON } from '../data/assets';
 import { useWallet } from '../state/WalletContext';
@@ -309,7 +309,6 @@ export function ExpiriesScreen() {
                   <ExpirySummaryRow
                     item={item}
                     palette={palette}
-                    showChevron
                   />
                 </Pressable>
               ))
@@ -351,7 +350,6 @@ export function ExpiriesScreen() {
                       {formatBalance(acc.balance)} {acc.unit} · Date not set
                     </Text>
                   </View>
-                  <ChevronRightIcon color={palette.dim} size={18} />
                 </Pressable>
               ))}
             </View>

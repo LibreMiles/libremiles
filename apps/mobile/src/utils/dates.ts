@@ -134,7 +134,7 @@ export function monthYearExpiryIsoDate(month: number, year: number): string | nu
   return formatIsoCalendarDate({
     year,
     month,
-    day: daysInMonth(year, month),
+    day: 1,
   });
 }
 
@@ -145,7 +145,9 @@ export function daysUntilMonthYearExpiry(
 ): number | null {
   const expiryIsoDate = monthYearExpiryIsoDate(month, year);
   if (!expiryIsoDate) return null;
-  return daysBetweenCalendarDates(referenceIsoDate, expiryIsoDate);
+  const daysLeft = daysBetweenCalendarDates(referenceIsoDate, expiryIsoDate);
+  if (daysLeft === null) return null;
+  return Math.max(0, daysLeft);
 }
 
 export function sanitizePointsExpiry(

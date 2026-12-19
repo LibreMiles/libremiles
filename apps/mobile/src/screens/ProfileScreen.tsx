@@ -14,6 +14,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ProfileAvatar } from '../components/HeaderProfileButton';
+import { CloudSyncPanel } from '../components/CloudSyncPanel';
+import { DebugDiagnosticsPanel } from '../components/DebugDiagnosticsPanel';
+import { formatLastSyncedToCloud } from '../utils/debugLog';
 import {
   BellIcon,
   CompassIcon,
@@ -54,9 +57,16 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
     clearAuthError,
     signInWithGoogle,
     signOutGoogle,
+    cloudSync,
   } = useWallet();
   const modeLabel = isGuestMode ? 'GUEST DEMO' : 'PERSONAL';
   const [confirmClear, setConfirmClear] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const [containerHeight, setContainerHeight] = useState(0);
   const [overviewHeight, setOverviewHeight] = useState(84);
@@ -256,6 +266,27 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
               <Text style={styles.heroSub} numberOfLines={1}>
                 {displaySub}
               </Text>
+              {!isGuestMode && authUser ? (
+                <Text
+                  style={[
+                    styles.heroSyncStatus,
+                    cloudSync.lastError ? styles.heroSyncError : null,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {!cloudSync.noticeAccepted
+                    ? 'Cloud sync off'
+                    : cloudSync.syncing
+                      ? 'Syncing to cloud…'
+                      : cloudSync.lastError
+                        ? cloudSync.lastErrorCode
+                          ? `Cloud sync error (${cloudSync.lastErrorCode})`
+                          : 'Cloud sync error'
+                        : cloudSync.pendingCount > 0
+                          ? `${cloudSync.pendingCount} pending · ${formatLastSyncedToCloud(cloudSync.lastSyncedAt, nowMs)}`
+                          : formatLastSyncedToCloud(cloudSync.lastSyncedAt, nowMs)}
+                </Text>
+              ) : null}
             </View>
             <View style={styles.providerPill}>
               <Text style={styles.providerPillText}>{isGuestMode ? 'Guest' : 'Google'}</Text>
@@ -481,6 +512,9 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
                 </View>
               </View>
 
+              {/* Cloud Sync */}
+              <CloudSyncPanel />
+
               {/* Privacy */}
               <View
                 style={[
@@ -499,7 +533,9 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
                       Wallet privacy
                     </Text>
                     <Text style={[styles.itemSub, { color: palette.dim }]}>
-                      In the current version, wallet balances are saved on this device per signed-in profile
+                      {cloudSync.noticeAccepted
+                        ? 'Synced wallet data excludes loyalty passwords, OTPs, cookies, member IDs, tokens, notes, provider matching keys, and Feed data.'
+                        : 'Wallet balances stay on this device per signed-in profile until you enable cloud sync.'}
                     </Text>
                   </View>
                 </View>
@@ -531,6 +567,9 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
                   </Pressable>
                 )}
               </View>
+
+              {/* Debug diagnostics (hidden unless EXPO_PUBLIC_DEBUG_MODE=true) */}
+              <DebugDiagnosticsPanel />
             </>
           )}
 
@@ -921,5 +960,15 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     lineHeight: 19,
+  },
+  heroSyncStatus: {
+    color: 'rgba(136, 245, 206, 0.9)',
+    fontSize: 11.5,
+    fontFamily: FONT_FAMILY.medium,
+    fontWeight: '500',
+    marginTop: 4,
+  },
+  heroSyncError: {
+    color: '#FCD34D',
   },
 });

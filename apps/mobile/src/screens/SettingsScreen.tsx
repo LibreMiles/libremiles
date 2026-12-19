@@ -8,6 +8,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ContinuousHeader } from '../components/ContinuousHeader';
+import { CloudSyncPanel } from '../components/CloudSyncPanel';
+import { DebugDiagnosticsPanel } from '../components/DebugDiagnosticsPanel';
 import {
   BellIcon,
   MailIcon,
@@ -38,6 +40,7 @@ export function SettingsScreen({ onClose }: SettingsScreenProps) {
     clearPersonalWallet,
     settings,
     updateSettings,
+    cloudSync,
   } = useWallet();
 
   const [confirmClear, setConfirmClear] = useState(false);
@@ -179,6 +182,9 @@ export function SettingsScreen({ onClose }: SettingsScreenProps) {
               </View>
             </View>
 
+            {/* Cloud Sync */}
+            <CloudSyncPanel />
+
             {/* Privacy */}
             <View
               style={[
@@ -197,7 +203,9 @@ export function SettingsScreen({ onClose }: SettingsScreenProps) {
                     Wallet privacy
                   </Text>
                   <Text style={[styles.itemSub, { color: palette.dim }]}>
-                    In the current version, wallet balances are saved on this device per signed-in profile
+                    {cloudSync.noticeAccepted
+                      ? 'Synced wallet data excludes loyalty passwords, OTPs, cookies, member IDs, tokens, notes, provider matching keys, and Feed data.'
+                      : 'Wallet balances stay on this device per signed-in profile until you enable cloud sync.'}
                   </Text>
                 </View>
               </View>
@@ -229,6 +237,9 @@ export function SettingsScreen({ onClose }: SettingsScreenProps) {
                 </Pressable>
               )}
             </View>
+
+            {/* Debug diagnostics (hidden unless EXPO_PUBLIC_DEBUG_MODE=true) */}
+            <DebugDiagnosticsPanel />
           </>
         )}
       </View>

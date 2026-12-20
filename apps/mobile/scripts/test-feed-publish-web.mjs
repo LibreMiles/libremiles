@@ -18,7 +18,7 @@ const evidence = await mkdtemp(join(tmpdir(), 'libremiles-feed-ui-'));
 console.log('Synthetic screenshots:', evidence);
 const db = new PGlite();
 await db.exec(
-  `create role anon nologin; create role authenticated nologin;create role service_role nologin bypassrls;create schema auth; create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$; grant usage on schema auth to anon,authenticated;`,
+  `create role anon nologin; create role authenticated nologin;create role service_role nologin bypassrls;create schema auth; create table auth.users(id uuid primary key);`,
 );
 await db.exec(
   await readFile(appRoot + '/supabase/migrations/20261220150000_feed_publish_slice.sql', 'utf8'),
@@ -137,7 +137,9 @@ async function open(who, program) {
     if (!params) return resp({}, 404);
     const work = chain.then(async () => {
       await db.exec('reset role');
-      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [auth ? user.id : '']);
+      await db.query("select set_config('request.jwt.claims', $1, false)", [
+        JSON.stringify(auth ? { sub: user.id } : {}),
+      ]);
       await db.exec('set role ' + (auth ? 'authenticated' : 'anon'));
       try {
         const r = await db.query(

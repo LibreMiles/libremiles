@@ -75,8 +75,17 @@ alter table libremiles_feed.editors enable row level security;
 alter table libremiles_feed.stories enable row level security;
 alter table libremiles_feed.editorial_events enable row level security;
 
-grant usage on schema libremiles_feed, auth to libremiles_feed_rpc;
-grant execute on function auth.uid() to libremiles_feed_rpc;
+-- PostgREST sets these claims after authenticating the request. The migration
+-- role does not own Supabase's auth schema and cannot grant access to it.
+create function libremiles_feed.request_user_id()
+returns uuid language sql stable set search_path = ''
+as $$
+  select nullif(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub', '')::uuid;
+$$;
+
+revoke all on function libremiles_feed.request_user_id() from public, anon, authenticated, service_role;
+grant usage on schema libremiles_feed to libremiles_feed_rpc;
+grant execute on function libremiles_feed.request_user_id() to libremiles_feed_rpc;
 grant select on libremiles_feed.editors to libremiles_feed_rpc;
 grant select, insert on libremiles_feed.stories to libremiles_feed_rpc;
 grant update (published_at, source_verified_at, updated_at, revision) on libremiles_feed.stories to libremiles_feed_rpc;
@@ -84,31 +93,31 @@ grant insert on libremiles_feed.editorial_events to libremiles_feed_rpc;
 grant usage on sequence libremiles_feed.editorial_events_id_seq to libremiles_feed_rpc;
 
 create policy feed_rpc_reads_active_editor on libremiles_feed.editors for select to libremiles_feed_rpc
-using (enabled and user_id = (select auth.uid()));
+using (enabled and user_id = (select libremiles_feed.request_user_id()));
 create policy feed_rpc_read_catalog_or_editor on libremiles_feed.stories for select to libremiles_feed_rpc
 using (
   published_at <= statement_timestamp()
-  or exists (select 1 from libremiles_feed.editors where user_id = (select auth.uid()) and enabled)
+  or exists (select 1 from libremiles_feed.editors where user_id = (select libremiles_feed.request_user_id()) and enabled)
 );
 create policy feed_rpc_creates_draft on libremiles_feed.stories for insert to libremiles_feed_rpc
 with check (
   published_at is null and source_verified_at is null and revision = 1
-  and exists (select 1 from libremiles_feed.editors where user_id = (select auth.uid()) and enabled)
+  and exists (select 1 from libremiles_feed.editors where user_id = (select libremiles_feed.request_user_id()) and enabled)
 );
 create policy feed_rpc_approves_draft on libremiles_feed.stories for update to libremiles_feed_rpc
 using (
   published_at is null
-  and exists (select 1 from libremiles_feed.editors where user_id = (select auth.uid()) and enabled)
+  and exists (select 1 from libremiles_feed.editors where user_id = (select libremiles_feed.request_user_id()) and enabled)
 )
 with check (
   published_at = statement_timestamp() and source_verified_at = published_at
   and updated_at = published_at and revision > 1
-  and exists (select 1 from libremiles_feed.editors where user_id = (select auth.uid()) and enabled)
+  and exists (select 1 from libremiles_feed.editors where user_id = (select libremiles_feed.request_user_id()) and enabled)
 );
 create policy feed_rpc_records_audit on libremiles_feed.editorial_events for insert to libremiles_feed_rpc
 with check (
-  actor_id = (select auth.uid())
-  and exists (select 1 from libremiles_feed.editors where user_id = (select auth.uid()) and enabled)
+  actor_id = (select libremiles_feed.request_user_id())
+  and exists (select 1 from libremiles_feed.editors where user_id = (select libremiles_feed.request_user_id()) and enabled)
 );
 
 -- Keep result columns explicit and separate from the private draft/audit schema.
@@ -133,7 +142,7 @@ $$;
 create function public.feed_is_editor_v1()
 returns boolean language sql stable security definer set search_path = ''
 as $$
-  select exists (select 1 from libremiles_feed.editors e where e.user_id = auth.uid() and e.enabled);
+  select exists (select 1 from libremiles_feed.editors e where e.user_id = libremiles_feed.request_user_id() and e.enabled);
 $$;
 
 create function public.feed_list_drafts_v1(p_limit integer default 25)
@@ -207,7 +216,7 @@ begin
     p_locale, p_deadline_kind, p_deadline_on, p_deadline_at, p_deadline_zone
   ) returning s.* into draft;
   insert into libremiles_feed.editorial_events (story_id, actor_id, action, revision)
-  values (draft.id, auth.uid(), 'draft_created', draft.revision);
+  values (draft.id, libremiles_feed.request_user_id(), 'draft_created', draft.revision);
   return query
     select draft.id, draft.story_key, draft.revision, draft.topic, draft.provider_ids, draft.title,
       draft.summary, draft.details, draft.tags, draft.image_id, draft.source_name, draft.source_url,
@@ -244,7 +253,7 @@ begin
     raise exception 'Feed draft is unavailable or its revision has changed' using errcode = 'P0001';
   end if;
   insert into libremiles_feed.editorial_events (story_id, actor_id, action, revision)
-  values (story.id, auth.uid(), 'published', story.revision);
+  values (story.id, libremiles_feed.request_user_id(), 'published', story.revision);
   return query
     select story.id, story.topic, story.provider_ids, story.title, story.summary, story.details,
       story.tags, story.image_id, story.source_name, story.source_url, story.source_verified_at,

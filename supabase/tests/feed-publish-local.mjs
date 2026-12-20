@@ -1,5 +1,5 @@
 // Runs the exact Feed migration in a fresh, in-memory PostgreSQL engine.
-// auth.uid() and request JWT settings model Supabase's role boundary; no HTTP,
+// PostgREST request claims model Supabase's role boundary; no HTTP,
 // Supabase project, credentials, service endpoint, or persistent DB is involved.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -30,7 +30,7 @@ const approve = 'select * from public.feed_approve_draft_v1($1::uuid, $2::intege
 
 async function become(role, uid = '') {
   await db.exec('reset role');
-  await db.query("select set_config('request.jwt.claim.sub', $1, false)", [uid]);
+  await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify(uid ? { sub: uid } : {})]);
   await db.exec(`set role ${role}`);
 }
 async function fails(sql, code, params = []) {
@@ -49,10 +49,6 @@ try {
     create role unrelated nologin;
     create schema auth;
     create table auth.users(id uuid primary key);
-    create function auth.uid() returns uuid language sql stable as $$
-      select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-    $$;
-    grant usage on schema auth to anon, authenticated;
   `);
   await db.exec(await readFile(migration, 'utf8'));
   await db.query('insert into auth.users (id) values ($1), ($2), ($3)', [editor, readerOne, readerTwo]);

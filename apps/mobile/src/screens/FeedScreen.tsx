@@ -10,9 +10,10 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { BRAND_HEADER_ICON, WING_HERO_IMAGE } from '../data/assets';
 import { FEED_ITEMS } from '../data/fixtures';
+import { FEED_CATEGORIES, FEED_METADATA, FeedCategory, FeedImage, filterFeed, imageChoices, resolveFeedImage } from '../data/feedCatalog';
 import { ContinuousHeader } from '../components/ContinuousHeader';
 import {
   BellIcon,
@@ -33,30 +34,22 @@ export function FeedScreen() {
   const [subTab, setSubTab] = useState<'for-you' | 'latest'>('latest');
   const [showSearch, setShowSearch] = useState(false);
   const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<FeedCategory | 'all'>('all');
+  const [showDraftPreview, setShowDraftPreview] = useState(false);
+  const [draftCategory, setDraftCategory] = useState<FeedCategory>('transfers');
+  const [draftImageId, setDraftImageId] = useState('transfer-plane');
+  const [draftTitle, setDraftTitle] = useState('Sample points story');
   const [openArticle, setOpenArticle] = useState<FeedItem | null>(null);
   const closeArticle = useCallback(() => setOpenArticle(null), []);
   const swipeBack = useSwipeBack(isGuestMode && openArticle !== null, closeArticle);
 
   const featured = FEED_ITEMS[0]!;
 
-  const listItems = useMemo(() => {
-    if (!isGuestMode) return [];
-    const base = FEED_ITEMS.slice(1);
-    return base.filter((item) => {
-      if (subTab === 'for-you' && item.category !== 'for-you') {
-        return item.providerId === 'singapore-airlines' || item.providerId === 'hdfc';
-      }
-      if (query.trim()) {
-        const q = query.trim().toLowerCase();
-        return (
-          item.title.toLowerCase().includes(q) ||
-          item.providerName.toLowerCase().includes(q) ||
-          item.tag.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [isGuestMode, query, subTab]);
+  const filtering = showSearch || query.trim().length > 0 || category !== 'all';
+  const listItems = useMemo(() => filterFeed(
+    filtering ? FEED_ITEMS : FEED_ITEMS.slice(1),
+    { query, category, view: subTab },
+  ), [query, category, subTab, filtering]);
 
   if (!isGuestMode) {
     return (
@@ -121,6 +114,26 @@ export function FeedScreen() {
             </View>
           </View>
         </View>
+      </ScrollView>
+    );
+  }
+
+  if (showDraftPreview) {
+    const choice = resolveFeedImage(draftCategory, draftImageId);
+    return (
+      <ScrollView style={[styles.container, { backgroundColor: palette.surface }]} contentContainerStyle={{ paddingTop: insets.top + 20, paddingBottom: 40, paddingHorizontal: 20 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back to feed" onPress={() => setShowDraftPreview(false)} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: palette.accent }}>‹ Back to feed</Text></Pressable>
+        <Text style={[styles.sectionTitle, { color: palette.ink }]}>Draft image preview</Text>
+        <Text style={[styles.localFootText, { color: palette.dim, marginVertical: 12 }]}>Guest demo only. Changes stay on this screen and cannot be submitted or published.</Text>
+        <Text style={{ color: palette.ink, fontWeight: '600', marginBottom: 8 }}>Headline</Text>
+        <TextInput value={draftTitle} onChangeText={setDraftTitle} accessibilityLabel="Draft headline" maxLength={100} style={[styles.searchBox, { color: palette.ink, borderColor: palette.rule, backgroundColor: palette.surfaceSoft, paddingVertical: 8 }]} />
+        <Text style={{ color: palette.ink, fontWeight: '600', marginTop: 12 }}>Category</Text>
+        <View style={styles.chipList}>{FEED_CATEGORIES.map((c) => <Pressable key={c} accessibilityRole="button" accessibilityState={{ selected: c === draftCategory }} onPress={() => { setDraftCategory(c); setDraftImageId(resolveFeedImage(c).id); }} style={[styles.categoryChip, { backgroundColor: c === draftCategory ? palette.tint : palette.surfaceSoft }]}><Text style={{ color: c === draftCategory ? palette.accent : palette.ink }}>{c}</Text></Pressable>)}</View>
+        <Text style={{ color: palette.ink, fontWeight: '600', marginTop: 12 }}>Choose an illustration</Text>
+        <View style={styles.chipList}>{imageChoices(draftCategory).map((image) => <Pressable key={image.id} accessibilityRole="button" accessibilityLabel={`Choose ${image.label} image`} accessibilityState={{ selected: image.id === choice.id }} onPress={() => setDraftImageId(image.id)} style={[styles.imageOption, { borderColor: image.id === choice.id ? palette.accent : palette.rule }]}><FeedIllustration image={image} /><Text style={{ color: palette.ink, textAlign: 'center', fontSize: 12, marginTop: 5 }}>{image.label}{image.id === choice.id ? ' ✓' : ''}</Text></Pressable>)}</View>
+        <Text style={{ color: palette.ink, fontWeight: '600', marginTop: 18 }}>Reader preview</Text>
+        <View style={[styles.feedRow, { borderBottomWidth: 1, borderBottomColor: palette.rule }]}><FeedIllustration image={choice} /><View style={styles.feedCenter}><Text style={[styles.byText, { color: palette.dim }]}>Local draft · {draftCategory}</Text><Text style={[styles.feedTitle, { color: palette.ink }]}>{draftTitle.trim() || 'Untitled draft'}</Text></View></View>
+        <Text style={[styles.localFootText, { color: palette.dim, marginTop: 14 }]}>This is a local preview, not a connected editor. Your choice is not saved after leaving the Feed.</Text>
       </ScrollView>
     );
   }
@@ -221,7 +234,7 @@ export function FeedScreen() {
       showsVerticalScrollIndicator={false}
     >
       {/* Featured Wing Hero */}
-      <View style={[styles.hero, { height: 390 + insets.top, paddingTop: insets.top }]}>
+      <View style={[styles.hero, { height: (filtering ? 190 : 390) + insets.top, paddingTop: insets.top }]}>
         <Image
           source={WING_HERO_IMAGE}
           style={styles.heroImage}
@@ -250,7 +263,7 @@ export function FeedScreen() {
 
             <View style={styles.tools}>
               <Pressable
-                onPress={() => setShowSearch((s) => !s)}
+                onPress={() => { if (showSearch) { setQuery(''); setCategory('all'); } setShowSearch(!showSearch); }}
                 accessibilityRole="button"
                 accessibilityLabel="Search feed"
                 style={styles.iconBtn}
@@ -284,7 +297,7 @@ export function FeedScreen() {
           </View>
         </View>
 
-        <Pressable
+        {!filtering && <Pressable
           onPress={() => setOpenArticle(featured)}
           accessibilityRole="button"
           style={styles.featureBlock}
@@ -300,7 +313,7 @@ export function FeedScreen() {
             <Text style={styles.metaDot}>·</Text>
             <Text style={styles.metaText}>{featured.timeLabel}</Text>
           </View>
-        </Pressable>
+        </Pressable>}
       </View>
 
       {/* Bottom Sheet Feed List */}
@@ -316,6 +329,7 @@ export function FeedScreen() {
             <TextInput
               value={query}
               onChangeText={setQuery}
+              accessibilityLabel="Search feed by title, summary, provider or tag"
               placeholder="Search local examples"
               placeholderTextColor={palette.dim}
               style={[styles.searchInput, { color: palette.ink }]}
@@ -323,11 +337,13 @@ export function FeedScreen() {
           </View>
         )}
 
+        {showSearch && <View><Text style={[styles.byText, { color: palette.dim }]}>Topics</Text><View style={styles.chipList}>{(['all', ...FEED_CATEGORIES] as const).map((c) => <Pressable key={c} accessibilityRole="button" accessibilityState={{ selected: category === c }} onPress={() => setCategory(c)} style={[styles.categoryChip, { backgroundColor: category === c ? palette.tint : palette.surfaceSoft }]}><Text style={{ color: category === c ? palette.accent : palette.ink }}>{c}</Text></Pressable>)}</View></View>}
+        {__DEV__ && <Pressable accessibilityRole="button" onPress={() => setShowDraftPreview(true)} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: palette.accent, fontWeight: '600' }}>Try draft image picker · developer demo</Text></Pressable>}
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: palette.ink }]}>
-            {subTab === 'for-you' ? 'For your wallet' : 'Today'}
+            {filtering ? `${listItems.length} ${listItems.length === 1 ? 'result' : 'results'}` : subTab === 'for-you' ? 'For your wallet' : 'Today'}
           </Text>
-          <Text style={[styles.sectionDate, { color: palette.dim }]}>18 December</Text>
+          {!filtering && <Text style={[styles.sectionDate, { color: palette.dim }]}>18 December</Text>}
         </View>
 
         {listItems.length === 0 ? (
@@ -352,7 +368,7 @@ export function FeedScreen() {
                   pressed && { opacity: 0.75 },
                 ]}
               >
-                <FeedThumb item={item} />
+                <FeedIllustration image={resolveFeedImage(FEED_METADATA[item.id]?.category ?? 'guides', FEED_METADATA[item.id]?.imageId)} />
 
                 <View style={styles.feedCenter}>
                   <View style={styles.byRow}>
@@ -381,46 +397,25 @@ export function FeedScreen() {
   );
 }
 
-function FeedThumb({ item }: { item: FeedItem }) {
-  if (item.artType === 'hotel') {
-    return (
-      <View style={[styles.thumb, { backgroundColor: '#CDE6EC' }]}>
-        <Svg viewBox="0 0 80 80" width="100%" height="100%">
-          <Circle fill="#FFF3D3" cx="18" cy="22" r="11" />
-          <Path fill="#B5694B" d="M4 80V45L43 18V80" />
-          <Path fill="#743E36" d="M43 18l29 16v46H43" />
-          <Path fill="#FBD8AA" d="M13 44v7h4v-7ZM13 56v7h4v-7ZM13 68v7h4v-7ZM24 44v7h4v-7ZM24 56v7h4v-7ZM24 68v7h4v-7ZM35 44v7h4v-7ZM35 56v7h4v-7ZM35 68v7h4v-7ZM50 44v7h4v-7ZM50 56v7h4v-7ZM50 68v7h4v-7ZM61 44v7h4v-7ZM61 56v7h4v-7ZM61 68v7h4v-7Z" />
-        </Svg>
-      </View>
-    );
-  }
-
-  if (item.artType === 'card-pink' || item.artType === 'card-blue') {
-    const isPink = item.artType === 'card-pink';
-    return (
-      <LinearGradient
-        colors={isPink ? ['#F4DEE7', '#C9899D'] : ['#B9E1ED', '#628EA8']}
-        style={styles.thumb}
-      >
-        <LinearGradient
-          colors={isPink ? ['#561331', '#C7416B'] : ['#0C2444', '#217A86']}
-          style={styles.miniCard}
-        >
-          <Text style={styles.miniCardText}>{item.cardLabel}</Text>
-          <View style={styles.miniChip} />
-        </LinearGradient>
-      </LinearGradient>
-    );
-  }
-
+/** Locally drawn SVG scenes. No network image URLs, stock art or user data. */
+function FeedIllustration({ image }: { image: FeedImage }) {
   return (
-    <LinearGradient colors={['#234D73', '#071C34']} style={styles.thumb}>
-      <View style={styles.routeThumbInner}>
-        <Text style={styles.routeThumbCode}>BOM</Text>
-        <View style={styles.routeThumbLine} />
-        <Text style={styles.routeThumbCode}>SIN</Text>
-      </View>
-    </LinearGradient>
+    <View accessible={false} style={[styles.thumb, { backgroundColor: image.color }]}>
+      <Svg viewBox="0 0 80 80" width="100%" height="100%">
+        <Circle cx="62" cy="17" r="12" fill="#FFFFFF" opacity="0.22" />
+        <Path d="M0 64 Q20 50 38 58 T80 52 V80 H0Z" fill="#FFFFFF" opacity="0.14" />
+        <Path d="M0 71 Q18 65 39 69 T80 65 V80 H0Z" fill="#091E32" opacity="0.18" />
+        <Path d="M7 17q5-6 11 0h5M44 9q4-4 9 0h4" fill="none" stroke="#FFFFFF" strokeWidth="2" opacity="0.28" />
+        {image.glyph === 'plane' && <Path d="M10 47L34 40 20 20l7-2 21 19 16-4c5-1 8 2 4 5l-19 9-8 19-5 1 2-18-15 4-6 7-4 1 2-10z" fill="#F4FBFA" />}
+        {image.glyph === 'arrows' && <><Rect x="12" y="17" width="48" height="29" rx="5" fill="#D5F2E8" opacity="0.9"/><Path d="M19 25h28m-5-5 6 5-6 5M60 49H30m5-5-6 5 6 5" stroke="#FFFFFF" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round"/></>}
+        {image.glyph === 'hotel' && <><Path d="M12 68V29L40 12l28 17v39Z" fill="#F8E8D8"/><Path d="M23 33h9v9h-9zm19 0h9v9h-9zM23 48h9v9h-9zm19 0h9v20h-9z" fill="#A45A43"/></>}
+        {image.glyph === 'bed' && <><Rect x="13" y="36" width="54" height="23" rx="4" fill="#F3E9D6"/><Rect x="18" y="30" width="20" height="12" rx="4" fill="#FFFFFF"/><Path d="M13 58v9m54-9v9M13 44h54" stroke="#FFFFFF" strokeWidth="4"/></>}
+        {image.glyph === 'card' && <><Rect x="10" y="23" width="60" height="38" rx="7" fill="#F0D7AA"/><Path d="M10 34h60" stroke="#61324F" strokeWidth="7"/><Rect x="18" y="45" width="13" height="9" rx="2" fill="#B28246"/></>}
+        {image.glyph === 'lounge' && <><Path d="M17 47V29h12v13h22V29h12v18H17zm4 2v16m38-16v16" fill="#F6E4D6" stroke="#F6E4D6" strokeWidth="5" strokeLinejoin="round"/><Circle cx="40" cy="20" r="7" fill="#D2EBE7"/></>}
+        {image.glyph === 'book' && <><Path d="M12 19q17-4 28 4 11-8 28-4v42q-17-4-28 4-11-8-28-4z" fill="#E8F5ED"/><Path d="M40 23v42M18 30h15m14 0h15M18 39h15m14 0h15" stroke="#4F8080" strokeWidth="2" fill="none"/></>}
+        {image.glyph === 'route' && <><Path d="M17 58 Q38 54 35 37 T62 19" stroke="#BCEFDA" strokeWidth="3" strokeDasharray="4 3" fill="none"/><Circle cx="17" cy="58" r="6" fill="#FFFFFF"/><Circle cx="62" cy="19" r="6" fill="#FFFFFF"/><Path d="M50 54l8-3-4-7 3-1 7 6 5-1 1 3-6 3-3 6-2 1v-5l-4 1-2 2h-2z" fill="#FFFFFF"/></>}
+      </Svg>
+    </View>
   );
 }
 
@@ -428,6 +423,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  chipList: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8, marginBottom: 12 },
+  categoryChip: { paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', borderRadius: 22 },
+  imageOption: { padding: 5, borderWidth: 2, borderRadius: 18, alignItems: 'center' },
   scrollContent: {
     paddingBottom: 28,
   },

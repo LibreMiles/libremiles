@@ -41,6 +41,16 @@ import {
   KrisFlyerSummary,
 } from '../loyalty-accounts/singapore-airlines/sync';
 import {
+  ApplyQatarSyncOptions,
+  applyQatarSync,
+  QatarSummary,
+} from '../loyalty-accounts/qatar-airways/sync';
+import {
+  ApplyVirginAtlanticSyncOptions,
+  applyVirginAtlanticSync,
+  VirginAtlanticSummary,
+} from '../loyalty-accounts/virgin-atlantic/sync';
+import {
   restoreGoogleSession,
   signInWithGoogle as startGoogleOAuth,
   signInWithLocalDevAuth as startLocalDevAuth,
@@ -126,6 +136,18 @@ interface WalletContextValue {
     summary: KrisFlyerSummary,
     accountId?: string,
     options?: ApplyKrisFlyerSyncOptions
+  ) => Promise<string | null>;
+  saveQatarSync: (
+    ownerId: string,
+    summary: QatarSummary,
+    accountId?: string,
+    options?: ApplyQatarSyncOptions
+  ) => Promise<string | null>;
+  saveVirginAtlanticSync: (
+    ownerId: string,
+    summary: VirginAtlanticSummary,
+    accountId?: string,
+    options?: ApplyVirginAtlanticSyncOptions
   ) => Promise<string | null>;
   removePersonalAccount: (accountId: string) => void;
   clearPersonalWallet: () => void;
@@ -842,6 +864,76 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     return null;
   }, [queuePartnerSyncForCloud]);
 
+  const saveQatarSync = useCallback(async (
+    ownerId: string,
+    { memberId, ...summary }: QatarSummary,
+    accountId?: string,
+    options?: ApplyQatarSyncOptions
+  ): Promise<string | null> => {
+    const key = await digestStringAsync(
+      CryptoDigestAlgorithm.SHA256,
+      JSON.stringify([ownerId, 'qatar-airways', memberId])
+    );
+    const coordinator = coordinatorRef.current;
+    const snapshot = coordinator.getSnapshot();
+    if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
+      return 'Your LibreMiles session changed. Start the update again.';
+    }
+    const update = applyQatarSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
+    if (!update) {
+      return 'This Qatar Privilege Club account doesn’t match the linked account. Close and sign in with the linked account.';
+    }
+    const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
+    if (!commit.ok) return commit.error;
+    setWalletState(commit.state);
+    const write = await commit.writePromise;
+    if (!write.ok && coordinator.getSnapshot().state === commit.state) {
+      const rollback = coordinator.commitForActiveUser(ownerId, () => snapshot.state!);
+      if (rollback.ok) setWalletState(rollback.state);
+    }
+    if (!write.ok) return 'LibreMiles couldn’t save the balance. Close this window and try again.';
+    if (authUserRef.current?.id !== ownerId) return 'Your LibreMiles session changed.';
+    const beforeAcc = snapshot.state.personalAccounts.find((a) => a.id === update.account.id);
+    const afterAcc = commit.state.personalAccounts.find((a) => a.id === update.account.id);
+    if (afterAcc) queuePartnerSyncForCloud(ownerId, sessionEpochRef.current, beforeAcc, afterAcc);
+    return null;
+  }, [queuePartnerSyncForCloud]);
+
+  const saveVirginAtlanticSync = useCallback(async (
+    ownerId: string,
+    { memberId, ...summary }: VirginAtlanticSummary,
+    accountId?: string,
+    options?: ApplyVirginAtlanticSyncOptions
+  ): Promise<string | null> => {
+    const key = await digestStringAsync(
+      CryptoDigestAlgorithm.SHA256,
+      JSON.stringify([ownerId, 'virgin-atlantic', memberId])
+    );
+    const coordinator = coordinatorRef.current;
+    const snapshot = coordinator.getSnapshot();
+    if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
+      return 'Your LibreMiles session changed. Start the update again.';
+    }
+    const update = applyVirginAtlanticSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
+    if (!update) {
+      return 'This Virgin Atlantic Flying Club account doesn’t match the linked account. Close and sign in with the linked account.';
+    }
+    const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
+    if (!commit.ok) return commit.error;
+    setWalletState(commit.state);
+    const write = await commit.writePromise;
+    if (!write.ok && coordinator.getSnapshot().state === commit.state) {
+      const rollback = coordinator.commitForActiveUser(ownerId, () => snapshot.state!);
+      if (rollback.ok) setWalletState(rollback.state);
+    }
+    if (!write.ok) return 'LibreMiles couldn’t save the balance. Close this window and try again.';
+    if (authUserRef.current?.id !== ownerId) return 'Your LibreMiles session changed.';
+    const beforeAcc = snapshot.state.personalAccounts.find((a) => a.id === update.account.id);
+    const afterAcc = commit.state.personalAccounts.find((a) => a.id === update.account.id);
+    if (afterAcc) queuePartnerSyncForCloud(ownerId, sessionEpochRef.current, beforeAcc, afterAcc);
+    return null;
+  }, [queuePartnerSyncForCloud]);
+
   const saveKrisFlyerSync = useCallback(async (
     ownerId: string,
     { memberId, ...summary }: KrisFlyerSummary,
@@ -1179,6 +1271,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     saveAccorSync,
     saveMarriottSync,
     saveKrisFlyerSync,
+    saveQatarSync,
+    saveVirginAtlanticSync,
     removePersonalAccount,
     clearPersonalWallet,
     toggleSavedFeed,

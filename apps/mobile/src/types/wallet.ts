@@ -11,6 +11,8 @@ export type ProviderId =
   | 'indigo'
   | 'marriott'
   | 'singapore-airlines'
+  | 'qatar-airways'
+  | 'virgin-atlantic'
   | 'hdfc'
   | 'axis'
   | 'accor'

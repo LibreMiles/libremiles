@@ -36,6 +36,18 @@ export const PARTNER_BACKDROP_THEMES: Record<ProviderId, PartnerTheme> = {
     stroke: '#F7DFB3',
     solidBase: '#19080A',
   },
+  'qatar-airways': {
+    gradient: ['#5C0632', '#3A041F', '#1C0210'],
+    glow: '#C4A0B4',
+    stroke: '#E4C9D6',
+    solidBase: '#1C0210',
+  },
+  'virgin-atlantic': {
+    gradient: ['#A8002B', '#6B1028', '#2A0C18'],
+    glow: '#F2A0B4',
+    stroke: '#F7C5D1',
+    solidBase: '#2A0C18',
+  },
   marriott: {
     gradient: ['#432128', '#28151C', '#160D13'],
     glow: '#F29F80',

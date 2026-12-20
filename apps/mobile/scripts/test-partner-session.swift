@@ -30,6 +30,15 @@ struct PartnerSessionTest {
       "www.singaporeair.com",
       "evil-singaporeair.com",
       "singaporeair.com.evil.com",
+      ".qatarairways.com",
+      "www.qatarairways.com",
+      "evil-qatarairways.com",
+      "qatarairways.com.evil.com",
+      ".virginatlantic.com",
+      "www.virginatlantic.com",
+      "identity.virginatlantic.com",
+      "evil-virginatlantic.com",
+      "virginatlantic.com.evil.com",
     ]
     for (index, domain) in domains.enumerated() {
       let cookie = HTTPCookie(properties: [
@@ -56,6 +65,8 @@ struct PartnerSessionTest {
       "test9", "test10", "test11", "test12", "test13",
       "test14", "test15", "test16", "test17",
       "test18", "test19", "test20", "test21",
+      "test22", "test23", "test24", "test25",
+      "test26", "test27", "test28", "test29", "test30",
     ])
 
     // Clear Air India via legacy helper twice; unrelated, Accor, Marriott, KrisFlyer, and lookalike domains remain.
@@ -68,6 +79,8 @@ struct PartnerSessionTest {
         "test9", "test10", "test11", "test12", "test13",
         "test14", "test15", "test16", "test17",
         "test18", "test19", "test20", "test21",
+        "test22", "test23", "test24", "test25",
+        "test26", "test27", "test28", "test29", "test30",
       ])
     }
 
@@ -79,6 +92,8 @@ struct PartnerSessionTest {
       "test4", "test5", "test6", "test7", "test8", "test12", "test13",
       "test14", "test15", "test16", "test17",
       "test18", "test19", "test20", "test21",
+      "test22", "test23", "test24", "test25",
+      "test26", "test27", "test28", "test29", "test30",
     ])
     precondition(!afterAccor.contains("test9"))
     precondition(!afterAccor.contains("test10"))
@@ -91,6 +106,8 @@ struct PartnerSessionTest {
     precondition(afterMarriott == [
       "test4", "test5", "test6", "test7", "test8", "test12", "test13", "test16", "test17",
       "test18", "test19", "test20", "test21",
+      "test22", "test23", "test24", "test25",
+      "test26", "test27", "test28", "test29", "test30",
     ])
     precondition(!afterMarriott.contains("test14"))
     precondition(!afterMarriott.contains("test15"))
@@ -104,12 +121,42 @@ struct PartnerSessionTest {
     precondition(afterKrisFlyer == [
       "test4", "test5", "test6", "test7", "test8", "test12", "test13", "test16", "test17",
       "test20", "test21",
+      "test22", "test23", "test24", "test25",
+      "test26", "test27", "test28", "test29", "test30",
     ])
     precondition(!afterKrisFlyer.contains("test18"))
     precondition(!afterKrisFlyer.contains("test19"))
     precondition(afterKrisFlyer.contains("test20"))
     precondition(afterKrisFlyer.contains("test21"))
 
-    print("Air India, IndiGo, ALL Accor, Marriott Bonvoy, and Singapore KrisFlyer cookies cleared cleanly. Unknown provider rejected. Unrelated and lookalike domains preserved.")
+    // Clear Qatar Privilege Club (.qatarairways.com, www.qatarairways.com). Lookalikes and Virgin stay.
+    let qatarCleared = await PartnerWebsiteData.clear(providerId: "qatar-airways", in: store)
+    precondition(qatarCleared)
+    let afterQatar = Set((await cookies.allCookies()).map(\.name))
+    precondition(afterQatar == [
+      "test4", "test5", "test6", "test7", "test8", "test12", "test13", "test16", "test17",
+      "test20", "test21", "test24", "test25",
+      "test26", "test27", "test28", "test29", "test30",
+    ])
+    precondition(!afterQatar.contains("test22"))
+    precondition(!afterQatar.contains("test23"))
+    precondition(afterQatar.contains("test24"))
+    precondition(afterQatar.contains("test25"))
+
+    // Clear Virgin Atlantic Flying Club, including identity.virginatlantic.com. Lookalikes stay.
+    let virginCleared = await PartnerWebsiteData.clear(providerId: "virgin-atlantic", in: store)
+    precondition(virginCleared)
+    let afterVirgin = Set((await cookies.allCookies()).map(\.name))
+    precondition(afterVirgin == [
+      "test4", "test5", "test6", "test7", "test8", "test12", "test13", "test16", "test17",
+      "test20", "test21", "test24", "test25", "test29", "test30",
+    ])
+    precondition(!afterVirgin.contains("test26"))
+    precondition(!afterVirgin.contains("test27"))
+    precondition(!afterVirgin.contains("test28"))
+    precondition(afterVirgin.contains("test29"))
+    precondition(afterVirgin.contains("test30"))
+
+    print("Air India, IndiGo, ALL Accor, Marriott Bonvoy, Singapore KrisFlyer, Qatar Privilege Club, and Virgin Atlantic cookies cleared cleanly. Unknown provider rejected. Unrelated and lookalike domains preserved.")
   }
 }

@@ -33,6 +33,18 @@ export const POPULAR_PROVIDERS: ProviderCatalogEntry[] = [
     defaultUnit: 'miles',
   },
   {
+    id: 'qatar-airways',
+    programName: 'Qatar Privilege Club',
+    category: 'airline',
+    defaultUnit: 'Avios',
+  },
+  {
+    id: 'virgin-atlantic',
+    programName: 'Virgin Atlantic Flying Club',
+    category: 'airline',
+    defaultUnit: 'points',
+  },
+  {
     id: 'hdfc',
     programName: 'HDFC Infinia',
     category: 'card',

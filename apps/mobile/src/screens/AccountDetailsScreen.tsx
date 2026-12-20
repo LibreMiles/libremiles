@@ -38,6 +38,14 @@ import {
   KrisFlyerBrowserPilot,
   krisflyerBrowserPilotEnabled,
 } from '../loyalty-accounts/singapore-airlines/KrisFlyerBrowserPilot';
+import {
+  QatarBrowserPilot,
+  qatarBrowserPilotEnabled,
+} from '../loyalty-accounts/qatar-airways/QatarBrowserPilot';
+import {
+  VirginAtlanticBrowserPilot,
+  virginAtlanticBrowserPilotEnabled,
+} from '../loyalty-accounts/virgin-atlantic/VirginAtlanticBrowserPilot';
 import { clearPartnerSession } from '../loyalty-accounts/partnerSession';
 import {
   getPartnerIntegration,
@@ -265,7 +273,11 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     account?.providerId === 'marriott' && account.source === 'synced' && authUser;
   const canSyncKrisFlyer = krisflyerBrowserPilotEnabled && sessionKind === 'authenticated' &&
     account?.providerId === 'singapore-airlines' && account.source === 'synced' && authUser;
-  const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || canSyncMarriott || canSyncKrisFlyer || null;
+  const canSyncQatar = qatarBrowserPilotEnabled && sessionKind === 'authenticated' &&
+    account?.providerId === 'qatar-airways' && account.source === 'synced' && authUser;
+  const canSyncVirginAtlantic = virginAtlanticBrowserPilotEnabled && sessionKind === 'authenticated' &&
+    account?.providerId === 'virgin-atlantic' && account.source === 'synced' && authUser;
+  const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || canSyncMarriott || canSyncKrisFlyer || canSyncQatar || canSyncVirginAtlantic || null;
   const partnerIntegration = account ? getPartnerIntegration(account.providerId) : undefined;
   const canCheckOfficialPortal =
     !isGuestMode &&
@@ -348,6 +360,26 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       />
     );
   }
+  if (canSyncQatar && pilotUserId === canSyncQatar.id) {
+    return (
+      <QatarBrowserPilot
+        accountId={accountId}
+        ownerId={pilotUserId}
+        onClose={() => setPilotUserId(null)}
+        onSynced={() => setPilotUserId(null)}
+      />
+    );
+  }
+  if (canSyncVirginAtlantic && pilotUserId === canSyncVirginAtlantic.id) {
+    return (
+      <VirginAtlanticBrowserPilot
+        accountId={accountId}
+        ownerId={pilotUserId}
+        onClose={() => setPilotUserId(null)}
+        onSynced={() => setPilotUserId(null)}
+      />
+    );
+  }
 
   if (!account) {
     return (
@@ -400,7 +432,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
         account.providerId === 'indigo' ||
         account.providerId === 'accor' ||
         account.providerId === 'marriott' ||
-        account.providerId === 'singapore-airlines'
+        account.providerId === 'singapore-airlines' ||
+        account.providerId === 'qatar-airways' ||
+        account.providerId === 'virgin-atlantic'
       ) {
         const providerLabel =
           account.providerId === 'indigo'
@@ -411,7 +445,11 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                 ? 'Marriott Bonvoy'
                 : account.providerId === 'singapore-airlines'
                   ? 'Singapore KrisFlyer'
-                  : 'Air India';
+                  : account.providerId === 'qatar-airways'
+                    ? 'Qatar Privilege Club'
+                    : account.providerId === 'virgin-atlantic'
+                      ? 'Virgin Atlantic Flying Club'
+                      : 'Air India';
         const clearResult = await clearPartnerSession(account.providerId);
         if (clearResult === 'unavailable') {
           setRemovalError(`Open the latest installed LibreMiles app to clear your ${providerLabel} session.`);
@@ -464,8 +502,14 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const isConnectedKrisFlyer =
     account.providerId === 'singapore-airlines' &&
     (account.source === 'synced' || account.source === 'demo');
+  const isConnectedQatar =
+    account.providerId === 'qatar-airways' &&
+    (account.source === 'synced' || account.source === 'demo');
+  const isConnectedVirginAtlantic =
+    account.providerId === 'virgin-atlantic' &&
+    (account.source === 'synced' || account.source === 'demo');
   const isConnectedPartner =
-    isConnectedAirIndia || isConnectedIndiGo || isConnectedAccor || isConnectedMarriott || isConnectedKrisFlyer;
+    isConnectedAirIndia || isConnectedIndiGo || isConnectedAccor || isConnectedMarriott || isConnectedKrisFlyer || isConnectedQatar || isConnectedVirginAtlantic;
   const pointsExpiryMonthYear =
     account.pointsExpiry
       ? formatMonthYearExpiry(account.pointsExpiry.month, account.pointsExpiry.year)
@@ -648,17 +692,21 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     style={[
                       styles.statusPill,
                       {
-                        backgroundColor: isConnectedIndiGo ? palette.tint : palette.surfaceSoft,
+                        backgroundColor: isConnectedIndiGo || isConnectedVirginAtlantic ? palette.tint : palette.surfaceSoft,
                       },
                     ]}
                   >
                     <Text
                       style={[
                         styles.statusPillText,
-                        { color: isConnectedIndiGo ? palette.accent : palette.dim },
+                        { color: isConnectedIndiGo || isConnectedVirginAtlantic ? palette.accent : palette.dim },
                       ]}
                     >
-                      {isConnectedIndiGo ? 'No fixed expiry' : 'Unavailable'}
+                      {isConnectedIndiGo
+                        ? 'No fixed expiry'
+                        : isConnectedVirginAtlantic
+                          ? 'Never expire'
+                          : 'Unavailable'}
                     </Text>
                   </View>
                 )}
@@ -696,6 +744,17 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     </Text>
                   </View>
                 </View>
+              ) : isConnectedVirginAtlantic ? (
+                <View style={styles.detailRow}>
+                  <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
+                    <ExpiriesTabIcon color={palette.accent} size={18} />
+                  </View>
+                  <View style={styles.detailTextCol}>
+                    <Text style={[styles.unknownSub, { color: palette.dim }]}>
+                      Virgin Points never expire.
+                    </Text>
+                  </View>
+                </View>
               ) : (
                 <View style={styles.detailRow}>
                   <View style={[styles.symbolTile, { backgroundColor: palette.surfaceSoft }]}>
@@ -708,6 +767,8 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     <Text style={[styles.unknownSub, { color: palette.dim }]}>
                       {isConnectedKrisFlyer
                         ? 'Singapore KrisFlyer did not show an expiring miles amount and month/year during your last sync.'
+                        : isConnectedQatar
+                          ? 'Qatar Privilege Club did not show an expiring Avios amount and month/year during your last sync.'
                         : isConnectedMarriott
                           ? 'Marriott Bonvoy did not show an expiring Points amount and month/year during your last sync.'
                           : isConnectedAccor
@@ -740,8 +801,12 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     Membership ID
                   </Text>
                   <Text style={[styles.membershipSub, { color: palette.dim }]}>
-                    {isConnectedKrisFlyer
+                      {isConnectedKrisFlyer
                       ? 'KrisFlyer number'
+                      : isConnectedQatar
+                        ? 'Privilege Club number'
+                      : isConnectedVirginAtlantic
+                        ? 'Flying Club number'
                       : isConnectedMarriott
                         ? 'Marriott Bonvoy member number'
                         : isConnectedIndiGo
@@ -796,6 +861,10 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     {tierBadge
                       ? isConnectedKrisFlyer
                         ? 'Current KrisFlyer tier'
+                        : isConnectedQatar
+                          ? 'Current Privilege Club tier'
+                        : isConnectedVirginAtlantic
+                          ? 'Current Flying Club tier'
                         : isConnectedMarriott
                           ? 'Current Marriott Bonvoy tier'
                           : isConnectedIndiGo
@@ -1168,6 +1237,10 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     ? 'This clears your Marriott Bonvoy sign-in, balance and history from LibreMiles on this device. Your membership and Points stay with Marriott Bonvoy.'
                     : account.providerId === 'singapore-airlines'
                       ? 'This clears your Singapore Airlines sign-in, balance and history from LibreMiles on this device. Your KrisFlyer membership and miles stay with Singapore Airlines.'
+                    : account.providerId === 'qatar-airways'
+                      ? 'This clears your Qatar Airways sign-in, balance and history from LibreMiles on this device. Your Privilege Club membership and Avios stay with Qatar Airways.'
+                    : account.providerId === 'virgin-atlantic'
+                      ? 'This clears your Virgin Atlantic sign-in, balance and history from LibreMiles on this device. Your Flying Club membership and Virgin Points stay with Virgin Atlantic.'
                       : 'This removes the balance and history from LibreMiles on this device. Your membership and points stay with the provider.'}
           </Text>
           {removalError ? (

@@ -124,6 +124,12 @@ export function inferProviderAndCategory(programName: string): {
   if (lower.includes('emirates') || lower.includes('skywards')) {
     return { providerId: 'emirates', category: 'airline' };
   }
+  if (lower.includes('qatar') || lower.includes('privilege club')) {
+    return { providerId: 'qatar-airways', category: 'airline' };
+  }
+  if (lower.includes('virgin atlantic') || lower.includes('flying club')) {
+    return { providerId: 'virgin-atlantic', category: 'airline' };
+  }
   if (lower.includes('marriott') || lower.includes('bonvoy')) {
     return { providerId: 'marriott', category: 'hotel' };
   }

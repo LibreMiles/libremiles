@@ -2,7 +2,7 @@
 
 A mobile rewards wallet for tracking miles, points and upcoming expiries across loyalty programs. Free and open-source. LibreMiles never stores your loyalty account credentials.
 
-[Design gallery](design/review.html) · [Interactive wallet flows](design/wallet-flows.html) · [Stitch canvas](https://stitch.google.com/projects/4921499626189983600) · [Implementation handoff](docs/mobile.md)
+[Design gallery](design/review.html) · [Interactive wallet flows](design/wallet-flows.html) · [Stitch canvas](https://stitch.google.com/projects/4921499626189983600) · [Documentation](docs/README.md)
 
 ![LibreMiles sign-in, wallet, accounts and notifications in light and dark mode](design/screenshots/overview.png)
 
@@ -16,13 +16,15 @@ Open `design/review.html` locally to compare the 32 views in both themes. Use `d
 
 - [Documentation index](docs/README.md) lists the guides in this repository.
 - [Local testing](docs/local-testing.md) covers the local Supabase stack, environment setup, and how to run the mobile app and its checks.
-- [Mobile plan](docs/mobile.md) outlines the first end-to-end flow, product decisions and integration questions.
+- [Architecture](docs/architecture.md) covers surfaces, the privacy model and data-flow rules.
+- [Operations](docs/operations.md) covers infrastructure and how production deploys ship (release-triggered).
+- [Mobile](docs/mobile.md) covers running the app, product decisions and integration notes.
 - [Design guide](design/README.md) covers screen references, assets, rendering and verification.
 - [Icon preview](design/brand/icons/preview.png) shows the approved wallet artwork and interface glyphs.
 
 ## GitHub automation
 
-Pull requests and pushes to `main` or `develop` run checks for the paths they change. You can also run either workflow manually from **Actions**. Both use Node.js 24 and run without Supabase credentials.
+Pull requests and pushes to `main` run checks for the paths they change. You can also run workflows manually from **Actions**. Production Supabase changes deploy only on published releases — see [operations](docs/operations.md).
 
 - [Mobile](.github/workflows/mobile.yml) checks changes to `apps/mobile/`, the Makefile or its workflow. It installs locked dependencies, checks Expo compatibility and TypeScript, runs unit tests and bundles iOS, Android and web. It does not sign or publish builds.
 - [Design](.github/workflows/design.yml) checks changes to `design/` or its workflow. It verifies the Stitch snapshots and runs the gallery and demo flows in Chromium.

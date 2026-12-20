@@ -1,7 +1,11 @@
 # Supabase
 
-This directory holds the local configuration for your Supabase project, along with the migrations, functions, and seed data you add over time. Commit it to version control, but leave out local CLI state such as `.temp/` and any file with secrets, like `functions/.env`.
+Migrations (`migrations/`), Edge Functions (`functions/`) and local config
+(`config.jsonc`) for the LibreMiles backend. Commit this directory; never
+commit local CLI state (`.temp/`) or secrets (`functions/.env`).
 
-Run `supabase --help` to see what the CLI can do, or read the [local development guide](https://supabase.com/docs/guides/local-development).
-
-[Supabase](https://supabase.com) is an open source Postgres development platform.
+- Run it locally: [docs/local-testing.md](../docs/local-testing.md).
+- How production changes ship (release-triggered only, GitHub integration
+  intentionally disabled): [docs/operations.md](../docs/operations.md).
+- Never edit production schema in the dashboard, and never edit an applied
+  migration — always add a new one.

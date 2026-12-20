@@ -10,6 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { feedFlags } from '../data/curatedFeed';
 import { WalletPrivacyModal } from '../components/WalletPrivacyModal';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,6 +28,7 @@ import {
   PlusIcon,
   ShieldCheckIcon,
   SunIcon,
+  SettingsTabIcon,
 } from '../components/Icons';
 import { BRAND_HEADER_ICON, GOOGLE_MARK_ICON } from '../data/assets';
 import { useWallet } from '../state/WalletContext';
@@ -37,7 +39,7 @@ interface ProfileScreenProps {
   onOpenSettings: () => void;
 }
 
-export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreenProps) {
+export function ProfileScreen({ onOpenSettings }: ProfileScreenProps) {
   const insets = useSafeAreaInsets();
   const {
     palette,
@@ -217,6 +219,9 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
 
           <View style={styles.topRightActions}>
             <DebugHeaderButton />
+            {!isGuestMode && feedFlags().editor && <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={onOpenSettings} style={styles.addButton}>
+              <SettingsTabIcon color="#FFFFFF" size={18}/>
+            </Pressable>}
             {!isGuestMode ? (
               <Pressable
                 onPress={() => setModal({ type: 'add' })}

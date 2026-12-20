@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -7,6 +7,9 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { feedFlags } from '../data/curatedFeed';
+import { liveConnection } from '../data/feedConnection';
+import { FeedEditorScreen } from './FeedEditorScreen';
 import { ContinuousHeader } from '../components/ContinuousHeader';
 import {
   BellIcon,
@@ -33,6 +36,7 @@ export function SettingsScreen({ onClose }: SettingsScreenProps) {
     themePreference,
     setThemePreference,
     isGuestMode,
+    authUser,
     exitGuestToSignIn,
     settings,
     updateSettings,
@@ -40,6 +44,20 @@ export function SettingsScreen({ onClose }: SettingsScreenProps) {
 
   const [privacyOpen, setPrivacyOpen] = useState(false);
 
+  const owner = !isGuestMode && feedFlags().editor ? authUser?.id : undefined;
+  const [editorOwner,setEditorOwner] = useState<string|null>(null);
+  const [openOwner,setOpenOwner] = useState<string|null>(null);
+  useEffect(()=>{
+    let active=true;
+    setEditorOwner(null);
+    setOpenOwner(null);
+    if(owner) Promise.resolve().then(()=>liveConnection(owner).isEditor()).then(ok=>{
+      if(active && ok)setEditorOwner(owner);
+    }).catch(()=>{ /* Fail closed: Settings and Wallet continue to work. */ });
+    return ()=>{active=false;};
+  },[owner]);
+  if(owner && openOwner===owner && editorOwner===owner)
+    return <FeedEditorScreen key={owner} owner={owner} onClose={()=>setOpenOwner(null)}/>;
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: palette.bg }]}
@@ -160,6 +178,14 @@ export function SettingsScreen({ onClose }: SettingsScreenProps) {
               </View>
             </View>
 
+            {owner && editorOwner===owner && <View style={[styles.panel,{backgroundColor:palette.surface,borderColor:palette.border}]}>
+              <Text style={[styles.panelTitle,{color:palette.ink}]}>Editorial</Text>
+              <Pressable accessibilityRole="button" onPress={()=>setOpenOwner(owner)} style={styles.itemRow}>
+                <View style={styles.itemCenter}><Text style={[styles.itemTitle,{color:palette.ink}]}>Feed editor</Text>
+                  <Text style={[styles.itemSub,{color:palette.dim}]}>Create, review and publish source-linked stories</Text></View>
+                <ChevronRightIcon color={palette.dim} size={16}/>
+              </Pressable>
+            </View>}
             {/* Privacy */}
             <View
               style={[

@@ -1,0 +1,44 @@
+# Feed publish slice: local verification and editorial access
+
+This slice is intentionally small: an allowlisted signed-in human creates a draft, verifies the official source and approves the exact draft revision. Only then does the curated story appear to readers. It does not ingest sites, edit drafts, notify readers, or join or send Wallet data. The dev sample is synthetic and is never seeded by the migration. Never approve it on shared or production environments.
+
+## Runnable database test (no Docker or Supabase project)
+
+From the repository root, use a temporary npm installation of the pinned test engine:
+
+```sh
+test_deps="$(mktemp -d)"
+npm install --prefix "$test_deps" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.3
+node supabase/tests/feed-publish-local.mjs "$test_deps/node_modules/@electric-sql/pglite/dist/index.js"
+```
+
+The runner applies the exact migration to a fresh in-memory PostgreSQL via PGlite, with a minimal model of Supabase roles and `auth.uid()`. It verifies draft isolation, two distinct authenticated readers and the anonymous reader before and after publication, role revocation, input validation, stale/repeated approvals, future-publication filtering, and rollback if audit insertion fails. It does **not** test a running Auth or PostgREST service, a device login, or concurrent sessions.
+
+## Full stack smoke test (disposable local Supabase only)
+
+Use the [Supabase local CLI](https://supabase.com/docs/guides/local-development) and Docker to create a fresh disposable local instance. Never link it to a hosted project or run migration commands with `--linked`. Put a copy of `supabase/migrations/20261220150000_feed_publish_slice.sql` in the disposable project's migrations before starting it. Verify `supabase status` shows a loopback URL for the API and database. If using the mobile dev sign-in shortcut, use a fresh app install or a separate simulator to avoid mixing a cached hosted project session with this local environment.
+
+1. In local Studio, create three confirmed, disposable Auth users: one editor and two readers. Use fresh test-only email/password credentials and keep them out of source control. For an iOS app smoke test, the existing local-only dev sign-in shortcut can create the app's test user; use that user's UUID for the editor if testing the editing UI. Use local sandbox test sign-ins for the two readers.
+2. In **local** Studio's SQL Editor only, copy the editor UID from Authentication → Users and grant role membership. Do not grant the internal database executor role to users.
+
+   ```sql
+   insert into libremiles_feed.editors (user_id)
+   values ('REPLACE_WITH_LOCAL_TEST_AUTH_USER_UUID'::uuid)
+   on conflict (user_id) do update set enabled = true;
+   ```
+
+3. For the app or an RPC smoke client, use only the local URL and local public publishable/anon key from `supabase status` (enable the local auth shortcut only for the dev build). Do not put secret or service-role keys in the app or use existing hosted credentials for this test.
+4. As the editor, create a clearly synthetic story with the provider ID `air-india` and the literal sample source `https://example.com/synthetic-feed-test`. Confirm that a guest and both readers cannot see that draft or use the editorial RPCs. Approve the listed revision as the editor and refresh each reader. Latest must now show the same story for everyone. In the app, only the signed-in reader whose local wallet holds a matching program should receive it in For You.
+5. Disable the role with `update libremiles_feed.editors set enabled = false where user_id = 'REPLACE_WITH_LOCAL_TEST_AUTH_USER_UUID'::uuid;`. Confirm the editor loses draft and approve access without refreshing their Auth token. This does not unpublish the already reviewed story.
+
+## RPC contract
+
+| RPC | Access | Contract |
+| --- | --- | --- |
+| `feed_list_published_v1(p_locale = 'en-IN', p_limit = 50)` | Anonymous or signed in | Returns only the public story fields, newest publication first with stable ID tie-break; limit clamped to 1–100. No private editorial state or Wallet inputs. |
+| `feed_is_editor_v1()` | Signed in | Returns whether the caller's verified Auth UID is actively allowlisted. UI gating is for convenience; the remaining RPCs perform their own check. |
+| `feed_list_drafts_v1(p_limit = 25)` | Allowlisted only | Returns pending drafts with story key and revision, limit clamped to 1–100. |
+| `feed_create_draft_v1(...)` | Allowlisted only | Creates a draft and audit entry in the same transaction. Required: `p_story_key`, `p_topic`, `p_provider_ids`, `p_title`, `p_summary`, `p_source_name`, `p_source_url`. Returns a one-row draft array. |
+| `feed_approve_draft_v1(p_id, p_expected_revision)` | Allowlisted only | Human attests the source; records verification time, publication and audit transactionally. Returns a one-row public story array. Rejects stale revisions and repeat approval. |
+
+Deadline precision: all deadline fields absent, or one typed date-only deadline, or one typed instant paired with its IANA time zone. Never infer a time for a date-only deadline. Publication time is recorded by the database, not sent by the app. URL syntax is constrained; the editor, not the database, verifies the source and rights to publish. Example artwork IDs select assets from the local catalog. Later correction, rejection, archive and withdrawal require explicit new lifecycle transitions, not direct database mutations.

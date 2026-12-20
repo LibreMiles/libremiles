@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Animated,
   Image,
+  Linking,
   Platform,
   PanResponder,
   Pressable,
@@ -30,15 +31,54 @@ import { useSwipeBack } from '../components/useSwipeBack';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { FeedItem } from '../types/wallet';
+import { feedFlags, matchedStories, ReadStory } from '../data/curatedFeed';
+import { liveConnection } from '../data/feedConnection';
+import { POPULAR_PROVIDERS } from '../data/providers';
 import { FeedDetent, nextFeedDetent } from '../utils/feedSheet';
 
 const TOPICS = { all: 'All', transfers: 'Transfers', hotels: 'Hotels', cards: 'Cards', guides: 'Guides' };
 type Topic = keyof typeof TOPICS;
 
-export function FeedScreen() {
-  const insets = useSafeAreaInsets();
-  const { palette, isGuestMode, exitGuestToSignIn, setModal, setActiveTab } = useWallet();
+type DisplayStory = Pick<FeedItem, 'id'|'title'|'summary'|'body'|'providerId'|'providerName'|'tag'|'timeLabel'|'transferNote'> & {
+  topic: FeedCategory; imageId?: string; curated?: ReadStory;
+};
+function asDemoStory(item: FeedItem): DisplayStory {
+  const meta = FEED_METADATA[item.id];
+  return {...item, topic: meta?.category ?? 'guides', imageId:meta?.imageId};
+}
+export function asReaderStory(s: ReadStory): DisplayStory {
+  const first = POPULAR_PROVIDERS.find(p => p.id === s.providerIds[0]);
+  return { id:s.id,title:s.title,summary:s.summary,body:s.details?.split(/\n\s*\n/) ?? [],
+    providerId:first?.id ?? 'custom',providerName:s.sourceName,tag:TOPICS[s.topic], topic:s.topic,
+    imageId:s.imageId ?? undefined, curated:s, timeLabel:s.publishedAt ? new Date(s.publishedAt).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Kolkata'}) : 'Draft' };
+}
 
+export function FeedScreen() {
+  const {isGuestMode,authUser} = useWallet();
+  return <FeedSession key={authUser?.id ?? 'guest'} guest={isGuestMode}/>;
+}
+function FeedSession({guest}:{guest:boolean}) {
+  const [publicGuest,setPublicGuest] = useState(false);
+  const demo = guest && !publicGuest;
+  return <FeedReader key={demo ? 'demo' : 'public'} demo={demo} onSwitchGuest={guest && feedFlags().reader ? () => setPublicGuest(v=>!v) : undefined}/>;
+}
+function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void}) {
+  const insets = useSafeAreaInsets();
+  const { palette, personalAccounts, setModal, setActiveTab } = useWallet();
+
+  const [stories, setStories] = useState<ReadStory[]>([]);
+  const [load, setLoad] = useState<'loading'|'ready'|'error'>('loading');
+  const [attempt,retry] = useState(0);
+  const enabled = feedFlags().reader;
+  useEffect(() => {
+    if (demo || !enabled) return;
+    let active = true;
+    setLoad('loading');
+    Promise.resolve().then(() => liveConnection().latest()).then(items => {
+      if (active) {setStories(items);setLoad('ready');}
+    }).catch(()=> { if (active) {setStories([]);setLoad('error');} });
+    return () => {active = false;};
+  },[attempt,demo,enabled]);
   const [subTab, setSubTab] = useState<'for-you' | 'latest'>('latest');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<Topic>('all');
@@ -47,17 +87,21 @@ export function FeedScreen() {
   const [draftCategory, setDraftCategory] = useState<FeedCategory>('transfers');
   const [draftImageId, setDraftImageId] = useState('transfer-plane');
   const [draftTitle, setDraftTitle] = useState('Sample points story');
-  const [openArticle, setOpenArticle] = useState<FeedItem | null>(null);
+  const [openArticle, setOpenArticle] = useState<DisplayStory | null>(null);
   const closeArticle = useCallback(() => setOpenArticle(null), []);
-  const swipeBack = useSwipeBack(isGuestMode && openArticle !== null, closeArticle);
+
 
   const activeCount = Number(query.trim().length > 0) + Number(category !== 'all');
   const filtering = activeCount > 0;
-  const featured = (subTab === 'for-you' ? FEED_ITEMS.find((item) => item.category === 'for-you') : FEED_ITEMS[0])!;
+  const visible = useMemo(() => demo
+    ? filterFeed(FEED_ITEMS, {query,category,view:subTab}).map(asDemoStory)
+    : matchedStories(stories, personalAccounts.map(a=>a.providerId),subTab,category,query).map(asReaderStory),
+    [demo,query,category,subTab,stories,personalAccounts]);
+  const featured = visible[0];
   const [detent, setDetent] = useState<FeedDetent>('lowered');
   const [viewportHeight, setViewportHeight] = useState(0);
   const raised = insets.top + 104;
-  const lowered = Math.max(raised + 52, Math.min(insets.top + (filtering ? 205 : 373), viewportHeight > 0 ? viewportHeight - 180 : Infinity));
+  const lowered = Math.max(raised + 52, Math.min(insets.top + (filtering || !featured ? 150 : 373), viewportHeight > 0 ? viewportHeight - 180 : Infinity));
   const bounds = useRef({ raised, lowered });
   bounds.current = { raised, lowered };
   const position = useRef(new Animated.Value(lowered)).current;
@@ -97,9 +141,8 @@ export function FeedScreen() {
     onPanResponderTerminate: () => snapSheet(current.current),
   }), [position, snapSheet, toggleSheet]);
 
-  const showLead = !filtering && detent === 'lowered';
-  const listItems = useMemo(() => filterFeed(FEED_ITEMS, { query, category, view: subTab })
-    .filter((item) => !showLead || item.id !== featured.id), [category, featured.id, query, showLead, subTab]);
+  const showLead = Boolean(featured) && !filtering && detent === 'lowered';
+  const listItems = showLead ? visible.slice(1) : visible;
   const toggleFilters = () => {
     setShowFilters((visible) => !visible);
     list.current?.scrollTo({ y: 0, animated: false });
@@ -111,7 +154,7 @@ export function FeedScreen() {
   };
   const leadOpacity = position.interpolate({ inputRange: [raised, lowered], outputRange: [0, 1], extrapolate: 'clamp' });
 
-  if (!isGuestMode) {
+  if (!demo && !enabled) {
     return (
       <ScrollView
         style={[styles.container, { backgroundColor: palette.bg }]}
@@ -121,7 +164,7 @@ export function FeedScreen() {
         <ContinuousHeader
           topInset={insets.top}
           title="Feed"
-          subtitle="Live partner updates are not connected yet"
+          subtitle="The curated feed is not enabled in this build"
           showAdd
           onAddPress={() => setModal({ type: 'add' })}
           compactBottom
@@ -137,11 +180,11 @@ export function FeedScreen() {
             <View style={styles.personalCardHead}>
               <InfoIcon color={palette.accent} size={18} />
               <Text style={[styles.personalCardTitle, { color: palette.ink }]}>
-                No live feed connected
+                Curated feed is off
               </Text>
             </View>
             <Text style={[styles.personalCardBody, { color: palette.dim }]}>
-              Your signed-in personal wallet does not show sample stories or simulated route guides.
+              Your personal wallet never shows sample stories.
               Track your real balances in Wallet and upcoming dates in Expiries.
             </Text>
             <View style={styles.personalActionsRow}>
@@ -198,94 +241,7 @@ export function FeedScreen() {
     );
   }
 
-  if (openArticle) {
-    const articleContent = (
-      <ScrollView
-        style={[styles.container, { backgroundColor: palette.surface }]}
-        contentContainerStyle={{ paddingBottom: 32 }}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={[styles.articleHero, { height: 336 + insets.top, paddingTop: insets.top }]}>
-          <Image
-            source={WING_HERO_IMAGE}
-            style={styles.heroImage}
-            resizeMode="cover"
-          />
-          <LinearGradient
-            colors={['rgba(3,22,40,0.72)', 'rgba(4,22,43,0.45)', 'rgba(4,19,37,0.96)']}
-            style={StyleSheet.absoluteFill}
-          />
-          <View style={styles.articleTopBar}>
-            <Pressable
-              onPress={closeArticle}
-              accessibilityRole="button"
-              style={styles.articleBack}
-            >
-              <ChevronLeftIcon color="#FFFFFF" size={20} />
-              <Text style={styles.articleBackText}>Feed</Text>
-              <View style={styles.demoTag}>
-                <Text style={styles.demoTagText}>GUEST DEMO</Text>
-              </View>
-            </Pressable>
-
-            <Pressable
-              onPress={exitGuestToSignIn}
-              accessibilityRole="button"
-              accessibilityLabel="Sign in"
-              style={styles.guestSignInTopBtn}
-            >
-              <Text style={styles.guestSignInTopText}>Sign in</Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.featureBlock}>
-            <View style={styles.tagRow}>
-              <View style={styles.tagLine} />
-              <Text style={styles.tagLabel}>{openArticle.tag.toUpperCase()}</Text>
-            </View>
-            <Text style={styles.articleTitle}>{openArticle.title}</Text>
-            <View style={styles.metaRow}>
-              <ProviderMark providerId={openArticle.providerId} size={20} />
-              <Text style={styles.metaBold}>{openArticle.providerName}</Text>
-              <Text style={styles.metaDot}>·</Text>
-              <Text style={styles.metaText}>{openArticle.timeLabel}</Text>
-            </View>
-          </View>
-        </View>
-
-        <View style={[styles.sheet, { backgroundColor: palette.surface }]}>
-          <Text style={[styles.articleIntro, { color: palette.ink }]}>
-            {openArticle.summary}
-          </Text>
-
-          {openArticle.transferNote && (
-            <View style={[styles.calcBox, { backgroundColor: palette.tint }]}>
-              <Text style={[styles.calcTitle, { color: palette.accent }]}>
-                {openArticle.transferNote}
-              </Text>
-              <Text style={[styles.calcSub, { color: palette.accent }]}>
-                Local example illustration
-              </Text>
-            </View>
-          )}
-
-          {openArticle.body.map((paragraph, idx) => (
-            <Text key={idx} style={[styles.articleBody, { color: palette.dim }]}>
-              {paragraph}
-            </Text>
-          ))}
-
-          <View style={[styles.localFoot, { borderTopColor: palette.rule }]}>
-            <InfoIcon color={palette.dim} size={15} />
-            <Text style={[styles.localFootText, { color: palette.dim }]}>
-              Local example article bundled in LibreMiles. No external feed service is used.
-            </Text>
-          </View>
-        </View>
-      </ScrollView>
-    );
-    return <View style={styles.container} {...swipeBack}>{articleContent}</View>;
-  }
+  if (openArticle) return <ReaderArticle story={openArticle} demo={demo} onBack={closeArticle}/>;
 
   return (
     <View style={[styles.container, { backgroundColor: palette.surface }]} onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}>
@@ -313,7 +269,7 @@ export function FeedScreen() {
               <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
               <Text style={styles.brandText}>Feed</Text>
               <View style={styles.demoTag}>
-                <Text style={styles.demoTagText}>GUEST DEMO</Text>
+                <Text style={styles.demoTagText}>{demo ? 'GUEST DEMO' : 'CURATED'}</Text>
               </View>
             </View>
 
@@ -353,7 +309,7 @@ export function FeedScreen() {
           </View>
         </View>
 
-        {!filtering && <Animated.View
+        {!filtering && featured && <Animated.View
           pointerEvents={showLead ? 'auto' : 'none'}
           aria-hidden={!showLead}
           accessibilityElementsHidden={!showLead}
@@ -448,13 +404,18 @@ export function FeedScreen() {
         ) : category !== 'all' ? (
           <Text style={[styles.byText, styles.appliedFilters, { color: palette.dim }]}>Topic: {TOPICS[category]}</Text>
         ) : null}
-        {__DEV__ && <Pressable accessibilityRole="button" onPress={() => setShowDraftPreview(true)} style={styles.draftEntry}><Text style={[styles.filterLabel, { color: palette.accent }]}>Try draft image picker · developer demo</Text></Pressable>}
+         {onSwitchGuest && <Pressable accessibilityRole="button" onPress={onSwitchGuest} style={styles.draftEntry}><Text style={[styles.filterLabel,{color:palette.accent}]}>{demo ? 'Read public feed' : 'Return to guest demo'}</Text></Pressable>}
+        {demo && __DEV__ && <Pressable accessibilityRole="button" onPress={() => setShowDraftPreview(true)} style={styles.draftEntry}><Text style={[styles.filterLabel, { color: palette.accent }]}>Try draft image picker · developer demo</Text></Pressable>}
 
-        {listItems.length === 0 ? (
+        {!demo && load !== 'ready' ? (
+          <View style={styles.emptyBox}><Text accessibilityLiveRegion="polite" style={[styles.emptyText,{color:palette.dim}]}>{load === 'loading' ? 'Loading published stories…' : 'Couldn’t load the feed. Check your connection.'}</Text>
+          {load === 'error' && <Pressable accessibilityRole="button" onPress={()=>retry(n=>n+1)} style={styles.draftEntry}><Text style={{color:palette.accent}}>Retry</Text></Pressable>}</View>
+        ) : visible.length === 0 ? (
           <View style={styles.emptyBox}>
             <Text style={[styles.emptyText, { color: palette.dim }]}>
-              No feed items match the current filter.
+              {filtering ? 'No stories match. Try another search or clear the filters.' : subTab === 'for-you' ? 'No published stories match your wallet programs yet.' : 'No stories have been published yet.'}
             </Text>
+            {(filtering || subTab === 'for-you') && <Pressable accessibilityRole="button" onPress={()=>{setQuery('');setCategory('all');if(!filtering)setSubTab('latest');}} style={styles.draftEntry}><Text style={{color:palette.accent}}>{filtering ? 'Clear filters' : 'Browse Latest'}</Text></Pressable>}
           </View>
         ) : (
           listItems.map((item, idx) => {
@@ -472,7 +433,7 @@ export function FeedScreen() {
                   pressed && { opacity: 0.75 },
                 ]}
               >
-                <FeedIllustration image={resolveFeedImage(FEED_METADATA[item.id]?.category ?? 'guides', FEED_METADATA[item.id]?.imageId)} />
+                <FeedIllustration image={resolveFeedImage(item.topic,item.imageId)} />
 
                 <View style={styles.feedCenter}>
                   <View style={styles.byRow}>
@@ -490,10 +451,11 @@ export function FeedScreen() {
           })
         )}
 
+        {!demo && load === 'ready' && <Pressable accessibilityRole="button" onPress={()=>retry(n=>n+1)} style={styles.draftEntry}><Text style={[styles.filterLabel,{color:palette.accent}]}>Refresh stories</Text></Pressable>}
         <View style={[styles.localFoot, { borderTopColor: palette.rule }]}>
           <InfoIcon color={palette.dim} size={15} />
           <Text style={[styles.localFootText, { color: palette.dim }]}>
-            Example articles and offers stored locally for Milestone 1 preview.
+            {demo ? 'Example articles and offers stored locally for guest preview.' : 'Selected by LibreMiles editors. Wallet matches and searches stay on this device.'}
           </Text>
         </View>
         </ScrollView>
@@ -503,8 +465,107 @@ export function FeedScreen() {
   );
 }
 
+export function ReaderArticle({story:openArticle,demo=false,preview=false,onBack:closeArticle}:{story:DisplayStory;demo?:boolean;preview?:boolean;onBack:()=>void}) {
+  const { palette,exitGuestToSignIn } = useWallet();
+  const insets=useSafeAreaInsets();
+  const swipeBack=useSwipeBack(true,closeArticle);
+  const [linkFailed,setLinkFailed]=useState(false);
+  const articleContent = (
+      <ScrollView
+        style={[styles.container, { backgroundColor: palette.surface }]}
+        contentContainerStyle={{ paddingBottom: 32 }}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={[styles.articleHero, { minHeight: 336 + insets.top, paddingTop: insets.top }]}>
+          <Image
+            source={WING_HERO_IMAGE}
+            style={styles.heroImage}
+            resizeMode="cover"
+          />
+          <LinearGradient
+            colors={['rgba(3,22,40,0.72)', 'rgba(4,22,43,0.45)', 'rgba(4,19,37,0.96)']}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={styles.articleTopBar}>
+            <Pressable
+              onPress={closeArticle}
+              accessibilityRole="button"
+              style={styles.articleBack}
+            >
+              <ChevronLeftIcon color="#FFFFFF" size={20} />
+              <Text style={styles.articleBackText}>{preview ? 'Review' : 'Feed'}</Text>
+              <View style={styles.demoTag}>
+                <Text style={styles.demoTagText}>{preview ? 'PRIVATE PREVIEW' : demo ? 'GUEST DEMO' : 'CURATED'}</Text>
+              </View>
+            </Pressable>
+
+            {demo && <Pressable
+              onPress={exitGuestToSignIn}
+              accessibilityRole="button"
+              accessibilityLabel="Sign in"
+              style={styles.guestSignInTopBtn}
+            >
+              <Text style={styles.guestSignInTopText}>Sign in</Text>
+            </Pressable>}
+          </View>
+
+          <View style={styles.featureBlock}>
+            <View style={styles.tagRow}>
+              <View style={styles.tagLine} />
+              <Text style={styles.tagLabel}>{openArticle.tag.toUpperCase()}</Text>
+            </View>
+            <Text style={styles.articleTitle}>{openArticle.title}</Text>
+            <View style={styles.metaRow}>
+              <ProviderMark providerId={openArticle.providerId} size={20} />
+              <Text style={styles.metaBold}>{openArticle.providerName}</Text>
+              <Text style={styles.metaDot}>·</Text>
+              <Text style={styles.metaText}>{openArticle.timeLabel}</Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={[styles.sheet, { backgroundColor: palette.surface }]}>
+          <Text style={[styles.articleIntro, { color: palette.ink }]}>
+            {openArticle.summary}
+          </Text>
+
+          {openArticle.transferNote && (
+            <View style={[styles.calcBox, { backgroundColor: palette.tint }]}>
+              <Text style={[styles.calcTitle, { color: palette.accent }]}>
+                {openArticle.transferNote}
+              </Text>
+              <Text style={[styles.calcSub, { color: palette.accent }]}>
+                Local example illustration
+              </Text>
+            </View>
+          )}
+
+          {openArticle.body.map((paragraph, idx) => (
+            <Text key={idx} style={[styles.articleBody, { color: palette.dim }]}>
+              {paragraph}
+            </Text>
+          ))}
+
+          {openArticle.curated && <View style={[styles.calcBox, {backgroundColor:palette.surfaceSoft}]}>
+            {openArticle.curated.deadline && <Text style={[styles.calcTitle,{color:palette.ink}]}>{openArticle.curated.deadline}</Text>}
+            <Text style={[styles.byText,{color:palette.dim}]}>{openArticle.curated.sourceVerifiedAt ? 'Official source · verified ' + new Date(openArticle.curated.sourceVerifiedAt).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'}) : 'Official source · awaiting verification'}</Text>
+            <Pressable accessibilityRole="link" style={styles.draftEntry} onPress={()=>{ setLinkFailed(false); void Linking.openURL(openArticle.curated!.sourceUrl).catch(()=>setLinkFailed(true)); }}><Text style={[styles.calcTitle,{color:palette.accent}]}>{openArticle.curated.sourceName} ↗</Text><Text style={[styles.byText,{color:palette.dim}]}>{openArticle.curated.sourceUrl}</Text></Pressable>
+            {linkFailed && <Text style={{color:palette.warning}}>Couldn’t open the source link. Try again.</Text>}
+          </View>}
+          <View style={[styles.localFoot, { borderTopColor: palette.rule }]}>
+            <InfoIcon color={palette.dim} size={15} />
+            <Text style={[styles.localFootText, { color: palette.dim }]}>
+              {demo ? 'Local example article bundled in LibreMiles. No external feed service is used.' : preview ? 'Private draft. Nothing appears in Latest until an editor approves this revision.' : 'Published after editorial review.'}
+            </Text>
+          </View>
+        </View>
+      </ScrollView>
+    );
+    return <View style={styles.container} {...swipeBack}>{articleContent}</View>;
+}
+
 /** Locally drawn SVG scenes. No network image URLs, stock art or user data. */
-function FeedIllustration({ image }: { image: FeedImage }) {
+export function FeedIllustration({ image }: { image: FeedImage }) {
   return (
     <View accessible={false} style={[styles.thumb, { backgroundColor: image.color }]}>
       <Svg viewBox="0 0 80 80" width="100%" height="100%">

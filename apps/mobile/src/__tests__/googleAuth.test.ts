@@ -295,6 +295,15 @@ test('stageSanitizedPublicEnv copies only the two public Supabase variables and 
       'sb_publishable_test_only_123'
     );
 
+    // Only the two reviewed feature flags may pass through, and only literal true enables them.
+    const pilot = stageSanitizedPublicEnv({ sourceDir, targetDir, env: {
+      EXPO_PUBLIC_CURATED_FEED: 'true', EXPO_PUBLIC_FEED_EDITOR: 'unexpected',
+      EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH: 'true',
+    } });
+    assert.equal(pilot.xcodeEnv.EXPO_PUBLIC_CURATED_FEED, 'true');
+    assert.equal(pilot.xcodeEnv.EXPO_PUBLIC_FEED_EDITOR, 'false');
+    assert.equal(pilot.xcodeEnv.EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH, undefined);
+
     // Rejects service_role / secret keys cleanly without writing target env file
     fs.writeFileSync(
       path.join(sourceDir, '.env.local'),

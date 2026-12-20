@@ -6,6 +6,9 @@ const PUBLIC_SUPABASE_ENV_KEYS = Object.freeze([
   'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
 ]);
 
+const OPTIONAL_FEED_FLAGS = ['EXPO_PUBLIC_CURATED_FEED', 'EXPO_PUBLIC_FEED_EDITOR'];
+const SAFE_PUBLIC_KEYS = [...PUBLIC_SUPABASE_ENV_KEYS, ...OPTIONAL_FEED_FLAGS];
+
 const LOCAL_SUPABASE_HOST_RE =
   /^(?:localhost|127\.0\.0\.1|10\.0\.2\.2|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})$/i;
 
@@ -78,6 +81,8 @@ function assertSafePublicEnvValue(key, value) {
     throw new Error(`${key} contains unsupported control or newline characters.`);
   }
 
+  if (OPTIONAL_FEED_FLAGS.includes(key)) return value === 'true' ? 'true' : 'false';
+
   if (key === 'EXPO_PUBLIC_SUPABASE_URL') {
     const match = /^(https?):\/\/([a-z0-9.-]+)(?::\d+)?(?:\/.*)?$/i.exec(value);
     if (!match || (match[1].toLowerCase() !== 'https' && !LOCAL_SUPABASE_HOST_RE.test(match[2]))) {
@@ -118,7 +123,7 @@ function resolveSanitizedPublicSupabaseEnv({ sourceDir, env = process.env }) {
     const filePath = path.join(sourceDir, filename);
     if (!fs.existsSync(filePath)) continue;
     const parsed = parseDotEnvContent(fs.readFileSync(filePath, 'utf8'));
-    for (const key of PUBLIC_SUPABASE_ENV_KEYS) {
+    for (const key of SAFE_PUBLIC_KEYS) {
       if (typeof parsed[key] === 'string' && parsed[key].trim()) {
         fromFiles[key] = parsed[key].trim();
       }
@@ -129,11 +134,11 @@ function resolveSanitizedPublicSupabaseEnv({ sourceDir, env = process.env }) {
   const presentKeys = [];
   const missingKeys = [];
 
-  for (const key of PUBLIC_SUPABASE_ENV_KEYS) {
+  for (const key of SAFE_PUBLIC_KEYS) {
     const envOverride = env && typeof env[key] === 'string' ? env[key].trim() : '';
     const raw = envOverride || fromFiles[key] || '';
     if (!raw) {
-      missingKeys.push(key);
+      if (!OPTIONAL_FEED_FLAGS.includes(key)) missingKeys.push(key);
       continue;
     }
     values[key] = assertSafePublicEnvValue(key, raw);
@@ -153,7 +158,7 @@ function buildSanitizedXcodeEnv(baseEnv, publicValues) {
       cleanEnv[key] = value;
     }
   }
-  for (const key of PUBLIC_SUPABASE_ENV_KEYS) {
+  for (const key of SAFE_PUBLIC_KEYS) {
     if (typeof publicValues[key] === 'string' && publicValues[key]) {
       cleanEnv[key] = publicValues[key];
     }

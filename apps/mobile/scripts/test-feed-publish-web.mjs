@@ -1,0 +1,277 @@
+import { readFile, mkdtemp } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { extname, resolve, join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import assert from 'node:assert/strict';
+// Test only. Supply an Expo web bundle built with the documented loopback test configuration.
+const [exportDir, playwrightModule, pgliteModule] = process.argv.slice(2);
+if (!exportDir || !playwrightModule || !pgliteModule)
+  throw new Error(
+    'Usage: node scripts/test-feed-publish-web.mjs EXPORT_DIR PLAYWRIGHT_INDEX_MJS PGLITE_DIST_INDEX_JS',
+  );
+const { chromium } = await import(pathToFileURL(resolve(playwrightModule)));
+const { PGlite } = await import(pathToFileURL(resolve(pgliteModule)));
+const base = resolve(exportDir);
+const appRoot = fileURLToPath(new URL('../../../', import.meta.url));
+const evidence = await mkdtemp(join(tmpdir(), 'libremiles-feed-ui-'));
+console.log('Synthetic screenshots:', evidence);
+const db = new PGlite();
+await db.exec(
+  `create role anon nologin; create role authenticated nologin;create role service_role nologin bypassrls;create schema auth; create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$; grant usage on schema auth to anon,authenticated;`,
+);
+await db.exec(
+  await readFile(appRoot + '/supabase/migrations/20261220150000_feed_publish_slice.sql', 'utf8'),
+);
+const ids = [
+  '10000000-0000-0000-0000-000000000001',
+  '10000000-0000-0000-0000-000000000002',
+  '10000000-0000-0000-0000-000000000003',
+];
+for (const id of ids) await db.query('insert into auth.users values ($1)', [id]);
+await db.query('insert into libremiles_feed.editors(user_id) values ($1)', [ids[0]]);
+const staticServer = createServer(async (req, res) => {
+  const path = new URL(req.url, 'http://localhost').pathname;
+  try {
+    const data = await readFile(base + (path === '/' ? '/index.html' : path));
+    res.writeHead(200, {
+      'Content-Type':
+        {
+          '.html': 'text/html',
+          '.js': 'application/javascript',
+          '.png': 'image/png',
+          '.ttf': 'font/ttf',
+        }[extname(path)] ?? (path === '/' ? 'text/html' : 'application/octet-stream'),
+    });
+    res.end(data);
+  } catch {
+    res.writeHead(404);
+    res.end();
+  }
+});
+await new Promise((r) => staticServer.listen(0, '127.0.0.1', r));
+const url = 'http://127.0.0.1:' + staticServer.address().port;
+const browser = await chromium.launch({
+  channel: process.env.FEED_TEST_CHROME_CHANNEL || 'chrome',
+  headless: true,
+});
+const contexts = [];
+const rpcLog = [];
+let chain = Promise.resolve();
+async function open(who, program) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 1,
+  });
+  contexts.push(context);
+  const pg = await context.newPage();
+  pg.setDefaultTimeout(5500);
+  pg.on('pageerror', (e) => console.log('PAGE ERROR:', e.message));
+  const user = {
+    id: ids[who],
+    aud: 'authenticated',
+    role: 'authenticated',
+    email: 'local-' + who + '@example.invalid',
+    app_metadata: { provider: 'email', providers: ['email'] },
+    user_metadata: { full_name: 'Local test user' },
+    identities: [],
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-01T00:00:00Z',
+  };
+  const segment = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const token =
+    segment({ alg: 'HS256', typ: 'JWT' }) +
+    '.' +
+    segment({ sub: user.id, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 }) +
+    '.' +
+    segment('local-transport-only');
+  await context.route('**/*', async (route) => {
+    const req = route.request();
+    const u = new URL(req.url());
+    if (u.origin === url) return route.continue();
+    if (u.hostname !== '127.0.0.1' || u.port !== '55721') return route.abort();
+    const resp = (data, status = 200) =>
+      route.fulfill({
+        status,
+        json: data,
+        headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' },
+      });
+    if (req.method() === 'OPTIONS') return resp({});
+    if (u.pathname === '/auth/v1/token')
+      return resp({
+        access_token: token,
+        refresh_token: 'local-only-' + who,
+        token_type: 'bearer',
+        expires_in: 3600,
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user,
+      });
+    if (u.pathname === '/auth/v1/user') return resp(user);
+    const name = u.pathname.split('/').pop();
+    if (!u.pathname.startsWith('/rest/v1/rpc/feed_')) return resp({ message: 'not a feed mock' }, 404);
+    const a = req.postDataJSON() ?? {};
+    const auth = req.headers().authorization;
+    if (name === 'feed_list_published_v1') {
+      assert.equal(auth, undefined);
+      assert.deepEqual(a, { p_locale: 'en-IN', p_limit: 50 });
+    } else assert.equal(auth, 'Bearer ' + token);
+    const params = {
+      feed_list_published_v1: ['p_locale', 'p_limit'],
+      feed_is_editor_v1: [],
+      feed_list_drafts_v1: ['p_limit'],
+      feed_create_draft_v1: [
+        'p_story_key',
+        'p_topic',
+        'p_provider_ids',
+        'p_title',
+        'p_summary',
+        'p_source_name',
+        'p_source_url',
+        'p_details',
+        'p_tags',
+        'p_image_id',
+        'p_locale',
+      ],
+      feed_approve_draft_v1: ['p_id', 'p_expected_revision'],
+    }[name];
+    if (!params) return resp({}, 404);
+    const work = chain.then(async () => {
+      await db.exec('reset role');
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [auth ? user.id : '']);
+      await db.exec('set role ' + (auth ? 'authenticated' : 'anon'));
+      try {
+        const r = await db.query(
+          'select * from public.' +
+            name +
+            '(' +
+            params.map((p, i) => p + ' => $' + (i + 1)).join(',') +
+            ')',
+          params.map((p) => a[p]),
+        );
+        rpcLog.push([who, name, r.rows.length]);
+        return resp(name === 'feed_is_editor_v1' ? r.rows[0].feed_is_editor_v1 : r.rows);
+      } catch (e) {
+        console.log('SQL', name, e.code, e.message);
+        return resp({ code: e.code, message: e.message }, 400);
+      }
+    });
+    chain = work.catch(() => {});
+    return work;
+  });
+  await pg.addInitScript(
+    ({ id, program }) => {
+      if (program)
+        localStorage.setItem(
+          'libremiles.wallet.user.v1:' + id,
+          JSON.stringify({
+            version: 2,
+            ownerUserId: id,
+            hasCompletedOnboarding: true,
+            personalAccounts: [
+              {
+                id: 'synthetic-wallet-row',
+                programName: program,
+                providerId: program,
+                category: 'airline',
+                balance: 10,
+                unit: 'points',
+                expiryDate: null,
+                expiryConfirmed: false,
+                source: 'manual',
+                syncStatus: 'manual',
+                statusText: 'Manual',
+                updatedAt: '2026-12-01T00:00:00Z',
+              },
+            ],
+            settings: { theme: 'light', expiryReminders: true, syncIssues: true, monthlySummary: false },
+            savedFeedIds: [],
+          }),
+        );
+    },
+    { id: user.id, program },
+  );
+  await pg.goto(url);
+  return pg;
+}
+const tab = (p, n) => p.getByRole('tab', { name: n, exact: true }).click();
+const btn = (p, n) => p.getByRole('button', { name: n, exact: true }).click();
+let last;
+try {
+  const p = (last = await open(0));
+  await btn(p, 'Continue with Local Dev Auth');
+  await tab(p, 'Profile');
+  await btn(p, 'Settings');
+  await p.getByText('Feed editor', { exact: true }).click();
+  await btn(p, 'New source-linked draft');
+  const set = (n, t) => p.getByRole('textbox', { name: n, exact: true }).fill(t);
+  await set('Official source name', 'Synthetic partner');
+  await set('Official HTTPS source link', 'https://example.com/local-pilot');
+  await set('Headline', 'Synthetic miles brief');
+  await set('Brief', 'Synthetic editorial test only. This is not a real partner offer.');
+  await set('Article details (optional)', 'Additional test detail.');
+  await btn(p, 'Air India Maharaja Club');
+  await btn(p, 'Save private draft');
+  await p.getByText('Draft · Revision 1', { exact: true }).waitFor();
+  assert.equal(
+    await p.getByRole('button', { name: 'Approve and publish revision 1' }).isDisabled(),
+    true,
+  );
+  await btn(p, 'Open reader preview');
+  await p.getByText('PRIVATE PREVIEW', { exact: true }).waitFor();
+  await p.screenshot({ path: evidence + '/editor-preview.jpg' });
+  await p.getByText('Review', { exact: true }).click();
+  await p.getByRole('checkbox').click();
+  const r = (last = await open(1, 'air-india'));
+  await btn(r, 'Continue with Local Dev Auth');
+  await tab(r, 'Feed');
+  await r.getByText('No stories have been published yet.').waitFor();
+  await tab(r, 'Profile');
+  await btn(r, 'Settings');
+  await r.getByText('Appearance', { exact: true }).waitFor();
+  assert.equal(await r.getByText('Feed editor', { exact: true }).count(), 0);
+  last = p;
+  await btn(p, 'Approve and publish revision 1');
+  await p.getByText('Story published', { exact: true }).waitFor();
+  await p.screenshot({ path: evidence + '/published.jpg' });
+  last = r;
+  await btn(r, 'Back');
+  await tab(r, 'Feed');
+  await r.getByText('Synthetic miles brief', { exact: true }).waitFor();
+  await tab(r, 'For You');
+  await r.getByText('Synthetic miles brief', { exact: true }).waitFor();
+  await r.screenshot({ path: evidence + '/reader-match.jpg' });
+  await r.getByRole('textbox', { name: /Search feed by/ }).fill('nothingmatches');
+  await r.getByText('No stories match.', { exact: false }).waitFor();
+  await btn(r, 'Clear filters');
+  await btn(r, 'Filter feed');
+  await btn(r, 'Hotels');
+  await r.getByText('No stories match.', { exact: false }).waitFor();
+  await btn(r, 'Clear filters');
+  const r2 = (last = await open(2, 'indigo'));
+  await btn(r2, 'Continue with Local Dev Auth');
+  await tab(r2, 'Feed');
+  await r2.getByText('Synthetic miles brief', { exact: true }).waitFor();
+  await tab(r2, 'For You');
+  await r2.getByText('No published stories match your wallet programs yet.').waitFor();
+  await r2.screenshot({ path: evidence + '/reader-no-match.jpg' });
+  const g = (last = await open(2));
+  await btn(g, 'Explore as guest');
+  await tab(g, 'Feed');
+  await g.getByText('GUEST DEMO', { exact: true }).first().waitFor();
+  await btn(g, 'Read public feed');
+  await g.getByText('Synthetic miles brief', { exact: true }).waitFor();
+  console.log(
+    'PASS: editor preview + source confirmation → approval, anonymous RPC does not expose draft or identify reader; two signed-in profiles same Latest and different For You; search, inline filter, bounded empty state; guest demo → anonymous catalog.',
+  );
+  console.log(JSON.stringify(rpcLog));
+} catch (e) {
+  if (last) {
+    console.error((await last.locator('body').innerText()).slice(0, 2300));
+    await last.screenshot({ path: evidence + '/failure.jpg' });
+  }
+  throw e;
+} finally {
+  await browser.close();
+  staticServer.close();
+  await db.close();
+}

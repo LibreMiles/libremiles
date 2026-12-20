@@ -3,8 +3,6 @@ import {
   Animated,
   Image,
   Keyboard,
-  KeyboardAvoidingView,
-  Modal,
   Platform,
   PanResponder,
   Pressable,
@@ -43,11 +41,10 @@ export function FeedScreen() {
   const { palette, isGuestMode, exitGuestToSignIn, setModal, setActiveTab } = useWallet();
 
   const [subTab, setSubTab] = useState<'for-you' | 'latest'>('latest');
-  const [showSearch, setShowSearch] = useState(false);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<Topic>('all');
   const [showFilters, setShowFilters] = useState(false);
-  const [filterDraft, setFilterDraft] = useState<{ query: string; topic: Topic }>({ query: '', topic: 'all' });
+  const [focusFiltersOnOpen, setFocusFiltersOnOpen] = useState(false);
   const [showDraftPreview, setShowDraftPreview] = useState(false);
   const [draftCategory, setDraftCategory] = useState<FeedCategory>('transfers');
   const [draftImageId, setDraftImageId] = useState('transfer-plane');
@@ -57,7 +54,7 @@ export function FeedScreen() {
   const swipeBack = useSwipeBack(isGuestMode && openArticle !== null, closeArticle);
 
   const activeCount = Number(query.trim().length > 0) + Number(category !== 'all');
-  const filtering = showSearch || activeCount > 0;
+  const filtering = showFilters || activeCount > 0;
   const featured = (subTab === 'for-you' ? FEED_ITEMS.find((item) => item.category === 'for-you') : FEED_ITEMS[0])!;
   const [detent, setDetent] = useState<FeedDetent>('lowered');
   const [viewportHeight, setViewportHeight] = useState(0);
@@ -70,6 +67,7 @@ export function FeedScreen() {
   const dragStart = useRef(lowered);
   const dragTop = useRef(lowered);
   const list = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const searchInput = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
     position.stopAnimation();
@@ -104,16 +102,19 @@ export function FeedScreen() {
   const showLead = !filtering && detent === 'lowered';
   const listItems = useMemo(() => filterFeed(FEED_ITEMS, { query, category, view: subTab })
     .filter((item) => !showLead || item.id !== featured.id), [category, featured.id, query, showLead, subTab]);
-  const openFilters = () => {
-    Keyboard.dismiss();
-    setFilterDraft({ query, topic: category });
-    setShowFilters(true);
-  };
-  const applyFilters = () => {
-    setQuery(filterDraft.query.trim());
-    setCategory(filterDraft.topic);
-    setShowFilters(false);
+  const toggleFilters = () => {
+    if (showFilters) Keyboard.dismiss();
+    setFocusFiltersOnOpen(false);
+    setShowFilters(!showFilters);
     list.current?.scrollTo({ y: 0, animated: false });
+  };
+  const openSearch = () => {
+    list.current?.scrollTo({ y: 0, animated: false });
+    if (showFilters) searchInput.current?.focus();
+    else {
+      setFocusFiltersOnOpen(true);
+      setShowFilters(true);
+    }
   };
   const leadOpacity = position.interpolate({ inputRange: [raised, lowered], outputRange: [0, 1], extrapolate: 'clamp' });
 
@@ -325,13 +326,13 @@ export function FeedScreen() {
 
             <View style={styles.tools}>
               <Pressable
-                onPress={() => { if (showSearch) Keyboard.dismiss(); setShowSearch(!showSearch); list.current?.scrollTo({ y: 0, animated: false }); }}
+                onPress={openSearch}
                 accessibilityRole="button"
                 accessibilityLabel="Search feed"
-                accessibilityState={{ expanded: showSearch }}
+                accessibilityState={{ expanded: showFilters }}
                 style={styles.iconBtn}
               >
-                <SearchIcon color={showSearch ? '#A4FFDA' : '#FFFFFF'} size={19} />
+                <SearchIcon color={showFilters ? '#A4FFDA' : '#FFFFFF'} size={19} />
               </Pressable>
               <Pressable
                 onPress={() => setActiveTab('expiries')}
@@ -411,35 +412,53 @@ export function FeedScreen() {
           <Text style={[styles.sectionTitle, styles.toolbarTitle, { color: palette.ink }]} accessibilityRole="header">
             {filtering ? `${listItems.length} ${listItems.length === 1 ? 'result' : 'results'}` : subTab === 'for-you' ? 'For your wallet' : 'Latest stories'}
           </Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={activeCount ? `Filter feed, ${activeCount} active` : 'Filter feed'} onPress={openFilters} style={styles.filterButton}>
+          <Pressable accessibilityRole="button" accessibilityLabel={activeCount ? `Filter feed, ${activeCount} active` : 'Filter feed'} onPress={toggleFilters} accessibilityState={{ expanded: showFilters }} style={styles.filterButton}>
             <FilterIcon color={palette.accent} size={16} />
             <Text style={[styles.filterLabel, { color: palette.accent }]}>Filter{activeCount ? ` (${activeCount})` : ''}</Text>
           </Pressable>
         </View>
-        <ScrollView ref={list} style={styles.container} contentContainerStyle={styles.feedList} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
+        <ScrollView ref={list} style={styles.container} contentContainerStyle={styles.feedList} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
 
-        {showSearch && (
-          <View
-            style={[
-              styles.searchBox,
-              { backgroundColor: palette.surfaceSoft, borderColor: palette.rule },
-            ]}
-          >
-            <SearchIcon color={palette.dim} size={17} />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              accessibilityLabel="Search feed by title, summary, provider or tag"
-              placeholder="Search local examples"
-              placeholderTextColor={palette.dim}
-              style={[styles.searchInput, { color: palette.ink }]}
-            />
-          </View>
-        )}
-
-        {activeCount > 0 && <Text style={[styles.byText, styles.appliedFilters, { color: palette.dim }]}>
-          {category !== 'all' ? TOPICS[category] : 'All topics'}{query.trim() ? ` · “${query.trim()}”` : ''}
-        </Text>}
+        {showFilters ? (
+          <>
+            <View style={[styles.searchBox, { backgroundColor: palette.surfaceSoft, borderColor: palette.border }]}>
+              <SearchIcon color={palette.dim} size={17} />
+              <TextInput
+                ref={searchInput}
+                autoFocus={focusFiltersOnOpen}
+                value={query}
+                onChangeText={setQuery}
+                accessibilityLabel="Search feed by title, summary, provider or tag"
+                placeholder="Search feed"
+                placeholderTextColor={palette.dim}
+                autoCorrect={false}
+                returnKeyType="search"
+                style={[styles.searchInput, { color: palette.ink }]}
+              />
+              {query.length > 0 && (
+                <Pressable accessibilityRole="button" accessibilityLabel="Clear feed search" onPress={() => setQuery('')} style={styles.clearSearch}>
+                  <Svg width={16} height={16} viewBox="0 0 16 16" accessible={false}>
+                    <Path d="m4 4 8 8m0-8-8 8" stroke={palette.dim} strokeWidth={1.7} strokeLinecap="round" />
+                  </Svg>
+                </Pressable>
+              )}
+            </View>
+            <View style={styles.filterTopics}>
+              {(['all', ...FEED_CATEGORIES] as const).map((topic) => {
+                const selected = topic === category;
+                return (
+                  <Pressable key={topic} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setCategory(topic)} style={[styles.filterTopic, { backgroundColor: selected ? palette.tint : palette.surfaceSoft }]}>
+                    <Text style={[styles.filterTopicLabel, { color: selected ? palette.accent : palette.dim }]}>{TOPICS[topic]}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
+        ) : activeCount > 0 ? (
+          <Text style={[styles.byText, styles.appliedFilters, { color: palette.dim }]}>
+            {category !== 'all' ? TOPICS[category] : 'All topics'}{query.trim() ? ` · “${query.trim()}”` : ''}
+          </Text>
+        ) : null}
         {__DEV__ && <Pressable accessibilityRole="button" onPress={() => setShowDraftPreview(true)} style={styles.draftEntry}><Text style={[styles.filterLabel, { color: palette.accent }]}>Try draft image picker · developer demo</Text></Pressable>}
 
         {listItems.length === 0 ? (
@@ -491,41 +510,6 @@ export function FeedScreen() {
         </ScrollView>
       </Animated.View>
 
-      <Modal visible={showFilters} transparent animationType="fade" onRequestClose={() => setShowFilters(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalBackdrop}>
-          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.filterModalScroll}>
-            <View accessibilityViewIsModal style={[styles.filterModal, { backgroundColor: palette.surface, borderColor: palette.rule }]}>
-              <View style={styles.filterModalHeader}>
-                <Text accessibilityRole="header" style={[styles.sectionTitle, styles.toolbarTitle, { color: palette.ink }]}>Filter feed</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel="Cancel feed filters" onPress={() => setShowFilters(false)} style={styles.filterButton}>
-                  <Text style={[styles.filterLabel, { color: palette.accent }]}>Cancel</Text>
-                </Pressable>
-              </View>
-              <View style={[styles.searchBox, styles.filterSearchBox, { backgroundColor: palette.surfaceSoft, borderColor: palette.rule }]}>
-                <SearchIcon color={palette.dim} size={17} />
-                <TextInput value={filterDraft.query} onChangeText={(next) => setFilterDraft((draft) => ({ ...draft, query: next }))} accessibilityLabel="Search feed filters" placeholder="Title, program or tag" placeholderTextColor={palette.dim} returnKeyType="done" style={[styles.searchInput, { color: palette.ink }]} />
-              </View>
-              <Text style={[styles.filterLabel, { color: palette.ink }]}>Topics</Text>
-              <View style={styles.filterTopics}>
-                {(['all', ...FEED_CATEGORIES] as const).map((topic) => {
-                  const selected = topic === filterDraft.topic;
-                  return <Pressable key={topic} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setFilterDraft((draft) => ({ ...draft, topic }))} style={[styles.filterTopic, { backgroundColor: selected ? palette.tint : palette.surfaceSoft, borderColor: selected ? palette.accent : palette.surfaceSoft }]}>
-                    <Text style={[styles.filterTopicLabel, { color: selected ? palette.accent : palette.ink }, selected && styles.selectedTopicLabel]}>{TOPICS[topic]}</Text>
-                  </Pressable>;
-                })}
-              </View>
-              <View style={styles.filterActions}>
-                <Pressable accessibilityRole="button" onPress={() => setFilterDraft({ query: '', topic: 'all' })} style={[styles.filterAction, styles.filterClear, { borderColor: palette.rule }]}>
-                  <Text style={[styles.filterLabel, { color: palette.accent }]}>Clear</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" onPress={applyFilters} style={[styles.filterAction, { backgroundColor: palette.accentButton }]}>
-                  <Text style={[styles.filterLabel, { color: palette.accentButtonText }]}>Apply filters</Text>
-                </Pressable>
-              </View>
-            </View>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </Modal>
     </View>
   );
 }
@@ -566,18 +550,10 @@ const styles = StyleSheet.create({
   feedList: { paddingHorizontal: 20, paddingBottom: 24 },
   appliedFilters: { marginTop: 4, marginBottom: 8 },
   draftEntry: { minHeight: 44, justifyContent: 'center' },
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(5, 18, 31, 0.39)' },
-  filterModalScroll: { flexGrow: 1, justifyContent: 'center', padding: 16 },
-  filterModal: { width: '100%', maxWidth: 420, alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 14, borderWidth: StyleSheet.hairlineWidth, borderRadius: 24 },
-  filterModalHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 3 },
-  filterSearchBox: { marginBottom: 12 },
-  filterTopics: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 6, marginBottom: 12 },
-  filterTopic: { minWidth: 44, minHeight: 44, paddingHorizontal: 8, justifyContent: 'center', alignItems: 'center', borderWidth: StyleSheet.hairlineWidth, borderRadius: 22 },
-  filterTopicLabel: { fontSize: 13, fontFamily: FONT_FAMILY.medium, fontWeight: '500' },
-  selectedTopicLabel: { fontFamily: FONT_FAMILY.semiBold, fontWeight: '600' },
-  filterActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 },
-  filterAction: { minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 22, paddingHorizontal: 15 },
-  filterClear: { borderWidth: StyleSheet.hairlineWidth },
+  filterTopics: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingBottom: 12 },
+  filterTopic: { minWidth: 44, minHeight: 44, paddingHorizontal: 9, justifyContent: 'center', alignItems: 'center', borderRadius: 16 },
+  filterTopicLabel: { fontSize: 12.5, fontFamily: FONT_FAMILY.semiBold, fontWeight: '600' },
+  clearSearch: { width: 44, minHeight: 44, marginRight: -10, alignItems: 'center', justifyContent: 'center' },
   chipList: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8, marginBottom: 12 },
   categoryChip: { paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', borderRadius: 22 },
   imageOption: { padding: 5, borderWidth: 2, borderRadius: 18, alignItems: 'center' },
@@ -736,18 +712,20 @@ const styles = StyleSheet.create({
     paddingTop: 22,
   },
   searchBox: {
-    height: 44,
-    borderRadius: 14,
+    minHeight: 44,
+    borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
-    marginBottom: 14,
+    gap: 8,
+    marginBottom: 12,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14.5,
+    minHeight: 42,
+    fontFamily: FONT_FAMILY.medium,
+    fontSize: 14,
   },
   sectionTitle: {
     fontSize: 21,

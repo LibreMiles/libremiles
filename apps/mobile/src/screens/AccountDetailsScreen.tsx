@@ -1197,7 +1197,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               ]}
             >
               <TrashIcon color={palette.warning} size={16} />
-              <Text style={[styles.quietEditText, { color: palette.warning }]}>Remove account</Text>
+              <Text style={[styles.quietEditText, { color: palette.warning }]}>
+                {partnerIntegration ? 'Unlink and remove account' : 'Remove account'}
+              </Text>
             </Pressable>
           </View>
         )}
@@ -1224,7 +1226,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           ]}
         >
           <Text accessibilityRole="header" style={[styles.panelTitle, { color: palette.ink }]}>
-            Remove {account.programName}?
+            {partnerIntegration ? 'Unlink and remove' : 'Remove'} {account.programName}?
           </Text>
           <Text style={[styles.statusBody, { color: palette.dim }]}>
             {account.providerId === 'air-india'
@@ -1276,7 +1278,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               ]}
             >
               <Text style={[styles.quietEditText, { color: palette.warning }]}>
-                {removing ? 'Removing…' : 'Remove'}
+                {removing ? 'Removing…' : partnerIntegration ? 'Unlink and remove' : 'Remove'}
               </Text>
             </Pressable>
           </View>

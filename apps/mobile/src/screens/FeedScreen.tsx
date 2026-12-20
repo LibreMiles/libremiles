@@ -493,30 +493,30 @@ export function FeedScreen() {
 
       <Modal visible={showFilters} transparent animationType="fade" onRequestClose={() => setShowFilters(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalBackdrop}>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.filterModalScroll}>
-            <View accessibilityViewIsModal style={[styles.filterModal, { backgroundColor: palette.surface }]}>
-              <View style={styles.feedToolbar}>
+          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.filterModalScroll}>
+            <View accessibilityViewIsModal style={[styles.filterModal, { backgroundColor: palette.surface, borderColor: palette.rule }]}>
+              <View style={styles.filterModalHeader}>
                 <Text accessibilityRole="header" style={[styles.sectionTitle, styles.toolbarTitle, { color: palette.ink }]}>Filter feed</Text>
                 <Pressable accessibilityRole="button" accessibilityLabel="Cancel feed filters" onPress={() => setShowFilters(false)} style={styles.filterButton}>
                   <Text style={[styles.filterLabel, { color: palette.accent }]}>Cancel</Text>
                 </Pressable>
               </View>
-              <View style={[styles.searchBox, { backgroundColor: palette.surfaceSoft, borderColor: palette.rule }]}>
+              <View style={[styles.searchBox, styles.filterSearchBox, { backgroundColor: palette.surfaceSoft, borderColor: palette.rule }]}>
                 <SearchIcon color={palette.dim} size={17} />
-                <TextInput value={filterDraft.query} onChangeText={(next) => setFilterDraft((draft) => ({ ...draft, query: next }))} accessibilityLabel="Search feed filters" placeholder="Title, program or tag" placeholderTextColor={palette.dim} style={[styles.searchInput, { color: palette.ink }]} />
+                <TextInput value={filterDraft.query} onChangeText={(next) => setFilterDraft((draft) => ({ ...draft, query: next }))} accessibilityLabel="Search feed filters" placeholder="Title, program or tag" placeholderTextColor={palette.dim} returnKeyType="done" style={[styles.searchInput, { color: palette.ink }]} />
               </View>
               <Text style={[styles.filterLabel, { color: palette.ink }]}>Topics</Text>
-              <View style={styles.chipList}>
+              <View style={styles.filterTopics}>
                 {(['all', ...FEED_CATEGORIES] as const).map((topic) => {
                   const selected = topic === filterDraft.topic;
-                  return <Pressable key={topic} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setFilterDraft((draft) => ({ ...draft, topic }))} style={[styles.categoryChip, { backgroundColor: selected ? palette.tint : palette.surfaceSoft }]}>
-                    <Text style={{ color: selected ? palette.accent : palette.ink }}>{TOPICS[topic]}</Text>
+                  return <Pressable key={topic} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setFilterDraft((draft) => ({ ...draft, topic }))} style={[styles.filterTopic, { backgroundColor: selected ? palette.tint : palette.surfaceSoft, borderColor: selected ? palette.accent : palette.surfaceSoft }]}>
+                    <Text style={[styles.filterTopicLabel, { color: selected ? palette.accent : palette.ink }, selected && styles.selectedTopicLabel]}>{TOPICS[topic]}</Text>
                   </Pressable>;
                 })}
               </View>
               <View style={styles.filterActions}>
-                <Pressable accessibilityRole="button" onPress={() => setFilterDraft({ query: '', topic: 'all' })} style={[styles.filterAction, { backgroundColor: palette.surfaceSoft }]}>
-                  <Text style={[styles.filterLabel, { color: palette.ink }]}>Clear</Text>
+                <Pressable accessibilityRole="button" onPress={() => setFilterDraft({ query: '', topic: 'all' })} style={[styles.filterAction, styles.filterClear, { borderColor: palette.rule }]}>
+                  <Text style={[styles.filterLabel, { color: palette.accent }]}>Clear</Text>
                 </Pressable>
                 <Pressable accessibilityRole="button" onPress={applyFilters} style={[styles.filterAction, { backgroundColor: palette.accentButton }]}>
                   <Text style={[styles.filterLabel, { color: palette.accentButtonText }]}>Apply filters</Text>
@@ -566,11 +566,18 @@ const styles = StyleSheet.create({
   feedList: { paddingHorizontal: 20, paddingBottom: 24 },
   appliedFilters: { marginTop: 4, marginBottom: 8 },
   draftEntry: { minHeight: 44, justifyContent: 'center' },
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
-  filterModalScroll: { flexGrow: 1, justifyContent: 'center', padding: 20 },
-  filterModal: { padding: 16, borderRadius: 24 },
-  filterActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
-  filterAction: { minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 22, paddingHorizontal: 17 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(5, 18, 31, 0.39)' },
+  filterModalScroll: { flexGrow: 1, justifyContent: 'center', padding: 16 },
+  filterModal: { width: '100%', maxWidth: 420, alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 14, borderWidth: StyleSheet.hairlineWidth, borderRadius: 24 },
+  filterModalHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 3 },
+  filterSearchBox: { marginBottom: 12 },
+  filterTopics: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 6, marginBottom: 12 },
+  filterTopic: { minWidth: 44, minHeight: 44, paddingHorizontal: 8, justifyContent: 'center', alignItems: 'center', borderWidth: StyleSheet.hairlineWidth, borderRadius: 22 },
+  filterTopicLabel: { fontSize: 13, fontFamily: FONT_FAMILY.medium, fontWeight: '500' },
+  selectedTopicLabel: { fontFamily: FONT_FAMILY.semiBold, fontWeight: '600' },
+  filterActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 },
+  filterAction: { minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 22, paddingHorizontal: 15 },
+  filterClear: { borderWidth: StyleSheet.hairlineWidth },
   chipList: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8, marginBottom: 12 },
   categoryChip: { paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', borderRadius: 22 },
   imageOption: { padding: 5, borderWidth: 2, borderRadius: 18, alignItems: 'center' },

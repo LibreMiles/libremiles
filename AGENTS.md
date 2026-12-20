@@ -6,3 +6,11 @@
 - Keep the prototype's example balances and simulated sign-in separate from production integrations. Never put real credentials, cookies or session exports in fixtures.
 - For changes to the references, follow [the design guide](design/README.md). Run `python3 design/stitch_preview.py --check` to check the snapshot. For demo or gallery changes, run `npm --prefix design test` after installing design dependencies. App-only work does not require rebuilding every design.
 - Use Antigravity for coding and IntelliJ IDEA MCP for code inspection and diagnostics whenever available. If either is unavailable, note the limitation and continue with the available tools. When calling IntelliJ IDEA MCP on this repository, pass `projectPath: "/Users/ashishpatel/pateash/milesapp"` alongside local CLI checks.
+
+## Repository skills
+
+Read the matching skill before beginning. Codex can discover these from the repository; agents without skill discovery can open the linked files directly.
+
+- [`$libremiles-loyalty-integration`](.agents/skills/libremiles-loyalty-integration/SKILL.md): add a provider adapter, sign-in handoff, or authorized balance sync.
+- [`$libremiles-stitch-design`](.agents/skills/libremiles-stitch-design/SKILL.md): create or refine frames, separate native captures from concepts, and sync `design/`.
+- [`$libremiles-ios-simulator`](.agents/skills/libremiles-ios-simulator/SKILL.md): build, exercise, and capture a flow on an explicit iOS simulator.

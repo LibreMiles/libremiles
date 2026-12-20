@@ -1,6 +1,12 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
   Image,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,6 +24,7 @@ import { ContinuousHeader } from '../components/ContinuousHeader';
 import {
   BellIcon,
   ChevronLeftIcon,
+  FilterIcon,
   InfoIcon,
   SearchIcon,
 } from '../components/Icons';
@@ -26,6 +33,10 @@ import { useSwipeBack } from '../components/useSwipeBack';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { FeedItem } from '../types/wallet';
+import { FeedDetent, nextFeedDetent } from '../utils/feedSheet';
+
+const TOPICS = { all: 'All', transfers: 'Transfers', hotels: 'Hotels', cards: 'Cards', guides: 'Guides' };
+type Topic = keyof typeof TOPICS;
 
 export function FeedScreen() {
   const insets = useSafeAreaInsets();
@@ -34,7 +45,9 @@ export function FeedScreen() {
   const [subTab, setSubTab] = useState<'for-you' | 'latest'>('latest');
   const [showSearch, setShowSearch] = useState(false);
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<FeedCategory | 'all'>('all');
+  const [category, setCategory] = useState<Topic>('all');
+  const [showFilters, setShowFilters] = useState(false);
+  const [filterDraft, setFilterDraft] = useState<{ query: string; topic: Topic }>({ query: '', topic: 'all' });
   const [showDraftPreview, setShowDraftPreview] = useState(false);
   const [draftCategory, setDraftCategory] = useState<FeedCategory>('transfers');
   const [draftImageId, setDraftImageId] = useState('transfer-plane');
@@ -43,13 +56,66 @@ export function FeedScreen() {
   const closeArticle = useCallback(() => setOpenArticle(null), []);
   const swipeBack = useSwipeBack(isGuestMode && openArticle !== null, closeArticle);
 
-  const featured = FEED_ITEMS[0]!;
+  const activeCount = Number(query.trim().length > 0) + Number(category !== 'all');
+  const filtering = showSearch || activeCount > 0;
+  const featured = (subTab === 'for-you' ? FEED_ITEMS.find((item) => item.category === 'for-you') : FEED_ITEMS[0])!;
+  const [detent, setDetent] = useState<FeedDetent>('lowered');
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const raised = insets.top + 104;
+  const lowered = Math.max(raised + 52, Math.min(insets.top + (filtering ? 205 : 373), viewportHeight > 0 ? viewportHeight - 180 : Infinity));
+  const bounds = useRef({ raised, lowered });
+  bounds.current = { raised, lowered };
+  const position = useRef(new Animated.Value(lowered)).current;
+  const current = useRef<FeedDetent>('lowered');
+  const dragStart = useRef(lowered);
+  const dragTop = useRef(lowered);
+  const list = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
-  const filtering = showSearch || query.trim().length > 0 || category !== 'all';
-  const listItems = useMemo(() => filterFeed(
-    filtering ? FEED_ITEMS : FEED_ITEMS.slice(1),
-    { query, category, view: subTab },
-  ), [query, category, subTab, filtering]);
+  useEffect(() => {
+    position.stopAnimation();
+    position.setValue(current.current === 'raised' ? raised : lowered);
+  }, [lowered, position, raised]);
+
+  const snapSheet = useCallback((to: FeedDetent) => {
+    current.current = to;
+    setDetent(to);
+    if (to === 'lowered') list.current?.scrollTo({ y: 0, animated: false });
+    Animated.spring(position, {
+      toValue: bounds.current[to], useNativeDriver: false, damping: 22, stiffness: 210, mass: 0.9,
+    }).start();
+  }, [position]);
+  const toggleSheet = useCallback(() => snapSheet(current.current === 'lowered' ? 'raised' : 'lowered'), [snapSheet]);
+  const panResponder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponderCapture: (_, gesture) => Math.abs(gesture.dy) > 5 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 5 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onPanResponderGrant: () => position.stopAnimation((value) => { dragStart.current = value; dragTop.current = value; }),
+    onPanResponderMove: (_, gesture) => {
+      dragTop.current = Math.max(bounds.current.raised - 12, Math.min(bounds.current.lowered + 12, dragStart.current + gesture.dy));
+      position.setValue(dragTop.current);
+    },
+    onPanResponderRelease: (_, gesture) => {
+      if (Math.abs(gesture.dy) < 6 && Math.abs(gesture.vy) < 0.15) toggleSheet();
+      else snapSheet(nextFeedDetent(dragTop.current, gesture.vy, bounds.current));
+    },
+    onPanResponderTerminate: () => snapSheet(current.current),
+  }), [position, snapSheet, toggleSheet]);
+
+  const showLead = !filtering && detent === 'lowered';
+  const listItems = useMemo(() => filterFeed(FEED_ITEMS, { query, category, view: subTab })
+    .filter((item) => !showLead || item.id !== featured.id), [category, featured.id, query, showLead, subTab]);
+  const openFilters = () => {
+    Keyboard.dismiss();
+    setFilterDraft({ query, topic: category });
+    setShowFilters(true);
+  };
+  const applyFilters = () => {
+    setQuery(filterDraft.query.trim());
+    setCategory(filterDraft.topic);
+    setShowFilters(false);
+    list.current?.scrollTo({ y: 0, animated: false });
+  };
+  const leadOpacity = position.interpolate({ inputRange: [raised, lowered], outputRange: [0, 1], extrapolate: 'clamp' });
 
   if (!isGuestMode) {
     return (
@@ -228,13 +294,9 @@ export function FeedScreen() {
   }
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: palette.surface }]}
-      contentContainerStyle={styles.scrollContent}
-      showsVerticalScrollIndicator={false}
-    >
+    <View style={[styles.container, { backgroundColor: palette.surface }]} onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}>
       {/* Featured Wing Hero */}
-      <View style={[styles.hero, { height: (filtering ? 190 : 390) + insets.top, paddingTop: insets.top }]}>
+      <View style={[styles.hero, { height: lowered + 28, paddingTop: insets.top }]}>
         <Image
           source={WING_HERO_IMAGE}
           style={styles.heroImage}
@@ -263,9 +325,10 @@ export function FeedScreen() {
 
             <View style={styles.tools}>
               <Pressable
-                onPress={() => { if (showSearch) { setQuery(''); setCategory('all'); } setShowSearch(!showSearch); }}
+                onPress={() => { if (showSearch) Keyboard.dismiss(); setShowSearch(!showSearch); list.current?.scrollTo({ y: 0, animated: false }); }}
                 accessibilityRole="button"
                 accessibilityLabel="Search feed"
+                accessibilityState={{ expanded: showSearch }}
                 style={styles.iconBtn}
               >
                 <SearchIcon color={showSearch ? '#A4FFDA' : '#FFFFFF'} size={19} />
@@ -282,13 +345,13 @@ export function FeedScreen() {
           </View>
 
           <View style={styles.subTabs}>
-            <Pressable onPress={() => setSubTab('for-you')} style={styles.subTabBtn}>
+            <Pressable onPress={() => { setSubTab('for-you'); list.current?.scrollTo({ y: 0, animated: false }); }} accessibilityRole="tab" accessibilityState={{ selected: subTab === 'for-you' }} style={styles.subTabBtn}>
               <Text style={[styles.subTabText, subTab === 'for-you' && styles.subTabActive]}>
                 For You
               </Text>
               {subTab === 'for-you' && <View style={styles.subTabBar} />}
             </Pressable>
-            <Pressable onPress={() => setSubTab('latest')} style={styles.subTabBtn}>
+            <Pressable onPress={() => { setSubTab('latest'); list.current?.scrollTo({ y: 0, animated: false }); }} accessibilityRole="tab" accessibilityState={{ selected: subTab === 'latest' }} style={styles.subTabBtn}>
               <Text style={[styles.subTabText, subTab === 'latest' && styles.subTabActive]}>
                 Latest
               </Text>
@@ -297,8 +360,15 @@ export function FeedScreen() {
           </View>
         </View>
 
-        {!filtering && <Pressable
+        {!filtering && <Animated.View
+          pointerEvents={showLead ? 'auto' : 'none'}
+          aria-hidden={!showLead}
+          accessibilityElementsHidden={!showLead}
+          importantForAccessibility={showLead ? 'auto' : 'no-hide-descendants'}
+          style={{ opacity: leadOpacity }}
+        ><Pressable
           onPress={() => setOpenArticle(featured)}
+          focusable={showLead}
           accessibilityRole="button"
           style={styles.featureBlock}
         >
@@ -313,11 +383,41 @@ export function FeedScreen() {
             <Text style={styles.metaDot}>·</Text>
             <Text style={styles.metaText}>{featured.timeLabel}</Text>
           </View>
-        </Pressable>}
+        </Pressable></Animated.View>}
       </View>
 
-      {/* Bottom Sheet Feed List */}
-      <View style={[styles.sheet, { backgroundColor: palette.surface }]}>
+      <Animated.View style={[styles.feedSheet, { top: position, backgroundColor: palette.surface }]}>
+        {Platform.OS === 'web' ? <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={detent === 'lowered' ? 'Raise feed sheet' : 'Lower feed sheet'}
+            accessibilityHint="Drag or tap to move between the lead story and the full list."
+            accessibilityState={{ expanded: detent === 'raised' }}
+            onPress={toggleSheet}
+            style={styles.grabberTarget}
+          ><View style={[styles.grabber, { backgroundColor: palette.dim }]} /></Pressable>
+        : <View
+            {...panResponder.panHandlers}
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={detent === 'lowered' ? 'Raise feed sheet' : 'Lower feed sheet'}
+            accessibilityHint="Drag or tap to move between the lead story and the full list."
+            accessibilityState={{ expanded: detent === 'raised' }}
+            accessibilityActions={[{ name: 'activate' }]}
+            onAccessibilityTap={toggleSheet}
+            onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'activate') toggleSheet(); }}
+            style={styles.grabberTarget}
+          ><View style={[styles.grabber, { backgroundColor: palette.dim }]} /></View>}
+        <View style={styles.feedToolbar}>
+          <Text style={[styles.sectionTitle, styles.toolbarTitle, { color: palette.ink }]} accessibilityRole="header">
+            {filtering ? `${listItems.length} ${listItems.length === 1 ? 'result' : 'results'}` : subTab === 'for-you' ? 'For your wallet' : 'Latest stories'}
+          </Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={activeCount ? `Filter feed, ${activeCount} active` : 'Filter feed'} onPress={openFilters} style={styles.filterButton}>
+            <FilterIcon color={palette.accent} size={16} />
+            <Text style={[styles.filterLabel, { color: palette.accent }]}>Filter{activeCount ? ` (${activeCount})` : ''}</Text>
+          </Pressable>
+        </View>
+        <ScrollView ref={list} style={styles.container} contentContainerStyle={styles.feedList} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
+
         {showSearch && (
           <View
             style={[
@@ -337,14 +437,10 @@ export function FeedScreen() {
           </View>
         )}
 
-        {showSearch && <View><Text style={[styles.byText, { color: palette.dim }]}>Topics</Text><View style={styles.chipList}>{(['all', ...FEED_CATEGORIES] as const).map((c) => <Pressable key={c} accessibilityRole="button" accessibilityState={{ selected: category === c }} onPress={() => setCategory(c)} style={[styles.categoryChip, { backgroundColor: category === c ? palette.tint : palette.surfaceSoft }]}><Text style={{ color: category === c ? palette.accent : palette.ink }}>{c}</Text></Pressable>)}</View></View>}
-        {__DEV__ && <Pressable accessibilityRole="button" onPress={() => setShowDraftPreview(true)} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: palette.accent, fontWeight: '600' }}>Try draft image picker · developer demo</Text></Pressable>}
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: palette.ink }]}>
-            {filtering ? `${listItems.length} ${listItems.length === 1 ? 'result' : 'results'}` : subTab === 'for-you' ? 'For your wallet' : 'Today'}
-          </Text>
-          {!filtering && <Text style={[styles.sectionDate, { color: palette.dim }]}>18 December</Text>}
-        </View>
+        {activeCount > 0 && <Text style={[styles.byText, styles.appliedFilters, { color: palette.dim }]}>
+          {category !== 'all' ? TOPICS[category] : 'All topics'}{query.trim() ? ` · “${query.trim()}”` : ''}
+        </Text>}
+        {__DEV__ && <Pressable accessibilityRole="button" onPress={() => setShowDraftPreview(true)} style={styles.draftEntry}><Text style={[styles.filterLabel, { color: palette.accent }]}>Try draft image picker · developer demo</Text></Pressable>}
 
         {listItems.length === 0 ? (
           <View style={styles.emptyBox}>
@@ -392,8 +488,45 @@ export function FeedScreen() {
             Example articles and offers stored locally for Milestone 1 preview.
           </Text>
         </View>
-      </View>
-    </ScrollView>
+        </ScrollView>
+      </Animated.View>
+
+      <Modal visible={showFilters} transparent animationType="fade" onRequestClose={() => setShowFilters(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalBackdrop}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.filterModalScroll}>
+            <View accessibilityViewIsModal style={[styles.filterModal, { backgroundColor: palette.surface }]}>
+              <View style={styles.feedToolbar}>
+                <Text accessibilityRole="header" style={[styles.sectionTitle, styles.toolbarTitle, { color: palette.ink }]}>Filter feed</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Cancel feed filters" onPress={() => setShowFilters(false)} style={styles.filterButton}>
+                  <Text style={[styles.filterLabel, { color: palette.accent }]}>Cancel</Text>
+                </Pressable>
+              </View>
+              <View style={[styles.searchBox, { backgroundColor: palette.surfaceSoft, borderColor: palette.rule }]}>
+                <SearchIcon color={palette.dim} size={17} />
+                <TextInput value={filterDraft.query} onChangeText={(next) => setFilterDraft((draft) => ({ ...draft, query: next }))} accessibilityLabel="Search feed filters" placeholder="Title, program or tag" placeholderTextColor={palette.dim} style={[styles.searchInput, { color: palette.ink }]} />
+              </View>
+              <Text style={[styles.filterLabel, { color: palette.ink }]}>Topics</Text>
+              <View style={styles.chipList}>
+                {(['all', ...FEED_CATEGORIES] as const).map((topic) => {
+                  const selected = topic === filterDraft.topic;
+                  return <Pressable key={topic} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setFilterDraft((draft) => ({ ...draft, topic }))} style={[styles.categoryChip, { backgroundColor: selected ? palette.tint : palette.surfaceSoft }]}>
+                    <Text style={{ color: selected ? palette.accent : palette.ink }}>{TOPICS[topic]}</Text>
+                  </Pressable>;
+                })}
+              </View>
+              <View style={styles.filterActions}>
+                <Pressable accessibilityRole="button" onPress={() => setFilterDraft({ query: '', topic: 'all' })} style={[styles.filterAction, { backgroundColor: palette.surfaceSoft }]}>
+                  <Text style={[styles.filterLabel, { color: palette.ink }]}>Clear</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={applyFilters} style={[styles.filterAction, { backgroundColor: palette.accentButton }]}>
+                  <Text style={[styles.filterLabel, { color: palette.accentButtonText }]}>Apply filters</Text>
+                </Pressable>
+              </View>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
+    </View>
   );
 }
 
@@ -423,6 +556,21 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  feedSheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 25, borderTopRightRadius: 25, overflow: 'hidden' },
+  grabberTarget: { height: 44, alignItems: 'center', justifyContent: 'flex-start', paddingTop: 11 },
+  grabber: { width: 38, height: 4.5, borderRadius: 4, opacity: 0.36 },
+  feedToolbar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 8 },
+  toolbarTitle: { flex: 1, minWidth: 0 },
+  filterButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 5 },
+  filterLabel: { fontFamily: FONT_FAMILY.semiBold, fontWeight: '600', fontSize: 14 },
+  feedList: { paddingHorizontal: 20, paddingBottom: 24 },
+  appliedFilters: { marginTop: 4, marginBottom: 8 },
+  draftEntry: { minHeight: 44, justifyContent: 'center' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
+  filterModalScroll: { flexGrow: 1, justifyContent: 'center', padding: 20 },
+  filterModal: { padding: 16, borderRadius: 24 },
+  filterActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
+  filterAction: { minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 22, paddingHorizontal: 17 },
   chipList: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8, marginBottom: 12 },
   categoryChip: { paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', borderRadius: 22 },
   imageOption: { padding: 5, borderWidth: 2, borderRadius: 18, alignItems: 'center' },
@@ -594,21 +742,11 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14.5,
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    marginBottom: 4,
-  },
   sectionTitle: {
     fontSize: 21,
     fontFamily: FONT_FAMILY.bold,
     fontWeight: '700',
     letterSpacing: -0.7,
-  },
-  sectionDate: {
-    fontSize: 12.5,
-    fontFamily: FONT_FAMILY.medium,
   },
   feedRow: {
     paddingVertical: 16,

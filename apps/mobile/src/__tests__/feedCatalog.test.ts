@@ -1,3 +1,5 @@
+import { nextFeedDetent } from "../utils/feedSheet";
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FEED_CATEGORIES, FEED_IMAGES, FEED_METADATA, filterFeed, imageChoices, resolveFeedImage } from '../data/feedCatalog';
@@ -25,4 +27,12 @@ test('each story has a curated image, at least two per category, and determinist
   }
   assert.equal(resolveFeedImage('hotels', 'transfer-plane').id, imageChoices('hotels')[0]?.id);
   assert.equal(resolveFeedImage('cards', 'missing').id, imageChoices('cards')[0]?.id);
+});
+
+test('sheet drag snaps by direction for flicks and by midpoint for slow releases', () => {
+  const bounds = { raised: 150, lowered: 420 };
+  assert.equal(nextFeedDetent(350, -0.65, bounds), 'raised');
+  assert.equal(nextFeedDetent(200, 0.65, bounds), 'lowered');
+  assert.equal(nextFeedDetent(220, -0.05, bounds), 'raised');
+  assert.equal(nextFeedDetent(340, 0.05, bounds), 'lowered');
 });

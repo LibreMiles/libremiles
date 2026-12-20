@@ -16,6 +16,24 @@ flag any cost before committing.
 | CI | `.github/workflows/mobile.yml` and `design.yml` on PRs/pushes; `supabase-health.yml` checks Auth health daily. Dependabot weekly. |
 | Community | X [@libremiles](https://x.com/libremiles) · Reddit [r/LibreMiles](https://www.reddit.com/r/LibreMiles/) · Slack [libremiles.slack.com](https://libremiles.slack.com). Slack `#developers` gets GitHub issues, pulls, releases and discussions only. |
 
+## Auto-patch releases (locked 21 Dec 2026)
+
+Every PR merge to `main` (including docs/website) triggers
+`.github/workflows/auto-patch-release.yml`:
+
+1. Patch version is bumped in `apps/mobile/app.json` (`expo.version`, the
+   source of truth, starting at 0.1.0) and mirrored to
+   `apps/mobile/package.json`. Minor/major bumps are manual edits in a PR;
+   the next merge patches from there.
+2. `github-actions[bot]` commits the bump with `[skip ci]`, tags `vX.Y.Z`,
+   and creates/updates a **draft** GitHub Release with generated notes.
+   Bot-loop, stale-commit and already-tagged guards prevent double bumps;
+   runs queue, never cancel.
+3. Nothing deploys on merge. **Publishing the release is the gate** (see
+   below): Supabase deploy now; TestFlight / Play internal later once store
+   accounts exist; store production rollout stays a manual promotion of the
+   tested build. Prereleases deploy nothing.
+
 ## Production deploys — release-triggered (locked 21 Dec 2026)
 
 Production Supabase changes ship **only when a GitHub Release is published**:

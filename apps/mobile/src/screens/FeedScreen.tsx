@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Animated,
   Image,
-  Keyboard,
   Platform,
   PanResponder,
   Pressable,
@@ -44,7 +43,6 @@ export function FeedScreen() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<Topic>('all');
   const [showFilters, setShowFilters] = useState(false);
-  const [focusFiltersOnOpen, setFocusFiltersOnOpen] = useState(false);
   const [showDraftPreview, setShowDraftPreview] = useState(false);
   const [draftCategory, setDraftCategory] = useState<FeedCategory>('transfers');
   const [draftImageId, setDraftImageId] = useState('transfer-plane');
@@ -54,7 +52,7 @@ export function FeedScreen() {
   const swipeBack = useSwipeBack(isGuestMode && openArticle !== null, closeArticle);
 
   const activeCount = Number(query.trim().length > 0) + Number(category !== 'all');
-  const filtering = showFilters || activeCount > 0;
+  const filtering = activeCount > 0;
   const featured = (subTab === 'for-you' ? FEED_ITEMS.find((item) => item.category === 'for-you') : FEED_ITEMS[0])!;
   const [detent, setDetent] = useState<FeedDetent>('lowered');
   const [viewportHeight, setViewportHeight] = useState(0);
@@ -103,18 +101,13 @@ export function FeedScreen() {
   const listItems = useMemo(() => filterFeed(FEED_ITEMS, { query, category, view: subTab })
     .filter((item) => !showLead || item.id !== featured.id), [category, featured.id, query, showLead, subTab]);
   const toggleFilters = () => {
-    if (showFilters) Keyboard.dismiss();
-    setFocusFiltersOnOpen(false);
-    setShowFilters(!showFilters);
+    setShowFilters((visible) => !visible);
     list.current?.scrollTo({ y: 0, animated: false });
   };
   const openSearch = () => {
+    snapSheet('raised');
     list.current?.scrollTo({ y: 0, animated: false });
-    if (showFilters) searchInput.current?.focus();
-    else {
-      setFocusFiltersOnOpen(true);
-      setShowFilters(true);
-    }
+    searchInput.current?.focus();
   };
   const leadOpacity = position.interpolate({ inputRange: [raised, lowered], outputRange: [0, 1], extrapolate: 'clamp' });
 
@@ -329,10 +322,9 @@ export function FeedScreen() {
                 onPress={openSearch}
                 accessibilityRole="button"
                 accessibilityLabel="Search feed"
-                accessibilityState={{ expanded: showFilters }}
                 style={styles.iconBtn}
               >
-                <SearchIcon color={showFilters ? '#A4FFDA' : '#FFFFFF'} size={19} />
+                <SearchIcon color={query.trim() ? '#A4FFDA' : '#FFFFFF'} size={19} />
               </Pressable>
               <Pressable
                 onPress={() => setActiveTab('expiries')}
@@ -419,45 +411,42 @@ export function FeedScreen() {
         </View>
         <ScrollView ref={list} style={styles.container} contentContainerStyle={styles.feedList} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
 
+        <View style={[styles.searchBox, { backgroundColor: palette.surfaceSoft, borderColor: palette.border }]}>
+          <SearchIcon color={palette.dim} size={17} />
+          <TextInput
+            ref={searchInput}
+            value={query}
+            onChangeText={setQuery}
+            accessibilityLabel="Search feed by title, summary, provider or tag"
+            placeholder="Search feed"
+            placeholderTextColor={palette.dim}
+            autoCorrect={false}
+            returnKeyType="search"
+            style={[styles.searchInput, { color: palette.ink }]}
+          />
+          {query.length > 0 && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear feed search" onPress={() => setQuery('')} style={styles.clearSearch}>
+              <Svg width={16} height={16} viewBox="0 0 16 16" accessible={false}>
+                <Path d="m4 4 8 8m0-8-8 8" stroke={palette.dim} strokeWidth={1.7} strokeLinecap="round" />
+              </Svg>
+            </Pressable>
+          )}
+        </View>
         {showFilters ? (
-          <>
-            <View style={[styles.searchBox, { backgroundColor: palette.surfaceSoft, borderColor: palette.border }]}>
-              <SearchIcon color={palette.dim} size={17} />
-              <TextInput
-                ref={searchInput}
-                autoFocus={focusFiltersOnOpen}
-                value={query}
-                onChangeText={setQuery}
-                accessibilityLabel="Search feed by title, summary, provider or tag"
-                placeholder="Search feed"
-                placeholderTextColor={palette.dim}
-                autoCorrect={false}
-                returnKeyType="search"
-                style={[styles.searchInput, { color: palette.ink }]}
-              />
-              {query.length > 0 && (
-                <Pressable accessibilityRole="button" accessibilityLabel="Clear feed search" onPress={() => setQuery('')} style={styles.clearSearch}>
-                  <Svg width={16} height={16} viewBox="0 0 16 16" accessible={false}>
-                    <Path d="m4 4 8 8m0-8-8 8" stroke={palette.dim} strokeWidth={1.7} strokeLinecap="round" />
-                  </Svg>
-                </Pressable>
-              )}
-            </View>
-            <View style={styles.filterTopics}>
-              {(['all', ...FEED_CATEGORIES] as const).map((topic) => {
-                const selected = topic === category;
-                return (
-                  <Pressable key={topic} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setCategory(topic)} style={[styles.filterTopic, { backgroundColor: selected ? palette.tint : palette.surfaceSoft }]}>
+          <View style={styles.filterTopics}>
+            {(['all', ...FEED_CATEGORIES] as const).map((topic) => {
+              const selected = topic === category;
+              return (
+                <Pressable key={topic} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setCategory(topic)} style={styles.filterTopic}>
+                  <View style={[styles.topicPill, { backgroundColor: selected ? palette.tint : palette.surfaceSoft }]}>
                     <Text style={[styles.filterTopicLabel, { color: selected ? palette.accent : palette.dim }]}>{TOPICS[topic]}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </>
-        ) : activeCount > 0 ? (
-          <Text style={[styles.byText, styles.appliedFilters, { color: palette.dim }]}>
-            {category !== 'all' ? TOPICS[category] : 'All topics'}{query.trim() ? ` · “${query.trim()}”` : ''}
-          </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : category !== 'all' ? (
+          <Text style={[styles.byText, styles.appliedFilters, { color: palette.dim }]}>Topic: {TOPICS[category]}</Text>
         ) : null}
         {__DEV__ && <Pressable accessibilityRole="button" onPress={() => setShowDraftPreview(true)} style={styles.draftEntry}><Text style={[styles.filterLabel, { color: palette.accent }]}>Try draft image picker · developer demo</Text></Pressable>}
 
@@ -550,8 +539,9 @@ const styles = StyleSheet.create({
   feedList: { paddingHorizontal: 20, paddingBottom: 24 },
   appliedFilters: { marginTop: 4, marginBottom: 8 },
   draftEntry: { minHeight: 44, justifyContent: 'center' },
-  filterTopics: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingBottom: 12 },
-  filterTopic: { minWidth: 44, minHeight: 44, paddingHorizontal: 9, justifyContent: 'center', alignItems: 'center', borderRadius: 16 },
+  filterTopics: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 7, marginTop: -6, paddingBottom: 4 },
+  filterTopic: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+  topicPill: { borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6, minHeight: 28, justifyContent: 'center' },
   filterTopicLabel: { fontSize: 12.5, fontFamily: FONT_FAMILY.semiBold, fontWeight: '600' },
   clearSearch: { width: 44, minHeight: 44, marginRight: -10, alignItems: 'center', justifyContent: 'center' },
   chipList: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8, marginBottom: 12 },

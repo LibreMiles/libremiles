@@ -50,10 +50,12 @@ main.compare article.compact {width:min(100%,390px);justify-self:center}
 <script>
 const picker=document.querySelector('select');
 const features=Object.fromEntries(screens.map(({key,title})=>[key,title]));
+const liveCaptures=new Set(screens.filter(view=>view.source==='ios-guest-capture').map(view=>view.key));
 const groups=new Map();
 for(const {key,title} of screens){
   const groupName=key.startsWith('notification-')?'Notifications':
-    key.startsWith('feed-')?'Feed':
+    liveCaptures.has(key)?'Feed · Current iOS guest':
+    key.startsWith('feed-')?'Feed · Concepts':
     ['portfolio','welcome','signin','first-run','accounts','details','expiries','settings','add','manual'].includes(key)?'Wallet':'Connections';
   if(!groups.has(groupName)){
     const group=document.createElement('optgroup');
@@ -69,7 +71,7 @@ function preview(surface,theme,key,label){
   const name=[theme,surface,key].join('-');
   const article=document.createElement('article');
   article.className='compact';
-  article.innerHTML=`<h2>${label}<a href="stitch/${name}.html" aria-label="Open ${label} HTML">${key==='enabled'?'Try demo':'Open HTML'} ↗</a></h2>
+  article.innerHTML=`<h2>${label}<a href="stitch/${name}.html" aria-label="Open ${label} HTML">${liveCaptures.has(key)?'Native capture':key==='enabled'?'Try demo':'Open HTML'} ↗</a></h2>
     <a href="screenshots/${name}.png"><img alt="${features[key]}, ${surface}, ${theme} mode" src="screenshots/${name}.png"></a>`;
   document.querySelector('main').append(article);
 }

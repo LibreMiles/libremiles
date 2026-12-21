@@ -7,6 +7,7 @@ detail live on the [wiki](https://github.com/LibreMiles/libremiles/wiki).
 
 - [Architecture](architecture.md) — surfaces, privacy model, backend, data-flow rules.
 - [Operations](operations.md) — infrastructure inventory, release-triggered deploys, observability, cost rule.
+- [Environment setup](../ENV.md) — files and settings for each mobile build.
 - [Local testing](local-testing.md) — Docker Supabase, environment variables, the mobile app, and local checks.
 - [Mobile](mobile.md) — running the app, product decisions, and integration notes.
 - [Feed release and validation checklist](feed-publish-backend.md#release-checklist) — local tests, staging pilot, and public-launch blockers.

@@ -8,6 +8,8 @@ const PUBLIC_SUPABASE_ENV_KEYS = Object.freeze([
 
 const OPTIONAL_FEED_FLAGS = ['EXPO_PUBLIC_CURATED_FEED', 'EXPO_PUBLIC_FEED_EDITOR'];
 const SAFE_PUBLIC_KEYS = [...PUBLIC_SUPABASE_ENV_KEYS, ...OPTIONAL_FEED_FLAGS];
+const EXPO_PUBLIC_KEY_RE = /^EXPO_PUBLIC_[A-Z0-9_]+$/;
+const SECRET_NAME_RE = /(?:^|_)(?:SECRET|PASSWORD|PRIVATE_KEY|SERVICE_ROLE)(?:_|$)/;
 
 const LOCAL_SUPABASE_HOST_RE =
   /^(?:localhost|127\.0\.0\.1|10\.0\.2\.2|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})$/i;
@@ -158,23 +160,38 @@ function resolveIPhonePublicEnv(sourceDir) {
     parsed = parseDotEnvContent(fs.readFileSync(path.join(sourceDir, filename), 'utf8'));
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
-    throw new Error('Create apps/mobile/.env.iphone from .env.iphone.example for USB installs.');
+    throw new Error('Create apps/mobile/.env.iphone from apps/mobile/.env.example for USB installs. See ENV.md.');
   }
-  const resolved = resolvePublicEnvValues((key) => parsed[key]?.trim());
-  if (resolved.missingKeys.length) {
-    throw new Error(`${filename} is missing: ${resolved.missingKeys.join(', ')}.`);
+  const missingKeys = PUBLIC_SUPABASE_ENV_KEYS.filter((key) => !parsed[key]?.trim());
+  if (missingKeys.length) {
+    throw new Error(`${filename} is missing: ${missingKeys.join(', ')}.`);
+  }
+  const values = {};
+  for (const [key, raw] of Object.entries(parsed)) {
+    if (!EXPO_PUBLIC_KEY_RE.test(key)) continue;
+    const role = inspectJwtRole(raw.trim());
+    if (SECRET_NAME_RE.test(key) || /^\s*(?:sb_secret_|GOCSPX-|-----BEGIN [A-Z ]*PRIVATE KEY-----)/.test(raw) ||
+        (role && role !== 'anon')) {
+      throw new Error(`Refusing to bundle a secret or non-public credential from ${key} into the iOS app.`);
+    }
+    if (/[\r\n\0]/.test(raw)) {
+      throw new Error(`${key} contains unsupported control or newline characters.`);
+    }
+    values[key] = PUBLIC_SUPABASE_ENV_KEYS.includes(key)
+      ? assertSafePublicEnvValue(key, raw.trim())
+      : raw;
   }
   const [urlKey, keyKey] = PUBLIC_SUPABASE_ENV_KEYS;
-  const url = new URL(resolved.values[urlKey]);
+  const url = new URL(values[urlKey]);
   if (url.protocol !== 'https:' || LOCAL_SUPABASE_HOST_RE.test(url.hostname) ||
       url.hostname.endsWith('.invalid') || url.hostname.endsWith('.localhost')) {
     throw new Error(`${filename} must contain the hosted HTTPS Supabase URL, not a local URL or placeholder.`);
   }
-  const key = resolved.values[keyKey];
+  const key = values[keyKey];
   if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key) && inspectJwtRole(key) !== 'anon') {
     throw new Error(`${filename} must contain a Supabase publishable key or legacy anon key.`);
   }
-  return resolved;
+  return { values, presentKeys: Object.keys(values), missingKeys };
 }
 
 function buildSanitizedXcodeEnv(baseEnv, publicValues) {
@@ -187,9 +204,9 @@ function buildSanitizedXcodeEnv(baseEnv, publicValues) {
       cleanEnv[key] = value;
     }
   }
-  for (const key of SAFE_PUBLIC_KEYS) {
-    if (typeof publicValues[key] === 'string' && publicValues[key]) {
-      cleanEnv[key] = publicValues[key];
+  for (const [key, value] of Object.entries(publicValues)) {
+    if (EXPO_PUBLIC_KEY_RE.test(key) && typeof value === 'string') {
+      cleanEnv[key] = value;
     }
   }
   return cleanEnv;

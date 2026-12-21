@@ -20,10 +20,12 @@ let handlerInstalled = false;
 /**
  * Flag-gated debug mode. Disabled by default so production / store builds
  * never capture or display diagnostic exceptions.
- * Enable locally with EXPO_PUBLIC_DEBUG_MODE=true in apps/mobile/.env.local.
+ * Enable for a test build with EXPO_PUBLIC_DEBUG_MODE=true in its env file.
  */
-export function isDebugModeEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  const raw = env.EXPO_PUBLIC_DEBUG_MODE?.trim().toLowerCase();
+export function isDebugModeEnabled(env?: Record<string, string | undefined>): boolean {
+  // Expo inlines the literal process.env reference in release builds.
+  const setting = env === undefined ? process.env.EXPO_PUBLIC_DEBUG_MODE : env.EXPO_PUBLIC_DEBUG_MODE;
+  const raw = setting?.trim().toLowerCase();
   return raw === 'true' || raw === '1';
 }
 

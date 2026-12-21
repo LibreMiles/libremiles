@@ -6,8 +6,6 @@ apps/mobile/ios/
 .env
 .env.*
 !.env.example
-!/apps/mobile/.env.local.example
-!/apps/mobile/.env.iphone.example
 __pycache__/
 design/brand/dist/
 design/brand/*.zip

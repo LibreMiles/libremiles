@@ -13,7 +13,7 @@ Run LibreMiles against a Supabase stack on your machine, then launch the Expo ap
 
 1. Start Docker.
 2. Run `make sb-up` and then `make sb-status`.
-3. If you don’t already have one, copy `apps/mobile/.env.local.example` to `apps/mobile/.env.local` and fill the local publishable key.
+3. Set up the local profile in [ENV.md](../ENV.md). Keep any existing `apps/mobile/.env.local`.
 4. Run `make mobile-install` once.
 5. Start the app with `make mobile-ios`, `make mobile-android`, or `make mobile-web`.
 6. Run `make mobile-typecheck` and `make mobile-test-unit`.
@@ -44,56 +44,7 @@ Override the CLI with `make sb-status SUPABASE="npx supabase"`.
 
 ## Environment setup
 
-For a new simulator setup, copy the [Docker template](../apps/mobile/.env.local.example) and edit the copy. Do not overwrite an existing `.env.local`:
-
-```sh
-cp -n apps/mobile/.env.local.example apps/mobile/.env.local
-```
-
-The Docker template lists the public variables. Set them from `make sb-status`:
-
-- `EXPO_PUBLIC_SUPABASE_URL` is the local API URL, with the host chosen for the client you are running.
-- `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is the publishable key from the same status output. Older CLI versions label this key `anon key`.
-
-| Where the app runs | Host and port |
-| --- | --- |
-| iOS Simulator and web (`make mobile-web`) | `127.0.0.1:54321` |
-| Android Emulator | `10.0.2.2:54321` |
-| A physical phone on the same network | the computer's LAN IP, port `54321` |
-
-`10.0.2.2` is the Android Emulator alias for the host loopback address. On a physical phone, `127.0.0.1` is the phone itself, so use the computer's LAN address instead. Keep port `54321` unless `make sb-status` shows a different API port.
-
-`apps/mobile/.env.local` and `apps/mobile/.env.iphone` are gitignored. Only the example files belong in Git. Do not put a secret key, a `service_role` JWT, an `sb_secret_…` value, or a Google OAuth client secret in that file. The mobile client rejects those values. `make sb-*` does not read `.env.local`.
-
-The mobile client allows `http://` only for local dev hosts (`127.0.0.1`, `localhost`, `10.0.2.2`, and private LAN IPv4 addresses). Remote hosts still require `https://`.
-
-### Local dev sign-in shortcut
-
-To test signed-in flows against local Docker Supabase without Google OAuth credentials, enable the local dev sign-in shortcut in `apps/mobile/.env.local` (add `EXPO_PUBLIC_DEBUG_MODE=true` to show the Debug diagnostics panel):
-
-```env
-EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
-EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable-key-from-make-sb-status>
-EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true
-```
-
-When `EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true` **and** `EXPO_PUBLIC_SUPABASE_URL` points to a local host, the welcome screen shows **Continue with Local Dev Auth**. It signs into a persistent local dev account (`dev@libremiles.local`, auto-created on first sign-in) so signing out and back in keeps the same user ID and restores your cloud-synced wallet.
-
-> **Safety:** Leave `EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH` unset or `false` in production and release builds. The app also refuses to enable it for any non-local Supabase URL. Restart Metro (`make mobile-ios` / `make mobile-android`) after changing `apps/mobile/.env.local`.
-
-### USB iPhone with hosted Supabase
-
-Copy the [iPhone template](../apps/mobile/.env.iphone.example) to `apps/mobile/.env.iphone` and replace both placeholders with the hosted project URL and its public publishable key. Keep Local Dev Auth off. For a production project, keep both Feed flags off; use separate staging for unreleased Feed tests.
-
-From the repository root:
-
-```sh
-cp -n apps/mobile/.env.iphone.example apps/mobile/.env.iphone
-# Edit apps/mobile/.env.iphone, then:
-make mobile-ios-install
-```
-
-The USB installer reads `.env.iphone` automatically. It fails before building if that file or its hosted public settings are missing, and never falls back to `.env.local` or exported Supabase values. The simulator continues to use `.env.local`. On the installed iPhone app, use **Continue with Google**.
+See [ENV.md](../ENV.md) for the single mobile template, local Docker sign-in, and hosted Google sign-in on a USB-connected iPhone. The Supabase CLI uses its own [local config](../supabase/config.jsonc); it does not read the mobile env files.
 
 ## Database migrations
 

@@ -362,8 +362,25 @@ test('USB builds require .env.iphone and never borrow simulator or shell setting
     fs.writeFileSync(iphone, settings('https://usb-test.supabase.co', 'sb_secret_test_only'));
     assert.throws(() => resolveIPhonePublicEnv(sourceDir), /Refusing to bundle/);
 
-    fs.writeFileSync(iphone, settings('https://usb-test.supabase.co', 'sb_publishable_iphone_only') +
-      'EXPO_PUBLIC_FEED_EDITOR=false\nEXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true\n');
+    const valid = settings('https://usb-test.supabase.co', 'sb_publishable_iphone_only');
+    for (const unsafe of [
+      'EXPO_PUBLIC_SERVER_PASSWORD=test_only\n',
+      'EXPO_PUBLIC_FUTURE_FLAG=sb_secret_test_only\n',
+      `EXPO_PUBLIC_OTHER_KEY=${makeSyntheticJwt({ role: 'service_role' })}\n`,
+    ]) {
+      fs.writeFileSync(iphone, valid + unsafe);
+      assert.throws(() => resolveIPhonePublicEnv(sourceDir), /Refusing to bundle/);
+    }
+
+    fs.writeFileSync(iphone, valid + [
+      'EXPO_PUBLIC_FEED_EDITOR=false',
+      'EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=false',
+      'EXPO_PUBLIC_DEBUG_MODE=true',
+      'EXPO_PUBLIC_FUTURE_FLAG=from-iphone',
+      'EXPO_PUBLIC_EMPTY=',
+      'DATABASE_PASSWORD=not-public',
+      'NODE_OPTIONS=not-from-env-file',
+    ].join('\n'));
     const staged = stageResolvedPublicEnv({
       targetDir,
       resolved: resolveIPhonePublicEnv(sourceDir),
@@ -371,6 +388,9 @@ test('USB builds require .env.iphone and never borrow simulator or shell setting
         PATH: '/usr/bin',
         EXPO_PUBLIC_SUPABASE_URL: 'https://wrong.supabase.co',
         EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_wrong',
+        EXPO_PUBLIC_DEBUG_MODE: 'false',
+        EXPO_PUBLIC_FUTURE_FLAG: 'from-shell',
+        EXPO_PUBLIC_EMPTY: 'from-shell',
         EXPO_PUBLIC_CURATED_FEED: 'true',
         EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH: 'true',
       },
@@ -380,9 +400,15 @@ test('USB builds require .env.iphone and never borrow simulator or shell setting
     assert.equal(staged.xcodeEnv.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY, 'sb_publishable_iphone_only');
     assert.equal(staged.xcodeEnv.EXPO_PUBLIC_FEED_EDITOR, 'false');
     assert.equal(staged.xcodeEnv.EXPO_PUBLIC_CURATED_FEED, undefined);
-    assert.equal(staged.xcodeEnv.EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH, undefined);
-    assert.doesNotMatch(fs.readFileSync(path.join(targetDir, '.env.local'), 'utf8'),
-      /simulator_only|sb_publishable_wrong|EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH/);
+    assert.equal(staged.xcodeEnv.EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH, 'false');
+    assert.equal(staged.xcodeEnv.EXPO_PUBLIC_DEBUG_MODE, 'true');
+    assert.equal(staged.xcodeEnv.EXPO_PUBLIC_FUTURE_FLAG, 'from-iphone');
+    assert.equal(staged.xcodeEnv.EXPO_PUBLIC_EMPTY, '');
+    assert.equal(staged.xcodeEnv.DATABASE_PASSWORD, undefined);
+    assert.equal(staged.xcodeEnv.NODE_OPTIONS, undefined);
+    const stagedFile = fs.readFileSync(path.join(targetDir, '.env.local'), 'utf8');
+    assert.match(stagedFile, /^EXPO_PUBLIC_DEBUG_MODE=true$/m);
+    assert.doesNotMatch(stagedFile, /simulator_only|sb_publishable_wrong|DATABASE_PASSWORD|NODE_OPTIONS|from-shell/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

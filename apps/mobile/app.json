@@ -3,7 +3,7 @@
     "name": "LibreMiles",
     "slug": "libremiles",
     "scheme": "libremiles",
-    "version": "0.0.1",
+    "version": "0.1.1",
     "orientation": "portrait",
     "icon": "./assets/expo/icon.png",
     "userInterfaceStyle": "automatic",

@@ -1,4 +1,4 @@
-# Mobile implementation handoff
+# Mobile
 
 ## Run the app locally
 
@@ -26,21 +26,10 @@ Build LibreMiles for iOS and Android with Expo and React Native. Start with the 
 
 Use **Wallet, Accounts, Feed, Expiries, Profile** as the five tabs, with **Settings** (Appearance, Notifications, Privacy) opened from **Profile**. Sync belongs under Accounts. A notification opens the relevant account, expiry batch or saved offer. A Google session is required for the personal wallet. **Explore as guest** opens a read-only sample portfolio.
 
-## Proposed first milestone
-
-Put the Expo TypeScript app in `apps/mobile/` when coding begins. Keep the tooling in `design/` separate from the app dependencies. The first milestone should demonstrate a useful wallet on a phone without requiring a provider API.
-
-1. Implement the themed shell, tab navigation and welcome screen. Distinguish an empty wallet from the example portfolio. Start with [first run](../design/stitch/light-mobile-first-run.html).
-2. Follow [manual entry](../design/stitch/dark-mobile-manual.html). Capture program, balance, unit and optional expiry. Save locally, show the account in Wallet and Accounts, then let the user edit it. Reopening the app must preserve the change without creating a second account.
-3. Show the account's expiry in [Expiries](../design/stitch/light-mobile-expiries.html). A date entered for an entire manual balance belongs to that balance. Provider data may instead contain multiple batches. Keep dates as calendar dates. An unknown date is distinct from a confirmed expiry.
-4. Verify empty state, invalid input, edit, relaunch and expiry navigation on both platforms, in both themes. Compare against the 390 × 844 reference and a smaller viewport. Include large text and screen reader checks.
-
-Keep quantities in their own units. Do not add miles and points across unrelated programs. The portfolio valuation and in-app dates are illustrative. Show an estimate only when there is a defined conversion method. Keep the last confirmed balance visible when a refresh fails.
-
-## Integration work after the first milestone
+## Integration notes
 
 - **Wallet identity**. In the current version, personal wallet balances are saved on the device separately for each signed-in profile, identified for each Google account by its Supabase user ID. The old unowned wallet is preserved on the device and is excluded from signed-in profiles. Guest mode uses sample data only.
-- **Loyalty integrations**. Use the [partner integration guide](../apps/mobile/src/loyalty-accounts/README.md) for adapter locations, supported connection paths, and the implementation and testing checklist. Keep manual entry available for every program. The Safari extension prototype is separate from the mobile app.
+- **Loyalty integrations**. See the [partner integration guide](../apps/mobile/src/loyalty-accounts/README.md) for the supported connection paths and implementation checklist. Sync adapters live under `apps/mobile/src/loyalty-accounts/<partner-id>/` (Air India, IndiGo, Accor, Marriott, KrisFlyer, Qatar Airways, Virgin Atlantic), each with unit tests in `apps/mobile/src/__tests__/`. Catalog metadata (`POPULAR_PROVIDERS`, `UNIT_OPTIONS`) lives in `apps/mobile/src/data/providers.ts`. The user always logs in to the program themselves; only balance/tier/expiry sync (see [architecture](architecture.md)). Keep manual entry available for every provider. The Safari extension prototype is separate from the mobile app.
 - **Feed and reminders**. Use fixtures for previewing articles, saved offers and alert destinations. Establish content sources, permission handling and date rules before sending real alerts.
 
 ## References

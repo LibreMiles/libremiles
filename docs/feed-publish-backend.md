@@ -23,6 +23,23 @@ Use a separately authorized non-production project and a staging build. Check mi
 
 Record the app revision, environment, device/OS, identities used (without credentials), and pass/fail results. No rollout until the staging gate passes. Keep the flags off by default; disabling flags in a replacement build hides the feature there but does not withdraw data from the public API for older clients. Before any public launch, implement and verify a server-side withdrawal path, with an audit entry and a procedure to handle an incorrect publication. Draft editing/rejection and published corrections/archiving are follow-up editor work; Saved/offline support, reminders, contributor submissions and automated ingestion are outside this slice.
 
+## PR #30 validation tracker
+
+Use this list for [PR #30](https://github.com/LibreMiles/libremiles/pull/30). A bundle is not a device test, and the local Chrome fixture is not hosted Supabase. Update the row when the environment and result are known.
+
+| Status | Check | Evidence or next action |
+| --- | --- | --- |
+| Done | Resolve conflicts with `main` | Kept the upstream operations/architecture links and the Feed and partner guides. |
+| Done | Mobile typecheck, unit tests and exact Feed migration | 129 mobile tests, including all seven partner unlink/replace fixtures; isolated PostgreSQL-compatible migration tests passed. |
+| Done | iOS, Android and web bundle exports | All three exported on the merged candidate; Android UI still needs a device check if included in the rollout. |
+| Done | Local web publishing and recovery | Synthetic editor, two signed-in readers and guest; draft isolation, matching, search/inline filters, outage and retry, no reader token or cookies. |
+| Done | Website and guest design gallery | Six local routes, Community QR asset, eight guest screenshots and their standalone pages. Slack invite acceptance not tested. |
+| Done on prior PR head | Native guest Feed in light and dark | iPhone 17 simulator: article, search and inline filters, sheet gesture and For You. No physical-device or VoiceOver claim. |
+| Pending | GitHub Mobile and Design on latest PR head | Check the [PR checks](https://github.com/LibreMiles/libremiles/pull/30/checks) before merge. |
+| Blocked | Physical iPhone against a separate staging project | No dedicated staging project or preview branch was available. In an approved pilot, run real sign-in, sign-out/switch/relaunch, editor/reader/guest parity, role revocation, reconnect and request privacy. Never substitute production. |
+| Open | Accessibility and Android UI | Verify VoiceOver and larger text on iOS; do an Android device/emulator smoke if Android is shipping. |
+| Open before public launch | Audited server-side story withdrawal | Verify a withdrawn story is no longer served to guests, readers, or older app versions. App flags alone do not withdraw it. |
+
 ## Runnable database test (no Docker or Supabase project)
 
 From the repository root, use a temporary npm installation of the pinned test engine:

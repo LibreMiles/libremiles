@@ -1,0 +1,57 @@
+# Deploys Supabase migrations + Edge Functions only when a GitHub Release is published.
+# Requires in the GitHub "production" environment:
+#   secrets: SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD
+#   vars:    SUPABASE_PROJECT_ID
+name: Deploy Supabase
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Drafts never trigger; prereleases are skipped so beta builds don't touch production.
+    if: github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Ensure tag points at a commit on main
+        if: github.ref_type == 'tag'
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Link production project
+        run: supabase link --project-ref "${{ vars.SUPABASE_PROJECT_ID }}"
+
+      - name: Preview pending migrations
+        run: supabase db push --dry-run
+
+      - name: Apply migrations
+        run: supabase db push
+
+      - name: Deploy Edge Functions
+        if: hashFiles('supabase/functions/**/index.ts') != ''
+        run: supabase functions deploy
+
+      - name: Verify migration state
+        run: supabase migration list

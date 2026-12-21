@@ -130,13 +130,16 @@ function resolveSanitizedPublicSupabaseEnv({ sourceDir, env = process.env }) {
     }
   }
 
+  return resolvePublicEnvValues((key) => (typeof env?.[key] === 'string' && env[key].trim()) || fromFiles[key]);
+}
+
+function resolvePublicEnvValues(getValue) {
   const values = {};
   const presentKeys = [];
   const missingKeys = [];
 
   for (const key of SAFE_PUBLIC_KEYS) {
-    const envOverride = env && typeof env[key] === 'string' ? env[key].trim() : '';
-    const raw = envOverride || fromFiles[key] || '';
+    const raw = getValue(key) || '';
     if (!raw) {
       if (!OPTIONAL_FEED_FLAGS.includes(key)) missingKeys.push(key);
       continue;
@@ -146,6 +149,32 @@ function resolveSanitizedPublicSupabaseEnv({ sourceDir, env = process.env }) {
   }
 
   return { values, presentKeys, missingKeys };
+}
+
+function resolveIPhonePublicEnv(sourceDir) {
+  const filename = '.env.iphone';
+  let parsed;
+  try {
+    parsed = parseDotEnvContent(fs.readFileSync(path.join(sourceDir, filename), 'utf8'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    throw new Error('Create apps/mobile/.env.iphone from .env.iphone.example for USB installs.');
+  }
+  const resolved = resolvePublicEnvValues((key) => parsed[key]?.trim());
+  if (resolved.missingKeys.length) {
+    throw new Error(`${filename} is missing: ${resolved.missingKeys.join(', ')}.`);
+  }
+  const [urlKey, keyKey] = PUBLIC_SUPABASE_ENV_KEYS;
+  const url = new URL(resolved.values[urlKey]);
+  if (url.protocol !== 'https:' || LOCAL_SUPABASE_HOST_RE.test(url.hostname) ||
+      url.hostname.endsWith('.invalid') || url.hostname.endsWith('.localhost')) {
+    throw new Error(`${filename} must contain the hosted HTTPS Supabase URL, not a local URL or placeholder.`);
+  }
+  const key = resolved.values[keyKey];
+  if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key) && inspectJwtRole(key) !== 'anon') {
+    throw new Error(`${filename} must contain a Supabase publishable key or legacy anon key.`);
+  }
+  return resolved;
 }
 
 function buildSanitizedXcodeEnv(baseEnv, publicValues) {
@@ -167,11 +196,15 @@ function buildSanitizedXcodeEnv(baseEnv, publicValues) {
 }
 
 function stageSanitizedPublicEnv({ sourceDir, targetDir, env = process.env }) {
-  const { values, presentKeys, missingKeys } = resolveSanitizedPublicSupabaseEnv({
-    sourceDir,
+  return stageResolvedPublicEnv({
+    targetDir,
     env,
+    resolved: resolveSanitizedPublicSupabaseEnv({ sourceDir, env }),
   });
+}
 
+function stageResolvedPublicEnv({ targetDir, env = process.env, resolved }) {
+  const { values, presentKeys, missingKeys } = resolved;
   if (fs.existsSync(targetDir)) {
     for (const entry of fs.readdirSync(targetDir)) {
       if (/^\.env(\.|$)/.test(entry)) {
@@ -202,5 +235,7 @@ module.exports = {
   buildSanitizedXcodeEnv,
   parseDotEnvContent,
   resolveSanitizedPublicSupabaseEnv,
+  resolveIPhonePublicEnv,
+  stageResolvedPublicEnv,
   stageSanitizedPublicEnv,
 };

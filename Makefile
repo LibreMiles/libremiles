@@ -15,7 +15,7 @@ help:
 	@echo "make website           Serve the website at http://localhost:$(WEBSITE_PORT)"
 	@echo "make mobile-install    Install locked mobile dependencies"
 	@echo "make mobile-ios        Build and open LibreMiles native dev app on iOS Simulator"
-	@echo "make mobile-ios-install Build, install, and open LibreMiles on a USB-connected iPhone"
+	@echo "make mobile-ios-install Build with apps/mobile/.env.iphone and install on a USB-connected iPhone"
 	@echo "make mobile-android    Open LibreMiles in Expo Go on Android Emulator"
 	@echo "make mobile-web        Open the Expo web preview"
 	@echo "make mobile-typecheck  Check mobile TypeScript"

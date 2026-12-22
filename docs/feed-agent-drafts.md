@@ -1,18 +1,47 @@
-# Agent-assisted Feed drafts
+# Feed Source inbox and agent drafts
 
-The repository skill drafts from an official public URL. It can submit a **private** row, not schedule or publish it. It is not an in-app link autofill feature.
+Editors can paste a public discovery URL in **Profile → Feed editor → Source inbox**. The [source inbox skill](../.agents/skills/libremiles-source-inbox/SKILL.md) queues the same link for authorized submitters. The [drafting skill](../.agents/skills/libremiles-feed-drafting/SKILL.md) claims a candidate, researches official public evidence, and submits an original private brief to **Review queue** or records a short reason in the inbox. The skills run when invoked.
 
-## Set up the target
+The inbox shows **Queued**, **Processing**, **In review**, **Needs attention**, or **Published**. Use **Refresh statuses** after a worker run. Published status comes from the linked story's publication timestamp. The discovery URL stays in the private inbox. The draft keeps the verified original source separately. Links deduplicate globally after normalizing the host and empty root path and removing the fragment. Path and query are preserved.
 
-Apply the Feed migrations to a local or approved staging project. Create a separate non-anonymous Supabase Auth user for the agent (do not use a human editor's user). A project administrator can allowlist that exact Auth UUID:
+A lease lasts 15 minutes. A worker can recover the same active claim by repeating the claim command. An expired claim becomes available again, up to three attempts total. After the third expiry the inbox displays **Needs attention** with a reason. An explicit failure also lands in **Needs attention**. An editor can follow up through the manual draft flow once the facts are verified. Re-submitting a URL returns a duplicate receipt and preserves its existing outcome.
+
+## Configure the accounts
+
+Apply the Feed migrations through the approved local or staging process. Create two dedicated non-anonymous Supabase Auth users, separate from the human editor and each other. A project administrator can allowlist the exact Auth UUIDs:
 
 ```sql
+insert into libremiles_feed.source_submitters (user_id, enabled)
+values ('<source-submitter-auth-uuid>'::uuid, true)
+on conflict (user_id) do update set enabled = excluded.enabled;
+
 insert into libremiles_feed.draft_submitters (user_id, enabled)
-values ('<dedicated-agent-auth-uuid>'::uuid, true)
+values ('<worker-auth-uuid>'::uuid, true)
 on conflict (user_id) do update set enabled = excluded.enabled;
 ```
 
-The UUID must already exist in Auth. Keep credentials out of the repository. Sign in as the dedicated user and inject its short-lived **access token** (not password or refresh token) as `LIBREMILES_FEED_AGENT_ACCESS_TOKEN`. Set `LIBREMILES_FEED_PUBLISHABLE_KEY` and `LIBREMILES_FEED_SUBMIT_URL` to the intended project's public key and API origin. On local Docker an anon JWT can stand in for the publishable key. Revoke submission by setting `enabled = false`; do not delete the row as part of routine revocation. A user listed as a submitter cannot act as an editor, even if also mistakenly listed in `editors`.
+Set `LIBREMILES_FEED_SUBMIT_URL` to the intended Supabase API origin and `LIBREMILES_FEED_PUBLISHABLE_KEY` to its publishable key. Local Docker can use its anon JWT in place of the publishable key. Inject the appropriate account's short-lived access token as `LIBREMILES_FEED_AGENT_ACCESS_TOKEN` in that command's environment. Keep credentials outside the repository. Set the account's allowlist row to disabled to revoke access even for an existing token. Retain the disabled row so that an accidentally dual-listed identity stays excluded from editor actions.
+
+The source submitter can enqueue and get a receipt. The worker can claim and finish a candidate with the active claim token bound to its Auth user. The source table and draft queue are private. The migration removes direct app access to the old draft-only RPC and reuses its validator, private creation and audit inside the claim transaction. Existing private drafts remain in **Review queue**.
+
+## Run the skills
+
+From the repository root, as the source submitter:
+
+```sh
+node .agents/skills/libremiles-source-inbox/scripts/submit-source.mjs '<discovery-url>'
+```
+
+As the worker, claim the next link. The receipt contains the source ID, the claim token and its expiry. Check the official source as described in the skill, then run the matching outcome command:
+
+```sh
+node .agents/skills/libremiles-feed-drafting/scripts/submit-draft.mjs claim
+node .agents/skills/libremiles-feed-drafting/scripts/submit-draft.mjs validate draft.json
+node .agents/skills/libremiles-feed-drafting/scripts/submit-draft.mjs submit '<id>' '<claim_token>' draft.json
+node .agents/skills/libremiles-feed-drafting/scripts/submit-draft.mjs fail '<id>' '<claim_token>' 'Official terms could not be verified.'
+```
+
+Validation is offline. Repeat the same command with the same claim and input after an uncertain receipt. The server returns the original draft ID on a successful handoff retry. If a different candidate or a human draft already uses the same story key, record a conflict for the editor. If a lease expires, make a new claim and work on the candidate it returns.
 
 ## Draft contract
 
@@ -33,16 +62,16 @@ Example below uses fictional data. Do not submit it to a real audience.
 }
 ```
 
-Topics: `transfers`, `hotels`, `cards`, `guides`. Choose 1–8 supported wallet program IDs. Optional `details` (up to 6,000 chars) and `image_id` (an approved catalog ID) may be omitted. Title ≤160, summary ≤600, source name ≤120, source URL ≤2,048, and up to 12 lowercase slug tags. For a known exact deadline use `deadline_at` with offset and `deadline_zone` (e.g. `Asia/Kolkata`) instead of `deadline_on`; omit all deadline fields if unknown. Story keys are unique; reuse a key to identify the same story, not a new submission. No `published_at`, verification status, actor ID, or revision accepted from the agent.
-
-```sh
-node .agents/skills/libremiles-feed-drafting/scripts/submit-draft.mjs draft.json
-# Only after confirming the target and authorization:
-node .agents/skills/libremiles-feed-drafting/scripts/submit-draft.mjs draft.json --submit
-```
-
-A format check never sends a request. A successful submit returns ID and revision 1. On duplicate or uncertain delivery, check the queue rather than changing the key or retrying automatically. Authorization is database-enforced; a disabled submitter cannot submit using an existing token. The submitter cannot list drafts, modify stories, approve, or read audit rows. The public Feed projection is unchanged.
+Topics: `transfers`, `hotels`, `cards`, `guides`. Choose 1–8 supported wallet program IDs. Optional `details` (up to 6,000 chars) and `image_id` (an approved catalog ID) may be omitted. Title ≤160, summary ≤600, source name ≤120, source URL ≤2,048, and up to 12 lowercase slug tags. For a known exact deadline use `deadline_at` with offset and `deadline_zone` (e.g. `Asia/Kolkata`) instead of `deadline_on`; omit all deadline fields if unknown. Use one unique story key per story. Publication, verification, actor, and revision fields are set by the editorial backend.
 
 ## Review
 
-Open **Profile → Feed editor** (in Settings on builds that still have a separate Settings screen), refresh the review queue, and open the draft. Check the official source. If needed, choose **Edit draft → Save new private revision**. Editing clears the previous preview/source confirmation. Preview and verify the new revision, then **Approve and publish**. The server refuses stale approvals. Creation, edits, and approval are audited with the exact actor and revision.
+Open **Profile → Feed editor → Review queue**, refresh, and open the draft. Check the official source. If needed, use **Edit draft → Save new private revision**. Preview and confirm the current revision, then **Approve and publish**. The server refuses stale approvals and audits creation, edits and approval with the exact actor and revision. A worker draft stays private until the editor completes approval. For an independent human-authored story, use **New source-linked draft** in the same queue.
+
+## Local verification
+
+Run the [Expo web editor smoke](../apps/mobile/scripts/test-feed-publish-web.md) for the Profile entry point and the inbox. The isolated database check uses the same temporary PGlite installation and tests role separation, lease recovery, duplicate and stale requests, atomic draft creation, and visibility.
+
+```sh
+node supabase/tests/feed-source-inbox-local.mjs /path/to/@electric-sql/pglite/dist/index.js
+```

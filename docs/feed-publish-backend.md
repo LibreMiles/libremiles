@@ -83,4 +83,4 @@ Deadline precision: all deadline fields absent, or one typed date-only deadline,
 
 ## Agent submission
 
-See [Agent-assisted Feed drafts](feed-agent-drafts.md) for draft-only credentials, the submission contract, and the editor review flow.
+See [Feed Source inbox and agent drafts](feed-agent-drafts.md) for the private paste-link, worker verification, and human review workflow.

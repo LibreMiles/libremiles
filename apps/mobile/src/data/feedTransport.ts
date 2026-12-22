@@ -47,6 +47,8 @@ type SessionRef = { user: { id: string }; access_token: string } | null;
 const EDITOR_CALLS = new Set([
   'feed_is_editor_v1',
   'feed_list_drafts_v1',
+  'feed_enqueue_source_v1',
+  'feed_list_sources_v1',
   'feed_create_draft_v1',
   'feed_approve_draft_v1',
   'feed_revise_draft_v1',

@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises';
+import { feedRpc, publicHttps } from '../../libremiles-source-inbox/scripts/feed-rpc.mjs';
 
 const required = ['story_key', 'topic', 'provider_ids', 'title', 'summary', 'source_name', 'source_url'];
 const optional = ['details', 'tags', 'image_id', 'deadline_kind', 'deadline_on', 'deadline_at', 'deadline_zone'];
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const present = (value, max) => typeof value === 'string' && value.trim() === value && value.length > 0 && value.length <= max;
 
-async function main() {
-  const [filename, mode, ...extra] = process.argv.slice(2);
-  if (!filename || (mode !== undefined && mode !== '--submit') || extra.length)
-    throw new Error('Usage: node submit-draft.mjs <draft.json> [--submit]');
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+async function readDraft(filename) {
   let draft;
   try { draft = JSON.parse(await readFile(filename, 'utf8')); }
   catch { throw new Error('Cannot read draft JSON.'); }
@@ -25,8 +25,7 @@ async function main() {
       draft.provider_ids.length > 8 || draft.provider_ids.some((id) => !present(id, 48) || !slug.test(id)) ||
       new Set(draft.provider_ids).size !== draft.provider_ids.length)
     throw new Error('Check the story key, topic, providers and required text lengths.');
-  if (!/^https:\/\/(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}(?:[/?#][^\s\\]*)?$/.test(draft.source_url) ||
-      /[\x00-\x1f\x7f]/.test(draft.source_url))
+  if (!publicHttps(draft.source_url))
     throw new Error('Use a plain public HTTPS source link without credentials or ports.');
   if (draft.details != null && !present(draft.details, 6000))
     throw new Error('Details must be nonempty and at most 6,000 characters, or omitted.');
@@ -42,43 +41,50 @@ async function main() {
         : typeof at === 'string' && /T.*(?:Z|[+-]\d{2}:\d{2})$/.test(at) && Number.isFinite(Date.parse(at)) &&
           present(zone, 80) && /^(?:UTC|[a-zA-Z_]+(?:\/[a-zA-Z0-9_+-]+)+)$/.test(zone))))
     throw new Error('Use a date only, or a timestamp with offset and an IANA time zone.');
-  if (!mode) {
+  return draft;
+}
+
+async function main() {
+  const [command, id, claimToken, value, ...extra] = process.argv.slice(2);
+  if (command === 'claim' && !id) {
+    const rows = await feedRpc('feed_claim_source_v1');
+    if (rows.length > 1 || (rows.length && (!uuid.test(rows[0]?.id) ||
+        !uuid.test(rows[0]?.claim_token) || !publicHttps(rows[0]?.discovery_url) ||
+        !Number.isFinite(Date.parse(rows[0]?.lease_expires_at))))) {
+      throw new Error('Unexpected claim receipt. Repeat the claim command to recover it.');
+    }
+    console.log(JSON.stringify(rows[0] ?? { status: 'empty' }));
+    return;
+  }
+  if (command === 'validate' && id && !claimToken) {
+    await readDraft(id);
     console.log('Draft format OK. No request sent.');
     return;
   }
-
-  const base = process.env.LIBREMILES_FEED_SUBMIT_URL;
-  const key = process.env.LIBREMILES_FEED_PUBLISHABLE_KEY;
-  const token = process.env.LIBREMILES_FEED_AGENT_ACCESS_TOKEN;
-  let origin;
-  try { origin = new URL(base); } catch { throw new Error('Set LIBREMILES_FEED_SUBMIT_URL to the intended Supabase API origin.'); }
-  if ((base !== origin.origin && base !== origin.origin + '/') ||
-      (origin.protocol !== 'https:' && !(origin.protocol === 'http:' &&
-        ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname))))
-    throw new Error('Submit only to an explicit HTTPS origin or local loopback HTTP.');
-  const jwtRole = (value) => {
-    try { return JSON.parse(Buffer.from(value.split('.')[1], 'base64url').toString('utf8')).role; }
-    catch { return undefined; }
-  };
-  if ((!key?.startsWith('sb_publishable_') && jwtRole(key) !== 'anon') || jwtRole(token) !== 'authenticated')
-    throw new Error('Use a publishable key and the dedicated submitter access token, not a service key.');
-
-  let response;
-  try {
-    response = await fetch(origin.origin + '/rest/v1/rpc/feed_submit_agent_draft_v1', {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12000),
-      headers: { apikey: key, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      body: JSON.stringify(Object.fromEntries(Object.entries(draft).map(([key, value]) => ['p_' + key, value]))),
-    });
-  } catch {
-    throw new Error('Submission not confirmed. Check the editor queue for this story key before retrying.');
+  if (!['submit', 'fail'].includes(command) || !uuid.test(id) || !uuid.test(claimToken) || !value || extra.length) {
+    throw new Error('Usage: node submit-draft.mjs claim | validate <draft.json> | submit <id> <claim_token> <draft.json> | fail <id> <claim_token> <reason>');
   }
-  const body = await response.json().catch(() => null);
-  if (body?.code === '23505') throw new Error('Story key already exists. Ask an editor to check the queue; do not retry under a new key.');
-  if (!response.ok) throw new Error('Draft not confirmed (HTTP ' + response.status +
-    (/^[0-9A-Z]{5}$/.test(body?.code) ? ', ' + body.code : '') + ').');
-  if (!Array.isArray(body) || body.length !== 1 || typeof body[0].id !== 'string' || body[0].revision !== 1)
-    throw new Error('Unexpected receipt. Check the queue before retrying.');
-  console.log(JSON.stringify({ id: body[0].id, revision: 1, status: 'private draft' }));
+  const claim = { p_id: id, p_claim_token: claimToken };
+  if (command === 'fail') {
+    const reason = value.trim();
+    if (!present(reason, 300) || /[\x00-\x1f\x7f]/.test(reason)) {
+      throw new Error('Use a single-line reason of at most 300 characters.');
+    }
+    const rows = await feedRpc('feed_fail_source_v1', { ...claim, p_reason: reason });
+    if (rows.length !== 1 || rows[0]?.id !== id || rows[0].status !== 'needs_attention') {
+      throw new Error('Unexpected failure receipt. Repeat the same command to check the outcome.');
+    }
+    console.log(JSON.stringify(rows[0]));
+    return;
+  }
+
+  const draft = await readDraft(value);
+  const fields = Object.fromEntries(Object.entries(draft).map(([key, field]) => ['p_' + key, field]));
+  const rows = await feedRpc('feed_submit_source_draft_v1', { ...claim, ...fields });
+  if (rows.length !== 1 || !uuid.test(rows[0]?.id) || rows[0].revision !== 1) {
+    throw new Error('Unexpected draft receipt. Repeat the same command to check the outcome.');
+  }
+  console.log(JSON.stringify({ ...rows[0], status: 'in_review' }));
 }
+
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

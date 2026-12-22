@@ -1,0 +1,47 @@
+# Wallet and partner sync
+
+**Partner sync** reads a loyalty account and updates the device’s Wallet. **Cloud sync** copies supported Wallet fields to the signed-in owner’s Supabase account and restores them across devices. The loyalty site and LibreMiles have separate sign-ins.
+
+```mermaid
+sequenceDiagram
+    actor Member
+    participant Partner as Official partner WebView
+    participant Wallet as Local Wallet
+    participant Cloud as Supabase Wallet RPCs
+    Member->>Partner: Sign in and complete verification
+    Member->>Partner: Continue after the auth handoff
+    Partner->>Wallet: Validated balance, tier, and supported expiry
+    Wallet->>Wallet: Check linked account and save the observation
+    opt Signed-in LibreMiles account
+        Wallet->>Cloud: Queue and submit the allowed Wallet fields
+        Cloud-->>Wallet: Restore state and return current revision
+    end
+```
+
+## From partner sign-in to a saved balance
+
+1. The user chooses a supported program and opens its official sign-in. The adapter restricts navigation and observation to the partner’s approved origins and routes.
+2. If the WebView displays sign-in or verification, the handoff pauses automated reading. The member completes the challenge and presses **Continue**. A late response from an earlier page cannot complete the new attempt.
+3. On a verified account page, the adapter reads redeemable points or miles. It captures tier and expiry where supported. The app validates the observation and checks the locally linked membership before updating the Wallet.
+4. A successful read records when the balance was observed. Balance edits, cloud retries, and later enrichment preserve that observation time.
+
+The mobile registry includes Air India Maharaja Club, IndiGo BluChip, Accor ALL, Marriott Bonvoy, Singapore Airlines KrisFlyer, Qatar Airways Privilege Club, and Virgin Atlantic Flying Club. Supported fields vary by partner. Manual entry is available independently of the adapter.
+
+## What reaches Supabase
+
+Cloud sync is enabled by default for signed-in LibreMiles accounts when the backend is configured. Local changes are queued. The first cloud cycle restores the owner’s snapshot before replaying writes. The backend authorizes the signed-in owner, checks write revisions, and keeps a history of successful balance observations.
+
+| Included in the cloud Wallet | Kept out of the cloud payload |
+| --- | --- |
+| Wallet profile, account label, program, category, unit, balance, tier, and timing metadata | Loyalty passwords, OTPs, session tokens, cookies, and raw partner pages |
+| Supported expiry fields and balance history | Member IDs, provider matching keys, notes, and Feed data |
+
+## Reconnect and recovery
+
+- An expired partner session sends the member back through sign-in. A login challenge, account mismatch, or failed read preserves the last good balance and its observation time.
+- To link a different membership for the same synced provider, remove the current account and reconnect. The native iOS removal path clears that provider’s saved browser session.
+- A failed cloud request leaves the device’s Wallet available. The outbox retains pending changes. The cloud layer checks current revisions and deleted records before replay so an old queued write cannot silently resurrect a removed account.
+
+## Code and verification
+
+Start with [the partner adapter guide](../apps/mobile/src/loyalty-accounts/README.md), [Wallet state](../apps/mobile/src/state/WalletContext.tsx), and the [cloud outbox](../apps/mobile/src/data/cloudWallet.ts). Run `make mobile-test-unit` for handoff, partner parsing, ownership, and cloud queue tests. Use synthetic accounts and fixtures for automated coverage. See [Local testing](local-testing.md) for backend and simulator setup.

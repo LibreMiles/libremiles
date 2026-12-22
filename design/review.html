@@ -67,8 +67,8 @@ for(const {key,title} of screens){
 }
 picker.value='signin';
 picker.addEventListener('change',render);
-function preview(surface,theme,key,label){
-  const name=[theme,surface,key].join('-');
+function preview(theme,key,label){
+  const name=`${theme}-mobile-${key}`;
   const article=document.createElement('article');
   article.className='compact';
   const heading=document.createElement('h2');
@@ -83,29 +83,29 @@ function preview(surface,theme,key,label){
   const screenshotPath=`screenshots/${name}.png`;
   screenshotLink.href=screenshotPath;
   const screenshot=document.createElement('img');
-  screenshot.alt=`${features[key]}, ${surface}, ${theme} mode`;
+  screenshot.alt=`${features[key]}, mobile, ${theme} mode`;
   screenshot.src=screenshotPath;
   screenshotLink.append(screenshot);
   article.append(heading,screenshotLink);
   document.querySelector('main').append(article);
 }
 function render(){
-  const theme=document.querySelector('[data-theme][aria-pressed=true]').dataset.theme;
-  const surface=document.querySelector('[data-surface][aria-pressed=true]').dataset.surface;
-  const compare=surface==='compare';
+  const theme=document.querySelector('[data-theme="dark"][aria-pressed=true]')?'dark':'light';
+  const compare=Boolean(document.querySelector('[data-surface="compare"][aria-pressed=true]'));
   document.querySelector('#picker').hidden=!compare;
   document.querySelector('[aria-label="Appearance"]').hidden=compare;
   document.body.className=compare?'light':theme;
   const main=document.querySelector('main');
-  main.className=surface;
+  main.className=compare?'compare':'mobile';
   main.replaceChildren();
   if(compare){
+    const selected=screens.find(({key})=>key===picker.value);
+    if(!selected)return;
     for(const mode of ['Light','Dark']){
-      preview('mobile',mode.toLowerCase(),picker.value,'Mobile · '+mode);
+      preview(mode.toLowerCase(),selected.key,'Mobile · '+mode);
     }
   }else{
-    const items=features;
-    for(const [key,label] of Object.entries(items)) preview(surface,theme,key,label);
+    for(const [key,label] of Object.entries(features)) preview(theme,key,label);
   }
 }
 for(const button of document.querySelectorAll('button')){

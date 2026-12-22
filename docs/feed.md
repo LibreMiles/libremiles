@@ -21,6 +21,10 @@ The guide describes the implementation in development. Rollout and device verifi
 
 An Editor can also start a manual source-linked draft in the same queue. The Reporter can submit, but cannot revise or publish.
 
+## Correct a published story
+
+In **Profile → Feed editor → Published stories**, select a live story and edit its content. Open **Reader preview**, confirm the official source, and choose **Publish correction**. The existing version stays live until that last step; unsaved edits exist only on the device. After publishing, the story keeps its original ID and publication date. The server rejects a correction based on a stale revision and records the Editor, revision, and before/after content in the private audit log. Reporters and readers cannot use these actions.
+
 ## What readers see
 
 **Latest** reads the anonymous published catalog. **For You** matches story program IDs against Wallet programs on-device. Search, topics, and saved items are handled locally. The guest demo has bundled examples and a separate **Read public feed** entry. Readers can retry a public catalog request after a network failure.

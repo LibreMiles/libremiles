@@ -2,14 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ContinuousHeader } from '../components/ContinuousHeader';
-import { DEADLINE_KINDS, Draft, DraftInput, ReadStory, slug } from '../data/curatedFeed';
+import { DEADLINE_KINDS, Draft, DraftInput, EDITOR_PAGE_SIZE, ReadStory, previewCorrection, slug } from '../data/curatedFeed';
 import { liveConnection } from '../data/feedConnection';
 import { FEED_CATEGORIES, imageChoices, resolveFeedImage } from '../data/feedCatalog';
 import { POPULAR_PROVIDERS } from '../data/providers';
 import { useWallet } from '../state/WalletContext';
 import { asReaderStory, FeedIllustration, ReaderArticle } from './FeedScreen';
 
-type Page = 'queue' | 'create' | 'edit' | 'review' | 'preview' | 'published';
+type Page = 'queue' | 'create' | 'edit' | 'review' | 'preview' | 'published' | 'live' | 'correction' | 'confirmCorrection' | 'correctionPreview' | 'corrected';
 const emptyForm = (): DraftInput => ({
   key: '',
   title: '',
@@ -111,6 +111,10 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
   const insets = useSafeAreaInsets();
   const [page, setPage] = useState<Page>('queue');
   const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [liveStories, setLiveStories] = useState<Draft[]>([]);
+  const [liveOffset, setLiveOffset] = useState<number | null>(null);
+  const [liveLoaded, setLiveLoaded] = useState(false);
+  const [correction, setCorrection] = useState<{ input: DraftInput; preview: ReadStory } | null>(null);
   const [selected, setSelected] = useState<Draft | null>(null);
   const [published, setPublished] = useState<ReadStory | null>(null);
   const [form, setForm] = useState<DraftInput>(emptyForm);
@@ -173,10 +177,35 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
     setDrafts([]);
     void run(reload);
   };
+  const loadLive = (offset = 0) => void run(async () => {
+    const rows = await liveConnection(owner).editorPublished(offset);
+    if (!alive.current) return;
+    setLiveStories((current) => offset === 0 ? rows : [
+      ...current, ...rows.filter((row) => !current.some((visible) => visible.id === row.id)),
+    ]);
+    setLiveOffset(rows.length === EDITOR_PAGE_SIZE ? offset + rows.length : null);
+    setLiveLoaded(true);
+  });
+  const openLive = () => {
+    setSelected(null);
+    setCorrection(null);
+    setChecked(false);
+    setPreviewed(false);
+    setLiveStories([]);
+    setLiveOffset(null);
+    setLiveLoaded(false);
+    setPage('live');
+    loadLive();
+  };
   const back = () => {
     if (busy) return;
     if (page === 'queue') onClose();
     else if (page === 'preview' || page === 'edit') setPage('review');
+    else if (page === 'correctionPreview') setPage('confirmCorrection');
+    else if (page === 'confirmCorrection') {
+      setMessage('');
+      setPage('correction');
+    } else if (page === 'correction' || page === 'corrected') openLive();
     else queue();
   };
   const edit = (draft: Draft) => {
@@ -187,15 +216,45 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
     });
     setTags(draft.tags.join(', '));
     setMessage('');
-    setPage('edit');
+    setPage(draft.publishedAt ? 'correction' : 'edit');
   };
+  const openCorrection = (story: Draft) => {
+    setSelected(story);
+    setCorrection(null);
+    edit(story);
+  };
+  const formInput = (): DraftInput => ({
+    ...form,
+    key: form.key.trim() || slug(form.title).slice(0, 120).replace(/-$/, ''),
+    tags: [...new Set(tags.split(',').map(slug).filter(Boolean))],
+  });
+  const prepareCorrection = () => {
+    if (!selected?.publishedAt) return;
+    setMessage('');
+    try {
+      const input = formInput();
+      setCorrection({ input, preview: previewCorrection(selected, input) });
+      setChecked(false);
+      setPreviewed(false);
+      setPage('confirmCorrection');
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : 'Check the correction and try again.');
+    }
+  };
+  const publishCorrection = () => void run(async () => {
+    if (!selected || !correction || !checked || !previewed) return;
+    const item = await liveConnection(owner).correct(selected, correction.input, checked);
+    if (!alive.current) return;
+    setPublished(item);
+    setSelected(null);
+    setCorrection(null);
+    setForm(emptyForm());
+    setTags('');
+    setPage('corrected');
+  });
   const save = () =>
     void run(async () => {
-      const input = {
-        ...form,
-        key: form.key.trim() || slug(form.title).slice(0, 120).replace(/-$/, ''),
-        tags: [...new Set(tags.split(',').map(slug).filter(Boolean))],
-      };
+      const input = formInput();
       const connection = liveConnection(owner);
       if (page === 'edit' && !selected) return;
       const d = page === 'edit' && selected ? await connection.revise(selected, input) : await connection.create(input);
@@ -217,6 +276,17 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
       }
     });
   if (!allowed) return null;
+  if (page === 'correctionPreview' && correction)
+    return (
+      <ReaderArticle
+        story={asReaderStory(correction.preview)}
+        preview
+        onBack={() => {
+          setPreviewed(true);
+          setPage('confirmCorrection');
+        }}
+      />
+    );
   if (page === 'preview' && selected)
     return (
       <ReaderArticle
@@ -235,6 +305,11 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
     review: 'Review draft',
     preview: 'Reader preview',
     published: 'Story published',
+    live: 'Published stories',
+    correction: 'Edit published story',
+    confirmCorrection: 'Review correction',
+    correctionPreview: 'Reader preview',
+    corrected: 'Correction published',
   }[page];
   return (
     <ScrollView
@@ -247,13 +322,13 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
         topInset={insets.top}
         title={heading}
         subtitle="Editorial workspace"
-        backLabel={page === 'queue' ? 'Profile' : 'Queue'}
+        backLabel={page === 'queue' ? 'Profile' : page === 'correction' || page === 'corrected' ? 'Published stories' : page === 'confirmCorrection' ? 'Edit' : 'Queue'}
         onBack={back}
         compactBottom
       />
       <View style={[s.panel, { backgroundColor: p.surface, borderColor: p.border }]}>
         <Text style={[s.eyebrow, { color: p.accent }]}>
-          EDITOR ONLY · {page === 'published' ? 'PUBLISHED' : 'PRIVATE WORKSPACE'}
+          EDITOR ONLY · {page === 'published' || page === 'corrected' ? 'PUBLISHED' : 'PRIVATE WORKSPACE'}
         </Text>
         {message !== '' && (
           <Text accessibilityRole="alert" style={{ color: p.warning }}>
@@ -299,14 +374,35 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
                 setPage('create');
               }}
             />
+            <Action label="Published stories" disabled={busy} onPress={openLive} />
             <Action label="Refresh queue" disabled={busy} onPress={queue} />
           </>
         )}
-        {(page === 'create' || page === 'edit') && (
+        {page === 'live' && (
           <>
-            <Text style={[s.heading, { color: p.ink }]}>{page === 'edit' ? 'Revise the story' : 'Start with the source'}</Text>
+            <Text style={[s.heading, { color: p.ink }]}>Currently published</Text>
+            <Text style={{ color: p.dim }}>Select a story to correct it without taking it offline.</Text>
+            {busy && !liveLoaded && <Text style={{ color: p.dim }}>Loading published stories…</Text>}
+            {liveLoaded && liveStories.length === 0 && <Text style={{ color: p.dim }}>No stories have been published yet.</Text>}
+            {liveStories.map((story) => (
+              <Pressable key={story.id} accessibilityRole="button" disabled={busy}
+                onPress={() => openCorrection(story)} style={[s.row, { borderColor: p.rule }]}>
+                <FeedIllustration image={resolveFeedImage(story.topic, story.imageId ?? undefined)} />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={{ color: p.dim }}>Published · Revision {story.revision}</Text>
+                  <Text style={{ color: p.ink, fontWeight: '700' }}>{story.title}</Text>
+                </View>
+              </Pressable>
+            ))}
+            {liveOffset !== null && <Action label="Load older published stories" disabled={busy} onPress={() => loadLive(liveOffset)} />}
+            <Action label="Refresh published stories" disabled={busy} onPress={() => loadLive()} />
+          </>
+        )}
+        {(page === 'create' || page === 'edit' || page === 'correction') && (
+          <>
+            <Text style={[s.heading, { color: p.ink }]}>{page === 'correction' ? 'Prepare a correction' : page === 'edit' ? 'Revise the story' : 'Start with the source'}</Text>
             <Text style={{ color: p.dim }}>
-              Write an original brief. Saving a draft does not publish it.
+              {page === 'correction' ? 'The current version stays live until you publish this correction.' : 'Write an original brief. Saving a draft does not publish it.'}
             </Text>
             <Field
               label="Official source name"
@@ -417,10 +513,10 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
               </>
             )}
             <Action
-              label={busy ? 'Saving…' : page === 'edit' ? 'Save new private revision' : 'Save private draft'}
+              label={busy ? 'Saving…' : page === 'correction' ? 'Review correction' : page === 'edit' ? 'Save new private revision' : 'Save private draft'}
               primary
               disabled={busy}
-              onPress={save}
+              onPress={page === 'correction' ? prepareCorrection : save}
             />
           </>
         )}
@@ -458,6 +554,32 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
               onPress={approve}
             />
             <Action label="Return to queue without publishing" disabled={busy} onPress={queue} />
+          </>
+        )}
+        {page === 'confirmCorrection' && selected && correction && (
+          <>
+            <Text style={{ color: p.dim }}>Correction to published revision {selected.revision}</Text>
+            <Text style={[s.heading, { color: p.ink }]}>{correction.preview.title}</Text>
+            <Text style={{ color: p.dim }}>{correction.preview.summary}</Text>
+            <Text style={{ color: p.dim }}>Source: {correction.preview.sourceName}</Text>
+            <Text selectable style={{ color: p.dim }}>{correction.preview.sourceUrl}</Text>
+            <Action label="Edit correction" disabled={busy} onPress={back} />
+            <Action label="Open reader preview" disabled={busy} onPress={() => setPage('correctionPreview')} />
+            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked, disabled: busy }}
+              disabled={busy} onPress={() => setChecked((v) => !v)}
+              style={[s.confirm, { backgroundColor: checked ? p.tint : p.surfaceSoft }]}>
+              <Text style={{ color: p.ink }}>{checked ? '☑' : '☐'} I checked the official source and verified this correction.</Text>
+            </Pressable>
+            {!previewed && <Text style={{ color: p.dim }}>Open the reader preview and return here before publishing.</Text>}
+            <Action primary label="Publish correction" disabled={busy || !checked || !previewed} onPress={publishCorrection} />
+            <Action label="Discard correction" disabled={busy} onPress={openLive} />
+          </>
+        )}
+        {page === 'corrected' && published && (
+          <>
+            <Text style={[s.heading, { color: p.ink }]}>{published.title}</Text>
+            <Text style={{ color: p.dim }}>The corrected version is live. The story keeps its original publication date.</Text>
+            <Action label="Back to published stories" onPress={openLive} />
           </>
         )}
         {page === 'published' && published && (

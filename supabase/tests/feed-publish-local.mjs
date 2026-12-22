@@ -52,6 +52,7 @@ try {
     create table auth.users(id uuid primary key);
   `);
   await db.exec(await readFile(baseline, 'utf8'));
+  await db.exec(await readFile(new URL('../migrations/20261222214700_feed_published_corrections.sql', import.meta.url), 'utf8'));
   await db.query('insert into auth.users (id) values ($1), ($2), ($3)', [editor, readerOne, readerTwo]);
   await db.query('insert into libremiles_feed.editors(user_id) values ($1)', [editor]);
   assert.deepEqual(await rows("select to_regclass('libremiles_feed.source_inbox') as inbox"), [{ inbox: null }]);
@@ -237,6 +238,52 @@ try {
     {actor_id: editor, action: 'draft_edited', revision: 2},
     {actor_id: editor, action: 'published', revision: 3},
   ]);
+  const publishedList = 'select * from public.feed_list_editor_published_v1()';
+  const correction = `select * from public.feed_correct_published_v1(
+    $1, $2, 'guides', array['indigo'], 'Corrected live headline', 'Updated brief',
+    'Example partner', 'https://example.com/agent-draft', p_deadline_kind => 'other',
+    p_deadline_on => '2099-12-31')`;
+  for (const [role, uid] of [['anon'], ['service_role'], ['authenticated', readerOne], ['authenticated', agent]]) {
+    await become(role, uid);
+    await fails(publishedList, '42501');
+    await fails(correction, '42501', [receipt.id, 3]);
+    await fails('select before_story, after_story from libremiles_feed.editorial_events', '42501');
+  }
+  await become('authenticated', editor);
+  assert.ok((await rows(publishedList)).some((row) => row.id === receipt.id));
+  assert.equal((await rows('select * from public.feed_list_editor_published_v1(1, 1)')).length, 1);
+  await fails(correction, 'P0001', [receipt.id, 2]);
+  await fails(correction, 'P0001', [draft.id, 2]); // Future-dated story is not live.
+  await db.exec("reset role; alter table libremiles_feed.editorial_events add constraint force_correction_audit_failure check (action <> 'published_corrected');");
+  await become('authenticated', editor);
+  await fails(correction, '23514', [receipt.id, 3]);
+  const [unchanged] = (await rows(publishedList)).filter((row) => row.id === receipt.id);
+  assert.equal(unchanged.title, approved.title);
+  assert.equal(unchanged.revision, 3);
+  await db.exec('reset role; alter table libremiles_feed.editorial_events drop constraint force_correction_audit_failure;');
+  await become('authenticated', editor);
+  const [corrected] = await rows(correction, [receipt.id, 3]);
+  assert.equal(corrected.title, 'Corrected live headline');
+  assert.equal(corrected.revision, 4);
+  assert.equal(corrected.id, receipt.id);
+  assert.deepEqual(corrected.published_at, approved.published_at);
+  assert.ok(corrected.updated_at >= unchanged.updated_at);
+  await fails(correction, 'P0001', [receipt.id, 3]);
+  await become('anon');
+  const [publicCorrection] = (await rows(read)).filter((row) => row.id === receipt.id);
+  assert.equal(publicCorrection.title, corrected.title);
+  assert.equal('revision' in publicCorrection, false);
+  assert.equal('before_story' in publicCorrection, false);
+  await db.exec('reset role');
+  const [auditCorrection] = await rows(`select actor_id, action, revision,
+    before_story ->> 'title' as old_title, after_story ->> 'title' as new_title
+    from libremiles_feed.editorial_events where story_id = $1 and revision = 4`, [receipt.id]);
+  assert.deepEqual(auditCorrection, {
+    actor_id: editor, action: 'published_corrected', revision: 4,
+    old_title: approved.title, new_title: corrected.title,
+  });
+  console.log('Published corrections passed: privilege gates, stale edits, atomic audit, preserved publication, and public projection.');
+
   await db.query('update libremiles_feed.reporters set enabled = false where user_id = $1', [agent]);
   await become('authenticated', agent);
   await fails(submit, '42501');

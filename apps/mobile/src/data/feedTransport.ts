@@ -50,6 +50,8 @@ const EDITOR_CALLS = new Set([
   'feed_create_draft_v1',
   'feed_approve_draft_v1',
   'feed_revise_draft_v1',
+  'feed_list_editor_published_v1',
+  'feed_correct_published_v1',
 ]);
 /** Pin the request to the exact session whose owner was checked, never the next account. */
 export function editorialFeedRpc(

@@ -21,6 +21,7 @@ await db.exec(
   `create role anon nologin; create role authenticated nologin;create role service_role nologin bypassrls;create schema auth; create table auth.users(id uuid primary key);`,
 );
 await db.exec(await readFile(appRoot + '/supabase/migrations/20261222213422_feed_baseline.sql', 'utf8'));
+await db.exec(await readFile(appRoot + '/supabase/migrations/20261222214700_feed_published_corrections.sql', 'utf8'));
 const worker = '10000000-0000-0000-0000-000000000004';
 await db.query('insert into auth.users values ($1)', [worker]);
 await db.query('insert into libremiles_feed.reporters(user_id) values ($1)', [worker]);
@@ -126,6 +127,7 @@ async function open(who, program) {
       feed_list_published_v1: ['p_locale', 'p_limit'],
       feed_is_editor_v1: [],
       feed_list_drafts_v1: ['p_limit'],
+      feed_list_editor_published_v1: ['p_limit', 'p_offset'],
       feed_create_draft_v1: [
         'p_story_key',
         'p_topic',
@@ -141,6 +143,11 @@ async function open(who, program) {
         ...deadlineParams,
       ],
       feed_revise_draft_v1: [
+        'p_id', 'p_expected_revision', 'p_topic', 'p_provider_ids', 'p_title',
+        'p_summary', 'p_source_name', 'p_source_url', 'p_details', 'p_tags', 'p_image_id',
+        ...deadlineParams,
+      ],
+      feed_correct_published_v1: [
         'p_id', 'p_expected_revision', 'p_topic', 'p_provider_ids', 'p_title',
         'p_summary', 'p_source_name', 'p_source_url', 'p_details', 'p_tags', 'p_image_id',
         ...deadlineParams,
@@ -314,8 +321,31 @@ try {
   await g.setViewportSize({ width: 390, height: 844 });
   await btn(g, 'Read public feed');
   await g.getByText('Synthetic miles brief', { exact: true }).waitFor();
+  last = p;
+  await btn(p, 'Back to review queue');
+  await btn(p, 'Published stories');
+  await p.getByText('Synthetic miles brief', { exact: true }).click();
+  await set('Headline', 'Corrected public headline');
+  await btn(p, 'Review correction');
+  assert.equal(await p.getByRole('button', { name: 'Publish correction', exact: true }).isDisabled(), true);
+  await btn(p, 'Open reader preview');
+  await p.getByText('Corrected public headline', { exact: true }).waitFor();
+  await p.screenshot({ path: evidence + '/editor-correction-preview.jpg' });
+  await p.getByText('Review', { exact: true }).click();
+  await p.getByRole('checkbox').click();
+  await tab(r, 'Profile');
+  await tab(r, 'Feed');
+  await r.getByText('Synthetic miles brief', { exact: true }).waitFor();
+  assert.equal(await r.getByText('Corrected public headline', { exact: true }).count(), 0);
+  await btn(p, 'Publish correction');
+  await p.getByText('Correction published', { exact: true }).waitFor();
+  await tab(r, 'Profile');
+  await tab(r, 'Feed');
+  last = r;
+  await r.getByText('Corrected public headline', { exact: true }).waitFor();
+  assert.equal(await r.getByText('Synthetic miles brief', { exact: true }).count(), 0);
   console.log(
-    'PASS: direct Reporter draft is visible in the editor’s only queue with official source; editor preview + source confirmation → approval, anonymous RPC does not expose draft or identify reader; two signed-in profiles same Latest and different For You; search, inline filter, bounded empty state; guest demo → anonymous catalog.',
+    'PASS: direct Reporter draft is visible in the editor’s only queue with official source; editor preview + source confirmation → approval, anonymous RPC does not expose draft or identify reader; two signed-in profiles same Latest and different For You; search, inline filter, bounded empty state; guest demo → anonymous catalog; correction stays private until published, then replaces the original.',
   );
   console.log(JSON.stringify(rpcLog));
 } catch (e) {

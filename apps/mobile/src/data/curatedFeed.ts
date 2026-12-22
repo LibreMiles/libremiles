@@ -139,8 +139,8 @@ function decode(raw: unknown, published: boolean): ReadStory {
     deadline,
   };
 }
-function decodeDraft(raw: unknown): Draft {
-  const story = decode(raw, false);
+function decodeDraft(raw: unknown, published = false): Draft {
+  const story = decode(raw, published);
   const r = raw as Record<string, unknown>;
   if (
     !text(r.story_key) ||
@@ -230,6 +230,20 @@ function draftFields(d: DraftInput) {
   };
 }
 
+export function previewCorrection(story: Draft, d: DraftInput): ReadStory {
+  const fields = draftFields(d);
+  return decode({
+    id: story.id,
+    locale: 'en-IN',
+    source_verified_at: story.sourceVerifiedAt,
+    published_at: story.publishedAt,
+    ...Object.fromEntries(Object.entries(fields).map(([key, value]) => [key.slice(2), value])),
+    image_id: fields.p_image_id || null,
+  }, true);
+}
+
+export const EDITOR_PAGE_SIZE = 25;
+
 export type FeedRpc = (
   name: string,
   args?: Record<string, unknown>,
@@ -268,7 +282,21 @@ export function feedService(rpc: FeedRpc) {
       return (await call('feed_is_editor_v1')) === true;
     },
     async drafts() {
-      return rows(await call('feed_list_drafts_v1', { p_limit: 25 })).map(decodeDraft);
+      return rows(await call('feed_list_drafts_v1', { p_limit: 25 })).map((row) => decodeDraft(row));
+    },
+    async editorPublished(offset = 0) {
+      return rows(await call('feed_list_editor_published_v1', {
+        p_limit: EDITOR_PAGE_SIZE, p_offset: offset,
+      })).map((row) => decodeDraft(row, true));
+    },
+    async correct(story: Draft, d: DraftInput, sourceChecked: boolean) {
+      if (!sourceChecked || !story.publishedAt) throw new Error('Verify the official source before publishing a correction.');
+      const corrected = decodeDraft(one(await call('feed_correct_published_v1', {
+        ...draftFields(d), p_id: story.id, p_expected_revision: story.revision,
+      })), true);
+      if (corrected.id !== story.id || corrected.publishedAt !== story.publishedAt ||
+        corrected.revision !== story.revision + 1) return invalid();
+      return corrected;
     },
     async create(d: DraftInput) {
       return decodeDraft(

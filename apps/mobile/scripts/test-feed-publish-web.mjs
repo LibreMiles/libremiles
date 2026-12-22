@@ -21,6 +21,7 @@ await db.exec(
   `create role anon nologin; create role authenticated nologin;create role service_role nologin bypassrls;create schema auth; create table auth.users(id uuid primary key);`,
 );
 await db.exec(await readFile(appRoot + '/supabase/migrations/20261222203629_feed_baseline.sql', 'utf8'));
+await db.exec(await readFile(appRoot + '/supabase/migrations/20261222212737_feed_direct_reporter_drafts.sql', 'utf8'));
 const worker = '10000000-0000-0000-0000-000000000004';
 await db.query('insert into auth.users values ($1)', [worker]);
 await db.query('insert into libremiles_feed.reporters(user_id) values ($1)', [worker]);
@@ -126,8 +127,6 @@ async function open(who, program) {
       feed_list_published_v1: ['p_locale', 'p_limit'],
       feed_is_editor_v1: [],
       feed_list_drafts_v1: ['p_limit'],
-      feed_enqueue_source_v1: ['p_url'],
-      feed_list_sources_v1: ['p_before'],
       feed_create_draft_v1: [
         'p_story_key',
         'p_topic',
@@ -226,48 +225,19 @@ try {
   await tab(p, 'Profile');
   await p.getByText('Feed editor', { exact: true }).click();
   const set = (n, t) => p.getByRole('textbox', { name: n, exact: true }).fill(t);
-  await btn(p, 'Source inbox');
-  const firstDiscovery = 'https://example.com/first-discovery';
-  await set('Discovery URL', firstDiscovery);
-  await btn(p, 'Submit source');
-  await p.getByText('Source queued for verification.', { exact: true }).waitFor();
-  await p.getByText(firstDiscovery, { exact: true }).waitFor();
-  await p.getByText('Queued', { exact: true }).waitFor();
-  await set('Discovery URL', firstDiscovery + '#duplicate');
-  await btn(p, 'Submit source');
-  await p.getByText('This link is already in the inbox.', { exact: true }).waitFor();
-  assert.equal(await p.getByText(firstDiscovery, { exact: true }).count(), 1);
-
-  const secondDiscovery = 'https://example.com/second-discovery';
-  await set('Discovery URL', secondDiscovery);
-  await btn(p, 'Submit source');
-  await p.getByText(secondDiscovery, { exact: true }).waitFor();
-  await p.getByRole('button', { name: 'Refresh statuses', exact: true }).waitFor();
+  await p.getByRole('button', { name: 'Refresh queue', exact: true }).waitFor();
+  assert.equal(await p.getByRole('button', { name: 'Source inbox', exact: true }).count(), 0);
   await chain;
   await db.exec('reset role');
   await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ sub: worker })]);
   await db.exec('set role authenticated');
-  const nextSource = async () => (await db.query('select * from public.feed_claim_source_v1()')).rows[0];
-  const abandoned = await nextSource();
-  assert.equal(abandoned.discovery_url, firstDiscovery);
-  const [failed] = (await db.query('select * from public.feed_fail_source_v1($1, $2, $3)',
-    [abandoned.id, abandoned.claim_token, 'Official terms could not be verified.'])).rows;
-  assert.equal(failed.status, 'needs_attention');
-  const verified = await nextSource();
-  assert.equal(verified.discovery_url, secondDiscovery);
-  await db.query("select * from public.feed_submit_source_draft_v1($1, $2, 'synthetic-worker-brief', " +
+  await db.query("select * from public.feed_submit_reporter_draft_v1('synthetic-worker-brief', " +
     "'transfers', array['air-india'], 'Synthetic worker brief', 'Synthetic worker summary', " +
-    "'Synthetic official publisher', 'https://partner.example.com/official-terms')",
-    [verified.id, verified.claim_token]);
-  await btn(p, 'Refresh statuses');
-  await p.getByText('Needs attention', { exact: true }).waitFor();
-  await p.getByText('Official terms could not be verified.', { exact: true }).waitFor();
-  await p.getByText('In review', { exact: true }).waitFor();
-  await p.screenshot({ path: evidence + '/editor-source-inbox.jpg' });
-  await p.getByText('Queue', { exact: true }).click();
+    "'Synthetic official publisher', 'https://partner.example.com/official-terms')");
+  await btn(p, 'Refresh queue');
   await p.getByText('Synthetic worker brief', { exact: true }).click();
   await p.getByText('https://partner.example.com/official-terms', { exact: true }).waitFor();
-  assert.equal(await p.getByText(secondDiscovery, { exact: true }).count(), 0);
+  await p.screenshot({ path: evidence + '/editor-reporter-draft.jpg' });
   await btn(p, 'Return to queue without publishing');
   await btn(p, 'New source-linked draft');
   await set('Official source name', 'Synthetic partner');
@@ -346,7 +316,7 @@ try {
   await btn(g, 'Read public feed');
   await g.getByText('Synthetic miles brief', { exact: true }).waitFor();
   console.log(
-    'PASS: app inbox paste, duplicate receipt, refreshed statuses and worker draft with official source; editor preview + source confirmation → approval, anonymous RPC does not expose draft or identify reader; two signed-in profiles same Latest and different For You; search, inline filter, bounded empty state; guest demo → anonymous catalog.',
+    'PASS: direct Reporter draft is visible in the editor’s only queue with official source; editor preview + source confirmation → approval, anonymous RPC does not expose draft or identify reader; two signed-in profiles same Latest and different For You; search, inline filter, bounded empty state; guest demo → anonymous catalog.',
   );
   console.log(JSON.stringify(rpcLog));
 } catch (e) {

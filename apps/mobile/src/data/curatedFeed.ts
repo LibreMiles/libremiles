@@ -21,19 +21,6 @@ export const DEADLINE_KINDS = ['registration', 'transfer', 'booking', 'travel', 
 type DeadlineKind = (typeof DEADLINE_KINDS)[number];
 type DraftDeadline = { kind: DeadlineKind; on: string; at: string; zone: string };
 export type Draft = ReadStory & { storyKey: string; revision: number; draftDeadline: DraftDeadline | null };
-const SOURCE_STATUSES = ['queued', 'processing', 'in_review', 'needs_attention', 'published'] as const;
-type SourceStatus = (typeof SOURCE_STATUSES)[number];
-export type InboxSource = {
-  id: string;
-  discoveryUrl: string;
-  status: SourceStatus;
-  reason: string | null;
-  draftId: string | null;
-  draftTitle: string | null;
-  createdAt: string;
-  updatedAt: string;
-};
-export const SOURCE_PAGE_SIZE = 25;
 export type DraftInput = {
   key: string;
   title: string;
@@ -77,19 +64,6 @@ export function sourceLink(value: string): boolean {
 }
 function invalid(): never {
   throw new Error('Feed returned an unexpected response. Refresh and try again.');
-}
-function decodeSource(raw: unknown): InboxSource {
-  if (!raw || typeof raw !== 'object') return invalid();
-  const r = raw as Record<string, unknown>;
-  if (!text(r.id) || !text(r.discovery_url) || !sourceLink(r.discovery_url) ||
-    !SOURCE_STATUSES.includes(r.status as SourceStatus) || !nullable(r.reason) ||
-    !nullable(r.draft_id) || !nullable(r.draft_title) || !instant(r.created_at) || !instant(r.updated_at)) {
-    return invalid();
-  }
-  return {
-    id: r.id, discoveryUrl: r.discovery_url, status: r.status as SourceStatus, reason: r.reason,
-    draftId: r.draft_id, draftTitle: r.draft_title, createdAt: r.created_at, updatedAt: r.updated_at,
-  };
 }
 function decode(raw: unknown, published: boolean): ReadStory {
   if (!raw || typeof raw !== 'object') return invalid();
@@ -295,15 +269,6 @@ export function feedService(rpc: FeedRpc) {
     },
     async drafts() {
       return rows(await call('feed_list_drafts_v1', { p_limit: 25 })).map(decodeDraft);
-    },
-    async sources(before: string | null = null) {
-      return rows(await call('feed_list_sources_v1', { p_before: before })).map(decodeSource);
-    },
-    async enqueueSource(value: string) {
-      const url = value.trim();
-      if (!sourceLink(url)) throw new Error('Enter a public HTTPS discovery link.');
-      const result = one(await call('feed_enqueue_source_v1', { p_url: url })) as { duplicate?: unknown } | null;
-      return typeof result?.duplicate === 'boolean' ? result.duplicate : invalid();
     },
     async create(d: DraftInput) {
       return decodeDraft(

@@ -12,7 +12,7 @@ This slice is intentionally small: an allowlisted signed-in human creates a draf
 
 ### Pilot on a physical iPhone against staging
 
-Use a separately authorized non-production project and a staging build. Check migration history and use the normal reviewed migration path; never link to or migrate production as part of this check. Apply the Wallet and Feed baselines to fresh staging and allowlist only the intended test editor. Keep the local-dev sign-in shortcut off on hosted environments. Use approved staging accounts and staging-only content in a confirmed private test environment.
+Use a separately authorized non-production project and a staging build. Check migration history and use the normal reviewed migration path; never link to or migrate production as part of this check. Apply the checked-in migrations to fresh staging and allowlist only the intended test editor. Keep the local-dev sign-in shortcut off on hosted environments. Use approved staging accounts and staging-only content in a confirmed private test environment.
 
 | Case | Pass condition |
 | --- | --- |
@@ -50,11 +50,11 @@ npm install --prefix "$test_deps" --ignore-scripts --no-audit --no-fund @electri
 node supabase/tests/feed-publish-local.mjs "$test_deps/node_modules/@electric-sql/pglite/dist/index.js"
 ```
 
-The runner applies the exact migration to a fresh in-memory PostgreSQL via PGlite, with a minimal model of Supabase roles and the verified request claims PostgREST supplies. It verifies draft isolation, two distinct authenticated readers and the anonymous reader before and after publication, role revocation, input validation, stale/repeated approvals, future-publication filtering, and rollback if audit insertion fails. It does **not** test a running Auth or PostgREST service, a device login, or concurrent sessions.
+The runner applies the exact Feed migrations to a fresh in-memory PostgreSQL via PGlite, with a minimal model of Supabase roles and the verified request claims PostgREST supplies. It verifies draft isolation, two distinct authenticated readers and the anonymous reader before and after publication, role revocation, input validation, stale/repeated approvals, future-publication filtering, and rollback if audit insertion fails. It does **not** test a running Auth or PostgREST service, a device login, or concurrent sessions.
 
 ## Full stack smoke test (disposable local Supabase only)
 
-Use the [Supabase local CLI](https://supabase.com/docs/guides/local-development) and Docker to create a fresh disposable local instance. Never link it to a hosted project or run migration commands with `--linked`. Copy both baseline migrations from `supabase/migrations/` into the disposable project's migrations before starting it. Verify `supabase status` shows a loopback URL for the API and database. If using the mobile dev sign-in shortcut, use a fresh app install or a separate simulator to avoid mixing a cached hosted project session with this local environment.
+Use the [Supabase local CLI](https://supabase.com/docs/guides/local-development) and Docker to create a fresh disposable local instance. Never link it to a hosted project or run migration commands with `--linked`. Copy the checked-in migrations from `supabase/migrations/` into the disposable project's migrations before starting it. Verify `supabase status` shows a loopback URL for the API and database. If using the mobile dev sign-in shortcut, use a fresh app install or a separate simulator to avoid mixing a cached hosted project session with this local environment.
 
 1. In local Studio, create three confirmed, disposable Auth users: one editor and two readers. Use fresh test-only email/password credentials and keep them out of source control. For an iOS app smoke test, the existing local-only dev sign-in shortcut can create the app's test user; use that user's UUID for the editor if testing the editing UI. Use local sandbox test sign-ins for the two readers.
 2. In **local** Studio's SQL Editor only, copy the editor UID from Authentication → Users and grant role membership. Do not grant the internal database executor role to users.
@@ -83,4 +83,4 @@ Deadline precision: all deadline fields absent, or one typed date-only deadline,
 
 ## Agent submission
 
-See [Feed Source inbox and agent drafts](feed-agent-drafts.md) for the private paste-link, worker verification, and human review workflow.
+See [Feed Reporter drafts](feed-agent-drafts.md) for direct Reporter submission and human review.

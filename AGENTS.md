@@ -14,5 +14,4 @@ Read the matching skill before beginning. Codex can discover these from the repo
 - [`$libremiles-loyalty-integration`](.agents/skills/libremiles-loyalty-integration/SKILL.md): add a provider adapter, sign-in handoff, or authorized balance sync.
 - [`$libremiles-stitch-design`](.agents/skills/libremiles-stitch-design/SKILL.md): create or refine frames, separate native captures from concepts, and sync `design/`.
 - [`$libremiles-ios-simulator`](.agents/skills/libremiles-ios-simulator/SKILL.md): build, exercise, and capture a flow on an explicit iOS simulator.
-- [`$libremiles-source-inbox`](.agents/skills/libremiles-source-inbox/SKILL.md): queue a discovery link for Feed verification. Editors can also paste it in **Profile → Feed editor → Source inbox**.
-- [`$libremiles-feed-drafting`](.agents/skills/libremiles-feed-drafting/SKILL.md): claim a queued link, verify official sources, and send a private brief to **Review queue** or record a reason for editor attention. See [the Feed workflow](docs/feed-agent-drafts.md).
+- [`$libremiles-feed-drafting`](.agents/skills/libremiles-feed-drafting/SKILL.md): verify a public discovery link and submit a private brief to **Review queue**. See [the Feed workflow](docs/feed-agent-drafts.md).

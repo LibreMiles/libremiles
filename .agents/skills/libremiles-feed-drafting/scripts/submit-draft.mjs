@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises';
-import { feedRpc, publicHttps } from '../../libremiles-source-inbox/scripts/feed-rpc.mjs';
+import { feedRpc, publicHttps } from './feed-rpc.mjs';
 
 const required = ['story_key', 'topic', 'provider_ids', 'title', 'summary', 'source_name', 'source_url'];
 const optional = ['details', 'tags', 'image_id', 'deadline_kind', 'deadline_on', 'deadline_at', 'deadline_zone'];
@@ -45,44 +45,19 @@ async function readDraft(filename) {
 }
 
 async function main() {
-  const [command, id, claimToken, value, ...extra] = process.argv.slice(2);
-  if (command === 'claim' && !id) {
-    const rows = await feedRpc('feed_claim_source_v1');
-    if (rows.length > 1 || (rows.length && (!uuid.test(rows[0]?.id) ||
-        !uuid.test(rows[0]?.claim_token) || !publicHttps(rows[0]?.discovery_url) ||
-        !Number.isFinite(Date.parse(rows[0]?.lease_expires_at))))) {
-      throw new Error('Unexpected claim receipt. Repeat the claim command to recover it.');
-    }
-    console.log(JSON.stringify(rows[0] ?? { status: 'empty' }));
-    return;
+  const [command, filename, ...extra] = process.argv.slice(2);
+  if (!['validate', 'submit'].includes(command) || !filename || extra.length) {
+    throw new Error('Usage: node submit-draft.mjs validate <draft.json> | submit <draft.json>');
   }
-  if (command === 'validate' && id && !claimToken) {
-    await readDraft(id);
+  const draft = await readDraft(filename);
+  if (command === 'validate') {
     console.log('Draft format OK. No request sent.');
     return;
   }
-  if (!['submit', 'fail'].includes(command) || !uuid.test(id) || !uuid.test(claimToken) || !value || extra.length) {
-    throw new Error('Usage: node submit-draft.mjs claim | validate <draft.json> | submit <id> <claim_token> <draft.json> | fail <id> <claim_token> <reason>');
-  }
-  const claim = { p_id: id, p_claim_token: claimToken };
-  if (command === 'fail') {
-    const reason = value.trim();
-    if (!present(reason, 300) || /[\x00-\x1f\x7f]/.test(reason)) {
-      throw new Error('Use a single-line reason of at most 300 characters.');
-    }
-    const rows = await feedRpc('feed_fail_source_v1', { ...claim, p_reason: reason });
-    if (rows.length !== 1 || rows[0]?.id !== id || rows[0].status !== 'needs_attention') {
-      throw new Error('Unexpected failure receipt. Repeat the same command to check the outcome.');
-    }
-    console.log(JSON.stringify(rows[0]));
-    return;
-  }
-
-  const draft = await readDraft(value);
   const fields = Object.fromEntries(Object.entries(draft).map(([key, field]) => ['p_' + key, field]));
-  const rows = await feedRpc('feed_submit_source_draft_v1', { ...claim, ...fields });
+  const rows = await feedRpc('feed_submit_reporter_draft_v1', fields);
   if (rows.length !== 1 || !uuid.test(rows[0]?.id) || rows[0].revision !== 1) {
-    throw new Error('Unexpected draft receipt. Repeat the same command to check the outcome.');
+    throw new Error('Unexpected draft receipt. Ask an editor to check the queue before retrying.');
   }
   console.log(JSON.stringify({ ...rows[0], status: 'in_review' }));
 }

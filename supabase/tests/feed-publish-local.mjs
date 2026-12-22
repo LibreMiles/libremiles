@@ -16,7 +16,7 @@ const editor = '10000000-0000-0000-0000-000000000001';
 const readerOne = '10000000-0000-0000-0000-000000000002';
 const readerTwo = '10000000-0000-0000-0000-000000000003';
 const agent = '10000000-0000-0000-0000-000000000004';
-const migration = new URL('../migrations/20261222203629_feed_baseline.sql', import.meta.url);
+const baseline = new URL('../migrations/20261222203629_feed_baseline.sql', import.meta.url);
 const createDraft = `
   select * from public.feed_create_draft_v1(
     'synthetic-air-india-transfer-local-test', 'transfers', array['air-india', 'hdfc'],
@@ -51,9 +51,17 @@ try {
     create schema auth;
     create table auth.users(id uuid primary key);
   `);
-  await db.exec(await readFile(migration, 'utf8'));
+  await db.exec(await readFile(baseline, 'utf8'));
   await db.query('insert into auth.users (id) values ($1), ($2), ($3)', [editor, readerOne, readerTwo]);
   await db.query('insert into libremiles_feed.editors(user_id) values ($1)', [editor]);
+  await db.query("insert into libremiles_feed.source_inbox(discovery_url, submitted_by) values ('https://example.com/legacy', $1)", [editor]);
+  const archivedSources = await rows('select * from libremiles_feed.source_inbox');
+  await db.exec(await readFile(new URL('../migrations/20261222212737_feed_direct_reporter_drafts.sql', import.meta.url), 'utf8'));
+  assert.deepEqual(await rows('select * from libremiles_feed.source_inbox'), archivedSources);
+  await become('authenticated', editor);
+  await fails("select * from public.feed_enqueue_source_v1('https://example.com/retired')", '42883');
+  await fails('select * from public.feed_list_sources_v1()', '42883');
+
 
   await become('anon');
   assert.deepEqual(await rows(read), []);
@@ -174,13 +182,7 @@ try {
   await db.query('update libremiles_feed.editors set enabled = true where user_id = $1', [editor]);
   // Accidentally granting this identity both roles must not grant editorial powers.
   await db.query('insert into libremiles_feed.editors values ($1, true)', [agent]);
-  await become('authenticated', editor);
-  await rows("select * from public.feed_enqueue_source_v1('https://example.com/agent-discovery')");
-  await become('authenticated', agent);
-  const [candidate] = await rows('select * from public.feed_claim_source_v1()');
-  const claim = [candidate.id, candidate.claim_token];
-  const submit = `select * from public.feed_submit_source_draft_v1(
-    $1, $2,
+  const submit = `select * from public.feed_submit_reporter_draft_v1(
     'synthetic-agent-draft', 'guides', array['indigo'], 'Agent draft', 'Private summary',
     'Example partner', 'https://example.com/agent-draft', p_deadline_kind => 'other',
     p_deadline_at => '2099-12-31T23:55:00+05:30', p_deadline_zone => 'Asia/Kolkata')`;
@@ -189,21 +191,22 @@ try {
     'Example partner', 'https://example.com/agent-draft', p_deadline_kind => 'other',
     p_deadline_on => '2099-12-30')`;
   const visibility = 'select count(*)::int as matches from public.feed_list_published_v1(p_limit => 100) where id = $1';
-  for (const [role, uid] of [['anon'], ['authenticated', readerOne]]) {
+  for (const [role, uid] of [['anon'], ['service_role'], ['authenticated', readerOne]]) {
     await become(role, uid);
-    await fails(submit, '42501', claim);
+    await fails(submit, '42501');
   }
   await become('authenticated', editor);
-  await fails(submit, 'P0001', claim); // A claim belongs to its actor, even for an Editor.
+  await fails(submit, '42501'); // Editors use their own draft action.
   await db.exec("reset role; alter table libremiles_feed.editorial_events add constraint synthetic_agent_audit_failure check (actor_id <> '" + agent + "');");
   await become('authenticated', agent);
-  await fails(submit, '23514', claim);
+  await fails('select * from public.feed_claim_source_v1()', '42883');
+  await fails(submit, '23514');
   await db.exec("reset role; alter table libremiles_feed.editorial_events drop constraint synthetic_agent_audit_failure;");
   await become('authenticated', agent);
-  const [receipt] = await rows(submit, claim);
+  const [receipt] = await rows(submit);
   assert.deepEqual(Object.keys(receipt).sort(), ['id', 'revision']);
   assert.equal(receipt.revision, 1);
-  assert.deepEqual(await rows(submit, claim), [receipt]);
+  await fails(submit, '23505'); // A retry cannot create a duplicate story.
   assert.deepEqual(await rows(canEdit), [{ can_edit: false }]);
   await fails(queue, '42501');
   await fails(revise, '42501', [receipt.id, 1]);
@@ -238,7 +241,7 @@ try {
   ]);
   await db.query('update libremiles_feed.reporters set enabled = false where user_id = $1', [agent]);
   await become('authenticated', agent);
-  await fails(submit, '42501', claim);
+  await fails(submit, '42501');
   await fails(approve, '42501', [receipt.id, 2]);
   console.log('Reporter drafts passed: isolation, least privilege, audit rollback, human edit, stale approval and revocation.');
 

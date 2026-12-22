@@ -2,22 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ContinuousHeader } from '../components/ContinuousHeader';
-import { DEADLINE_KINDS, Draft, DraftInput, InboxSource, ReadStory, SOURCE_PAGE_SIZE, slug } from '../data/curatedFeed';
+import { DEADLINE_KINDS, Draft, DraftInput, ReadStory, slug } from '../data/curatedFeed';
 import { liveConnection } from '../data/feedConnection';
 import { FEED_CATEGORIES, imageChoices, resolveFeedImage } from '../data/feedCatalog';
 import { POPULAR_PROVIDERS } from '../data/providers';
 import { useWallet } from '../state/WalletContext';
 import { asReaderStory, FeedIllustration, ReaderArticle } from './FeedScreen';
 
-const SOURCE_LABELS: Record<InboxSource['status'], string> = {
-  queued: 'Queued',
-  processing: 'Processing',
-  in_review: 'In review',
-  needs_attention: 'Needs attention',
-  published: 'Published',
-};
-
-type Page = 'queue' | 'inbox' | 'create' | 'edit' | 'review' | 'preview' | 'published';
+type Page = 'queue' | 'create' | 'edit' | 'review' | 'preview' | 'published';
 const emptyForm = (): DraftInput => ({
   key: '',
   title: '',
@@ -119,11 +111,6 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
   const insets = useSafeAreaInsets();
   const [page, setPage] = useState<Page>('queue');
   const [drafts, setDrafts] = useState<Draft[]>([]);
-  const [sources, setSources] = useState<InboxSource[]>([]);
-  const [sourcesLoaded, setSourcesLoaded] = useState(false);
-  const [sourceCursor, setSourceCursor] = useState<string | null>(null);
-  const [discoveryUrl, setDiscoveryUrl] = useState('');
-  const [sourceReceipt, setSourceReceipt] = useState('');
   const [selected, setSelected] = useState<Draft | null>(null);
   const [published, setPublished] = useState<ReadStory | null>(null);
   const [form, setForm] = useState<DraftInput>(emptyForm);
@@ -186,27 +173,6 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
     setDrafts([]);
     void run(reload);
   };
-  const loadSources = async (before: string | null = null) => {
-    const rows = await liveConnection(owner).sources(before);
-    if (alive.current) {
-      setSources((current) => before ? [...current, ...rows] : rows);
-      setSourceCursor(rows.length === SOURCE_PAGE_SIZE ? rows.at(-1)?.id ?? null : null);
-      setSourcesLoaded(true);
-    }
-  };
-  const openInbox = () => {
-    setPage('inbox');
-    setSourceReceipt('');
-    void run(() => loadSources());
-  };
-  const submitSource = () => void run(async () => {
-    setSourceReceipt('');
-    const duplicate = await liveConnection(owner).enqueueSource(discoveryUrl);
-    if (!alive.current) return;
-    setDiscoveryUrl('');
-    setSourceReceipt(duplicate ? 'This link is already in the inbox.' : 'Source queued for verification.');
-    await loadSources();
-  });
   const back = () => {
     if (busy) return;
     if (page === 'queue') onClose();
@@ -264,7 +230,6 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
     );
   const heading = {
     queue: 'Review queue',
-    inbox: 'Source inbox',
     create: 'New draft',
     edit: 'Edit draft',
     review: 'Review draft',
@@ -334,33 +299,7 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
                 setPage('create');
               }}
             />
-            <Action label="Source inbox" disabled={busy} onPress={openInbox} />
             <Action label="Refresh queue" disabled={busy} onPress={queue} />
-          </>
-        )}
-        {page === 'inbox' && (
-          <>
-            <Field label="Discovery URL" value={discoveryUrl} onChange={setDiscoveryUrl} limit={2048} url />
-            <Action label="Submit source" primary disabled={busy || !discoveryUrl.trim()} onPress={submitSource} />
-            {sourceReceipt !== '' && <Text accessibilityRole="status" style={{ color: p.ink }}>{sourceReceipt}</Text>}
-            <Action label="Refresh statuses" disabled={busy} onPress={() => void run(() => loadSources())} />
-            {busy && !sourcesLoaded && <Text style={{ color: p.dim }}>Loading sources…</Text>}
-            {sourcesLoaded && sources.length === 0 && <Text style={{ color: p.dim }}>No links submitted yet.</Text>}
-            {sources.map((source) => (
-              <View key={source.id} style={[s.row, { borderColor: p.rule }]}>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={{ color: p.ink, fontWeight: '700' }}>{SOURCE_LABELS[source.status]}</Text>
-                  <Text selectable style={{ color: p.ink }}>{source.discoveryUrl}</Text>
-                  {source.reason && <Text style={{ color: p.dim }}>{source.reason}</Text>}
-                  {source.draftTitle && <Text style={{ color: p.dim }}>{source.draftTitle}</Text>}
-                  <Text style={{ color: p.dim }}>Updated {new Date(source.updatedAt).toLocaleString()}</Text>
-                </View>
-              </View>
-            ))}
-            {sourceCursor && (
-              <Action label="Load older sources" disabled={busy}
-                onPress={() => void run(() => loadSources(sourceCursor))} />
-            )}
           </>
         )}
         {(page === 'create' || page === 'edit') && (

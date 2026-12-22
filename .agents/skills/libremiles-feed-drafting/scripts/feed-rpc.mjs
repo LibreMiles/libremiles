@@ -35,21 +35,20 @@ export async function feedRpc(name, args = {}) {
       body: JSON.stringify(args),
     });
   } catch {
-    throw new Error('No receipt received. Repeat the same command to recover its receipt.');
+    throw new Error('No receipt received. Ask an editor to check the queue before retrying.');
   }
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     const descriptions = {
       '42501': 'The account lacks permission for this operation.',
-      '23505': 'A draft already uses this story key. Record the conflict for the editor.',
+      '23505': 'A draft already uses this story key. Ask the editor to check the existing draft.',
       '23514': 'A value failed Feed validation.',
       '22023': 'A value failed Feed validation.',
-      P0001: 'The claim expired or the source already has a different outcome.',
     };
     throw new Error(descriptions[body?.code] ||
       'Feed request failed (HTTP ' + response.status + ').');
   }
-  if (!Array.isArray(body)) throw new Error('Unexpected receipt. Repeat the same command to check the outcome.');
+  if (!Array.isArray(body)) throw new Error('Unexpected receipt. Ask an editor to check the queue before retrying.');
   return body;
 }
 

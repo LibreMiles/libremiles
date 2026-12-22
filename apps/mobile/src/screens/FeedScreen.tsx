@@ -65,6 +65,7 @@ function FeedSession({guest}:{guest:boolean}) {
 function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void}) {
   const insets = useSafeAreaInsets();
   const { palette, personalAccounts } = useWallet();
+  const showForYou = demo || !onSwitchGuest;
 
   const [stories, setStories] = useState<ReadStory[]>([]);
   const [load, setLoad] = useState<'loading'|'ready'|'error'>('loading');
@@ -211,12 +212,14 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
           />
 
           <View style={styles.subTabs}>
-            <Pressable onPress={() => { setSubTab('for-you'); list.current?.scrollTo({ y: 0, animated: false }); }} accessibilityRole="tab" accessibilityState={{ selected: subTab === 'for-you' }} style={styles.subTabBtn}>
-              <Text style={[styles.subTabText, subTab === 'for-you' && styles.subTabActive]}>
-                For You
-              </Text>
-              {subTab === 'for-you' && <View style={styles.subTabBar} />}
-            </Pressable>
+            {showForYou && (
+              <Pressable onPress={() => { setSubTab('for-you'); list.current?.scrollTo({ y: 0, animated: false }); }} accessibilityRole="tab" accessibilityState={{ selected: subTab === 'for-you' }} style={styles.subTabBtn}>
+                <Text style={[styles.subTabText, subTab === 'for-you' && styles.subTabActive]}>
+                  For You
+                </Text>
+                {subTab === 'for-you' && <View style={styles.subTabBar} />}
+              </Pressable>
+            )}
             <Pressable onPress={() => { setSubTab('latest'); list.current?.scrollTo({ y: 0, animated: false }); }} accessibilityRole="tab" accessibilityState={{ selected: subTab === 'latest' }} style={styles.subTabBtn}>
               <Text style={[styles.subTabText, subTab === 'latest' && styles.subTabActive]}>
                 Latest

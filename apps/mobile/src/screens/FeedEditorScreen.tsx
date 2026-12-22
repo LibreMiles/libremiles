@@ -170,7 +170,7 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
     return () => {
       alive.current = false;
     };
-  }, []); // owner-bound mount; Settings unmounts on sign-out or owner switch
+  }, []); // The Feed editor unmounts on sign-out and remounts when the owner changes.
   useEffect(() => {
     list.current?.scrollTo({ y: 0, animated: false });
   }, [page]);

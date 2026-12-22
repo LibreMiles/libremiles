@@ -359,6 +359,8 @@ try {
   await btn(g, 'Explore as guest');
   await tab(g, 'Feed');
   await g.getByText('Guest demo · Sample stories', { exact: true }).waitFor();
+  const guestForYou = g.getByRole('tab', { name: 'For You', exact: true });
+  await guestForYou.waitFor({ state: 'visible' });
   const guestProfile = g.getByRole('tab', { name: 'Profile', exact: true });
   assert.equal(await guestProfile.locator('img').count(), 0, 'guest tab must not display a user photo');
   for (const width of [390, 320]) {
@@ -373,6 +375,9 @@ try {
   await g.setViewportSize({ width: 390, height: 844 });
   await btn(g, 'Read public feed');
   await g.getByText('Synthetic miles brief', { exact: true }).waitFor();
+  assert.equal(await guestForYou.count(), 0, 'guest public feed must only show Latest');
+  await btn(g, 'Return to guest demo');
+  await guestForYou.waitFor({ state: 'visible' });
   last = p;
   await btn(p, 'Back to review queue');
   await editorTab('Published').click();

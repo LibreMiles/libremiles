@@ -59,7 +59,7 @@ function readWebReduceTransparency() {
 
 function useReduceTransparency() {
   const [reduceTransparency, setReduceTransparency] = useState(
-    Platform.OS === 'web' ? readWebReduceTransparency() : false
+    Platform.OS === 'web' ? readWebReduceTransparency() : Platform.OS === 'ios'
   );
 
   useEffect(() => {
@@ -78,10 +78,11 @@ function useReduceTransparency() {
           remove: () => media.removeEventListener('change', onChange),
         });
       }
-    } else if (typeof AccessibilityInfo.isReduceTransparencyEnabled === 'function') {
+    } else if (Platform.OS === 'ios' && typeof AccessibilityInfo.isReduceTransparencyEnabled === 'function') {
+      let receivedChange = false;
       AccessibilityInfo.isReduceTransparencyEnabled()
         .then((enabled) => {
-          if (active) setReduceTransparency(enabled);
+          if (active && !receivedChange) setReduceTransparency(enabled);
         })
         .catch(() => {});
 
@@ -89,7 +90,10 @@ function useReduceTransparency() {
         subscriptions.push(
           AccessibilityInfo.addEventListener(
             'reduceTransparencyChanged',
-            setReduceTransparency
+            (enabled) => {
+              receivedChange = true;
+              if (active) setReduceTransparency(enabled);
+            }
           )
         );
       } catch {
@@ -197,13 +201,13 @@ export function FloatingTabBar<Key extends string>({
             {tabs}
           </View>
         </View>
-      ) : reduceTransparency ? (
+      ) : reduceTransparency || Platform.OS === 'android' ? (
         <View
           accessibilityRole="tablist" accessibilityLabel={label}
           style={[
             styles.solidBar,
             {
-              backgroundColor: palette.navBg,
+              backgroundColor: palette.surface,
               borderColor: palette.rule,
             },
           ]}

@@ -65,7 +65,7 @@ export function editorialFeedRpc(
     if (!EDITOR_CALLS.has(name)) throw new Error('Unknown editor operation.');
     const current = await session();
     if (!current || !current.access_token || current.user.id !== owner)
-      throw new Error('Your session changed. Return to Settings.');
+      throw new Error('Your session changed. Return to Profile.');
     return post(config, name, args ?? {}, request, current.access_token);
   };
 }

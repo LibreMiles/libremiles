@@ -170,7 +170,7 @@ try {
 
   await db.exec('reset role');
   await db.query('insert into auth.users values ($1)', [agent]);
-  await db.query('insert into libremiles_feed.draft_submitters values ($1, true)', [agent]);
+  await db.query('insert into libremiles_feed.reporters values ($1, true)', [agent]);
   await db.query('update libremiles_feed.editors set enabled = true where user_id = $1', [editor]);
   // Accidentally granting this identity both roles must not grant editorial powers.
   await db.query('insert into libremiles_feed.editors values ($1, true)', [agent]);
@@ -189,10 +189,12 @@ try {
     'Example partner', 'https://example.com/agent-draft', p_deadline_kind => 'other',
     p_deadline_on => '2099-12-30')`;
   const visibility = 'select count(*)::int as matches from public.feed_list_published_v1(p_limit => 100) where id = $1';
-  for (const [role, uid] of [['anon'], ['authenticated', readerOne], ['authenticated', editor]]) {
+  for (const [role, uid] of [['anon'], ['authenticated', readerOne]]) {
     await become(role, uid);
     await fails(submit, '42501', claim);
   }
+  await become('authenticated', editor);
+  await fails(submit, 'P0001', claim); // A claim belongs to its actor, even for an Editor.
   await db.exec("reset role; alter table libremiles_feed.editorial_events add constraint synthetic_agent_audit_failure check (actor_id <> '" + agent + "');");
   await become('authenticated', agent);
   await fails(submit, '23514', claim);
@@ -234,11 +236,11 @@ try {
     {actor_id: editor, action: 'draft_edited', revision: 2},
     {actor_id: editor, action: 'published', revision: 3},
   ]);
-  await db.query('update libremiles_feed.draft_submitters set enabled = false where user_id = $1', [agent]);
+  await db.query('update libremiles_feed.reporters set enabled = false where user_id = $1', [agent]);
   await become('authenticated', agent);
   await fails(submit, '42501', claim);
   await fails(approve, '42501', [receipt.id, 2]);
-  console.log('Agent drafts passed: isolation, least privilege, audit rollback, human edit, stale approval and revocation.');
+  console.log('Reporter drafts passed: isolation, least privilege, audit rollback, human edit, stale approval and revocation.');
 
   console.log('Feed migration passed: draft/approval, two signed-in readers, anonymous reader, default denial, audit rollback, revision/replay, future timestamps, revocation and input validation.');
 } finally {

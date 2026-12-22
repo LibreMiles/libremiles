@@ -72,12 +72,7 @@ create table libremiles_feed.editorial_events (
   unique(story_id, revision)
 );
 
-create table libremiles_feed.draft_submitters (
-  user_id uuid primary key references auth.users(id) on delete cascade,
-  enabled boolean not null default true
-);
-
-create table libremiles_feed.source_submitters (
+create table libremiles_feed.reporters (
   user_id uuid primary key references auth.users(id) on delete cascade,
   enabled boolean not null default true
 );
@@ -113,8 +108,7 @@ revoke all on all sequences in schema libremiles_feed from public, anon, authent
 alter table libremiles_feed.editors enable row level security;
 alter table libremiles_feed.stories enable row level security;
 alter table libremiles_feed.editorial_events enable row level security;
-alter table libremiles_feed.draft_submitters enable row level security;
-alter table libremiles_feed.source_submitters enable row level security;
+alter table libremiles_feed.reporters enable row level security;
 alter table libremiles_feed.source_inbox enable row level security;
 
 -- PostgREST sets these claims after authenticating the request. The migration
@@ -164,8 +158,8 @@ with check (
 
 grant usage on schema libremiles_feed to libremiles_feed_submit_rpc;
 grant execute on function libremiles_feed.request_user_id() to libremiles_feed_submit_rpc;
-grant select on libremiles_feed.draft_submitters to libremiles_feed_submit_rpc, libremiles_feed_rpc;
-create policy feed_rpc_reads_own_submitter on libremiles_feed.draft_submitters
+grant select on libremiles_feed.reporters to libremiles_feed_submit_rpc, libremiles_feed_rpc;
+create policy feed_rpc_reads_own_reporter on libremiles_feed.reporters
 for select to libremiles_feed_submit_rpc, libremiles_feed_rpc
 using (user_id = (select libremiles_feed.request_user_id()));
 
@@ -176,34 +170,40 @@ grant insert (story_id, actor_id, action, revision)
 on libremiles_feed.editorial_events to libremiles_feed_submit_rpc;
 grant usage on sequence libremiles_feed.editorial_events_id_seq to libremiles_feed_submit_rpc;
 
-create policy feed_submitter_inserts_private_draft on libremiles_feed.stories
-for insert to libremiles_feed_submit_rpc
-with check (
-  published_at is null and source_verified_at is null and revision = 1
-  and exists (select 1 from libremiles_feed.draft_submitters where enabled)
-);
-create policy feed_submitter_records_creation on libremiles_feed.editorial_events
-for insert to libremiles_feed_submit_rpc
-with check (
-  actor_id = (select libremiles_feed.request_user_id()) and action = 'draft_created' and revision = 1
-  and exists (select 1 from libremiles_feed.draft_submitters where enabled)
-);
-
-grant select on libremiles_feed.source_submitters to libremiles_feed_rpc;
-create policy feed_rpc_reads_own_source_submitter on libremiles_feed.source_submitters
-  for select to libremiles_feed_rpc using (user_id = (select libremiles_feed.request_user_id()));
-
--- Keep both kinds of automation identities out of editor actions, even when disabled.
 create function public.feed_is_editor_v1()
 returns boolean language sql stable security definer set search_path = ''
 as $$
   select exists (select 1 from libremiles_feed.editors e
       where e.user_id = libremiles_feed.request_user_id() and e.enabled)
-    and not exists (select 1 from libremiles_feed.draft_submitters w
-      where w.user_id = libremiles_feed.request_user_id())
-    and not exists (select 1 from libremiles_feed.source_submitters s
-      where s.user_id = libremiles_feed.request_user_id());
+    and not exists (select 1 from libremiles_feed.reporters r
+      where r.user_id = libremiles_feed.request_user_id());
 $$;
+
+grant execute on function public.feed_is_editor_v1() to libremiles_feed_submit_rpc;
+
+create function libremiles_feed.can_report()
+returns boolean language sql stable set search_path = ''
+as $$
+  select public.feed_is_editor_v1() or exists (
+    select 1 from libremiles_feed.reporters r
+    where r.user_id = libremiles_feed.request_user_id() and r.enabled
+  );
+$$;
+revoke all on function libremiles_feed.can_report() from public, anon, authenticated, service_role;
+grant execute on function libremiles_feed.can_report() to libremiles_feed_rpc, libremiles_feed_submit_rpc;
+
+create policy feed_submitter_inserts_private_draft on libremiles_feed.stories
+for insert to libremiles_feed_submit_rpc
+with check (
+  published_at is null and source_verified_at is null and revision = 1
+  and (select libremiles_feed.can_report())
+);
+create policy feed_submitter_records_creation on libremiles_feed.editorial_events
+for insert to libremiles_feed_submit_rpc
+with check (
+  actor_id = (select libremiles_feed.request_user_id()) and action = 'draft_created' and revision = 1
+  and (select libremiles_feed.can_report())
+);
 
 grant update (topic, provider_ids, title, summary, details, tags, image_id,
   source_name, source_url, deadline_kind, deadline_on, deadline_at, deadline_zone)
@@ -223,24 +223,20 @@ create policy feed_editor_reads_inbox on libremiles_feed.source_inbox
 create policy feed_submitter_enqueues_source on libremiles_feed.source_inbox
   for insert to libremiles_feed_rpc with check (
     submitted_by = (select libremiles_feed.request_user_id())
-    and ((select public.feed_is_editor_v1()) or (
-      exists (select 1 from libremiles_feed.source_submitters where enabled)
-      and not exists (select 1 from libremiles_feed.draft_submitters)
-    ))
+    and (select libremiles_feed.can_report())
   );
-
 grant select, update (status, attempts, claimed_by, claim_token, lease_expires_at, updated_at, draft_id, reason)
   on libremiles_feed.source_inbox to libremiles_feed_submit_rpc;
 create policy feed_worker_reads_candidates on libremiles_feed.source_inbox
   for select to libremiles_feed_submit_rpc using (
     (status in ('queued', 'processing') or claimed_by = (select libremiles_feed.request_user_id()))
-    and exists (select 1 from libremiles_feed.draft_submitters where enabled)
+    and (select libremiles_feed.can_report())
   );
 create policy feed_worker_updates_candidates on libremiles_feed.source_inbox
   for update to libremiles_feed_submit_rpc
-  using (status in ('queued', 'processing') and exists (select 1 from libremiles_feed.draft_submitters where enabled))
+  using (status in ('queued', 'processing') and (select libremiles_feed.can_report()))
   with check (claimed_by = (select libremiles_feed.request_user_id())
-    and exists (select 1 from libremiles_feed.draft_submitters where enabled));
+    and (select libremiles_feed.can_report()));
 
 -- Shared draft validation
 create function libremiles_feed.validate_draft_metadata(
@@ -453,23 +449,33 @@ end
 $$;
 
 -- Source inbox and worker RPCs
+create function libremiles_feed.require_reporter_or_editor()
+returns uuid language plpgsql stable set search_path = ''
+as $$
+declare
+  actor uuid := libremiles_feed.request_user_id();
+begin
+  if actor is null or not libremiles_feed.can_report() then
+    raise exception 'Feed Reporter or Editor access required' using errcode = '42501';
+  end if;
+  return actor;
+end
+$$;
+
 -- Private insertion helper for the claimed-source RPC.
-create function public.feed_submit_agent_draft_v1(
+create function libremiles_feed.insert_reported_draft(
   p_story_key text, p_topic text, p_provider_ids text[], p_title text, p_summary text,
   p_source_name text, p_source_url text, p_details text default null, p_tags text[] default '{}',
   p_image_id text default null, p_deadline_kind text default null,
   p_deadline_on date default null, p_deadline_at timestamptz default null, p_deadline_zone text default null
 )
 returns table (id uuid, revision integer)
-language plpgsql security definer set search_path = ''
+language plpgsql set search_path = ''
 as $$
 declare
-  actor uuid := libremiles_feed.request_user_id();
+  actor uuid := libremiles_feed.require_reporter_or_editor();
   new_id uuid := gen_random_uuid();
 begin
-  if actor is null or not exists (select 1 from libremiles_feed.draft_submitters where enabled) then
-    raise exception 'Feed draft submitter access required' using errcode = '42501';
-  end if;
   perform libremiles_feed.validate_draft_metadata(p_tags, p_deadline_on, p_deadline_at, p_deadline_zone);
 
   insert into libremiles_feed.stories (
@@ -497,10 +503,7 @@ declare
   host text;
   path_and_query text;
 begin
-  if actor is null or not (public.feed_is_editor_v1() or (
-    exists (select 1 from libremiles_feed.source_submitters where enabled)
-    and not exists (select 1 from libremiles_feed.draft_submitters)
-  )) then
+  if actor is null or not libremiles_feed.can_report() then
     raise exception 'Feed source submission access required' using errcode = '42501';
   end if;
 
@@ -556,25 +559,12 @@ begin
 end
 $$;
 
-create function libremiles_feed.require_source_worker()
-returns uuid language plpgsql stable set search_path = ''
-as $$
-declare
-  actor uuid := libremiles_feed.request_user_id();
-begin
-  if actor is null or not exists (select 1 from libremiles_feed.draft_submitters where enabled) then
-    raise exception 'Feed source worker access required' using errcode = '42501';
-  end if;
-  return actor;
-end
-$$;
-
 create function public.feed_claim_source_v1()
 returns table (id uuid, discovery_url text, claim_token uuid, lease_expires_at timestamptz)
 language plpgsql security definer set search_path = ''
 as $$
 declare
-  actor uuid := libremiles_feed.require_source_worker();
+  actor uuid := libremiles_feed.require_reporter_or_editor();
   candidate libremiles_feed.source_inbox;
 begin
   -- Serialize claims by this worker so a lost receipt returns the same live lease.
@@ -613,7 +603,7 @@ returns libremiles_feed.source_inbox
 language plpgsql set search_path = ''
 as $$
 declare
-  actor uuid := libremiles_feed.require_source_worker();
+  actor uuid := libremiles_feed.require_reporter_or_editor();
   candidate libremiles_feed.source_inbox;
 begin
   -- Terminal receipts remain readable by this claim holder. Lock live rows to
@@ -684,7 +674,7 @@ begin
   end if;
 
   -- The existing draft validator, private insert and audit run in this transaction.
-  select d.id into strict new_id from public.feed_submit_agent_draft_v1(
+  select d.id into strict new_id from libremiles_feed.insert_reported_draft(
     p_story_key, p_topic, p_provider_ids, p_title, p_summary, p_source_name,
     p_source_url, p_details, p_tags, p_image_id, p_deadline_kind, p_deadline_on, p_deadline_at, p_deadline_zone
   ) d;
@@ -719,12 +709,14 @@ revoke all on function public.feed_revise_draft_v1(uuid,integer,text,text[],text
 grant execute on function public.feed_revise_draft_v1(uuid,integer,text,text[],text,text,text,text,text,text[],text,text,date,timestamptz,text)
   to authenticated;
 
-revoke all on function public.feed_submit_agent_draft_v1(text,text,text[],text,text,text,text,text,text[],text,text,date,timestamptz,text)
+revoke all on function libremiles_feed.insert_reported_draft(text,text,text[],text,text,text,text,text,text[],text,text,date,timestamptz,text)
   from public, anon, authenticated, service_role;
+grant execute on function libremiles_feed.insert_reported_draft(text,text,text[],text,text,text,text,text,text[],text,text,date,timestamptz,text)
+  to libremiles_feed_submit_rpc;
 
-revoke all on function libremiles_feed.require_source_worker(),
+revoke all on function libremiles_feed.require_reporter_or_editor(),
   libremiles_feed.source_claim_for_update(uuid,uuid) from public, anon, authenticated, service_role;
-grant execute on function libremiles_feed.require_source_worker(),
+grant execute on function libremiles_feed.require_reporter_or_editor(),
   libremiles_feed.source_claim_for_update(uuid,uuid) to libremiles_feed_submit_rpc;
 
 revoke all on function public.feed_enqueue_source_v1(text), public.feed_list_sources_v1(uuid),
@@ -744,8 +736,6 @@ alter function public.feed_is_editor_v1() owner to libremiles_feed_rpc;
 alter function public.feed_list_drafts_v1(integer) owner to libremiles_feed_rpc;
 alter function public.feed_create_draft_v1(text,text,text[],text,text,text,text,text,text[],text,text,text,date,timestamptz,text) owner to libremiles_feed_rpc;
 alter function public.feed_approve_draft_v1(uuid, integer) owner to libremiles_feed_rpc;
-alter function public.feed_submit_agent_draft_v1(text,text,text[],text,text,text,text,text,text[],text,text,date,timestamptz,text)
-  owner to libremiles_feed_submit_rpc;
 alter function public.feed_revise_draft_v1(uuid,integer,text,text[],text,text,text,text,text,text[],text,text,date,timestamptz,text)
   owner to libremiles_feed_rpc;
 alter function public.feed_enqueue_source_v1(text) owner to libremiles_feed_rpc;

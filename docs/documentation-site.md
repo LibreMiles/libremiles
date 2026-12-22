@@ -7,11 +7,13 @@ The handbook builds from the Markdown in `docs/`. Docusaurus configuration and i
 Use Node.js 24. From the repository root:
 
 ```sh
-npm ci --prefix docs/site
-npm run start --prefix docs/site
+make docs-install # first run or after dependencies change
+make docs-build   # build the static site and check links
+make docs-test    # rebuild and check key pages and the search index
+make docs-serve   # preview the last build
 ```
 
-Open [the local preview](http://127.0.0.1:3000/). Check the production build with `npm run build --prefix docs/site`. The static output is `docs/site/build/`. Serve it with `npm run serve --prefix docs/site`.
+Open [the local preview](http://127.0.0.1:3000/), or override the port with `make docs-serve DOCS_PORT=3001`. The static output is `docs/site/build/`. For a live preview while editing Markdown, use `npm run start --prefix docs/site` instead.
 
 ## Publishing on Cloudflare Pages
 

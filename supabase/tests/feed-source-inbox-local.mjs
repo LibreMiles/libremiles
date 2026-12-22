@@ -10,7 +10,7 @@ if (!modulePath || !isAbsolute(modulePath)) {
 }
 const { PGlite } = await import(pathToFileURL(modulePath));
 const db = new PGlite();
-const [editor, reader, submitter, worker, secondWorker] = [1, 2, 3, 4, 5]
+const [editor, reader, disabledReporter, reporter, secondReporter] = [1, 2, 3, 4, 5]
   .map(n => '10000000-0000-0000-0000-00000000000' + n);
 
 const enqueue = 'select * from public.feed_enqueue_source_v1($1)';
@@ -23,7 +23,7 @@ const approve = 'select * from public.feed_approve_draft_v1($1, $2)';
 const fields = "'source-inbox-fixture', 'transfers', array['air-india'], 'Synthetic source brief', " +
   "'Synthetic summary for an isolated test.', 'Official fixture', 'https://official.example.com/terms'";
 const submit = 'select * from public.feed_submit_source_draft_v1($1, $2, ' + fields + ')';
-const direct = 'select * from public.feed_submit_agent_draft_v1(' + fields + ')';
+const direct = 'select * from libremiles_feed.insert_reported_draft(' + fields + ')';
 
 async function become(uid) {
   await db.exec('reset role');
@@ -46,13 +46,13 @@ try {
   await db.exec('create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; ' +
     'create schema auth; create table auth.users(id uuid primary key);');
   await db.exec(await readFile(new URL('../migrations/20261222203629_feed_baseline.sql', import.meta.url), 'utf8'));
-  for (const id of [editor, reader, submitter, worker, secondWorker]) {
+  for (const id of [editor, reader, disabledReporter, reporter, secondReporter]) {
     await rows('insert into auth.users values ($1)', [id]);
   }
   // Mistaken editor entries for the automation accounts must not grant editor access.
-  await rows('insert into libremiles_feed.editors(user_id) values ($1), ($2), ($3)', [editor, submitter, worker]);
-  await rows('insert into libremiles_feed.source_submitters(user_id) values ($1)', [submitter]);
-  await rows('insert into libremiles_feed.draft_submitters(user_id) values ($1), ($2)', [worker, secondWorker]);
+  await rows('insert into libremiles_feed.editors(user_id) values ($1), ($2), ($3)', [editor, disabledReporter, reporter]);
+  await rows('insert into libremiles_feed.reporters(user_id, enabled) values ($1, false), ($2, true), ($3, true)',
+    [disabledReporter, reporter, secondReporter]);
 
   for (const user of [null, reader]) {
     await become(user);
@@ -60,11 +60,16 @@ try {
     await denied(inbox);
     await denied(claim);
   }
-  await become(submitter);
-  await denied(inbox);
+  await become(disabledReporter);
+  await denied(enqueue, '42501', ['https://example.com/legacy']);
   await denied(claim);
   await denied(queue);
+
+  await become(reporter);
+  await denied(inbox);
+  await denied(queue);
   await denied('select * from libremiles_feed.source_inbox');
+  await denied('select * from libremiles_feed.reporters');
   for (const url of [
     'https://some.internal/path', 'https://127.0.0.1/path',
     'https://account@example.com/path', 'https://example.com:443/path', 'http://example.com/path',
@@ -73,33 +78,31 @@ try {
   assert.deepEqual(await rows(enqueue, ['https://example.com/discovery#another']), [{ duplicate: true }]);
 
   await become(editor);
-  await denied(claim);
   assert.equal((await rows(inbox))[0].status, 'queued');
   assert.deepEqual(await rows(enqueue, ['https://example.com/discovery']), [{ duplicate: true }]);
   assert.deepEqual(await rows(enqueue, ['https://example.com/discovery?offer=2']), [{ duplicate: false }]);
   assert.deepEqual(await rows(queue), []);
 
-  await become(worker);
+  await become(reporter);
   await denied(inbox);
   await denied(queue);
   await denied(direct);
-  await denied(enqueue, '42501', ['https://example.com/three']);
   const [first] = await rows(claim);
   assert.equal(first.discovery_url, 'https://example.com/discovery');
   assert.deepEqual(await rows(claim), [first]);
 
-  await become(secondWorker);
+  await become(secondReporter);
   const [second] = await rows(claim);
   assert.equal(second.discovery_url, 'https://example.com/discovery?offer=2');
   await denied(submit, 'P0001', claimArgs(first));
-  await denied(fail, 'P0001', [...claimArgs(first), 'Wrong worker']);
+  await denied(fail, 'P0001', [...claimArgs(first), 'Wrong reporter']);
 
   await become(editor);
   assert.deepEqual((await rows(inbox)).map(r => r.status), ['processing', 'processing']);
   await expire(first.id);
   await become(editor);
   assert.equal((await rows(inbox)).find(r => r.id === first.id).status, 'queued');
-  await become(worker);
+  await become(reporter);
   await denied(submit, 'P0001', claimArgs(first));
   const [reclaimed] = await rows(claim);
   assert.equal(reclaimed.id, first.id);
@@ -108,20 +111,20 @@ try {
 
   // Force the inbox link update to fail after draft creation and check rollback.
   await db.exec("reset role; alter table libremiles_feed.source_inbox add constraint inbox_fixture_reject_link check (draft_id is null);");
-  await become(worker);
+  await become(reporter);
   await denied(submit, '23514', claimArgs(reclaimed));
   await become(editor);
   assert.deepEqual(await rows(queue), []);
   assert.equal((await rows(inbox)).find(r => r.id === first.id).status, 'processing');
   await db.exec('reset role; alter table libremiles_feed.source_inbox drop constraint inbox_fixture_reject_link;');
-  await become(worker);
+  await become(reporter);
   const [draft] = await rows(submit, claimArgs(reclaimed));
   assert.equal(draft.revision, 1);
   assert.deepEqual(await rows(submit, claimArgs(reclaimed)), [draft]);
   await denied(approve, '42501', [draft.id, 1]);
   await denied(fail, 'P0001', [...claimArgs(reclaimed), 'Already submitted']);
 
-  await become(secondWorker);
+  await become(secondReporter);
   await denied(submit, '23505', claimArgs(second));
   const reason = 'Official terms could not be verified.';
   const failure = [{ id: second.id, status: 'needs_attention' }];
@@ -160,12 +163,12 @@ try {
   assert.deepEqual(await rows(enqueue, ['https://example.com/unattended']), [{ duplicate: false }]);
   let abandoned;
   for (let attempt = 0; attempt < 3; attempt++) {
-    await become(worker);
+    await become(reporter);
     [abandoned] = await rows(claim);
     assert.equal(abandoned.discovery_url, 'https://example.com/unattended');
     await expire(abandoned.id);
   }
-  await become(worker);
+  await become(reporter);
   assert.deepEqual(await rows(claim), []);
   await denied(fail, 'P0001', [...claimArgs(abandoned), 'Too late']);
   await become(editor);
@@ -173,11 +176,20 @@ try {
   assert.equal(expired.status, 'needs_attention');
   assert.match(expired.reason, /three attempts/);
 
-  await db.exec('reset role; update libremiles_feed.draft_submitters set enabled = false; update libremiles_feed.source_submitters set enabled = false;');
-  await become(worker);
+  await rows(enqueue, ['https://example.com/editor-research']);
+  const [editorClaim] = await rows(claim);
+  assert.equal(editorClaim.discovery_url, 'https://example.com/editor-research');
+  const [editorDraft] = await rows(submit.replace('source-inbox-fixture', 'editor-claimed-fixture'), claimArgs(editorClaim));
+  assert.equal(editorDraft.revision, 1);
+  assert.equal((await rows(inbox)).find(r => r.id === editorClaim.id).draft_id, editorDraft.id);
+
+  await db.exec('reset role; update libremiles_feed.reporters set enabled = false;');
+  await become(reporter);
   await denied(claim);
   await denied(submit, '42501', claimArgs(reclaimed));
-  await become(submitter);
+  await denied(enqueue, '42501', ['https://example.com/revoked']);
+  await denied(queue);
+  await become(disabledReporter);
   await denied(enqueue, '42501', ['https://example.com/four']);
   await denied(queue);
   console.log('PASS: private inbox, role separation, duplicates, leases, atomic and idempotent review handoff, failure reason, publication projection, manual drafts and revocation.');

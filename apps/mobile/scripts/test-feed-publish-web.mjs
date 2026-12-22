@@ -23,7 +23,7 @@ await db.exec(
 await db.exec(await readFile(appRoot + '/supabase/migrations/20261222203629_feed_baseline.sql', 'utf8'));
 const worker = '10000000-0000-0000-0000-000000000004';
 await db.query('insert into auth.users values ($1)', [worker]);
-await db.query('insert into libremiles_feed.draft_submitters(user_id) values ($1)', [worker]);
+await db.query('insert into libremiles_feed.reporters(user_id) values ($1)', [worker]);
 const ids = [
   '10000000-0000-0000-0000-000000000001',
   '10000000-0000-0000-0000-000000000002',

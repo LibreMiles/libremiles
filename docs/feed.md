@@ -21,7 +21,7 @@ The guide describes the implementation in development. Rollout and device verifi
 3. In **Review queue**, a human editor checks the source and opens the reader preview. Editing saves a new private revision and requires a new preview and confirmation. The server rejects approval of a stale revision.
 4. Approval publishes the linked story, and the inbox shows **Published**. Manual source-linked drafts use the same review and approval path.
 
-The source submitter, worker, and editor have distinct permissions. The worker skill runs on invocation. There is no ingestion scheduler.
+A **Reporter** uses the same account to queue sources and create private drafts. An **Editor** has the full workflow, including revision and publication. The drafting skill runs on invocation.
 
 ## What readers see
 

@@ -2,14 +2,24 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ContinuousHeader } from '../components/ContinuousHeader';
+import { FloatingTabBar, floatingTabBarClearance } from '../components/BottomTabBar';
+import { ClockIcon, FeedTabIcon, PlusIcon } from '../components/Icons';
 import { DEADLINE_KINDS, Draft, DraftInput, EDITOR_PAGE_SIZE, ReadStory, previewCorrection, slug } from '../data/curatedFeed';
 import { liveConnection } from '../data/feedConnection';
 import { FEED_CATEGORIES, imageChoices, resolveFeedImage } from '../data/feedCatalog';
 import { POPULAR_PROVIDERS } from '../data/providers';
 import { useWallet } from '../state/WalletContext';
 import { asReaderStory, FeedIllustration, ReaderArticle } from './FeedScreen';
+import { EditorStoryBrowser } from './EditorStoryBrowser';
 
 type Page = 'queue' | 'create' | 'edit' | 'review' | 'preview' | 'published' | 'live' | 'correction' | 'confirmCorrection' | 'correctionPreview' | 'corrected' | 'reject' | 'rejected';
+const EDITOR_TABS = [
+  { key: 'queue', label: 'Queue' },
+  { key: 'create', label: 'New draft' },
+  { key: 'live', label: 'Published' },
+] as const;
+type EditorTab = (typeof EDITOR_TABS)[number]['key'];
+
 const emptyForm = (): DraftInput => ({
   key: '',
   title: '',
@@ -128,6 +138,7 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
   const lock = useRef(false);
   const alive = useRef(true);
   const list = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const newDraftBuffer = useRef<{ form: DraftInput; tags: string } | null>(null);
   const allowed = authUser?.id === owner;
   const change = (key: keyof DraftInput, value: DraftInput[keyof DraftInput]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -198,9 +209,22 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
     setPage('live');
     loadLive();
   };
+  const selectEditorTab = (tab: EditorTab) => {
+    if (busy || page === tab) return;
+    if (page === 'create') newDraftBuffer.current = { form, tags };
+    if (tab === 'queue') queue();
+    else if (tab === 'live') openLive();
+    else {
+      setMessage('');
+      setForm(newDraftBuffer.current?.form ?? emptyForm());
+      setTags(newDraftBuffer.current?.tags ?? '');
+      setPage('create');
+    }
+  };
   const back = () => {
     if (busy) return;
     if (page === 'queue') onClose();
+    else if (page === 'create') selectEditorTab('queue');
     else if (page === 'preview' || page === 'edit' || page === 'reject') {
       setMessage('');
       setPage('review');
@@ -263,6 +287,7 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
       if (page === 'edit' && !selected) return;
       const d = page === 'edit' && selected ? await connection.revise(selected, input) : await connection.create(input);
       if (alive.current) {
+        if (page === 'create') newDraftBuffer.current = null;
         setForm(emptyForm());
         setTags('');
         review(d);
@@ -325,18 +350,33 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
     reject: 'Reject draft',
     rejected: 'Draft rejected',
   }[page];
-  return (
+  const editorTab = page === 'queue' || page === 'create' || page === 'live' ? page : null;
+  const content = page === 'queue' || page === 'live' ? (
+    <EditorStoryBrowser
+      key={page}
+      mode={page}
+      stories={page === 'queue' ? drafts : liveStories}
+      busy={busy}
+      loaded={page === 'queue' ? loaded : liveLoaded}
+      error={message}
+      onBack={onClose}
+      onSelect={page === 'queue' ? review : openCorrection}
+      onRefresh={page === 'queue' ? queue : () => loadLive()}
+      onLoadOlder={page === 'live' && liveOffset !== null ? () => loadLive(liveOffset) : undefined}
+    />
+  ) : (
     <ScrollView
       ref={list}
       keyboardShouldPersistTaps="handled"
       style={{ flex: 1, backgroundColor: p.bg }}
-      contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+      automaticallyAdjustKeyboardInsets
+      contentContainerStyle={{ paddingBottom: editorTab ? floatingTabBarClearance(insets.bottom) + 10 : insets.bottom + 24 }}
     >
       <ContinuousHeader
         topInset={insets.top}
         title={heading}
         subtitle="Editorial workspace"
-        backLabel={page === 'queue' ? 'Profile' : page === 'correction' || page === 'corrected' ? 'Published stories' : page === 'confirmCorrection' ? 'Edit' : page === 'reject' ? 'Review' : 'Queue'}
+        backLabel={page === 'correction' || page === 'corrected' ? 'Published stories' : page === 'confirmCorrection' ? 'Edit' : page === 'reject' ? 'Review' : 'Queue'}
         onBack={back}
         compactBottom
       />
@@ -348,69 +388,6 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
           <Text accessibilityRole="alert" style={{ color: p.warning }}>
             {message}
           </Text>
-        )}
-        {page === 'queue' && (
-          <>
-            <Text style={[s.heading, { color: p.ink }]}>Awaiting review</Text>
-            <Text style={{ color: p.dim }}>
-              Check the source and the reader preview before publishing a story.
-            </Text>
-            {busy ? (
-              <Text style={{ color: p.dim }}>Loading drafts…</Text>
-            ) : loaded && drafts.length === 0 ? (
-              <Text style={{ color: p.dim }}>The queue is clear.</Text>
-            ) : null}
-            {drafts.map((d) => (
-              <Pressable
-                key={d.id}
-                accessibilityRole="button"
-                disabled={busy}
-                onPress={() => review(d)}
-                style={[s.row, { borderColor: p.rule }]}
-              >
-                <FeedIllustration image={resolveFeedImage(d.topic, d.imageId ?? undefined)} />
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={{ color: p.dim }}>
-                    {d.topic} · Revision {d.revision}
-                  </Text>
-                  <Text style={{ color: p.ink, fontWeight: '700' }}>{d.title}</Text>
-                </View>
-              </Pressable>
-            ))}
-            <Action
-              label="New source-linked draft"
-              disabled={busy}
-              primary
-              onPress={() => {
-                setMessage('');
-                setForm(emptyForm());
-                setTags('');
-                setPage('create');
-              }}
-            />
-            <Action label="Published stories" disabled={busy} onPress={openLive} />
-            <Action label="Refresh queue" disabled={busy} onPress={queue} />
-          </>
-        )}
-        {page === 'live' && (
-          <>
-            <Text style={[s.heading, { color: p.ink }]}>Currently published</Text>
-            <Text style={{ color: p.dim }}>Select a story to correct it without taking it offline.</Text>
-            {busy && !liveLoaded && <Text style={{ color: p.dim }}>Loading published stories…</Text>}
-            {liveLoaded && liveStories.length === 0 && <Text style={{ color: p.dim }}>No stories have been published yet.</Text>}
-            {liveStories.map((story) => (
-              <Pressable key={story.id} accessibilityRole="button" disabled={busy}
-                onPress={() => openCorrection(story)} style={[s.row, { borderColor: p.rule }]}>
-                <FeedIllustration image={resolveFeedImage(story.topic, story.imageId ?? undefined)} />
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={{ color: p.dim }}>Published · Revision {story.revision}</Text>
-                  <Text style={{ color: p.ink, fontWeight: '700' }}>{story.title}</Text>
-                </View>
-              </Pressable>
-            ))}
-            {liveOffset !== null && <Action label="Load older published stories" disabled={busy} onPress={() => loadLive(liveOffset)} />}
-            <Action label="Refresh published stories" disabled={busy} onPress={() => loadLive()} />
-          </>
         )}
         {(page === 'create' || page === 'edit' || page === 'correction') && (
           <>
@@ -630,8 +607,32 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
       </View>
     </ScrollView>
   );
+  return (
+    <View style={s.workspace}>
+      {content}
+      {editorTab && (
+        <View pointerEvents="box-none" style={s.editorDock}>
+          <FloatingTabBar
+            items={EDITOR_TABS}
+            activeKey={editorTab}
+            onSelect={selectEditorTab}
+            bottomInset={insets.bottom}
+            label="Feed editor navigation"
+            disabled={busy}
+            renderIcon={(key, color) => {
+              if (key === 'queue') return <ClockIcon color={color} size={22} />;
+              if (key === 'create') return <PlusIcon color={color} size={22} />;
+              return <FeedTabIcon color={color} size={22} />;
+            }}
+          />
+        </View>
+      )}
+    </View>
+  );
 }
 const s = StyleSheet.create({
+  workspace: { flex: 1 },
+  editorDock: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 50, elevation: 50 },
   panel: {
     padding: 18,
     borderRadius: 20,
@@ -659,13 +660,6 @@ const s = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  row: {
-    flexDirection: 'row',
-    gap: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    alignItems: 'center',
   },
   confirm: { minHeight: 48, padding: 12, borderRadius: 12, justifyContent: 'center' },
 });

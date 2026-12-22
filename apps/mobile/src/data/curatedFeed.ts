@@ -162,8 +162,8 @@ function decodeDraft(raw: unknown, published = false): Draft {
   };
 }
 
-export function matchedStories(
-  items: ReadStory[],
+export function matchedStories<T extends ReadStory>(
+  items: T[],
   held: readonly ProviderId[],
   view: 'latest' | 'for-you',
   topic: FeedCategory | 'all',

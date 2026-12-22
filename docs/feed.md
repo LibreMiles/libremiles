@@ -20,11 +20,11 @@ The guide describes the implementation in development. Rollout and device verifi
 2. The Reporter submits an original private brief with the official link directly to **Review queue**. Unverified stories aren’t submitted.
 3. A human Editor checks the official source, previews the story, and approves the exact revision. An edit creates a new private revision and requires a fresh preview. The server rejects stale approvals.
 
-An Editor can also reject a private draft with a reason or start a manual source-linked draft in the same queue. The Reporter can submit, but cannot revise or publish.
+An Editor can reject a private draft with a reason. The Editor’s bottom bar has **Queue**, **New draft**, and **Published**; use **New draft** to write a manual source-linked draft. In Queue and Published, tap or pull up the story sheet for the full list. Search and topic filters apply to the stories loaded in the current tab. The Reporter can submit, but cannot revise or publish.
 
 ## Correct a published story
 
-In **Profile → Feed editor → Published stories**, select a live story and edit its content. Open **Reader preview**, confirm the official source, and choose **Publish correction**. The existing version stays live until that last step; unsaved edits exist only on the device. After publishing, the story keeps its original ID and publication date. The server rejects a correction based on a stale revision and records the Editor, revision, and before/after content in the private audit log. Reporters and readers cannot use these actions.
+In **Profile → Feed editor → Published** (in the bottom bar), select a live story and edit its content. Open **Reader preview**, confirm the official source, and choose **Publish correction**. The existing version stays live until that last step; unsaved edits exist only on the device. After publishing, the story keeps its original ID and publication date. The server rejects a correction based on a stale revision and records the Editor, revision, and before/after content in the private audit log. Reporters and readers cannot use these actions.
 
 ## What readers see
 

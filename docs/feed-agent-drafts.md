@@ -134,11 +134,11 @@ A successful submission returns a JSON receipt with `id`, `revision: 1`, and `st
 
 ## 5. Review as the Editor
 
-1. Open **Profile → Feed editor → Review queue → Refresh queue** and open the draft. Verify it is absent from **Feed → Latest** before approval. Guests can use **Read public feed**; bundled Guest Demo examples are not verification.
+1. Open **Profile → Feed editor → Queue → Refresh queue** and open the draft. Verify it is absent from **Feed → Latest** before approval. Guests can use **Read public feed**; bundled Guest Demo examples are not verification.
 2. Check the official source. To improve a sound draft, use **Edit draft → Save new private revision**. Re-preview the current revision.
 3. To publish, open **Reader preview**, return to Review, confirm verification, and tap **Approve and publish**. The story appears in Latest; For You only shows matching Wallet programs.
 4. To decline, use **Reject draft**, enter a short private reason, and **Confirm rejection**. It leaves the queue, remains private, and cannot be edited or approved. The server retains the draft and records the Editor, revision, and reason. **Keep draft** cancels without changing it.
-5. For an already-public story, use **Published stories** to preview and publish an [audited correction](feed.md#correct-a-published-story). Rejection does not withdraw live content.
+5. For an already-public story, use the **Published** tab to preview and publish an [audited correction](feed.md#correct-a-published-story). Rejection does not withdraw live content.
 
 ## Verify the setup end to end
 

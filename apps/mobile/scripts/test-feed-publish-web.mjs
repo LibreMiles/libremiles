@@ -229,10 +229,35 @@ try {
   }, testAvatarUrl);
   await p.screenshot({ path: evidence + '/signed-in-avatar.jpg' });
   await tab(p, 'Profile');
+  await p.getByRole('radio', { name: 'Dark', exact: true }).click();
   await p.getByText('Feed editor', { exact: true }).click();
   const set = (n, t) => p.getByRole('textbox', { name: n, exact: true }).fill(t);
   await p.getByRole('button', { name: 'Refresh queue', exact: true }).waitFor();
   assert.equal(await p.getByRole('button', { name: 'Source inbox', exact: true }).count(), 0);
+  assert.equal(await p.getByRole('button', { name: 'New source-linked draft', exact: true }).count(), 0);
+  const editorBar = p.getByRole('tablist', { name: 'Feed editor navigation' });
+  const editorTab = (name) => editorBar.getByRole('tab', { name, exact: true });
+  assert.deepEqual(await editorBar.getByRole('tab').allTextContents(), ['Queue', 'New draft', 'Published']);
+  assert.equal(await editorTab('Queue').getAttribute('aria-selected'), 'true');
+  for (const width of [390, 320]) {
+    await p.setViewportSize({ width, height: 844 });
+    const dock = await editorBar.boundingBox();
+    assert.ok(dock && dock.y + dock.height <= 844 && dock.y >= 720, 'Editor navigation must stay at the bottom');
+    for (const name of ['Queue', 'New draft', 'Published']) {
+      const item = await editorTab(name).boundingBox();
+      assert.ok(item && item.width >= 44 && item.height >= 44, 'Editor tabs need tappable targets');
+    }
+  }
+  await p.setViewportSize({ width: 390, height: 844 });
+  await editorTab('New draft').click();
+  await set('Headline', 'Unsaved draft kept when switching tabs');
+  await editorTab('Published').click();
+  await p.getByText('No stories have been published yet.', { exact: true }).waitFor();
+  assert.equal(await editorTab('Published').getAttribute('aria-selected'), 'true');
+  await editorTab('New draft').click();
+  assert.equal(await p.getByRole('textbox', { name: 'Headline', exact: true }).inputValue(), 'Unsaved draft kept when switching tabs');
+  await editorTab('Queue').click();
+
   await chain;
   await db.exec('reset role');
   await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ sub: worker })]);
@@ -241,6 +266,26 @@ try {
     "'transfers', array['air-india'], 'Synthetic worker brief', 'Synthetic worker summary', " +
     "'Synthetic official publisher', 'https://partner.example.com/official-terms')");
   await btn(p, 'Refresh queue');
+  await p.getByText('Synthetic worker brief', { exact: true }).waitFor();
+  await p.getByText('PRIVATE DRAFT · TRANSFERS', { exact: true }).waitFor();
+  await p.screenshot({ path: evidence + '/editor-feed-lead-dark.jpg' });
+  await btn(p, 'Raise editor story sheet');
+  assert.equal(await p.getByText('PRIVATE DRAFT · TRANSFERS', { exact: true }).count(), 0);
+  assert.equal(await p.getByText('Synthetic worker brief', { exact: true }).count(), 1);
+  const editorSearch = p.getByRole('textbox', { name: 'Search editor stories' });
+  await editorSearch.fill('no matching story');
+  await p.getByText('No stories match your search or filter.', { exact: true }).waitFor();
+  await btn(p, 'Clear editor search');
+  await btn(p, 'Filter editor stories');
+  await btn(p, 'Hotels');
+  await p.getByText('No stories match your search or filter.', { exact: true }).waitFor();
+  await btn(p, 'Transfers');
+  await p.getByText('Synthetic worker brief', { exact: true }).waitFor();
+  await p.screenshot({ path: evidence + '/editor-feed-search-dark.jpg' });
+  await btn(p, 'All');
+  await btn(p, 'Filter editor stories');
+  await btn(p, 'Lower editor story sheet');
+  await p.getByText('PRIVATE DRAFT · TRANSFERS', { exact: true }).waitFor();
   await p.getByText('Synthetic worker brief', { exact: true }).click();
   await p.getByText('https://partner.example.com/official-terms', { exact: true }).waitFor();
   await p.screenshot({ path: evidence + '/editor-reporter-draft.jpg' });
@@ -251,7 +296,7 @@ try {
   await p.getByText('Draft rejected', { exact: true }).waitFor();
   await btn(p, 'Back to review queue');
   await p.getByText('The queue is clear.', { exact: true }).waitFor();
-  await btn(p, 'New source-linked draft');
+  await editorTab('New draft').click();
   await set('Official source name', 'Synthetic partner');
   await set('Official HTTPS source link', 'https://example.com/local-pilot');
   await set('Headline', 'Synthetic miles brief');
@@ -285,6 +330,7 @@ try {
   await tab(r, 'Profile');
   await r.getByText('Appearance', { exact: true }).waitFor();
   assert.equal(await r.getByText('Feed editor', { exact: true }).count(), 0);
+  assert.equal(await r.getByRole('tablist', { name: 'Feed editor navigation' }).count(), 0);
   last = p;
   await btn(p, 'Approve and publish revision 2');
   await p.getByText('Story published', { exact: true }).waitFor();
@@ -329,7 +375,7 @@ try {
   await g.getByText('Synthetic miles brief', { exact: true }).waitFor();
   last = p;
   await btn(p, 'Back to review queue');
-  await btn(p, 'Published stories');
+  await editorTab('Published').click();
   await p.getByText('Synthetic miles brief', { exact: true }).click();
   await set('Headline', 'Corrected public headline');
   await btn(p, 'Review correction');
@@ -351,7 +397,7 @@ try {
   await r.getByText('Corrected public headline', { exact: true }).waitFor();
   assert.equal(await r.getByText('Synthetic miles brief', { exact: true }).count(), 0);
   console.log(
-    'PASS: direct Reporter draft is visible in the editor’s only queue with official source; editor preview + source confirmation → approval, anonymous RPC does not expose draft or identify reader; two signed-in profiles same Latest and different For You; search, inline filter, bounded empty state; guest demo → anonymous catalog; rejected draft leaves the private queue; correction stays private until published, then replaces the original.',
+    'PASS: Editor featured story, sheet, search and inline filters; Editor bottom navigation, tab state, draft preservation, compact layout and access; direct Reporter draft is visible in the editor’s only queue with official source; editor preview + source confirmation → approval, anonymous RPC does not expose draft or identify reader; two signed-in profiles same Latest and different For You; search, inline filter, bounded empty state; guest demo → anonymous catalog; rejected draft leaves the private queue; correction stays private until published, then replaces the original.',
   );
   console.log(JSON.stringify(rpcLog));
 } catch (e) {

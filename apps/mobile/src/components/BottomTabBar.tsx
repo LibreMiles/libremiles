@@ -107,29 +107,60 @@ function useReduceTransparency() {
 }
 
 export function BottomTabBar({ bottomInset }: BottomTabBarProps) {
-  const { activeTab, setActiveTab, palette } = useWallet();
+  const { activeTab, setActiveTab } = useWallet();
+  return (
+    <FloatingTabBar
+      items={TABS}
+      activeKey={activeTab}
+      onSelect={setActiveTab}
+      bottomInset={bottomInset}
+      renderIcon={(key, color, active) => {
+        switch (key) {
+          case 'wallet': return <WalletTabIcon color={color} size={22} />;
+          case 'feed': return <FeedTabIcon color={color} size={22} />;
+          case 'expiries': return <ExpiriesTabIcon color={color} size={22} />;
+          case 'profile': return <ProfileAvatar variant="tab" size={26} selected={active} />;
+        }
+      }}
+    />
+  );
+}
+
+type FloatingTabBarProps<Key extends string> = {
+  items: readonly { key: Key; label: string }[];
+  activeKey: Key;
+  onSelect: (key: Key) => void;
+  bottomInset: number;
+  renderIcon: (key: Key, color: string, active: boolean) => React.ReactNode;
+  label?: string;
+  disabled?: boolean;
+};
+
+export function FloatingTabBar<Key extends string>({
+  items, activeKey, onSelect, bottomInset, renderIcon, label, disabled = false,
+}: FloatingTabBarProps<Key>) {
+  const { palette } = useWallet();
   const isDark = palette.mode === 'dark';
   const reduceTransparency = useReduceTransparency();
   const useLiquidGlass = canUseLiquidGlass() && !reduceTransparency;
 
-  const tabs = TABS.map((tab) => {
-    const active = activeTab === tab.key;
+  const tabs = items.map((tab) => {
+    const active = activeKey === tab.key;
     const color = active ? palette.accent : palette.dim;
 
     return (
       <Pressable
         key={tab.key}
-        onPress={() => setActiveTab(tab.key)}
+        onPress={() => onSelect(tab.key)}
+        disabled={disabled}
         accessibilityRole="tab"
         accessibilityLabel={tab.label}
-        accessibilityState={{ selected: active }}
+        accessibilityState={{ selected: active, disabled }}
+        aria-selected={active}
         style={({ pressed }) => [styles.tab, pressed && { opacity: 0.72 }]}
       >
         <View style={styles.iconSlot} accessible={false}>
-          {tab.key === 'wallet' && <WalletTabIcon color={color} size={22} />}
-          {tab.key === 'feed' && <FeedTabIcon color={color} size={22} />}
-          {tab.key === 'expiries' && <ExpiriesTabIcon color={color} size={22} />}
-          {tab.key === 'profile' && <ProfileAvatar variant="tab" size={26} selected={active} />}
+          {renderIcon(tab.key, color, active)}
         </View>
         <Text
           numberOfLines={1}
@@ -162,13 +193,13 @@ export function BottomTabBar({ bottomInset }: BottomTabBarProps) {
             pointerEvents="none"
             style={StyleSheet.absoluteFill}
           />
-          <View accessibilityRole="tablist" style={styles.barInner}>
+          <View accessibilityRole="tablist" accessibilityLabel={label} style={styles.barInner}>
             {tabs}
           </View>
         </View>
       ) : reduceTransparency ? (
         <View
-          accessibilityRole="tablist"
+          accessibilityRole="tablist" accessibilityLabel={label}
           style={[
             styles.solidBar,
             {
@@ -181,7 +212,7 @@ export function BottomTabBar({ bottomInset }: BottomTabBarProps) {
         </View>
       ) : Platform.OS === 'web' ? (
         <View
-          accessibilityRole="tablist"
+          accessibilityRole="tablist" accessibilityLabel={label}
           style={[
             styles.webBar,
             {
@@ -200,7 +231,7 @@ export function BottomTabBar({ bottomInset }: BottomTabBarProps) {
             pointerEvents="none"
             style={StyleSheet.absoluteFill}
           />
-          <View accessibilityRole="tablist" style={styles.barInner}>
+          <View accessibilityRole="tablist" accessibilityLabel={label} style={styles.barInner}>
             {tabs}
           </View>
         </View>

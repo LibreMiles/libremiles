@@ -29,6 +29,7 @@ import {
 } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
 import { TierBadge } from '../components/TierBadge';
+import { PartnerSyncStatusLine } from '../components/PartnerSyncStatusLine';
 import { openPartnerPortalInAppBrowser } from '../loyalty-accounts/browserTransport';
 import { AccorBrowserPilot, accorBrowserPilotEnabled } from '../loyalty-accounts/accor/AccorBrowserPilot';
 import { AirIndiaBrowserPilot, airIndiaBrowserPilotEnabled } from '../loyalty-accounts/air-india/AirIndiaBrowserPilot';
@@ -648,6 +649,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                   {account.statusText}
                   {updatedLabel ? ` · ${updatedLabel}` : ''}
                 </Text>
+                <PartnerSyncStatusLine providerId={account.providerId} />
               </View>
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={[styles.compactPartnerBalance, { color: palette.ink }]}>

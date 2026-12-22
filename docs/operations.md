@@ -101,9 +101,25 @@ device id is stored (`public.sync_events`, 90-day retention via
 rate, last success, and status (unknown <5 events/24h, operational ≥90%,
 degraded 50–90%, down <50%).
 
-Publishing follow-up (not in the ingest PR): a scheduled job polls
-`sync_status_v1()` and updates Better Stack status-page partner
-components / heartbeats on [status.libremiles.com](https://status.libremiles.com),
-alerting private Slack `#ops` on degradation with hysteresis. This needs
-a Better Stack API token in the job's secret store — never in the app or
-repo. Until then the aggregate is queryable via the RPC only.
+Hybrid publishing (locked 22 Dec 2026): the app emits **only to
+Supabase**; Better Stack is a display/alert surface fed server-side.
+
+- A Supabase Edge Function `publish-sync-status` (or pg_cron + pg_net)
+  runs every 5 minutes: reads `sync_status_v1()`, maps each partner to a
+  Better Stack status-page component (Air India, IndiGo, Accor, Marriott,
+  KrisFlyer, Qatar Airways, Virgin Atlantic) on
+  [status.libremiles.com](https://status.libremiles.com), and updates
+  component status operational/degraded/down (unknown = leave unchanged).
+- The Better Stack API token lives only in Supabase Edge Function
+  secrets (`BETTERSTACK_API_TOKEN`) / cron vault — never in the app,
+  website, or repo. Component IDs are config in the function env.
+- Alerts: Better Stack incidents from component degradation post to
+  private Slack `#ops` + email (existing integration); publisher itself
+  heartbeats Better Stack so a dead publisher alerts too. Hysteresis:
+  publish a status change only after two consecutive differing polls.
+- In-app display reads the same aggregate RPC directly (status dot +
+  "last successful sync X ago (community)"), distinct from the user's
+  own last-sync time.
+
+Publisher implementation is the follow-up step; this PR ships ingest,
+aggregation, and in-app display.

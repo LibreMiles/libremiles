@@ -20,6 +20,7 @@ import {
 } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
 import { TierBadge } from '../components/TierBadge';
+import { PartnerSyncStatusLine } from '../components/PartnerSyncStatusLine';
 import {
   POPULAR_PROVIDERS,
   ProviderCatalogEntry,
@@ -394,6 +395,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
                     </Text>
                   </View>
                 </View>
+                <PartnerSyncStatusLine providerId={selectedPreview.id} />
               </View>
             </View>
 

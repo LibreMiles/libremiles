@@ -51,3 +51,33 @@ test('error messages map to stable codes without leaking text', () => {
   assert.equal(syncErrorCodeFromMessage('account doesn’t match linked account'), 'account_mismatch');
   assert.equal(syncErrorCodeFromMessage('something else entirely'), 'sync_failed');
 });
+
+import {
+  parsePartnerSyncStatusRows,
+  partnerSyncStatusLabel,
+} from '../observability/partnerSyncStatus';
+
+test('aggregate rows parse and label as community, distinct from own sync', () => {
+  const rows = parsePartnerSyncStatusRows([
+    {
+      partner: 'air-india',
+      status: 'operational',
+      events_24h: 20,
+      success_rate_24h: 0.95,
+      last_success_at: '2026-12-22T06:00:00Z',
+    },
+    { partner: 'custom', status: 'down' },
+    'junk',
+  ]);
+  assert.equal(rows.length, 1);
+  const now = Date.parse('2026-12-22T08:30:00Z');
+  assert.equal(
+    partnerSyncStatusLabel(rows[0], now),
+    'Sync operational · last successful sync 2h ago (community)',
+  );
+  assert.equal(partnerSyncStatusLabel(undefined, now), null);
+  assert.equal(
+    partnerSyncStatusLabel({ ...rows[0]!, status: 'unknown' }, now),
+    null,
+  );
+});

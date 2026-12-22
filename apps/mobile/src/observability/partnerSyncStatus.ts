@@ -1,0 +1,67 @@
+import { isSyncPartner, SyncPartner } from './syncStatusPayload';
+
+/** Community aggregate partner sync status from sync_status_v1 (issue #39). */
+export type PartnerSyncHealth = 'operational' | 'degraded' | 'down' | 'unknown';
+
+export interface PartnerSyncStatusRow {
+  partner: SyncPartner;
+  status: PartnerSyncHealth;
+  events24h: number;
+  successRate24h: number | null;
+  lastSuccessAt: string | null;
+}
+
+export function parsePartnerSyncStatusRows(value: unknown): PartnerSyncStatusRow[] {
+  if (!Array.isArray(value)) return [];
+  const rows: PartnerSyncStatusRow[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue;
+    const row = item as Record<string, unknown>;
+    if (typeof row.partner !== 'string' || !isSyncPartner(row.partner)) continue;
+    const status =
+      row.status === 'operational' || row.status === 'degraded' || row.status === 'down'
+        ? row.status
+        : 'unknown';
+    rows.push({
+      partner: row.partner,
+      status,
+      events24h: typeof row.events_24h === 'number' ? row.events_24h : 0,
+      successRate24h:
+        typeof row.success_rate_24h === 'number' ? row.success_rate_24h : null,
+      lastSuccessAt:
+        typeof row.last_success_at === 'string' ? row.last_success_at : null,
+    });
+  }
+  return rows;
+}
+
+export function formatRelativeAgo(iso: string | null, nowMs: number): string | null {
+  if (!iso) return null;
+  const then = Date.parse(iso);
+  if (!Number.isFinite(then)) return null;
+  const minutes = Math.max(0, Math.floor((nowMs - then) / 60_000));
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
+
+/**
+ * Community aggregate label — explicitly distinct from the user's own
+ * last sync time shown elsewhere.
+ */
+export function partnerSyncStatusLabel(
+  row: PartnerSyncStatusRow | undefined,
+  nowMs: number,
+): string | null {
+  if (!row || row.status === 'unknown') return null;
+  const ago = formatRelativeAgo(row.lastSuccessAt, nowMs);
+  const health =
+    row.status === 'operational'
+      ? 'Sync operational'
+      : row.status === 'degraded'
+        ? 'Sync degraded'
+        : 'Sync down';
+  return ago ? `${health} · last successful sync ${ago} (community)` : `${health} (community)`;
+}

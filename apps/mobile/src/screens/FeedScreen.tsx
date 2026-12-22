@@ -15,12 +15,13 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { BRAND_HEADER_ICON, WING_HERO_IMAGE } from '../data/assets';
+import { WING_HERO_IMAGE } from '../data/assets';
 import { FEED_ITEMS } from '../data/fixtures';
 import { FEED_CATEGORIES, FEED_METADATA, FeedCategory, FeedImage, filterFeed, imageChoices, resolveFeedImage } from '../data/feedCatalog';
+import { floatingTabBarClearance } from '../components/BottomTabBar';
 import { ContinuousHeader } from '../components/ContinuousHeader';
+import { TabScreenHeader } from '../components/TabScreenHeader';
 import {
-  BellIcon,
   ChevronLeftIcon,
   FilterIcon,
   InfoIcon,
@@ -158,7 +159,7 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
     return (
       <ScrollView
         style={[styles.container, { backgroundColor: palette.bg }]}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: floatingTabBarClearance(insets.bottom) }]}
         showsVerticalScrollIndicator={false}
       >
         <ContinuousHeader
@@ -224,7 +225,7 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
   if (showDraftPreview) {
     const choice = resolveFeedImage(draftCategory, draftImageId);
     return (
-      <ScrollView style={[styles.container, { backgroundColor: palette.surface }]} contentContainerStyle={{ paddingTop: insets.top + 20, paddingBottom: 40, paddingHorizontal: 20 }}>
+      <ScrollView style={[styles.container, { backgroundColor: palette.surface }]} contentContainerStyle={{ paddingTop: insets.top + 20, paddingBottom: floatingTabBarClearance(insets.bottom), paddingHorizontal: 20 }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back to feed" onPress={() => setShowDraftPreview(false)} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: palette.accent }}>‹ Back to feed</Text></Pressable>
         <Text style={[styles.sectionTitle, { color: palette.ink }]}>Draft image preview</Text>
         <Text style={[styles.localFootText, { color: palette.dim, marginVertical: 12 }]}>Guest demo only. Changes stay on this screen and cannot be submitted or published.</Text>
@@ -264,16 +265,9 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
         />
 
         <View>
-          <View style={styles.header}>
-            <View style={styles.brandRow}>
-              <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
-              <Text style={styles.brandText}>Feed</Text>
-              <View style={styles.demoTag}>
-                <Text style={styles.demoTagText}>{demo ? 'GUEST DEMO' : 'CURATED'}</Text>
-              </View>
-            </View>
-
-            <View style={styles.tools}>
+          <TabScreenHeader
+            title="Feed"
+            extraRight={
               <Pressable
                 onPress={openSearch}
                 accessibilityRole="button"
@@ -282,16 +276,8 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
               >
                 <SearchIcon color={query.trim() ? '#A4FFDA' : '#FFFFFF'} size={19} />
               </Pressable>
-              <Pressable
-                onPress={() => setActiveTab('expiries')}
-                accessibilityRole="button"
-                accessibilityLabel="Expiry alerts"
-                style={styles.iconBtn}
-              >
-                <BellIcon color="#FFFFFF" size={19} />
-              </Pressable>
-            </View>
-          </View>
+            }
+          />
 
           <View style={styles.subTabs}>
             <Pressable onPress={() => { setSubTab('for-you'); list.current?.scrollTo({ y: 0, animated: false }); }} accessibilityRole="tab" accessibilityState={{ selected: subTab === 'for-you' }} style={styles.subTabBtn}>
@@ -323,7 +309,7 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
         >
           <View style={styles.tagRow}>
             <View style={styles.tagLine} />
-            <Text style={styles.tagLabel}>{featured.tag.toUpperCase()}</Text>
+            <Text style={styles.tagLabel}>{demo ? 'SAMPLE · ' : ''}{featured.tag.toUpperCase()}</Text>
           </View>
           <Text style={styles.featureTitle}>{featured.title}</Text>
           <View style={styles.metaRow}>
@@ -365,7 +351,7 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
             <Text style={[styles.filterLabel, { color: palette.accent }]}>Filter{activeCount ? ` (${activeCount})` : ''}</Text>
           </Pressable>
         </View>
-        <ScrollView ref={list} style={styles.container} contentContainerStyle={styles.feedList} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
+        <ScrollView ref={list} style={styles.container} contentContainerStyle={[styles.feedList, { paddingBottom: floatingTabBarClearance(insets.bottom) }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
 
         <View style={[styles.searchBox, { backgroundColor: palette.surfaceSoft, borderColor: palette.border }]}>
           <SearchIcon color={palette.dim} size={17} />
@@ -388,6 +374,11 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
             </Pressable>
           )}
         </View>
+        {demo && (
+          <Text style={[styles.byText, styles.appliedFilters, { color: palette.dim }]}>
+            Guest demo · Sample stories
+          </Text>
+        )}
         {showFilters ? (
           <View style={styles.filterTopics}>
             {(['all', ...FEED_CATEGORIES] as const).map((topic) => {
@@ -473,7 +464,7 @@ export function ReaderArticle({story:openArticle,demo=false,preview=false,onBack
   const articleContent = (
       <ScrollView
         style={[styles.container, { backgroundColor: palette.surface }]}
-        contentContainerStyle={{ paddingBottom: 32 }}
+        contentContainerStyle={{ paddingBottom: floatingTabBarClearance(insets.bottom) }}
         showsVerticalScrollIndicator={false}
       >
         <View style={[styles.articleHero, { minHeight: 336 + insets.top, paddingTop: insets.top }]}>

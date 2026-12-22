@@ -9,7 +9,7 @@ import {
   Inter_700Bold,
   useFonts,
 } from '@expo-google-fonts/inter';
-import { BottomTabBar } from './src/components/BottomTabBar';
+import { BottomTabBar, floatingTabBarClearance } from './src/components/BottomTabBar';
 import { DebugDiagnosticsModal, DebugDiagnosticsProvider } from './src/components/DebugDiagnosticsPanel';
 import { useSwipeBack } from './src/components/useSwipeBack';
 import { AccountDetailsScreen } from './src/screens/AccountDetailsScreen';
@@ -110,7 +110,11 @@ function AppShell() {
         <View
           style={[
             styles.storageNotice,
-            { backgroundColor: palette.warningTint, borderTopColor: palette.rule },
+            {
+              backgroundColor: palette.warningTint,
+              borderTopColor: palette.rule,
+              marginBottom: showTabBar ? floatingTabBarClearance(insets.bottom) - 12 : 0,
+            },
           ]}
         >
           <Text style={[styles.storageNoticeText, { color: palette.warning }]} numberOfLines={2}>
@@ -121,7 +125,11 @@ function AppShell() {
           </Pressable>
         </View>
       )}
-      {showTabBar && <BottomTabBar bottomInset={insets.bottom} />}
+      {showTabBar && (
+        <View pointerEvents="box-none" style={styles.tabDock}>
+          <BottomTabBar bottomInset={insets.bottom} />
+        </View>
+      )}
       <DebugDiagnosticsModal />
     </View>
   );
@@ -180,6 +188,14 @@ const styles = StyleSheet.create({
   },
   screenArea: {
     flex: 1,
+  },
+  tabDock: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 50,
+    elevation: 50,
   },
   webBackdrop: {
     flex: 1,

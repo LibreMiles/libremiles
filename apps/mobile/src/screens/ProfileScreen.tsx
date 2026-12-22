@@ -11,12 +11,13 @@ import {
   View,
 } from 'react-native';
 import { feedFlags } from '../data/curatedFeed';
+import { floatingTabBarClearance } from '../components/BottomTabBar';
 import { WalletPrivacyModal } from '../components/WalletPrivacyModal';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ProfileAvatar } from '../components/HeaderProfileButton';
-import { DebugHeaderButton } from '../components/DebugDiagnosticsPanel';
+import { TabScreenHeader } from '../components/TabScreenHeader';
 import { APP_VERSION_LABEL } from '../utils/appVersion';
 import { formatLastSyncedToCloud, isDebugModeEnabled } from '../utils/debugLog';
 import {
@@ -25,12 +26,11 @@ import {
   CompassIcon,
   MailIcon,
   MoonIcon,
-  PlusIcon,
   ShieldCheckIcon,
   SunIcon,
   SettingsTabIcon,
 } from '../components/Icons';
-import { BRAND_HEADER_ICON, GOOGLE_MARK_ICON } from '../data/assets';
+import { GOOGLE_MARK_ICON } from '../data/assets';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { ThemePreference } from '../types/wallet';
@@ -50,7 +50,6 @@ export function ProfileScreen({ onOpenSettings }: ProfileScreenProps) {
     updateSettings,
     isGuestMode,
     exitGuestToSignIn,
-    setModal,
     authUser,
     authBusy,
     authError,
@@ -59,7 +58,6 @@ export function ProfileScreen({ onOpenSettings }: ProfileScreenProps) {
     signOutGoogle,
     cloudSync,
   } = useWallet();
-  const modeLabel = isGuestMode ? 'GUEST DEMO' : 'PERSONAL';
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -206,42 +204,22 @@ export function ProfileScreen({ onOpenSettings }: ProfileScreenProps) {
 
       {/* Fixed Top Bar */}
       <View style={[styles.fixedTopBar, { paddingTop: insets.top }]}>
-        <View style={styles.topBarRow}>
-          <View style={styles.brandRow}>
-            <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
-            <Text style={styles.brandText}>Profile</Text>
-            {isGuestMode ? (
-              <View style={styles.modePill}>
-                <Text style={styles.modeText}>{modeLabel}</Text>
-              </View>
-            ) : null}
-          </View>
-
-          <View style={styles.topRightActions}>
-            <DebugHeaderButton />
-            {!isGuestMode && feedFlags().editor && <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={onOpenSettings} style={styles.addButton}>
-              <SettingsTabIcon color="#FFFFFF" size={18}/>
-            </Pressable>}
-            {!isGuestMode ? (
+        <TabScreenHeader
+          title="Profile"
+          showAdd={!isGuestMode}
+          extraRight={
+            !isGuestMode && feedFlags().editor ? (
               <Pressable
-                onPress={() => setModal({ type: 'add' })}
                 accessibilityRole="button"
-                accessibilityLabel="Add account"
-                style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
+                accessibilityLabel="Settings"
+                onPress={onOpenSettings}
+                style={styles.addButton}
               >
-                <PlusIcon color="#FFFFFF" size={18} />
+                <SettingsTabIcon color="#FFFFFF" size={18} />
               </Pressable>
-            ) : (
-              <Pressable
-                onPress={exitGuestToSignIn}
-                accessibilityRole="button"
-                style={({ pressed }) => [pressed && { opacity: 0.75 }]}
-              >
-                <Text style={styles.signInAction}>Sign in</Text>
-              </Pressable>
-            )}
-          </View>
-        </View>
+            ) : null
+          }
+        />
       </View>
 
       {/* Transparent Profile Overview */}
@@ -307,7 +285,10 @@ export function ProfileScreen({ onOpenSettings }: ProfileScreenProps) {
 
         <ScrollView
           style={styles.sheetScroll}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: floatingTabBarClearance(insets.bottom) },
+          ]}
           showsVerticalScrollIndicator={false}
         >
           {/* Guest Sign-In Prompt (signed-in identity is already shown above) */}

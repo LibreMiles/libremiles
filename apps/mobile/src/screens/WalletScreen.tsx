@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BRAND_HEADER_ICON, WING_HERO_IMAGE } from '../data/assets';
+import { WING_HERO_IMAGE } from '../data/assets';
 import { formatInrValue, summarizePortfolioInr } from '../data/valuations';
 import { ExpirySummaryRow } from '../components/ExpirySummaryRow';
 import { PortfolioOverviewCard } from '../components/PortfolioOverviewCard';
@@ -28,8 +28,9 @@ import {
   TrendingUpIcon,
 } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
-import { DebugHeaderButton } from '../components/DebugDiagnosticsPanel';
+import { floatingTabBarClearance } from '../components/BottomTabBar';
 import { RouteMapHero } from '../components/RouteMapHero';
+import { TabScreenHeader } from '../components/TabScreenHeader';
 import { TierBadge } from '../components/TierBadge';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
@@ -199,7 +200,10 @@ export function WalletScreen() {
     return (
       <ScrollView
         style={[styles.container, { backgroundColor: palette.surface }]}
-        contentContainerStyle={styles.firstRunScroll}
+        contentContainerStyle={[
+          styles.firstRunScroll,
+          { paddingBottom: floatingTabBarClearance(insets.bottom) },
+        ]}
         bounces={false}
       >
         <View style={[styles.firstRunHero, { minHeight: 356 + insets.top, paddingTop: insets.top }]}>
@@ -219,11 +223,7 @@ export function WalletScreen() {
             style={StyleSheet.absoluteFill}
           />
           <View style={styles.firstRunHeader}>
-            <View style={styles.brandRow}>
-              <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
-              <Text style={styles.brandText}>LibreMiles</Text>
-            </View>
-            <DebugHeaderButton />
+            <TabScreenHeader showAdd={!isGuestMode} onAddPress={() => setModal({ type: 'add' })} />
           </View>
 
           <View style={styles.firstRunHeroText}>
@@ -272,7 +272,6 @@ export function WalletScreen() {
         topInset={insets.top}
         showAdd={!isGuestMode}
         onAddPress={() => setModal({ type: 'add' })}
-        onModePress={() => setActiveTab('profile')}
       />
 
       {/* Portfolio Overview Card (shown in default overview state, covered when sheet is pulled up) */}
@@ -314,7 +313,10 @@ export function WalletScreen() {
 
         <ScrollView
           style={styles.sheetScroll}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: floatingTabBarClearance(insets.bottom) },
+          ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           bounces={false}
@@ -977,11 +979,6 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   firstRunHeader: {
-    height: 62,
-    paddingHorizontal: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     zIndex: 2,
   },
   brandRow: {

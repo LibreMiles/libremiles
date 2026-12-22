@@ -45,13 +45,7 @@ const claimArgs = row => [row.id, row.claim_token];
 try {
   await db.exec('create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; ' +
     'create schema auth; create table auth.users(id uuid primary key);');
-  for (const migration of [
-    '20261220150000_feed_publish_slice',
-    '20261222193722_feed_agent_drafts',
-    '20261222202405_feed_source_inbox',
-  ]) {
-    await db.exec(await readFile(new URL('../migrations/' + migration + '.sql', import.meta.url), 'utf8'));
-  }
+  await db.exec(await readFile(new URL('../migrations/20261222203629_feed_baseline.sql', import.meta.url), 'utf8'));
   for (const id of [editor, reader, submitter, worker, secondWorker]) {
     await rows('insert into auth.users values ($1)', [id]);
   }

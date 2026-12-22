@@ -8,7 +8,7 @@ A lease lasts 15 minutes. A worker can recover the same active claim by repeatin
 
 ## Configure the accounts
 
-Apply the Feed migrations through the approved local or staging process. Create two dedicated non-anonymous Supabase Auth users, separate from the human editor and each other. A project administrator can allowlist the exact Auth UUIDs:
+Apply the Wallet and Feed baselines to a fresh project through the approved local or staging process. Create two dedicated non-anonymous Supabase Auth users, separate from the human editor and each other. A project administrator can allowlist the exact Auth UUIDs:
 
 ```sql
 insert into libremiles_feed.source_submitters (user_id, enabled)

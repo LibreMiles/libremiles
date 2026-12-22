@@ -20,15 +20,7 @@ const db = new PGlite();
 await db.exec(
   `create role anon nologin; create role authenticated nologin;create role service_role nologin bypassrls;create schema auth; create table auth.users(id uuid primary key);`,
 );
-await db.exec(
-  await readFile(appRoot + '/supabase/migrations/20261220150000_feed_publish_slice.sql', 'utf8'),
-);
-await db.exec(
-  await readFile(appRoot + '/supabase/migrations/20261222193722_feed_agent_drafts.sql', 'utf8'),
-);
-await db.exec(
-  await readFile(appRoot + '/supabase/migrations/20261222202405_feed_source_inbox.sql', 'utf8'),
-);
+await db.exec(await readFile(appRoot + '/supabase/migrations/20261222203629_feed_baseline.sql', 'utf8'));
 const worker = '10000000-0000-0000-0000-000000000004';
 await db.query('insert into auth.users values ($1)', [worker]);
 await db.query('insert into libremiles_feed.draft_submitters(user_id) values ($1)', [worker]);

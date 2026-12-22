@@ -20,8 +20,7 @@ const db = new PGlite();
 await db.exec(
   `create role anon nologin; create role authenticated nologin;create role service_role nologin bypassrls;create schema auth; create table auth.users(id uuid primary key);`,
 );
-await db.exec(await readFile(appRoot + '/supabase/migrations/20261222213422_feed_baseline.sql', 'utf8'));
-await db.exec(await readFile(appRoot + '/supabase/migrations/20261222214700_feed_published_corrections.sql', 'utf8'));
+await db.exec(await readFile(appRoot + '/supabase/migrations/20261222215742_feed_baseline.sql', 'utf8'));
 const worker = '10000000-0000-0000-0000-000000000004';
 await db.query('insert into auth.users values ($1)', [worker]);
 await db.query('insert into libremiles_feed.reporters(user_id) values ($1)', [worker]);
@@ -153,6 +152,7 @@ async function open(who, program) {
         ...deadlineParams,
       ],
       feed_approve_draft_v1: ['p_id', 'p_expected_revision'],
+      feed_reject_draft_v1: ['p_id', 'p_expected_revision', 'p_reason'],
     }[name];
     if (!params) return resp({}, 404);
     const work = chain.then(async () => {
@@ -244,7 +244,13 @@ try {
   await p.getByText('Synthetic worker brief', { exact: true }).click();
   await p.getByText('https://partner.example.com/official-terms', { exact: true }).waitFor();
   await p.screenshot({ path: evidence + '/editor-reporter-draft.jpg' });
-  await btn(p, 'Return to queue without publishing');
+  await btn(p, 'Reject draft');
+  assert.equal(await p.getByRole('button', { name: 'Confirm rejection' }).isDisabled(), true);
+  await set('Rejection reason (private)', 'Official terms do not support the brief.');
+  await btn(p, 'Confirm rejection');
+  await p.getByText('Draft rejected', { exact: true }).waitFor();
+  await btn(p, 'Back to review queue');
+  await p.getByText('The queue is clear.', { exact: true }).waitFor();
   await btn(p, 'New source-linked draft');
   await set('Official source name', 'Synthetic partner');
   await set('Official HTTPS source link', 'https://example.com/local-pilot');
@@ -345,7 +351,7 @@ try {
   await r.getByText('Corrected public headline', { exact: true }).waitFor();
   assert.equal(await r.getByText('Synthetic miles brief', { exact: true }).count(), 0);
   console.log(
-    'PASS: direct Reporter draft is visible in the editor’s only queue with official source; editor preview + source confirmation → approval, anonymous RPC does not expose draft or identify reader; two signed-in profiles same Latest and different For You; search, inline filter, bounded empty state; guest demo → anonymous catalog; correction stays private until published, then replaces the original.',
+    'PASS: direct Reporter draft is visible in the editor’s only queue with official source; editor preview + source confirmation → approval, anonymous RPC does not expose draft or identify reader; two signed-in profiles same Latest and different For You; search, inline filter, bounded empty state; guest demo → anonymous catalog; rejected draft leaves the private queue; correction stays private until published, then replaces the original.',
   );
   console.log(JSON.stringify(rpcLog));
 } catch (e) {

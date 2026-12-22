@@ -58,6 +58,8 @@ create table libremiles_feed.stories (
   deadline_at timestamptz,
   deadline_zone text,
   revision integer not null default 1 check (revision > 0),
+  rejected_at timestamptz,
+  constraint feed_rejected_story_is_private check (rejected_at is null or published_at is null),
   check ((published_at is null and source_verified_at is null)
       or (published_at is not null and source_verified_at is not null)),
   check (
@@ -76,9 +78,22 @@ create table libremiles_feed.editorial_events (
   id bigint generated always as identity primary key,
   story_id uuid not null references libremiles_feed.stories(id),
   actor_id uuid not null,
-  action text not null constraint editorial_events_action_check check (action in ('draft_created', 'draft_edited', 'published')),
+  action text not null constraint editorial_events_action_check
+    check (action in ('draft_created', 'draft_edited', 'published', 'published_corrected', 'draft_rejected')),
   revision integer not null,
   occurred_at timestamptz not null default statement_timestamp(),
+  before_story jsonb,
+  after_story jsonb,
+  rejection_reason text,
+  constraint editorial_events_correction_snapshot_check check (
+    (action = 'published_corrected' and before_story is not null and after_story is not null)
+    or (action <> 'published_corrected' and before_story is null and after_story is null)
+  ),
+  constraint editorial_events_rejection_reason_check check (
+    (action = 'draft_rejected' and rejection_reason is not null and length(btrim(rejection_reason)) between 1 and 300
+      and rejection_reason !~ '[[:cntrl:]]')
+    or (action <> 'draft_rejected' and rejection_reason is null)
+  ),
   unique(story_id, revision)
 );
 
@@ -108,7 +123,7 @@ grant usage on schema libremiles_feed to libremiles_feed_rpc;
 grant execute on function libremiles_feed.request_user_id() to libremiles_feed_rpc;
 grant select on libremiles_feed.editors to libremiles_feed_rpc;
 grant select, insert on libremiles_feed.stories to libremiles_feed_rpc;
-grant update (published_at, source_verified_at, updated_at, revision) on libremiles_feed.stories to libremiles_feed_rpc;
+grant update (published_at, source_verified_at, updated_at, revision, rejected_at) on libremiles_feed.stories to libremiles_feed_rpc;
 grant insert on libremiles_feed.editorial_events to libremiles_feed_rpc;
 grant usage on sequence libremiles_feed.editorial_events_id_seq to libremiles_feed_rpc;
 
@@ -198,6 +213,21 @@ with check (
   and updated_at = statement_timestamp() and (select public.feed_is_editor_v1())
 );
 
+create policy feed_editor_corrects_published on libremiles_feed.stories
+for update to libremiles_feed_rpc
+using (published_at <= statement_timestamp() and (select public.feed_is_editor_v1()))
+with check (
+  published_at <= statement_timestamp() and source_verified_at = statement_timestamp()
+  and updated_at = statement_timestamp() and revision > 2 and (select public.feed_is_editor_v1())
+);
+
+create policy feed_editor_rejects_draft on libremiles_feed.stories for update to libremiles_feed_rpc
+using (published_at is null and rejected_at is null and (select public.feed_is_editor_v1()))
+with check (
+  published_at is null and source_verified_at is null and rejected_at = statement_timestamp()
+  and updated_at = rejected_at and revision > 1 and (select public.feed_is_editor_v1())
+);
+
 -- Shared draft validation
 create function libremiles_feed.validate_draft_metadata(
   tags text[], deadline_on date, deadline_at timestamptz, deadline_zone text
@@ -265,7 +295,7 @@ begin
     select s.id, s.story_key, s.revision, s.topic, s.provider_ids, s.title, s.summary, s.details,
       s.tags, s.image_id, s.source_name, s.source_url, s.source_verified_at, s.locale, s.published_at,
       s.updated_at, s.deadline_kind, s.deadline_on, s.deadline_at, s.deadline_zone
-    from libremiles_feed.stories s where s.published_at is null
+    from libremiles_feed.stories s where s.published_at is null and s.rejected_at is null
     order by s.updated_at desc, s.id desc
     limit least(100, greatest(1, coalesce(p_limit, 25)));
 end
@@ -350,7 +380,7 @@ begin
     source_verified_at = statement_timestamp(),
     updated_at = statement_timestamp(),
     revision = s.revision + 1
-  where s.id = p_id and s.published_at is null and s.revision = p_expected_revision
+  where s.id = p_id and s.published_at is null and s.rejected_at is null and s.revision = p_expected_revision
   returning s.* into story;
   if not found then
     raise exception 'Feed draft is unavailable or its revision has changed' using errcode = 'P0001';
@@ -393,7 +423,7 @@ begin
     source_name = btrim(p_source_name), source_url = btrim(p_source_url), deadline_kind = p_deadline_kind,
     deadline_on = p_deadline_on, deadline_at = p_deadline_at, deadline_zone = p_deadline_zone,
     updated_at = statement_timestamp(), revision = s.revision + 1
-  where s.id = p_id and s.published_at is null and s.revision = p_expected_revision
+  where s.id = p_id and s.published_at is null and s.rejected_at is null and s.revision = p_expected_revision
   returning s.* into draft;
   if not found then
     raise exception 'Feed draft is unavailable or its revision has changed' using errcode = 'P0001';
@@ -405,6 +435,112 @@ begin
       draft.summary, draft.details, draft.tags, draft.image_id, draft.source_name, draft.source_url,
       draft.source_verified_at, draft.locale, draft.published_at, draft.updated_at,
       draft.deadline_kind, draft.deadline_on, draft.deadline_at, draft.deadline_zone;
+end
+$$;
+
+create function public.feed_list_editor_published_v1(p_limit integer default 25, p_offset integer default 0)
+returns table (
+  id uuid, story_key text, revision integer, topic text, provider_ids text[], title text,
+  summary text, details text, tags text[], image_id text, source_name text, source_url text,
+  source_verified_at timestamptz, locale text, published_at timestamptz, updated_at timestamptz,
+  deadline_kind text, deadline_on date, deadline_at timestamptz, deadline_zone text
+)
+language plpgsql stable security definer set search_path = ''
+as $$
+begin
+  if not public.feed_is_editor_v1() then
+    raise exception 'Feed editor access required' using errcode = '42501';
+  end if;
+  return query
+    select s.id, s.story_key, s.revision, s.topic, s.provider_ids, s.title, s.summary, s.details,
+      s.tags, s.image_id, s.source_name, s.source_url, s.source_verified_at, s.locale, s.published_at,
+      s.updated_at, s.deadline_kind, s.deadline_on, s.deadline_at, s.deadline_zone
+    from libremiles_feed.stories s where s.published_at <= statement_timestamp()
+    order by s.published_at desc, s.id desc
+    limit least(100, greatest(1, coalesce(p_limit, 25)))
+    offset greatest(0, coalesce(p_offset, 0));
+end
+$$;
+
+create function public.feed_correct_published_v1(
+  p_id uuid, p_expected_revision integer, p_topic text, p_provider_ids text[], p_title text,
+  p_summary text, p_source_name text, p_source_url text, p_details text default null,
+  p_tags text[] default '{}', p_image_id text default null, p_deadline_kind text default null,
+  p_deadline_on date default null, p_deadline_at timestamptz default null, p_deadline_zone text default null
+)
+returns table (
+  id uuid, story_key text, revision integer, topic text, provider_ids text[], title text,
+  summary text, details text, tags text[], image_id text, source_name text, source_url text,
+  source_verified_at timestamptz, locale text, published_at timestamptz, updated_at timestamptz,
+  deadline_kind text, deadline_on date, deadline_at timestamptz, deadline_zone text
+)
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  previous libremiles_feed.stories;
+  corrected libremiles_feed.stories;
+begin
+  if not public.feed_is_editor_v1() then
+    raise exception 'Feed editor access required' using errcode = '42501';
+  end if;
+  perform libremiles_feed.validate_draft_metadata(p_tags, p_deadline_on, p_deadline_at, p_deadline_zone);
+
+  -- Lock the exact live revision; a concurrent change invalidates this preview.
+  select s.* into previous from libremiles_feed.stories s
+    where s.id = p_id and s.published_at <= statement_timestamp() and s.revision = p_expected_revision
+    for update;
+  if not found then
+    raise exception 'Published story is unavailable or its revision has changed' using errcode = 'P0001';
+  end if;
+
+  update libremiles_feed.stories s set
+    topic = p_topic, provider_ids = p_provider_ids, title = btrim(p_title), summary = btrim(p_summary),
+    details = nullif(btrim(p_details), ''), tags = coalesce(p_tags, '{}'), image_id = nullif(p_image_id, ''),
+    source_name = btrim(p_source_name), source_url = btrim(p_source_url), deadline_kind = p_deadline_kind,
+    deadline_on = p_deadline_on, deadline_at = p_deadline_at, deadline_zone = p_deadline_zone,
+    updated_at = statement_timestamp(), source_verified_at = statement_timestamp(), revision = s.revision + 1
+  where s.id = previous.id and s.revision = previous.revision
+  returning s.* into corrected;
+  if not found then
+    raise exception 'Published story could not be corrected' using errcode = 'P0001';
+  end if;
+  insert into libremiles_feed.editorial_events (story_id, actor_id, action, revision, before_story, after_story)
+  values (p_id, libremiles_feed.request_user_id(), 'published_corrected', corrected.revision,
+    to_jsonb(previous), to_jsonb(corrected));
+  return query
+    select corrected.id, corrected.story_key, corrected.revision, corrected.topic, corrected.provider_ids, corrected.title,
+      corrected.summary, corrected.details, corrected.tags, corrected.image_id, corrected.source_name, corrected.source_url,
+      corrected.source_verified_at, corrected.locale, corrected.published_at, corrected.updated_at,
+      corrected.deadline_kind, corrected.deadline_on, corrected.deadline_at, corrected.deadline_zone;
+end
+$$;
+
+create function public.feed_reject_draft_v1(p_id uuid, p_expected_revision integer, p_reason text)
+returns table (id uuid, revision integer)
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  rejected libremiles_feed.stories;
+  reason text := btrim(p_reason);
+begin
+  if not public.feed_is_editor_v1() then
+    raise exception 'Feed editor access required' using errcode = '42501';
+  end if;
+  if reason is null or length(reason) not between 1 and 300 or reason ~ '[[:cntrl:]]' then
+    raise exception 'Enter a single-line reason of 1–300 characters' using errcode = '22023';
+  end if;
+  update libremiles_feed.stories s set
+    rejected_at = statement_timestamp(),
+    updated_at = statement_timestamp(),
+    revision = s.revision + 1
+  where s.id = p_id and s.published_at is null and s.rejected_at is null and s.revision = p_expected_revision
+  returning s.* into rejected;
+  if not found then
+    raise exception 'Feed draft is unavailable or its revision has changed' using errcode = 'P0001';
+  end if;
+  insert into libremiles_feed.editorial_events (story_id, actor_id, action, revision, rejection_reason)
+  values (rejected.id, libremiles_feed.request_user_id(), 'draft_rejected', rejected.revision, reason);
+  return query select rejected.id, rejected.revision;
 end
 $$;
 
@@ -470,6 +606,17 @@ revoke all on function public.feed_submit_reporter_draft_v1(text,text,text[],tex
 grant execute on function public.feed_submit_reporter_draft_v1(text,text,text[],text,text,text,text,text,text[],text,text,date,timestamptz,text)
   to authenticated;
 
+revoke all on function public.feed_list_editor_published_v1(integer, integer),
+  public.feed_correct_published_v1(uuid,integer,text,text[],text,text,text,text,text,text[],text,text,date,timestamptz,text)
+  from public, anon, authenticated, service_role;
+grant execute on function public.feed_list_editor_published_v1(integer, integer),
+  public.feed_correct_published_v1(uuid,integer,text,text[],text,text,text,text,text,text[],text,text,date,timestamptz,text)
+  to authenticated;
+
+revoke all on function public.feed_reject_draft_v1(uuid, integer, text)
+  from public, anon, authenticated, service_role;
+grant execute on function public.feed_reject_draft_v1(uuid, integer, text) to authenticated;
+
 -- Owner changes require temporary membership and CREATE on the API schema.
 grant libremiles_feed_rpc, libremiles_feed_submit_rpc to current_user;
 grant usage, create on schema public to libremiles_feed_rpc, libremiles_feed_submit_rpc;
@@ -482,6 +629,10 @@ alter function public.feed_revise_draft_v1(uuid,integer,text,text[],text,text,te
   owner to libremiles_feed_rpc;
 alter function public.feed_submit_reporter_draft_v1(text,text,text[],text,text,text,text,text,text[],text,text,date,timestamptz,text)
   owner to libremiles_feed_submit_rpc;
+alter function public.feed_list_editor_published_v1(integer, integer) owner to libremiles_feed_rpc;
+alter function public.feed_correct_published_v1(uuid,integer,text,text[],text,text,text,text,text,text[],text,text,date,timestamptz,text)
+  owner to libremiles_feed_rpc;
+alter function public.feed_reject_draft_v1(uuid, integer, text) owner to libremiles_feed_rpc;
 revoke create on schema public from libremiles_feed_rpc, libremiles_feed_submit_rpc;
 revoke libremiles_feed_rpc, libremiles_feed_submit_rpc from current_user;
 

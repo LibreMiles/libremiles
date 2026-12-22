@@ -16,7 +16,7 @@ const editor = '10000000-0000-0000-0000-000000000001';
 const readerOne = '10000000-0000-0000-0000-000000000002';
 const readerTwo = '10000000-0000-0000-0000-000000000003';
 const agent = '10000000-0000-0000-0000-000000000004';
-const baseline = new URL('../migrations/20261222213422_feed_baseline.sql', import.meta.url);
+const baseline = new URL('../migrations/20261222215742_feed_baseline.sql', import.meta.url);
 const createDraft = `
   select * from public.feed_create_draft_v1(
     'synthetic-air-india-transfer-local-test', 'transfers', array['air-india', 'hdfc'],
@@ -52,8 +52,6 @@ try {
     create table auth.users(id uuid primary key);
   `);
   await db.exec(await readFile(baseline, 'utf8'));
-  await db.exec(await readFile(new URL('../migrations/20261222214700_feed_published_corrections.sql', import.meta.url), 'utf8'));
-  await db.exec(await readFile(new URL('../migrations/20261222215300_feed_draft_rejection.sql', import.meta.url), 'utf8'));
   await db.query('insert into auth.users (id) values ($1), ($2), ($3)', [editor, readerOne, readerTwo]);
   await db.query('insert into libremiles_feed.editors(user_id) values ($1)', [editor]);
   assert.deepEqual(await rows("select to_regclass('libremiles_feed.source_inbox') as inbox"), [{ inbox: null }]);

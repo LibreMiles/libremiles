@@ -50,7 +50,7 @@ npm install --prefix "$test_deps" --ignore-scripts --no-audit --no-fund @electri
 node supabase/tests/feed-publish-local.mjs "$test_deps/node_modules/@electric-sql/pglite/dist/index.js"
 ```
 
-The runner applies the exact Feed migrations to a fresh in-memory PostgreSQL via PGlite, with a minimal model of Supabase roles and the verified request claims PostgREST supplies. It verifies draft isolation, two distinct authenticated readers and the anonymous reader before and after publication, role revocation, input validation, stale/repeated approvals, future-publication filtering, and rollback if audit insertion fails. It does **not** test a running Auth or PostgREST service, a device login, or concurrent sessions.
+The runner applies the exact Feed baseline to a fresh in-memory PostgreSQL via PGlite, with a minimal model of Supabase roles and the verified request claims PostgREST supplies. It verifies draft isolation, two distinct authenticated readers and the anonymous reader before and after publication, role revocation, input validation, stale/repeated approvals, future-publication filtering, and rollback if audit insertion fails. It does **not** test a running Auth or PostgREST service, a device login, or concurrent sessions.
 
 ## Full stack smoke test (disposable local Supabase only)
 

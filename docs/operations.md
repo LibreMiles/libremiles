@@ -56,7 +56,7 @@ Production Supabase changes ship **only when a GitHub Release is published**:
 - As of 21 Dec 2026 no migrations are applied to production yet; the first
   published release applies the pending ones in `supabase/migrations/`.
 
-## Observability — locked, not yet implemented (21 Dec 2026)
+## Observability — locked, implementation started (21 Dec 2026)
 
 One place for errors, uptime, heartbeats, alerts and status:
 **Better Stack free** (EU region), fed by the Sentry SDK (scrubbed, no
@@ -65,7 +65,24 @@ Supabase native logs remain the backend investigation tool. Supabase Log
 Drains were rejected ($60/drain/month, Pro-only). Tracked in issue #34;
 full decision on the
 [wiki](https://github.com/LibreMiles/libremiles/wiki/Observability).
-No account created and no code written yet.
+
+Mobile step 1 is in code: `@sentry/react-native` (Expo config plugin in
+`app.json`), root error boundary, and an allowlist `beforeSend` scrubber
+(`apps/mobile/src/observability/scrubEvent.ts`, with redaction tests) that
+keeps only service/environment/release/platform/error-code style fields and
+drops balances, member IDs, emails, tokens, URL query strings and page
+content. Errors only: `tracesSampleRate: 0`, no profiling, replay,
+screenshots or breadcrumbs.
+
+The SDK initialises **only when `EXPO_PUBLIC_SENTRY_DSN` is set** at build
+time; no DSN is committed to this repo, so builds without it send nothing.
+Still pending Ashish: create the Better Stack account (EU region, free, no
+card if possible), create the mobile error application, set quota alerts at
+50%/80%, add Slack/email alerts to a private ops channel, and provide the
+DSN via build environment/secrets. Extension, Edge Functions, monitors and
+heartbeats follow in later steps of issue #34.
+
+Public status page: [status.libremiles.com](https://status.libremiles.com) (fallback: [libremiles.betteruptime.com](https://libremiles.betteruptime.com)).
 
 ## Funding
 

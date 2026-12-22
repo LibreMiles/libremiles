@@ -82,6 +82,8 @@ card if possible), create the mobile error application, set quota alerts at
 DSN via build environment/secrets. Extension, Edge Functions, monitors and
 heartbeats follow in later steps of issue #34.
 
+Public status page: [status.libremiles.com](https://status.libremiles.com) (fallback: [libremiles.betteruptime.com](https://libremiles.betteruptime.com)).
+
 ## Funding
 
 Donations only — no ads, no paywall — with lifetime supporter badges and an

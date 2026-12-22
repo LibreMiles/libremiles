@@ -56,4 +56,4 @@ Open **Profile → Feed editor → Review queue**, refresh, and open the draft. 
 
 ## Local verification
 
-Use the [database and Expo browser checks](feed-publish-backend.md#release-checklist). Both load the baseline and the direct Reporter migration. The database test checks draft visibility, reporter-only access, duplicate story keys, audit rollback, and editor-only revision and publication. The browser smoke shows the Reporter brief in the sole Review queue.
+Use the [database and Expo browser checks](feed-publish-backend.md#release-checklist). Both load the single Feed baseline. The database test checks draft visibility, reporter-only access, duplicate story keys, audit rollback, and editor-only revision and publication. The browser smoke shows the Reporter brief in the sole Review queue.

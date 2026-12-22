@@ -16,7 +16,7 @@ const editor = '10000000-0000-0000-0000-000000000001';
 const readerOne = '10000000-0000-0000-0000-000000000002';
 const readerTwo = '10000000-0000-0000-0000-000000000003';
 const agent = '10000000-0000-0000-0000-000000000004';
-const baseline = new URL('../migrations/20261222203629_feed_baseline.sql', import.meta.url);
+const baseline = new URL('../migrations/20261222213422_feed_baseline.sql', import.meta.url);
 const createDraft = `
   select * from public.feed_create_draft_v1(
     'synthetic-air-india-transfer-local-test', 'transfers', array['air-india', 'hdfc'],
@@ -54,15 +54,13 @@ try {
   await db.exec(await readFile(baseline, 'utf8'));
   await db.query('insert into auth.users (id) values ($1), ($2), ($3)', [editor, readerOne, readerTwo]);
   await db.query('insert into libremiles_feed.editors(user_id) values ($1)', [editor]);
-  await db.query("insert into libremiles_feed.source_inbox(discovery_url, submitted_by) values ('https://example.com/legacy', $1)", [editor]);
-  const archivedSources = await rows('select * from libremiles_feed.source_inbox');
-  await db.exec(await readFile(new URL('../migrations/20261222212737_feed_direct_reporter_drafts.sql', import.meta.url), 'utf8'));
-  assert.deepEqual(await rows('select * from libremiles_feed.source_inbox'), archivedSources);
+  assert.deepEqual(await rows("select to_regclass('libremiles_feed.source_inbox') as inbox"), [{ inbox: null }]);
+  // This fresh-only baseline must fail with its explicit guard on an existing schema.
+  await assert.rejects(() => readFile(baseline, 'utf8').then(sql => db.exec(sql)), /Existing LibreMiles Feed schema/);
+  await db.exec('rollback');
   await become('authenticated', editor);
   await fails("select * from public.feed_enqueue_source_v1('https://example.com/retired')", '42883');
   await fails('select * from public.feed_list_sources_v1()', '42883');
-
-
   await become('anon');
   assert.deepEqual(await rows(read), []);
   await fails(queue, '42501');

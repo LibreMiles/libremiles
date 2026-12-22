@@ -50,6 +50,7 @@ const EDITOR_CALLS = new Set([
   'feed_create_draft_v1',
   'feed_approve_draft_v1',
   'feed_revise_draft_v1',
+  'feed_reject_draft_v1',
   'feed_list_editor_published_v1',
   'feed_correct_published_v1',
 ]);

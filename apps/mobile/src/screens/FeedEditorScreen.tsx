@@ -9,7 +9,7 @@ import { POPULAR_PROVIDERS } from '../data/providers';
 import { useWallet } from '../state/WalletContext';
 import { asReaderStory, FeedIllustration, ReaderArticle } from './FeedScreen';
 
-type Page = 'queue' | 'create' | 'edit' | 'review' | 'preview' | 'published' | 'live' | 'correction' | 'confirmCorrection' | 'correctionPreview' | 'corrected';
+type Page = 'queue' | 'create' | 'edit' | 'review' | 'preview' | 'published' | 'live' | 'correction' | 'confirmCorrection' | 'correctionPreview' | 'corrected' | 'reject' | 'rejected';
 const emptyForm = (): DraftInput => ({
   key: '',
   title: '',
@@ -111,6 +111,7 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
   const insets = useSafeAreaInsets();
   const [page, setPage] = useState<Page>('queue');
   const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [rejectionReason, setRejectionReason] = useState('');
   const [liveStories, setLiveStories] = useState<Draft[]>([]);
   const [liveOffset, setLiveOffset] = useState<number | null>(null);
   const [liveLoaded, setLiveLoaded] = useState(false);
@@ -200,7 +201,10 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
   const back = () => {
     if (busy) return;
     if (page === 'queue') onClose();
-    else if (page === 'preview' || page === 'edit') setPage('review');
+    else if (page === 'preview' || page === 'edit' || page === 'reject') {
+      setMessage('');
+      setPage('review');
+    }
     else if (page === 'correctionPreview') setPage('confirmCorrection');
     else if (page === 'confirmCorrection') {
       setMessage('');
@@ -275,6 +279,14 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
         setPage('published');
       }
     });
+  const reject = () => void run(async () => {
+    if (!selected || selected.publishedAt) return;
+    await liveConnection(owner).reject(selected, rejectionReason);
+    if (!alive.current) return;
+    setSelected(null);
+    setRejectionReason('');
+    setPage('rejected');
+  });
   if (!allowed) return null;
   if (page === 'correctionPreview' && correction)
     return (
@@ -310,6 +322,8 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
     confirmCorrection: 'Review correction',
     correctionPreview: 'Reader preview',
     corrected: 'Correction published',
+    reject: 'Reject draft',
+    rejected: 'Draft rejected',
   }[page];
   return (
     <ScrollView
@@ -322,7 +336,7 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
         topInset={insets.top}
         title={heading}
         subtitle="Editorial workspace"
-        backLabel={page === 'queue' ? 'Profile' : page === 'correction' || page === 'corrected' ? 'Published stories' : page === 'confirmCorrection' ? 'Edit' : 'Queue'}
+        backLabel={page === 'queue' ? 'Profile' : page === 'correction' || page === 'corrected' ? 'Published stories' : page === 'confirmCorrection' ? 'Edit' : page === 'reject' ? 'Review' : 'Queue'}
         onBack={back}
         compactBottom
       />
@@ -553,7 +567,29 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
               disabled={busy || !checked || !previewed}
               onPress={approve}
             />
+            <Action label="Reject draft" disabled={busy} onPress={() => {
+              setMessage('');
+              setRejectionReason('');
+              setPage('reject');
+            }} />
             <Action label="Return to queue without publishing" disabled={busy} onPress={queue} />
+          </>
+        )}
+        {page === 'reject' && selected && (
+          <>
+            <Text style={[s.heading, { color: p.ink }]}>{selected.title}</Text>
+            <Text style={{ color: p.dim }}>
+              Reject revision {selected.revision}? It will leave the queue, stay private, and cannot be published.
+            </Text>
+            <Field label="Rejection reason (private)" value={rejectionReason} onChange={setRejectionReason} limit={300} />
+            <Action primary label="Confirm rejection" disabled={busy || !rejectionReason.trim()} onPress={reject} />
+            <Action label="Keep draft" disabled={busy} onPress={back} />
+          </>
+        )}
+        {page === 'rejected' && (
+          <>
+            <Text style={{ color: p.dim }}>The draft was removed from the queue. The decision and reason were recorded privately.</Text>
+            <Action label="Back to review queue" onPress={queue} />
           </>
         )}
         {page === 'confirmCorrection' && selected && correction && (

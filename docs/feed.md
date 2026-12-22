@@ -9,6 +9,7 @@ flowchart LR
     Reporter -->|Unverified| Stop["Report why; no draft"]
     Manual["Human-written draft"] --> Review
     Review -->|Editor approves exact revision| Readers["Public Feed"]
+    Review -->|Editor rejects with reason| Rejected["Private audit; removed from queue"]
 ```
 
 The guide describes the implementation in development. Rollout and device verification are tracked in the [Feed release checklist](feed-publish-backend.md#release-checklist).
@@ -19,7 +20,7 @@ The guide describes the implementation in development. Rollout and device verifi
 2. The Reporter submits an original private brief with the official link directly to **Review queue**. Unverified stories aren’t submitted.
 3. A human Editor checks the official source, previews the story, and approves the exact revision. An edit creates a new private revision and requires a fresh preview. The server rejects stale approvals.
 
-An Editor can also start a manual source-linked draft in the same queue. The Reporter can submit, but cannot revise or publish.
+An Editor can also reject a private draft with a reason or start a manual source-linked draft in the same queue. The Reporter can submit, but cannot revise or publish.
 
 ## Correct a published story
 

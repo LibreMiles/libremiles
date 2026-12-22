@@ -312,6 +312,15 @@ export function feedService(rpc: FeedRpc) {
       if (revised.id !== story.id || revised.revision !== story.revision + 1) return invalid();
       return revised;
     },
+    async reject(d: Draft, reason: string) {
+      const note = reason.trim();
+      if (!note || note.length > 300 || /[\x00-\x1f\x7f]/.test(note))
+        throw new Error('Enter a single-line reason of 1–300 characters.');
+      const receipt = one(await call('feed_reject_draft_v1', {
+        p_id: d.id, p_expected_revision: d.revision, p_reason: note,
+      })) as { id?: unknown; revision?: unknown } | null;
+      if (receipt?.id !== d.id || receipt.revision !== d.revision + 1) return invalid();
+    },
     async approve(d: Draft, sourceChecked: boolean) {
       if (!sourceChecked) throw new Error('Check the official source before publishing.');
       return decode(

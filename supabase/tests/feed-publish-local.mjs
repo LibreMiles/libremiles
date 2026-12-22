@@ -53,6 +53,7 @@ try {
   `);
   await db.exec(await readFile(baseline, 'utf8'));
   await db.exec(await readFile(new URL('../migrations/20261222214700_feed_published_corrections.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../migrations/20261222215300_feed_draft_rejection.sql', import.meta.url), 'utf8'));
   await db.query('insert into auth.users (id) values ($1), ($2), ($3)', [editor, readerOne, readerTwo]);
   await db.query('insert into libremiles_feed.editors(user_id) values ($1)', [editor]);
   assert.deepEqual(await rows("select to_regclass('libremiles_feed.source_inbox') as inbox"), [{ inbox: null }]);
@@ -289,6 +290,39 @@ try {
   await fails(submit, '42501');
   await fails(approve, '42501', [receipt.id, 2]);
   console.log('Reporter drafts passed: isolation, least privilege, audit rollback, human edit, stale approval and revocation.');
+
+  await become('authenticated', editor);
+  const [declined] = await rows(createDraft.replace('synthetic-air-india-transfer-local-test', 'synthetic-draft-to-reject'));
+  const reject = 'select * from public.feed_reject_draft_v1($1, $2, $3)';
+  const reason = 'Official evidence does not support the headline.';
+  for (const [role, uid] of [['anon'], ['service_role'], ['authenticated', readerOne], ['authenticated', agent]]) {
+    await become(role, uid);
+    await fails(reject, '42501', [declined.id, 1, reason]);
+  }
+  await become('authenticated', editor);
+  await fails(reject, 'P0001', [declined.id, 2, reason]);
+  await fails(reject, 'P0001', [receipt.id, 4, reason]); // A live story cannot be rejected.
+  await fails(reject, '22023', [declined.id, 1, ' ']);
+  await db.exec("reset role; alter table libremiles_feed.editorial_events add constraint force_rejection_failure check (action <> 'draft_rejected');");
+  await become('authenticated', editor);
+  await fails(reject, '23514', [declined.id, 1, reason]);
+  assert.ok((await rows(queue)).some((row) => row.id === declined.id && row.revision === 1));
+  await db.exec('reset role; alter table libremiles_feed.editorial_events drop constraint force_rejection_failure;');
+  await become('authenticated', editor);
+  assert.deepEqual(await rows(reject, [declined.id, 1, reason]), [{ id: declined.id, revision: 2 }]);
+  assert.ok(!(await rows(queue)).some((row) => row.id === declined.id));
+  await fails(reject, 'P0001', [declined.id, 2, reason]);
+  for (const revision of [1, 2]) {
+    await fails(revise, 'P0001', [declined.id, revision]);
+    await fails(approve, 'P0001', [declined.id, revision]);
+  }
+  await become('anon');
+  assert.deepEqual(await rows(visibility, [declined.id]), [{ matches: 0 }]);
+  await db.exec('reset role');
+  assert.deepEqual(await rows("select actor_id, revision, rejection_reason from libremiles_feed.editorial_events where story_id = $1 and action = 'draft_rejected'", [declined.id]), [
+    { actor_id: editor, revision: 2, rejection_reason: reason },
+  ]);
+  console.log('Draft rejection passed: role and revision checks, private retention, and audit rollback.');
 
   console.log('Feed migration passed: draft/approval, two signed-in readers, anonymous reader, default denial, audit rollback, revision/replay, future timestamps, revocation and input validation.');
 } finally {

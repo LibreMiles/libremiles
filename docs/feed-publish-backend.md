@@ -21,7 +21,7 @@ Use a separately authorized non-production project and a staging build. Check mi
 | Authorization and privacy | Readers cannot use editor actions. Role revocation blocks further edits/approvals with the existing session. Public catalog requests contain no user bearer, wallet identifiers, balances, or search terms. |
 | Recovery and presentation | Test offline → reconnect, retry, and return to Wallet; guest demo stays visibly labeled. Verify the published detail, source link, and deadline in both themes. |
 
-Record the app revision, environment, device/OS, identities used (without credentials), and pass/fail results. No rollout until the staging gate passes. Before any public launch, implement and verify a server-side withdrawal path, with an audit entry and a procedure to handle an incorrect publication. Draft rejection and published archiving are follow-up editor work; Saved/offline support, reminders, contributor submissions and automated ingestion are outside this slice.
+Record the app revision, environment, device/OS, identities used (without credentials), and pass/fail results. No rollout until the staging gate passes. Before any public launch, implement and verify a server-side withdrawal path, with an audit entry and a procedure to handle an incorrect publication. Published archiving is follow-up editor work; Saved/offline support, reminders, contributor submissions and automated ingestion are outside this slice.
 
 ## PR #30 validation tracker
 

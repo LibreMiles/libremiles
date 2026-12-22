@@ -71,8 +71,22 @@ function preview(surface,theme,key,label){
   const name=[theme,surface,key].join('-');
   const article=document.createElement('article');
   article.className='compact';
-  article.innerHTML=`<h2>${label}<a href="stitch/${name}.html" aria-label="Open ${label} HTML">${liveCaptures.has(key)?'Native capture':key==='enabled'?'Try demo':'Open HTML'} ↗</a></h2>
-    <a href="screenshots/${name}.png"><img alt="${features[key]}, ${surface}, ${theme} mode" src="screenshots/${name}.png"></a>`;
+  const heading=document.createElement('h2');
+  heading.textContent=label;
+  const previewLink=document.createElement('a');
+  previewLink.href=`stitch/${name}.html`;
+  previewLink.setAttribute('aria-label',`Open ${label} HTML`);
+  previewLink.textContent=(liveCaptures.has(key)?'Native capture':key==='enabled'?'Try demo':'Open HTML')+' ↗';
+  heading.append(previewLink);
+
+  const screenshotLink=document.createElement('a');
+  const screenshotPath=`screenshots/${name}.png`;
+  screenshotLink.href=screenshotPath;
+  const screenshot=document.createElement('img');
+  screenshot.alt=`${features[key]}, ${surface}, ${theme} mode`;
+  screenshot.src=screenshotPath;
+  screenshotLink.append(screenshot);
+  article.append(heading,screenshotLink);
   document.querySelector('main').append(article);
 }
 function render(){

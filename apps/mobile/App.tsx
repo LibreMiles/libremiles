@@ -9,6 +9,7 @@ import {
   Inter_700Bold,
   useFonts,
 } from '@expo-google-fonts/inter';
+import { AppErrorBoundary } from './src/components/AppErrorBoundary';
 import { BottomTabBar } from './src/components/BottomTabBar';
 import { DebugDiagnosticsModal, DebugDiagnosticsProvider } from './src/components/DebugDiagnosticsPanel';
 import { useSwipeBack } from './src/components/useSwipeBack';
@@ -161,13 +162,15 @@ export default function App() {
   });
 
   return (
-    <SafeAreaProvider>
-      <WalletProvider>
-        <DebugDiagnosticsProvider>
-          <AppShell />
-        </DebugDiagnosticsProvider>
-      </WalletProvider>
-    </SafeAreaProvider>
+    <AppErrorBoundary>
+      <SafeAreaProvider>
+        <WalletProvider>
+          <DebugDiagnosticsProvider>
+            <AppShell />
+          </DebugDiagnosticsProvider>
+        </WalletProvider>
+      </SafeAreaProvider>
+    </AppErrorBoundary>
   );
 }
 

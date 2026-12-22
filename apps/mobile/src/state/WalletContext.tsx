@@ -58,6 +58,7 @@ import {
   subscribeGoogleAuthChanges,
 } from '../auth/googleAuth';
 import { isLocalDevAuthEnabled } from '../auth/config';
+import { emitSyncStatusEvent } from '../observability/syncStatusEmit';
 import { DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY } from '../data/fixtures';
 import {
   applySaveManualAccount,
@@ -590,6 +591,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     before: RewardAccount | undefined,
     after: RewardAccount
   ) => {
+    const syncObservedEarly = Boolean(after.lastSyncedAt) && (!before || before.lastSyncedAt !== after.lastSyncedAt);
+    if (syncObservedEarly) {
+      emitSyncStatusEvent({ partner: after.providerId, outcome: 'success', syncStep: 'save' });
+    }
     if (!cloudNoticeAcceptedRef.current) return;
     const balanceChanged = !before || before.balance !== after.balance;
     const syncObserved = Boolean(after.lastSyncedAt) && (!before || before.lastSyncedAt !== after.lastSyncedAt);

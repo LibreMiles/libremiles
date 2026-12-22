@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
 import { useWallet } from '../../state/WalletContext';
+import { emitSyncStatusEvent } from '../../observability/syncStatusEmit';
 import {
   createPartnerAuthHandoff,
   PARTNER_SIGN_IN_CONTINUE_LABEL,
@@ -60,6 +61,10 @@ export function VirginAtlanticBrowserPilot({ ownerId, accountId, onClose, onSync
   const [blockedOrigin, setBlockedOrigin] = useState<string | null>(null);
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
+  const reportSyncError = (message: string) => {
+    emitSyncStatusEvent({ partner: 'virgin-atlantic', outcome: 'failure', errorMessage: message, syncStep: 'sync' });
+    setError(message);
+  };
   const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
   const saving = stage === 'saving' && !error;
   const active = useRef(true);
@@ -140,10 +145,10 @@ export function VirginAtlanticBrowserPilot({ ownerId, accountId, onClose, onSync
       if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
       if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
       if (handoffRef.current.status === 'resuming') {
-        setError('We couldn’t find your signed-in Flying Club account yet. Tap Retry to sign in again.');
+        reportSyncError('We couldn’t find your signed-in Flying Club account yet. Tap Retry to sign in again.');
         return;
       }
-      setError('Virgin Atlantic Flying Club is taking too long to respond. Your balance hasn’t changed.');
+      reportSyncError('Virgin Atlantic Flying Club is taking too long to respond. Your balance hasn’t changed.');
     }, timeoutMs);
     return () => clearTimeout(timeout);
   }, [stage, error, retryDelay, handoffStatus, ownerId]);
@@ -182,7 +187,7 @@ export function VirginAtlanticBrowserPilot({ ownerId, accountId, onClose, onSync
       setRetryDelay(delay);
       return;
     }
-    setError(
+    reportSyncError(
       code === -1005
         ? 'The connection to Virgin Atlantic Flying Club dropped. Check your connection and try again.'
         : `Virgin Atlantic Flying Club couldn’t load (error ${code}).`
@@ -307,7 +312,7 @@ export function VirginAtlanticBrowserPilot({ ownerId, accountId, onClose, onSync
 
     if (issue) {
       captured.current = true;
-      setError(issue);
+      reportSyncError(issue);
       return;
     }
 

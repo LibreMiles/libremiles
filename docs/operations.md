@@ -89,3 +89,21 @@ Public status page: [status.libremiles.com](https://status.libremiles.com) (fall
 Donations only — no ads, no paywall — with lifetime supporter badges and an
 opt-in leaderboard. Detail on the
 [wiki](https://github.com/LibreMiles/libremiles/wiki/Funding).
+
+## Partner sync status (issue #39)
+
+On partner sync success/failure the app fire-and-forget calls
+`sync_event_ingest_v1` with only partner slug, outcome, stable error code,
+sync step and app version. No user id, balance, member id, email, IP or
+device id is stored (`public.sync_events`, 90-day retention via
+`sync_events_prune_v1()`; schedule with pg_cron when enabled).
+`sync_status_v1()` aggregates per partner: 1h/24h counts, 24h success
+rate, last success, and status (unknown <5 events/24h, operational ≥90%,
+degraded 50–90%, down <50%).
+
+Publishing follow-up (not in the ingest PR): a scheduled job polls
+`sync_status_v1()` and updates Better Stack status-page partner
+components / heartbeats on [status.libremiles.com](https://status.libremiles.com),
+alerting private Slack `#ops` on degradation with hysteresis. This needs
+a Better Stack API token in the job's secret store — never in the app or
+repo. Until then the aggregate is queryable via the RPC only.

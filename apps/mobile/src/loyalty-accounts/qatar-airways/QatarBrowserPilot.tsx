@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
 import { useWallet } from '../../state/WalletContext';
+import { emitSyncStatusEvent } from '../../observability/syncStatusEmit';
 import {
   createPartnerAuthHandoff,
   PARTNER_SIGN_IN_CONTINUE_LABEL,
@@ -60,6 +61,10 @@ export function QatarBrowserPilot({ ownerId, accountId, onClose, onSynced }: Qat
   const [blockedOrigin, setBlockedOrigin] = useState<string | null>(null);
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
+  const reportSyncError = (message: string) => {
+    emitSyncStatusEvent({ partner: 'qatar-airways', outcome: 'failure', errorMessage: message, syncStep: 'sync' });
+    setError(message);
+  };
   const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
   const saving = stage === 'saving' && !error;
   const active = useRef(true);
@@ -140,10 +145,10 @@ export function QatarBrowserPilot({ ownerId, accountId, onClose, onSynced }: Qat
       if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
       if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
       if (handoffRef.current.status === 'resuming') {
-        setError('We couldn’t find your signed-in Privilege Club account yet. Tap Retry to sign in again.');
+        reportSyncError('We couldn’t find your signed-in Privilege Club account yet. Tap Retry to sign in again.');
         return;
       }
-      setError('Qatar Privilege Club is taking too long to respond. Your balance hasn’t changed.');
+      reportSyncError('Qatar Privilege Club is taking too long to respond. Your balance hasn’t changed.');
     }, timeoutMs);
     return () => clearTimeout(timeout);
   }, [stage, error, retryDelay, handoffStatus, ownerId]);
@@ -182,7 +187,7 @@ export function QatarBrowserPilot({ ownerId, accountId, onClose, onSynced }: Qat
       setRetryDelay(delay);
       return;
     }
-    setError(
+    reportSyncError(
       code === -1005
         ? 'The connection to Qatar Privilege Club dropped. Check your connection and try again.'
         : `Qatar Privilege Club couldn’t load (error ${code}).`
@@ -307,7 +312,7 @@ export function QatarBrowserPilot({ ownerId, accountId, onClose, onSynced }: Qat
 
     if (issue) {
       captured.current = true;
-      setError(issue);
+      reportSyncError(issue);
       return;
     }
 

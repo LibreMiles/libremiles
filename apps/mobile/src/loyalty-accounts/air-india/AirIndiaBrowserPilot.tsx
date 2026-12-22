@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
 import { useWallet } from '../../state/WalletContext';
+import { emitSyncStatusEvent } from '../../observability/syncStatusEmit';
 import {
   createPartnerAuthHandoff,
   PARTNER_SIGN_IN_CONTINUE_LABEL,
@@ -59,6 +60,10 @@ export function AirIndiaBrowserPilot({ ownerId, accountId, onClose, onSynced }: 
   const [blockedNavigation, setBlockedNavigation] = useState(false);
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
+  const reportSyncError = (message: string) => {
+    emitSyncStatusEvent({ partner: 'air-india', outcome: 'failure', errorMessage: message, syncStep: 'sync' });
+    setError(message);
+  };
   const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
   const saving = stage === 'saving' && !error;
   const active = useRef(true);
@@ -147,7 +152,7 @@ export function AirIndiaBrowserPilot({ ownerId, accountId, onClose, onSynced }: 
       if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
       if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
       if (handoffRef.current.status === 'resuming') {
-        setError('We couldn’t find your signed-in Air India account yet. Tap Retry to sign in again.');
+        reportSyncError('We couldn’t find your signed-in Air India account yet. Tap Retry to sign in again.');
         return;
       }
       if (phase === 'points' && baseSummaryRef.current) {
@@ -162,7 +167,7 @@ export function AirIndiaBrowserPilot({ ownerId, accountId, onClose, onSynced }: 
         finishWithFallback();
         return;
       }
-      setError('Air India is taking too long to respond. Your balance hasn’t changed.');
+      reportSyncError('Air India is taking too long to respond. Your balance hasn’t changed.');
     }, timeoutMs);
     return () => clearTimeout(timeout);
   }, [stage, error, retryDelay, phase, handoffStatus, ownerId]);
@@ -213,7 +218,7 @@ export function AirIndiaBrowserPilot({ ownerId, accountId, onClose, onSynced }: 
       setRetryDelay(delay);
       return;
     }
-    setError(code === -1005
+    reportSyncError(code === -1005
       ? 'The connection to Air India dropped. Check your connection and try again.'
       : 'Air India couldn’t load (error ' + code + ').');
   };
@@ -326,7 +331,7 @@ export function AirIndiaBrowserPilot({ ownerId, accountId, onClose, onSynced }: 
       }
       if (issue) {
         captured.current = true;
-        setError(issue);
+        reportSyncError(issue);
         return;
       }
       if (!summary.pointsExpiry) {

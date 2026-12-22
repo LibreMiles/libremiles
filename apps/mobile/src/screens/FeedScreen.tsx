@@ -552,29 +552,6 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  header: {
-    height: 60,
-    paddingHorizontal: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  logo: {
-    width: 34,
-    height: 34,
-  },
-  brandText: {
-    color: '#FFFFFF',
-    fontSize: 19,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: -0.9,
-  },
   demoTag: {
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.44)',

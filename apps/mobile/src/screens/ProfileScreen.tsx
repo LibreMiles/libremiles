@@ -630,49 +630,6 @@ const styles = StyleSheet.create({
   fixedTopBar: {
     zIndex: 4,
   },
-  topBarRow: {
-    height: 54,
-    paddingHorizontal: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  logo: {
-    width: 34,
-    height: 34,
-  },
-  brandText: {
-    color: '#FFFFFF',
-    fontSize: 19,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: -0.9,
-  },
-  modePill: {
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.42)',
-    borderRadius: 7,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  modeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: 0.65,
-  },
-  signInAction: {
-    color: '#ADFFDF',
-    fontSize: 14,
-    fontFamily: FONT_FAMILY.semiBold,
-    fontWeight: '600',
-  },
   overviewWrap: {
     position: 'absolute',
     left: 14,

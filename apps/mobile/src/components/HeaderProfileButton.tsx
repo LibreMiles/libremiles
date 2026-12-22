@@ -6,11 +6,12 @@ import { resolveProfileAvatarDisplay } from '../utils/profileAvatar';
 import { ProfileTabIcon } from './Icons';
 
 interface ProfileAvatarProps {
-  variant?: 'header' | 'surface';
+  variant?: 'header' | 'surface' | 'tab';
+  selected?: boolean;
   size?: number;
 }
 
-export function ProfileAvatar({ variant = 'header', size = 36 }: ProfileAvatarProps) {
+export function ProfileAvatar({ variant = 'header', size = 36, selected = false }: ProfileAvatarProps) {
   const { palette, isGuestMode, authUser } = useWallet();
   const [imageLoadFailed, setImageLoadFailed] = useState(false);
 
@@ -25,6 +26,8 @@ export function ProfileAvatar({ variant = 'header', size = 36 }: ProfileAvatarPr
   });
 
   const radiusStyle = { width: size, height: size, borderRadius: size / 2 };
+  const isTab = variant === 'tab';
+  const tabBorderColor = selected ? palette.accent : palette.border;
 
   if (avatar.kind === 'guest') {
     return (
@@ -39,15 +42,15 @@ export function ProfileAvatar({ variant = 'header', size = 36 }: ProfileAvatarPr
                 borderWidth: 1,
               }
             : {
-                backgroundColor: palette.tint,
-                borderColor: palette.border,
+                backgroundColor: isTab && !selected ? palette.surfaceSoft : palette.tint,
+                borderColor: isTab ? tabBorderColor : palette.border,
                 borderWidth: 1,
               },
         ]}
       >
         <ProfileTabIcon
-          color={variant === 'header' ? '#FFFFFF' : palette.accent}
-          size={Math.round(size * 0.5)}
+          color={variant === 'header' ? '#FFFFFF' : isTab && !selected ? palette.dim : palette.accent}
+          size={Math.round(size * (isTab ? 0.62 : 0.5))}
         />
       </View>
     );
@@ -61,12 +64,13 @@ export function ProfileAvatar({ variant = 'header', size = 36 }: ProfileAvatarPr
           radiusStyle,
           {
             backgroundColor: '#FFFFFF',
-            borderColor: variant === 'header' ? 'rgba(255, 255, 255, 0.48)' : palette.border,
+            borderColor: variant === 'header' ? 'rgba(255, 255, 255, 0.48)' : isTab ? tabBorderColor : palette.border,
             borderWidth: 1.5,
           },
         ]}
       >
         <Image
+          key={avatar.uri}
           source={{ uri: avatar.uri }}
           onError={() => setImageLoadFailed(true)}
           style={styles.photoImage}
@@ -84,7 +88,7 @@ export function ProfileAvatar({ variant = 'header', size = 36 }: ProfileAvatarPr
         radiusStyle,
         {
           backgroundColor: '#FFFFFF',
-          borderColor: variant === 'header' ? 'rgba(255, 255, 255, 0.48)' : '#DCE6EB',
+          borderColor: variant === 'header' ? 'rgba(255, 255, 255, 0.48)' : isTab ? tabBorderColor : '#DCE6EB',
           borderWidth: 1,
         },
       ]}

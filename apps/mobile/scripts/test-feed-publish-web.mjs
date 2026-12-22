@@ -57,6 +57,8 @@ const browser = await chromium.launch({
 });
 const contexts = [];
 const rpcLog = [];
+const testAvatarUrl = 'https://avatar.example.invalid/test-reader.svg';
+const testAvatarSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" fill="#96ddd1"/><circle cx="32" cy="25" r="16" fill="#b87956"/><path d="M16 23c0-10 7-16 16-16s16 6 16 16c-6-8-17-11-26-6z" fill="#273f50"/><path d="M5 64c1-19 12-26 27-26s26 7 27 26z" fill="#26495d"/><circle cx="26" cy="25" r="1.7" fill="#273f50"/><circle cx="38" cy="25" r="1.7" fill="#273f50"/><path d="M28 32q4 4 8 0" fill="none" stroke="#713d32" stroke-width="1.6" stroke-linecap="round"/></svg>';
 let chain = Promise.resolve();
 async function open(who, program) {
   const context = await browser.newContext({
@@ -73,7 +75,7 @@ async function open(who, program) {
     role: 'authenticated',
     email: 'local-' + who + '@example.invalid',
     app_metadata: { provider: 'email', providers: ['email'] },
-    user_metadata: { full_name: 'Local test user' },
+    user_metadata: { full_name: 'Local test user', ...(who === 0 ? { avatar_url: testAvatarUrl } : {}) },
     identities: [],
     created_at: '2026-12-01T00:00:00Z',
     updated_at: '2026-12-01T00:00:00Z',
@@ -89,6 +91,9 @@ async function open(who, program) {
     const req = route.request();
     const u = new URL(req.url());
     if (u.origin === url) return route.continue();
+    if (u.href === testAvatarUrl) return route.fulfill({
+      status: 200, contentType: 'image/svg+xml', body: testAvatarSvg,
+    });
     if (u.hostname !== '127.0.0.1' || u.port !== '55721') return route.abort();
     const resp = (data, status = 200) =>
       route.fulfill({
@@ -201,6 +206,13 @@ let last;
 try {
   const p = (last = await open(0));
   await btn(p, 'Continue with Local Dev Auth');
+  const profileTab = p.getByRole('tab', { name: 'Profile', exact: true });
+  await profileTab.locator(`img[src="${testAvatarUrl}"]`).waitFor({ state: 'attached' });
+  await p.waitForFunction((src) => {
+    const img = document.querySelector(`[role="tab"][aria-label="Profile"] img[src="${src}"]`);
+    return img?.complete && img.naturalWidth > 0;
+  }, testAvatarUrl);
+  await p.screenshot({ path: evidence + '/signed-in-avatar.jpg' });
   await tab(p, 'Profile');
   await btn(p, 'Settings');
   await p.getByText('Feed editor', { exact: true }).click();
@@ -259,7 +271,19 @@ try {
   const g = (last = await open(2));
   await btn(g, 'Explore as guest');
   await tab(g, 'Feed');
-  await g.getByText('GUEST DEMO', { exact: true }).first().waitFor();
+  await g.getByText('Guest demo · Sample stories', { exact: true }).waitFor();
+  const guestProfile = g.getByRole('tab', { name: 'Profile', exact: true });
+  assert.equal(await guestProfile.locator('img').count(), 0, 'guest tab must not display a user photo');
+  for (const width of [390, 320]) {
+    await g.setViewportSize({ width, height: 844 });
+    const title = await g.getByText('Feed', { exact: true }).first().boundingBox();
+    const search = await g.getByRole('button', { name: 'Search feed', exact: true }).boundingBox();
+    const debug = g.getByRole('button', { name: 'Debug diagnostics' });
+    const firstRight = await debug.count() ? await debug.boundingBox() : search;
+    assert.ok(title && firstRight && title.width > 20 && title.x + title.width <= firstRight.x,
+      `header title must not collide with actions at ${width}px`);
+  }
+  await g.setViewportSize({ width: 390, height: 844 });
   await btn(g, 'Read public feed');
   await g.getByText('Synthetic miles brief', { exact: true }).waitFor();
   console.log(

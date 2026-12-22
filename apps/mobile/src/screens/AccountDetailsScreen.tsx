@@ -563,10 +563,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               <RefreshIcon color="#FFFFFF" size={14} />
               <Text style={styles.headerSyncText}>Sync now</Text>
             </Pressable>
-          ) : isGuestMode ? (
-            <View style={styles.modePill}>
-              <Text style={styles.modeText}>GUEST DEMO</Text>
-            </View>
           ) : null}
         </View>
       </View>
@@ -1320,20 +1316,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: FONT_FAMILY.semiBold,
     fontWeight: '600',
-  },
-  modePill: {
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.42)',
-    borderRadius: 7,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  modeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: 0.65,
   },
   overviewWrap: {
     position: 'absolute',

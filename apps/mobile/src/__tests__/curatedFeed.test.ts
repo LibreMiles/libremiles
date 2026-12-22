@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DraftInput, feedFlags, feedService, matchedStories, sourceLink } from '../data/curatedFeed';
+import { DraftInput, feedService, matchedStories, sourceLink } from '../data/curatedFeed';
 import { anonymousFeedRpc, editorialFeedRpc } from '../data/feedTransport';
 
 const cfg = { url: 'http://localhost:54321', publishableKey: 'local-public-test' };
@@ -43,12 +43,6 @@ const input: DraftInput = {
   sourceName: 'Test source',
   sourceUrl: 'https://example.com/test',
 };
-test('reader and editor builds fail closed unless flags explicitly true', () => {
-  for (const value of ['', 'false', 'yes', '1', 'TRUE'])
-    assert.deepEqual(feedFlags(value, 'true'), { reader: false, editor: false });
-  assert.deepEqual(feedFlags('true', 'false'), { reader: true, editor: false });
-  assert.deepEqual(feedFlags('true', 'true'), { reader: true, editor: true });
-});
 test('both readers use same anonymous HTTP request, local queries and program matching do not make any requests', async () => {
   const captured: RequestInit[] = [];
   const service = feedService(

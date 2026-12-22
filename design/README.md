@@ -42,7 +42,7 @@ Open **Feed · Current iOS guest** in the [design gallery](review.html), or find
 | Guest Search & filters | Filter reveals inline pills below search; Hotels narrows the results. |
 | Guest article | Opening the lead story shows the same guest badge and clearly illustrative offer copy. |
 
-To refresh the captures, launch normally with live Feed and editor flags off, choose **Explore as guest → Feed**, and capture each state in light and dark mode. Do not use signed-in or customer data. Keep the full native viewport, scale the captures to 402 px wide without cropping, and upload the PNGs unchanged to Stitch. Record the image frame IDs and uploaded filenames in [the index](screens.js). The local standalone HTML is only a wrapper for the same image; use its saved hash to verify the local export. `npm run render` skips the native captures so it cannot overwrite them.
+To refresh the captures, launch normally, choose **Explore as guest → Feed**, and capture each state in light and dark mode. Do not use signed-in or customer data. Keep the full native viewport, scale the captures to 402 px wide without cropping, and upload the PNGs unchanged to Stitch. Record the image frame IDs and uploaded filenames in [the index](screens.js). The local standalone HTML is only a wrapper for the same image; use its saved hash to verify the local export. `npm run render` skips the native captures so it cannot overwrite them.
 
 The other Feed frames cover design concepts. The guest captures do not represent signed-in Feed, publishing, contributor submission, Saved, notifications, or offline behavior.
 

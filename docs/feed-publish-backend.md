@@ -7,12 +7,12 @@ This slice is intentionally small: an allowlisted signed-in human creates a draf
 ### Validate the branch locally
 
 1. From the intended checkout, run `make mobile-typecheck`, `make mobile-test-unit`, and the isolated database test below. Run the [Expo web smoke](../apps/mobile/scripts/test-feed-publish-web.md) for editor, two readers with different wallets, and guest. The web smoke uses synthetic Auth and is not a substitute for testing the actual API.
-2. Run the full stack smoke below against disposable loopback Supabase. Use the [iOS simulator workflow](../.agents/skills/libremiles-ios-simulator/SKILL.md) and walk **Settings → Feed editor → new draft → preview → confirm source → approve**, then **Explore as guest → Feed → Read public feed**. The guest demo is intentionally separate from the curated catalog. Validate search and inline filters with the sheet raised and lowered.
-3. With both flags off, check that the editor is absent and the Feed does not fetch curated stories. If the backend is unavailable with the reader flag on, check that the curated view shows an error and can retry; it must not silently fall back to demo content. Wallet should still open normally.
+2. Run the full stack smoke below against disposable loopback Supabase. Use the [iOS simulator workflow](../.agents/skills/libremiles-ios-simulator/SKILL.md) and walk **Profile → Feed editor → new draft → preview → confirm source → approve**, then **Explore as guest → Feed → Read public feed**. The guest demo is intentionally separate from the curated catalog. Validate search and inline filters with the sheet raised and lowered.
+3. Check that the editor entry is absent for non-editors or if the role check fails. If the backend is unavailable, check that the curated view shows an error and can retry; it must not silently fall back to demo content. Wallet should still open normally.
 
 ### Pilot on a physical iPhone against staging
 
-Use a separately authorized non-production project and a staging build. Check migration history and use the normal reviewed migration path; never link to or migrate production as part of this check. Turn on `EXPO_PUBLIC_CURATED_FEED` and `EXPO_PUBLIC_FEED_EDITOR` for the pilot build only. Keep the local-dev sign-in shortcut off on hosted environments. Use approved staging accounts and staging-only content in a confirmed private test environment.
+Use a separately authorized non-production project and a staging build. Check migration history and use the normal reviewed migration path; never link to or migrate production as part of this check. Apply the Feed migration to staging and approve only the intended test editor on the server. Keep the local-dev sign-in shortcut off on hosted environments. Use approved staging accounts and staging-only content in a confirmed private test environment.
 
 | Case | Pass condition |
 | --- | --- |
@@ -21,7 +21,7 @@ Use a separately authorized non-production project and a staging build. Check mi
 | Authorization and privacy | Readers cannot use editor actions. Role revocation blocks further edits/approvals with the existing session. Public catalog requests contain no user bearer, wallet identifiers, balances, or search terms. |
 | Recovery and presentation | Test offline → reconnect, retry, and return to Wallet; guest demo stays visibly labeled. Verify the published detail, source link, and deadline in both themes. |
 
-Record the app revision, environment, device/OS, identities used (without credentials), and pass/fail results. No rollout until the staging gate passes. Keep the flags off by default; disabling flags in a replacement build hides the feature there but does not withdraw data from the public API for older clients. Before any public launch, implement and verify a server-side withdrawal path, with an audit entry and a procedure to handle an incorrect publication. Draft editing/rejection and published corrections/archiving are follow-up editor work; Saved/offline support, reminders, contributor submissions and automated ingestion are outside this slice.
+Record the app revision, environment, device/OS, identities used (without credentials), and pass/fail results. No rollout until the staging gate passes. Before any public launch, implement and verify a server-side withdrawal path, with an audit entry and a procedure to handle an incorrect publication. Draft editing/rejection and published corrections/archiving are follow-up editor work; Saved/offline support, reminders, contributor submissions and automated ingestion are outside this slice.
 
 ## PR #30 validation tracker
 
@@ -38,7 +38,7 @@ Use this list for [PR #30](https://github.com/LibreMiles/libremiles/pull/30). A 
 | Pending | GitHub Mobile and Design on latest PR head | Check the [PR checks](https://github.com/LibreMiles/libremiles/pull/30/checks) before merge. |
 | Blocked | Physical iPhone against a separate staging project | No dedicated staging project or preview branch was available. In an approved pilot, run real sign-in, sign-out/switch/relaunch, editor/reader/guest parity, role revocation, reconnect and request privacy. Never substitute production. |
 | Open | Accessibility and Android UI | Verify VoiceOver and larger text on iOS; do an Android device/emulator smoke if Android is shipping. |
-| Open before public launch | Audited server-side story withdrawal | Verify a withdrawn story is no longer served to guests, readers, or older app versions. App flags alone do not withdraw it. |
+| Open before public launch | Audited server-side story withdrawal | Verify a withdrawn story is no longer served to guests, readers, or older app versions. A client-side change does not withdraw it. |
 
 ## Runnable database test (no Docker or Supabase project)
 
@@ -80,3 +80,7 @@ Use the [Supabase local CLI](https://supabase.com/docs/guides/local-development)
 | `feed_approve_draft_v1(p_id, p_expected_revision)` | Allowlisted only | Human attests the source; records verification time, publication and audit transactionally. Returns a one-row public story array. Rejects stale revisions and repeat approval. |
 
 Deadline precision: all deadline fields absent, or one typed date-only deadline, or one typed instant paired with its IANA time zone. Never infer a time for a date-only deadline. Publication time is recorded by the database, not sent by the app. URL syntax is constrained; the editor, not the database, verifies the source and rights to publish. Example artwork IDs select assets from the local catalog. Later correction, rejection, archive and withdrawal require explicit new lifecycle transitions, not direct database mutations.
+
+## Agent submission
+
+See [Agent-assisted Feed drafts](feed-agent-drafts.md) for draft-only credentials, the submission contract, and the editor review flow.

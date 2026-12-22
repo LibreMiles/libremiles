@@ -15,6 +15,8 @@ const db = new PGlite();
 const editor = '10000000-0000-0000-0000-000000000001';
 const readerOne = '10000000-0000-0000-0000-000000000002';
 const readerTwo = '10000000-0000-0000-0000-000000000003';
+const agent = '10000000-0000-0000-0000-000000000004';
+const agentMigration = new URL('../migrations/20261222193722_feed_agent_drafts.sql', import.meta.url);
 const migration = new URL('../migrations/20261220150000_feed_publish_slice.sql', import.meta.url);
 const createDraft = `
   select * from public.feed_create_draft_v1(
@@ -51,6 +53,7 @@ try {
     create table auth.users(id uuid primary key);
   `);
   await db.exec(await readFile(migration, 'utf8'));
+  await db.exec(await readFile(agentMigration, 'utf8'));
   await db.query('insert into auth.users (id) values ($1), ($2), ($3)', [editor, readerOne, readerTwo]);
   await db.query('insert into libremiles_feed.editors(user_id) values ($1)', [editor]);
 
@@ -166,6 +169,72 @@ try {
     await fails(queue, '42501');
     await fails('select * from libremiles_feed.stories', '42501');
   }
+
+  await db.exec('reset role');
+  await db.query('insert into auth.users values ($1)', [agent]);
+  await db.query('insert into libremiles_feed.draft_submitters values ($1, true)', [agent]);
+  await db.query('update libremiles_feed.editors set enabled = true where user_id = $1', [editor]);
+  // Accidentally granting this identity both roles must not grant editorial powers.
+  await db.query('insert into libremiles_feed.editors values ($1, true)', [agent]);
+  const submit = `select * from public.feed_submit_agent_draft_v1(
+    'synthetic-agent-draft', 'guides', array['indigo'], 'Agent draft', 'Private summary',
+    'Example partner', 'https://example.com/agent-draft', p_deadline_kind => 'other',
+    p_deadline_at => '2099-12-31T23:55:00+05:30', p_deadline_zone => 'Asia/Kolkata')`;
+  const revise = `select * from public.feed_revise_draft_v1(
+    $1, $2, 'guides', array['indigo'], 'Corrected draft', 'Reviewed copy',
+    'Example partner', 'https://example.com/agent-draft', p_deadline_kind => 'other',
+    p_deadline_on => '2099-12-30')`;
+  const visibility = 'select count(*)::int as matches from public.feed_list_published_v1(p_limit => 100) where id = $1';
+  for (const [role, uid] of [['anon'], ['authenticated', readerOne], ['authenticated', editor]]) {
+    await become(role, uid);
+    await fails(submit, '42501');
+  }
+  await db.exec("reset role; alter table libremiles_feed.editorial_events add constraint synthetic_agent_audit_failure check (actor_id <> '" + agent + "');");
+  await become('authenticated', agent);
+  await fails(submit, '23514');
+  await db.exec("reset role; alter table libremiles_feed.editorial_events drop constraint synthetic_agent_audit_failure;");
+  await become('authenticated', agent);
+  const [receipt] = await rows(submit);
+  assert.deepEqual(Object.keys(receipt).sort(), ['id', 'revision']);
+  assert.equal(receipt.revision, 1);
+  await fails(submit, '23505');
+  assert.deepEqual(await rows(canEdit), [{ can_edit: false }]);
+  await fails(queue, '42501');
+  await fails(revise, '42501', [receipt.id, 1]);
+  await fails(approve, '42501', [receipt.id, 1]);
+  await fails(createDraft, '42501');
+  await fails('select * from libremiles_feed.stories', '42501');
+  for (const [role, uid] of [['anon'], ['authenticated', readerOne], ['authenticated', editor]]) {
+    await become(role, uid);
+    assert.deepEqual(await rows(visibility, [receipt.id]), [{ matches: 0 }]);
+  }
+  const [queued] = (await rows(queue)).filter(row => row.id === receipt.id);
+  assert.equal(queued.title, 'Agent draft');
+  assert.equal(queued.source_verified_at, null);
+  assert.equal(queued.deadline_zone, 'Asia/Kolkata');
+  const [revised] = await rows(revise, [receipt.id, 1]);
+  assert.equal(revised.revision, 2);
+  assert.equal(revised.title, 'Corrected draft');
+  assert.equal(revised.deadline_on.toISOString().slice(0, 10), '2099-12-30');
+  assert.equal(revised.published_at, null);
+  await fails(revise, 'P0001', [receipt.id, 1]);
+  await fails(approve, 'P0001', [receipt.id, 1]);
+  const [approved] = await rows(approve, [receipt.id, 2]);
+  assert.equal(approved.title, 'Corrected draft');
+  await fails(revise, 'P0001', [receipt.id, 2]);
+  await become('anon');
+  assert.deepEqual(await rows(visibility, [receipt.id]), [{ matches: 1 }]);
+  await db.exec('reset role');
+  assert.deepEqual(await rows('select actor_id, action, revision from libremiles_feed.editorial_events where story_id = $1 order by id', [receipt.id]), [
+    {actor_id: agent, action: 'draft_created', revision: 1},
+    {actor_id: editor, action: 'draft_edited', revision: 2},
+    {actor_id: editor, action: 'published', revision: 3},
+  ]);
+  await db.query('update libremiles_feed.draft_submitters set enabled = false where user_id = $1', [agent]);
+  await become('authenticated', agent);
+  await fails(submit, '42501');
+  await fails(approve, '42501', [receipt.id, 2]);
+  console.log('Agent drafts passed: isolation, least privilege, audit rollback, human edit, stale approval and revocation.');
 
   console.log('Feed migration passed: draft/approval, two signed-in readers, anonymous reader, default denial, audit rollback, revision/replay, future timestamps, revocation and input validation.');
 } finally {

@@ -7,7 +7,7 @@ Use the single [mobile environment template](apps/mobile/.env.example). Copy it 
 | iOS Simulator or local web | `apps/mobile/.env.local` | Local Docker API at `http://127.0.0.1:54321`. Set `EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true` and use **Continue with Local Dev Auth**. | `make mobile-ios` or `make mobile-web` |
 | Android Emulator | `apps/mobile/.env.local` | Same Docker API, using `http://10.0.2.2:54321` from the emulator. | `make mobile-android` |
 | Physical iPhone over USB | `apps/mobile/.env.iphone` | Hosted HTTPS Supabase with Google enabled. Keep Local Dev Auth off and use **Continue with Google**. | `make mobile-ios-install` |
-| Hosted Feed pilot on a physical iPhone | `apps/mobile/.env.iphone` configured for **separate staging** | Staging URL and key. Apply the Feed migration to staging before enabling the Feed flags. | `make mobile-ios-install` |
+| Hosted Feed pilot on a physical iPhone | `apps/mobile/.env.iphone` configured for **separate staging** | Staging URL and key. Apply the Feed migration to staging before testing the Feed. | `make mobile-ios-install` |
 
 ## Local Docker
 
@@ -29,7 +29,7 @@ cp -n apps/mobile/.env.example apps/mobile/.env.iphone
 
 Use the hosted project's HTTPS API URL and public key. The USB installer reads the `EXPO_PUBLIC_*` values from `.env.iphone` automatically, without falling back to `.env.local` or shell overrides. Run `make mobile-ios-install` again after changing the file; the settings are bundled into the app.
 
-For a production-connected test, leave both Feed flags off. Use staging for unreleased Feed functionality. Debug diagnostics are optional for personal test builds; turn them off for distribution.
+Use staging for Feed testing. The app reads published stories automatically when the configured backend has the Feed migration; editor access is controlled by the server allowlist. Debug diagnostics are optional for personal test builds; turn them off for distribution.
 
 ## What stays private
 

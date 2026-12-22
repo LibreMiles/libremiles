@@ -14,3 +14,4 @@ Read the matching skill before beginning. Codex can discover these from the repo
 - [`$libremiles-loyalty-integration`](.agents/skills/libremiles-loyalty-integration/SKILL.md): add a provider adapter, sign-in handoff, or authorized balance sync.
 - [`$libremiles-stitch-design`](.agents/skills/libremiles-stitch-design/SKILL.md): create or refine frames, separate native captures from concepts, and sync `design/`.
 - [`$libremiles-ios-simulator`](.agents/skills/libremiles-ios-simulator/SKILL.md): build, exercise, and capture a flow on an explicit iOS simulator.
+- [`$libremiles-feed-drafting`](.agents/skills/libremiles-feed-drafting/SKILL.md): turn an official source into a private Feed draft for human review.

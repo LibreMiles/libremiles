@@ -6,8 +6,6 @@ const PUBLIC_SUPABASE_ENV_KEYS = Object.freeze([
   'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
 ]);
 
-const OPTIONAL_FEED_FLAGS = ['EXPO_PUBLIC_CURATED_FEED', 'EXPO_PUBLIC_FEED_EDITOR'];
-const SAFE_PUBLIC_KEYS = [...PUBLIC_SUPABASE_ENV_KEYS, ...OPTIONAL_FEED_FLAGS];
 const EXPO_PUBLIC_KEY_RE = /^EXPO_PUBLIC_[A-Z0-9_]+$/;
 const SECRET_NAME_RE = /(?:^|_)(?:SECRET|PASSWORD|PRIVATE_KEY|SERVICE_ROLE)(?:_|$)/;
 
@@ -83,8 +81,6 @@ function assertSafePublicEnvValue(key, value) {
     throw new Error(`${key} contains unsupported control or newline characters.`);
   }
 
-  if (OPTIONAL_FEED_FLAGS.includes(key)) return value === 'true' ? 'true' : 'false';
-
   if (key === 'EXPO_PUBLIC_SUPABASE_URL') {
     const match = /^(https?):\/\/([a-z0-9.-]+)(?::\d+)?(?:\/.*)?$/i.exec(value);
     if (!match || (match[1].toLowerCase() !== 'https' && !LOCAL_SUPABASE_HOST_RE.test(match[2]))) {
@@ -125,7 +121,7 @@ function resolveSanitizedPublicSupabaseEnv({ sourceDir, env = process.env }) {
     const filePath = path.join(sourceDir, filename);
     if (!fs.existsSync(filePath)) continue;
     const parsed = parseDotEnvContent(fs.readFileSync(filePath, 'utf8'));
-    for (const key of SAFE_PUBLIC_KEYS) {
+    for (const key of PUBLIC_SUPABASE_ENV_KEYS) {
       if (typeof parsed[key] === 'string' && parsed[key].trim()) {
         fromFiles[key] = parsed[key].trim();
       }
@@ -140,10 +136,10 @@ function resolvePublicEnvValues(getValue) {
   const presentKeys = [];
   const missingKeys = [];
 
-  for (const key of SAFE_PUBLIC_KEYS) {
+  for (const key of PUBLIC_SUPABASE_ENV_KEYS) {
     const raw = getValue(key) || '';
     if (!raw) {
-      if (!OPTIONAL_FEED_FLAGS.includes(key)) missingKeys.push(key);
+      missingKeys.push(key);
       continue;
     }
     values[key] = assertSafePublicEnvValue(key, raw);

@@ -23,6 +23,9 @@ await db.exec(
 await db.exec(
   await readFile(appRoot + '/supabase/migrations/20261220150000_feed_publish_slice.sql', 'utf8'),
 );
+await db.exec(
+  await readFile(appRoot + '/supabase/migrations/20261222193722_feed_agent_drafts.sql', 'utf8'),
+);
 const ids = [
   '10000000-0000-0000-0000-000000000001',
   '10000000-0000-0000-0000-000000000002',
@@ -120,6 +123,7 @@ async function open(who, program) {
       assert.equal(auth, undefined);
       assert.deepEqual(a, { p_locale: 'en-IN', p_limit: 50 });
     } else assert.equal(auth, 'Bearer ' + token);
+    const deadlineParams = ['p_deadline_kind', 'p_deadline_on', 'p_deadline_at', 'p_deadline_zone'];
     const params = {
       feed_list_published_v1: ['p_locale', 'p_limit'],
       feed_is_editor_v1: [],
@@ -136,6 +140,12 @@ async function open(who, program) {
         'p_tags',
         'p_image_id',
         'p_locale',
+        ...deadlineParams,
+      ],
+      feed_revise_draft_v1: [
+        'p_id', 'p_expected_revision', 'p_topic', 'p_provider_ids', 'p_title',
+        'p_summary', 'p_source_name', 'p_source_url', 'p_details', 'p_tags', 'p_image_id',
+        ...deadlineParams,
       ],
       feed_approve_draft_v1: ['p_id', 'p_expected_revision'],
     }[name];
@@ -214,7 +224,6 @@ try {
   }, testAvatarUrl);
   await p.screenshot({ path: evidence + '/signed-in-avatar.jpg' });
   await tab(p, 'Profile');
-  await btn(p, 'Settings');
   await p.getByText('Feed editor', { exact: true }).click();
   await btn(p, 'New source-linked draft');
   const set = (n, t) => p.getByRole('textbox', { name: n, exact: true }).fill(t);
@@ -235,20 +244,27 @@ try {
   await p.screenshot({ path: evidence + '/editor-preview.jpg' });
   await p.getByText('Review', { exact: true }).click();
   await p.getByRole('checkbox').click();
+  await btn(p, 'Edit draft');
+  await set('Brief', 'Edited brief. This is still private until approved.');
+  await btn(p, 'Save new private revision');
+  await p.getByText('Draft · Revision 2', { exact: true }).waitFor();
+  assert.equal(await p.getByRole('button', { name: 'Approve and publish revision 2' }).isDisabled(), true);
+  await btn(p, 'Open reader preview');
+  await p.getByText('Edited brief. This is still private until approved.', { exact: true }).waitFor();
+  await p.getByText('Review', { exact: true }).click();
+  await p.getByRole('checkbox').click();
   const r = (last = await open(1, 'air-india'));
   await btn(r, 'Continue with Local Dev Auth');
   await tab(r, 'Feed');
   await r.getByText('No stories have been published yet.').waitFor();
   await tab(r, 'Profile');
-  await btn(r, 'Settings');
   await r.getByText('Appearance', { exact: true }).waitFor();
   assert.equal(await r.getByText('Feed editor', { exact: true }).count(), 0);
   last = p;
-  await btn(p, 'Approve and publish revision 1');
+  await btn(p, 'Approve and publish revision 2');
   await p.getByText('Story published', { exact: true }).waitFor();
   await p.screenshot({ path: evidence + '/published.jpg' });
   last = r;
-  await btn(r, 'Back');
   await tab(r, 'Feed');
   await r.getByText('Synthetic miles brief', { exact: true }).waitFor();
   await tab(r, 'For You');

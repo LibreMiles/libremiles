@@ -17,7 +17,10 @@ export type ReadStory = {
   publishedAt: string | null;
   deadline: string | null;
 };
-export type Draft = ReadStory & { storyKey: string; revision: number };
+export const DEADLINE_KINDS = ['registration', 'transfer', 'booking', 'travel', 'other'] as const;
+type DeadlineKind = (typeof DEADLINE_KINDS)[number];
+type DraftDeadline = { kind: DeadlineKind; on: string; at: string; zone: string };
+export type Draft = ReadStory & { storyKey: string; revision: number; draftDeadline: DraftDeadline | null };
 export type DraftInput = {
   key: string;
   title: string;
@@ -29,14 +32,8 @@ export type DraftInput = {
   imageId: string;
   sourceName: string;
   sourceUrl: string;
+  deadline?: DraftDeadline | null;
 };
-
-export function feedFlags(
-  reader = process.env.EXPO_PUBLIC_CURATED_FEED,
-  editor = process.env.EXPO_PUBLIC_FEED_EDITOR,
-) {
-  return { reader: reader === 'true', editor: reader === 'true' && editor === 'true' };
-}
 
 const text = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(text);
@@ -98,7 +95,7 @@ function decode(raw: unknown, published: boolean): ReadStory {
   ) {
     if (
       !text(r.deadline_kind) ||
-      !['registration', 'transfer', 'booking', 'travel', 'other'].includes(r.deadline_kind)
+      !DEADLINE_KINDS.some((kind) => kind === r.deadline_kind)
     )
       return invalid();
     const label =
@@ -152,7 +149,17 @@ function decodeDraft(raw: unknown): Draft {
     r.revision < 1
   )
     return invalid();
-  return { ...story, storyKey: r.story_key, revision: r.revision };
+  return {
+    ...story,
+    storyKey: r.story_key,
+    revision: r.revision,
+    draftDeadline: story.deadline === null ? null : {
+      kind: r.deadline_kind as DeadlineKind,
+      on: (r.deadline_on as string | null) ?? '',
+      at: (r.deadline_at as string | null) ?? '',
+      zone: (r.deadline_zone as string | null) ?? '',
+    },
+  };
 }
 
 export function matchedStories(
@@ -178,6 +185,51 @@ export function matchedStories(
   });
 }
 
+function draftFields(d: DraftInput) {
+  if (
+    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(d.key) ||
+    d.key.length > 120 ||
+    !d.title.trim() ||
+    !d.summary.trim() ||
+    !d.sourceName.trim() ||
+    !sourceLink(d.sourceUrl)
+  ) {
+    throw new Error('Add a story key, headline, brief, source name and valid HTTPS source link.');
+  }
+  if (
+    d.providerIds.length < 1 ||
+    d.providerIds.length > 8 ||
+    d.providerIds.some((id) => !POPULAR_PROVIDERS.some((p) => p.id === id))
+  )
+    throw new Error('Choose between 1 and 8 related wallet programs.');
+  if (
+    d.tags.length > 12 ||
+    d.tags.some((t) => t.length > 48 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(t))
+  )
+    throw new Error('Use up to 12 short tags, each 48 characters or fewer.');
+  const deadline = d.deadline;
+  const on = deadline?.on.trim() || null;
+  const at = deadline?.at.trim() || null;
+  const zone = deadline?.zone.trim() || null;
+  if (deadline && !(on ? /^\d{4}-\d{2}-\d{2}$/.test(on) && !at && !zone : at && instant(at) && zone))
+    throw new Error('Enter a date only, or a timestamp with offset and time zone.');
+  return {
+    p_title: d.title.trim(),
+    p_summary: d.summary.trim(),
+    p_topic: d.topic,
+    p_details: d.details.trim() || null,
+    p_provider_ids: d.providerIds,
+    p_tags: d.tags,
+    p_image_id: d.imageId,
+    p_source_name: d.sourceName.trim(),
+    p_source_url: d.sourceUrl.trim(),
+    p_deadline_kind: deadline?.kind ?? null,
+    p_deadline_on: on,
+    p_deadline_at: at,
+    p_deadline_zone: zone,
+  };
+}
+
 export type FeedRpc = (
   name: string,
   args?: Record<string, unknown>,
@@ -186,7 +238,7 @@ export function feedService(rpc: FeedRpc) {
   async function call(name: string, args?: Record<string, unknown>) {
     const { data, error } = await rpc(name, args);
     if (error) {
-      if (error.code === '42501') throw new Error('Editor access is required. Go back to Settings.');
+      if (error.code === '42501') throw new Error('Editor access is required. Go back to Profile.');
       if (error.code === '40001' || error.code === 'P0001' || error.code === 'P0002')
         throw new Error(
           'This revision is no longer available. Refresh the queue before reviewing again.',
@@ -219,44 +271,18 @@ export function feedService(rpc: FeedRpc) {
       return rows(await call('feed_list_drafts_v1', { p_limit: 25 })).map(decodeDraft);
     },
     async create(d: DraftInput) {
-      if (
-        !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(d.key) ||
-        d.key.length > 120 ||
-        !d.title.trim() ||
-        !d.summary.trim() ||
-        !d.sourceName.trim() ||
-        !sourceLink(d.sourceUrl)
-      ) {
-        throw new Error('Add a story key, headline, brief, source name and valid HTTPS source link.');
-      }
-      if (
-        d.providerIds.length < 1 ||
-        d.providerIds.length > 8 ||
-        d.providerIds.some((id) => !POPULAR_PROVIDERS.some((p) => p.id === id))
-      )
-        throw new Error('Choose between 1 and 8 related wallet programs.');
-      if (
-        d.tags.length > 12 ||
-        d.tags.some((t) => t.length > 48 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(t))
-      )
-        throw new Error('Use up to 12 short tags, each 48 characters or fewer.');
       return decodeDraft(
-        one(
-          await call('feed_create_draft_v1', {
-            p_story_key: d.key,
-            p_title: d.title.trim(),
-            p_summary: d.summary.trim(),
-            p_topic: d.topic,
-            p_details: d.details.trim() || null,
-            p_provider_ids: d.providerIds,
-            p_tags: d.tags,
-            p_image_id: d.imageId,
-            p_source_name: d.sourceName.trim(),
-            p_source_url: d.sourceUrl.trim(),
-            p_locale: 'en-IN',
-          }),
-        ),
+        one(await call('feed_create_draft_v1', {
+          ...draftFields(d), p_story_key: d.key, p_locale: 'en-IN',
+        })),
       );
+    },
+    async revise(story: Draft, d: DraftInput) {
+      const revised = decodeDraft(one(await call('feed_revise_draft_v1', {
+        ...draftFields(d), p_id: story.id, p_expected_revision: story.revision,
+      })));
+      if (revised.id !== story.id || revised.revision !== story.revision + 1) return invalid();
+      return revised;
     },
     async approve(d: Draft, sourceChecked: boolean) {
       if (!sourceChecked) throw new Error('Check the official source before publishing.');

@@ -19,7 +19,6 @@ import { WING_HERO_IMAGE } from '../data/assets';
 import { FEED_ITEMS } from '../data/fixtures';
 import { FEED_CATEGORIES, FEED_METADATA, FeedCategory, FeedImage, filterFeed, imageChoices, resolveFeedImage } from '../data/feedCatalog';
 import { floatingTabBarClearance } from '../components/BottomTabBar';
-import { ContinuousHeader } from '../components/ContinuousHeader';
 import { TabScreenHeader } from '../components/TabScreenHeader';
 import {
   ChevronLeftIcon,
@@ -32,7 +31,7 @@ import { useSwipeBack } from '../components/useSwipeBack';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { FeedItem } from '../types/wallet';
-import { feedFlags, matchedStories, ReadStory } from '../data/curatedFeed';
+import { matchedStories, ReadStory } from '../data/curatedFeed';
 import { liveConnection } from '../data/feedConnection';
 import { POPULAR_PROVIDERS } from '../data/providers';
 import { FeedDetent, nextFeedDetent } from '../utils/feedSheet';
@@ -61,25 +60,24 @@ export function FeedScreen() {
 function FeedSession({guest}:{guest:boolean}) {
   const [publicGuest,setPublicGuest] = useState(false);
   const demo = guest && !publicGuest;
-  return <FeedReader key={demo ? 'demo' : 'public'} demo={demo} onSwitchGuest={guest && feedFlags().reader ? () => setPublicGuest(v=>!v) : undefined}/>;
+  return <FeedReader key={demo ? 'demo' : 'public'} demo={demo} onSwitchGuest={guest ? () => setPublicGuest(v=>!v) : undefined}/>;
 }
 function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void}) {
   const insets = useSafeAreaInsets();
-  const { palette, personalAccounts, setModal, setActiveTab } = useWallet();
+  const { palette, personalAccounts } = useWallet();
 
   const [stories, setStories] = useState<ReadStory[]>([]);
   const [load, setLoad] = useState<'loading'|'ready'|'error'>('loading');
   const [attempt,retry] = useState(0);
-  const enabled = feedFlags().reader;
   useEffect(() => {
-    if (demo || !enabled) return;
+    if (demo) return;
     let active = true;
     setLoad('loading');
     Promise.resolve().then(() => liveConnection().latest()).then(items => {
       if (active) {setStories(items);setLoad('ready');}
     }).catch(()=> { if (active) {setStories([]);setLoad('error');} });
     return () => {active = false;};
-  },[attempt,demo,enabled]);
+  },[attempt,demo]);
   const [subTab, setSubTab] = useState<'for-you' | 'latest'>('latest');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<Topic>('all');
@@ -154,73 +152,6 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
     searchInput.current?.focus();
   };
   const leadOpacity = position.interpolate({ inputRange: [raised, lowered], outputRange: [0, 1], extrapolate: 'clamp' });
-
-  if (!demo && !enabled) {
-    return (
-      <ScrollView
-        style={[styles.container, { backgroundColor: palette.bg }]}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: floatingTabBarClearance(insets.bottom) }]}
-        showsVerticalScrollIndicator={false}
-      >
-        <ContinuousHeader
-          topInset={insets.top}
-          title="Feed"
-          subtitle="The curated feed is not enabled in this build"
-          showAdd
-          onAddPress={() => setModal({ type: 'add' })}
-          compactBottom
-        />
-
-        <View style={styles.personalBody}>
-          <View
-            style={[
-              styles.personalCard,
-              { backgroundColor: palette.surface, borderColor: palette.border },
-            ]}
-          >
-            <View style={styles.personalCardHead}>
-              <InfoIcon color={palette.accent} size={18} />
-              <Text style={[styles.personalCardTitle, { color: palette.ink }]}>
-                Curated feed is off
-              </Text>
-            </View>
-            <Text style={[styles.personalCardBody, { color: palette.dim }]}>
-              Your personal wallet never shows sample stories.
-              Track your real balances in Wallet and upcoming dates in Expiries.
-            </Text>
-            <View style={styles.personalActionsRow}>
-              <Pressable
-                onPress={() => setActiveTab('expiries')}
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  styles.personalBtn,
-                  { backgroundColor: palette.tint },
-                  pressed && { opacity: 0.84 },
-                ]}
-              >
-                <Text style={[styles.personalBtnText, { color: palette.accent }]}>
-                  View expiries
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setModal({ type: 'add' })}
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  styles.personalBtn,
-                  { backgroundColor: palette.accentButton },
-                  pressed && { opacity: 0.88 },
-                ]}
-              >
-                <Text style={[styles.personalBtnText, { color: palette.accentButtonText }]}>
-                  Add account
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </ScrollView>
-    );
-  }
 
   if (showDraftPreview) {
     const choice = resolveFeedImage(draftCategory, draftImageId);
@@ -599,9 +530,6 @@ const styles = StyleSheet.create({
   chipList: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8, marginBottom: 12 },
   categoryChip: { paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', borderRadius: 22 },
   imageOption: { padding: 5, borderWidth: 2, borderRadius: 18, alignItems: 'center' },
-  scrollContent: {
-    paddingBottom: 28,
-  },
   hero: {
     position: 'relative',
     justifyContent: 'space-between',
@@ -927,49 +855,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 23,
     marginTop: 14,
-  },
-  personalBody: {
-    paddingHorizontal: 18,
-    marginTop: -20,
-  },
-  personalCard: {
-    borderRadius: 21,
-    borderWidth: 1,
-    padding: 18,
-    gap: 10,
-  },
-  personalCardHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  personalCardTitle: {
-    fontSize: 16.5,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: -0.4,
-  },
-  personalCardBody: {
-    fontSize: 13.5,
-    lineHeight: 20,
-  },
-  personalActionsRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 4,
-  },
-  personalBtn: {
-    flex: 1,
-    minHeight: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  personalBtnText: {
-    fontSize: 13.5,
-    fontFamily: FONT_FAMILY.semiBold,
-    fontWeight: '600',
   },
   guestSignInTopBtn: {
     height: 32,

@@ -10,7 +10,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import { feedFlags } from '../data/curatedFeed';
 import { floatingTabBarClearance } from '../components/BottomTabBar';
 import { WalletPrivacyModal } from '../components/WalletPrivacyModal';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -28,18 +27,18 @@ import {
   MoonIcon,
   ShieldCheckIcon,
   SunIcon,
-  SettingsTabIcon,
 } from '../components/Icons';
 import { GOOGLE_MARK_ICON } from '../data/assets';
+import { liveConnection } from '../data/feedConnection';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { ThemePreference } from '../types/wallet';
 
 interface ProfileScreenProps {
-  onOpenSettings: () => void;
+  onOpenFeedEditor: () => void;
 }
 
-export function ProfileScreen({ onOpenSettings }: ProfileScreenProps) {
+export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
   const insets = useSafeAreaInsets();
   const {
     palette,
@@ -60,6 +59,26 @@ export function ProfileScreen({ onOpenSettings }: ProfileScreenProps) {
   } = useWallet();
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const owner = !isGuestMode ? authUser?.id : undefined;
+  const [editorOwner, setEditorOwner] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setEditorOwner(null);
+    if (owner) {
+      Promise.resolve()
+        .then(() => liveConnection(owner).isEditor())
+        .then((ok) => {
+          if (active && ok) setEditorOwner(owner);
+        })
+        .catch(() => {
+          /* Fail closed: Profile and Wallet continue to work. */
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [owner]);
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 30_000);
@@ -204,22 +223,7 @@ export function ProfileScreen({ onOpenSettings }: ProfileScreenProps) {
 
       {/* Fixed Top Bar */}
       <View style={[styles.fixedTopBar, { paddingTop: insets.top }]}>
-        <TabScreenHeader
-          title="Profile"
-          showAdd={!isGuestMode}
-          extraRight={
-            !isGuestMode && feedFlags().editor ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Settings"
-                onPress={onOpenSettings}
-                style={styles.addButton}
-              >
-                <SettingsTabIcon color="#FFFFFF" size={18} />
-              </Pressable>
-            ) : null
-          }
-        />
+        <TabScreenHeader title="Profile" showAdd={!isGuestMode} />
       </View>
 
       {/* Transparent Profile Overview */}
@@ -474,6 +478,31 @@ export function ProfileScreen({ onOpenSettings }: ProfileScreenProps) {
                 </View>
               </View>
 
+              {owner && editorOwner === owner ? (
+                <View
+                  style={[
+                    styles.panel,
+                    { backgroundColor: palette.surface, borderColor: palette.border },
+                  ]}
+                >
+                  <Text style={[styles.panelTitle, { color: palette.ink }]}>Editorial</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Feed editor"
+                    onPress={onOpenFeedEditor}
+                    style={styles.itemRow}
+                  >
+                    <View style={styles.itemCenter}>
+                      <Text style={[styles.itemTitle, { color: palette.ink }]}>Feed editor</Text>
+                      <Text style={[styles.itemSub, { color: palette.dim }]}>
+                        Create, review and publish source-linked stories
+                      </Text>
+                    </View>
+                    <ChevronRightIcon color={palette.dim} size={16} />
+                  </Pressable>
+                </View>
+              ) : null}
+
               {/* Privacy */}
               <View
                 style={[
@@ -637,19 +666,6 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.bold,
     fontWeight: '700',
     letterSpacing: 0.65,
-  },
-  topRightActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  addButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   signInAction: {
     color: '#ADFFDF',

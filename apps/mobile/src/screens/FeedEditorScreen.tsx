@@ -2,14 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ContinuousHeader } from '../components/ContinuousHeader';
-import { Draft, DraftInput, feedFlags, ReadStory, slug } from '../data/curatedFeed';
+import { DEADLINE_KINDS, Draft, DraftInput, ReadStory, slug } from '../data/curatedFeed';
 import { liveConnection } from '../data/feedConnection';
 import { FEED_CATEGORIES, imageChoices, resolveFeedImage } from '../data/feedCatalog';
 import { POPULAR_PROVIDERS } from '../data/providers';
 import { useWallet } from '../state/WalletContext';
 import { asReaderStory, FeedIllustration, ReaderArticle } from './FeedScreen';
 
-type Page = 'queue' | 'create' | 'review' | 'preview' | 'published';
+type Page = 'queue' | 'create' | 'edit' | 'review' | 'preview' | 'published';
 const emptyForm = (): DraftInput => ({
   key: '',
   title: '',
@@ -105,7 +105,7 @@ function Chip({ label, selected, onPress }: { label: string; selected: boolean; 
   );
 }
 
-/** Remounted on every identity change by Settings. The database rechecks role on every operation. */
+/** Remounted on every identity change by Profile. The database rechecks role on every operation. */
 export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: () => void }) {
   const { palette: p, authUser } = useWallet();
   const insets = useSafeAreaInsets();
@@ -123,7 +123,7 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
   const lock = useRef(false);
   const alive = useRef(true);
   const list = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const allowed = feedFlags().editor && authUser?.id === owner;
+  const allowed = authUser?.id === owner;
   const change = (key: keyof DraftInput, value: DraftInput[keyof DraftInput]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
   const reload = async () => {
@@ -176,16 +176,29 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
   const back = () => {
     if (busy) return;
     if (page === 'queue') onClose();
-    else if (page === 'preview') setPage('review');
+    else if (page === 'preview' || page === 'edit') setPage('review');
     else queue();
   };
-  const create = () =>
+  const edit = (draft: Draft) => {
+    setForm({
+      key: draft.storyKey, title: draft.title, summary: draft.summary, details: draft.details ?? '',
+      topic: draft.topic, tags: draft.tags, providerIds: draft.providerIds, imageId: draft.imageId ?? '',
+      sourceName: draft.sourceName, sourceUrl: draft.sourceUrl, deadline: draft.draftDeadline,
+    });
+    setTags(draft.tags.join(', '));
+    setMessage('');
+    setPage('edit');
+  };
+  const save = () =>
     void run(async () => {
-      const d = await liveConnection(owner).create({
+      const input = {
         ...form,
         key: form.key.trim() || slug(form.title).slice(0, 120).replace(/-$/, ''),
         tags: [...new Set(tags.split(',').map(slug).filter(Boolean))],
-      });
+      };
+      const connection = liveConnection(owner);
+      if (page === 'edit' && !selected) return;
+      const d = page === 'edit' && selected ? await connection.revise(selected, input) : await connection.create(input);
       if (alive.current) {
         setForm(emptyForm());
         setTags('');
@@ -218,6 +231,7 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
   const heading = {
     queue: 'Review queue',
     create: 'New draft',
+    edit: 'Edit draft',
     review: 'Review draft',
     preview: 'Reader preview',
     published: 'Story published',
@@ -233,7 +247,7 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
         topInset={insets.top}
         title={heading}
         subtitle="Editorial workspace"
-        backLabel={page === 'queue' ? 'Settings' : 'Queue'}
+        backLabel={page === 'queue' ? 'Profile' : 'Queue'}
         onBack={back}
         compactBottom
       />
@@ -280,15 +294,17 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
               primary
               onPress={() => {
                 setMessage('');
+                setForm(emptyForm());
+                setTags('');
                 setPage('create');
               }}
             />
             <Action label="Refresh queue" disabled={busy} onPress={queue} />
           </>
         )}
-        {page === 'create' && (
+        {(page === 'create' || page === 'edit') && (
           <>
-            <Text style={[s.heading, { color: p.ink }]}>Start with the source</Text>
+            <Text style={[s.heading, { color: p.ink }]}>{page === 'edit' ? 'Revise the story' : 'Start with the source'}</Text>
             <Text style={{ color: p.dim }}>
               Write an original brief. Saving a draft does not publish it.
             </Text>
@@ -311,13 +327,13 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
               onChange={(v) => change('title', v)}
               limit={160}
             />
-            <Field
+            {page === 'create' && <Field
               label="Story key (optional; defaults to headline)"
               value={form.key}
               onChange={(v) => change('key', v)}
               limit={120}
               url
-            />
+            />}
             <Field
               label="Brief"
               value={form.summary}
@@ -377,11 +393,34 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
               ))}
             </View>
             <Field label="Tags (comma-separated)" value={tags} onChange={setTags} limit={300} />
+            <Text style={{ color: p.ink, fontWeight: '600' }}>Deadline (optional)</Text>
+            <View style={s.wrap}>
+              <Chip label="None" selected={!form.deadline} onPress={() => change('deadline', null)} />
+              {DEADLINE_KINDS.map((kind) => (
+                <Chip
+                  key={kind}
+                  label={kind}
+                  selected={form.deadline?.kind === kind}
+                  onPress={() => change('deadline', { on: '', at: '', zone: '', ...form.deadline, kind })}
+                />
+              ))}
+            </View>
+            {form.deadline && (
+              <>
+                <Text style={{ color: p.dim }}>Use a date alone, or a timestamp with its time zone.</Text>
+                <Field label="Date (YYYY-MM-DD)" value={form.deadline.on} limit={10}
+                  onChange={(on) => setForm((v) => v.deadline ? { ...v, deadline: { ...v.deadline, on } } : v)} />
+                <Field label="Timestamp (ISO 8601 with offset)" value={form.deadline.at} limit={64} url
+                  onChange={(at) => setForm((v) => v.deadline ? { ...v, deadline: { ...v.deadline, at } } : v)} />
+                <Field label="Time zone (e.g. Asia/Kolkata)" value={form.deadline.zone} limit={80} url
+                  onChange={(zone) => setForm((v) => v.deadline ? { ...v, deadline: { ...v.deadline, zone } } : v)} />
+              </>
+            )}
             <Action
-              label={busy ? 'Saving…' : 'Save private draft'}
+              label={busy ? 'Saving…' : page === 'edit' ? 'Save new private revision' : 'Save private draft'}
               primary
               disabled={busy}
-              onPress={create}
+              onPress={save}
             />
           </>
         )}
@@ -394,6 +433,7 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
             <Text selectable style={{ color: p.dim }}>
               {selected.sourceUrl}
             </Text>
+            <Action label="Edit draft" disabled={busy} onPress={() => edit(selected)} />
             <Action label="Open reader preview" disabled={busy} onPress={() => setPage('preview')} />
             <Pressable
               accessibilityRole="checkbox"

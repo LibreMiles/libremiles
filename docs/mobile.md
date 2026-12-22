@@ -24,7 +24,7 @@ Native project files and build products are cached under `apps/mobile/.expo/ios-
 
 Build LibreMiles for iOS and Android with Expo and React Native. Start with the phone wallet. A desktop app, browser extension and separate web dashboard are outside the current phase. The HTML files under `design/` are reference prototypes.
 
-Use **Wallet, Accounts, Feed, Expiries, Profile** as the five tabs, with **Settings** (Appearance, Notifications, Privacy) opened from **Profile**. Sync belongs under Accounts. A notification opens the relevant account, expiry batch or saved offer. A Google session is required for the personal wallet. **Explore as guest** opens a read-only sample portfolio.
+Use **Wallet, Accounts, Feed, Expiries, Profile** as the five tabs. Appearance, Notifications, and Privacy live on **Profile**. Editors open **Feed editor** from Profile. Sync belongs under Accounts. A notification opens the relevant account, expiry batch or saved offer. A Google session is required for the personal wallet. **Explore as guest** opens a read-only sample portfolio.
 
 ## Integration notes
 

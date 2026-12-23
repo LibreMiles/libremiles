@@ -7,10 +7,8 @@ import {
 } from './syncStatusPayload';
 
 /**
- * Fire-and-forget anonymous sync-status event (issue #39).
- * Never blocks or fails the user's sync; sends allowlisted fields only.
- * Note: the request itself carries the Supabase anon/auth header like any
- * API call, but the server stores no user id or IP in sync_events.
+ * Fire-and-forget community sync report from a signed-in account.
+ * The server uses the authenticated account ID to deduplicate reports.
  */
 export function emitSyncStatusEvent(input: {
   partner: string;
@@ -32,9 +30,11 @@ export function emitSyncStatusEvent(input: {
     if (!payload) return;
     const { client } = getSupabaseClient();
     if (!client) return;
-    void client
-      .rpc('sync_event_ingest_v1', payload)
-      .then(() => undefined, () => undefined);
+    void client.auth.getSession().then(async ({ data: { session } }) => {
+      if (session && !session.user.is_anonymous) {
+        await client.rpc('sync_event_ingest_v1', payload);
+      }
+    }).catch(() => undefined);
   } catch {
     // Observability must never break sync.
   }

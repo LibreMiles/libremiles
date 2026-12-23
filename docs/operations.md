@@ -93,14 +93,23 @@ opt-in leaderboard. Detail on the
 
 ## Partner sync status (issue #39)
 
-On partner sync success/failure the app fire-and-forget calls
-`sync_event_ingest_v1` with only partner slug, outcome, stable error code,
-sync step and app version. No user id, balance, member id, email, IP or
-device id is stored (`public.sync_events`, 90-day retention via
-`sync_events_prune_v1()`; schedule with pg_cron when enabled).
-`sync_status_v1()` aggregates per partner: 1h/24h counts, 24h success
-rate, last success, and status (unknown <5 events/24h, operational ≥90%,
-degraded 50–90%, down <50%).
+After a partner sync, signed-in users' apps submit the partner slug,
+outcome, allowlisted error code and step, and numeric release version to
+`sync_event_ingest_v1()`. The database derives the LibreMiles account ID
+from the authenticated request and keeps it in the private sync report
+table to deduplicate observations. Reports contain no balance, partner
+member ID, email, IP address, or device ID. Deleting the LibreMiles
+account removes its reports. An hourly pg_cron job deletes reports older
+than 90 days. Enable Supabase Cron in the target project before applying
+this migration. For a disposable local database, enable it as the local
+database administrator with `create extension pg_cron with schema pg_catalog`.
+
+`sync_status_v1()` counts each account's latest outcome per partner.
+The status stays unknown and the public aggregate is suppressed until
+five distinct accounts report within 24 hours. The 24-hour success rate
+determines status (operational ≥90%, degraded 50–<90%, down <50%).
+These are community-reported outcomes. LibreMiles Auth verifies the
+reporting account, while the outcome comes from the app.
 
 Hybrid publishing (locked 22 Dec 2026): the app emits **only to
 Supabase**; Better Stack is a display/alert surface fed server-side.

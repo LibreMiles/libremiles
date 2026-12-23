@@ -34,6 +34,24 @@ test('failure payload sanitises free-form codes', () => {
   assert.equal(payload?.p_sync_step, 'sync');
 });
 
+test('valid-looking identifiers are replaced by allowlisted values', () => {
+  const payload = buildSyncStatusPayload({
+    partner: 'accor',
+    outcome: 'failure',
+    errorCode: 'member_123456789',
+    syncStep: 'email_123456789',
+    appVersion: '0.1.2',
+  });
+  assert.equal(payload?.p_error_code, 'sync_failed');
+  assert.equal(payload?.p_sync_step, 'sync');
+});
+
+test('only bounded numeric release versions are sent', () => {
+  for (const appVersion of ['0.1.2-member123', '0.1.12345', '0.1.2\n']) {
+    assert.equal(buildSyncStatusPayload({ partner: 'accor', outcome: 'success', appVersion }), null);
+  }
+});
+
 test('unknown partner or bad version is dropped', () => {
   assert.equal(
     buildSyncStatusPayload({ partner: 'custom', outcome: 'success', appVersion: '0.1.2' }),

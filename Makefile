@@ -4,24 +4,34 @@ MOBILE_DIR := apps/mobile
 MOBILE_PORT ?= 8091
 MOBILE_NPM := npm --prefix $(MOBILE_DIR)
 WEBSITE_PORT ?= 8000
+DOCS_DIR := docs/site
+DOCS_PORT ?= 3000
+DOCS_NPM := npm --prefix $(DOCS_DIR)
 SUPABASE ?= npx supabase
 NAME ?=
 DB_URL ?=
 
-.PHONY: help website mobile-install mobile-port-free mobile-ios mobile-ios-install mobile-android mobile-web mobile-typecheck mobile-test-unit \
+.PHONY: help website docs-install docs-build docs-test docs-serve mobile-install mobile-port-free mobile-ios mobile-ios-install mobile-android mobile-web mobile-typecheck mobile-test-unit \
 	sb-start sb-up sb-stop sb-restart sb-status sb-reset sb-push sb-migration-new sb-diff sb-login
 
 help:
 	@echo "make website           Serve the website at http://localhost:$(WEBSITE_PORT)"
 	@echo "make mobile-install    Install locked mobile dependencies"
 	@echo "make mobile-ios        Build and open LibreMiles native dev app on iOS Simulator"
-	@echo "make mobile-ios-install Build, install, and open LibreMiles on a USB-connected iPhone"
+	@echo "make mobile-ios-install Build with apps/mobile/.env.iphone and install on a USB-connected iPhone"
 	@echo "make mobile-android    Open LibreMiles in Expo Go on Android Emulator"
 	@echo "make mobile-web        Open the Expo web preview"
 	@echo "make mobile-typecheck  Check mobile TypeScript"
 	@echo "make mobile-test-unit Run wallet unit tests"
 	@echo "Set MOBILE_PORT to override the default Metro port ($(MOBILE_PORT))."
 	@echo "Set WEBSITE_PORT to override the website port ($(WEBSITE_PORT))."
+	@echo ""
+	@echo "Developer handbook:"
+	@echo "make docs-install      Install locked handbook dependencies"
+	@echo "make docs-build        Build the handbook and check links"
+	@echo "make docs-test         Build and smoke-test handbook pages and search"
+	@echo "make docs-serve        Serve the built handbook at http://127.0.0.1:$(DOCS_PORT)"
+	@echo "Set DOCS_PORT to override the local handbook port."
 	@echo ""
 	@echo "Local Supabase:"
 	@echo "make sb-start          Start the local Supabase stack"
@@ -38,6 +48,18 @@ help:
 
 website:
 	python3 -m http.server $(WEBSITE_PORT) --bind 127.0.0.1 --directory apps/website
+
+docs-install:
+	$(DOCS_NPM) ci
+
+docs-build:
+	$(DOCS_NPM) run build
+
+docs-test: docs-build
+	node --test $(DOCS_DIR)/build.test.cjs
+
+docs-serve:
+	$(DOCS_NPM) run serve -- --port $(DOCS_PORT) --no-open
 
 mobile-install:
 	$(MOBILE_NPM) ci

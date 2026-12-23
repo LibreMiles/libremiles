@@ -563,10 +563,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               <RefreshIcon color="#FFFFFF" size={14} />
               <Text style={styles.headerSyncText}>Sync now</Text>
             </Pressable>
-          ) : isGuestMode ? (
-            <View style={styles.modePill}>
-              <Text style={styles.modeText}>GUEST DEMO</Text>
-            </View>
           ) : null}
         </View>
       </View>
@@ -1197,7 +1193,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               ]}
             >
               <TrashIcon color={palette.warning} size={16} />
-              <Text style={[styles.quietEditText, { color: palette.warning }]}>Remove account</Text>
+              <Text style={[styles.quietEditText, { color: palette.warning }]}>
+                {partnerIntegration ? 'Unlink and remove account' : 'Remove account'}
+              </Text>
             </Pressable>
           </View>
         )}
@@ -1224,7 +1222,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           ]}
         >
           <Text accessibilityRole="header" style={[styles.panelTitle, { color: palette.ink }]}>
-            Remove {account.programName}?
+            {partnerIntegration ? 'Unlink and remove' : 'Remove'} {account.programName}?
           </Text>
           <Text style={[styles.statusBody, { color: palette.dim }]}>
             {account.providerId === 'air-india'
@@ -1276,7 +1274,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               ]}
             >
               <Text style={[styles.quietEditText, { color: palette.warning }]}>
-                {removing ? 'Removing…' : 'Remove'}
+                {removing ? 'Removing…' : partnerIntegration ? 'Unlink and remove' : 'Remove'}
               </Text>
             </Pressable>
           </View>
@@ -1318,20 +1316,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: FONT_FAMILY.semiBold,
     fontWeight: '600',
-  },
-  modePill: {
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.42)',
-    borderRadius: 7,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  modeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: 0.65,
   },
   overviewWrap: {
     position: 'absolute',

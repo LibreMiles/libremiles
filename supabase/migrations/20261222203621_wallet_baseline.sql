@@ -71,6 +71,8 @@ create table public.wallet_accounts (
     'indigo',
     'marriott',
     'singapore-airlines',
+    'qatar-airways',
+    'virgin-atlantic',
     'hdfc',
     'axis',
     'accor',
@@ -915,6 +917,7 @@ begin
   end if;
   if v_provider not in (
     'air-india', 'indigo', 'marriott', 'singapore-airlines',
+    'qatar-airways', 'virgin-atlantic',
     'hdfc', 'axis', 'accor', 'amex', 'emirates', 'custom'
   ) or v_category not in ('airline', 'hotel', 'card', 'other')
     or v_source not in ('manual', 'synced', 'demo') then

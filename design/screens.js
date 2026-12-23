@@ -240,6 +240,66 @@ const screens = [
     }
   },
   {
+    "key": "feed-guest-latest",
+    "title": "Guest Latest",
+    "light": {
+      "id": "node_47deaefe-7779-4400-b5d2-ab90c9580f1c",
+      "sha256": "992ec611c06a01ed34fb7382e73889f250cd597174243f2829353785b71de587",
+      "stitchAsset": "light-mobile-feed-latest-ec89a1.png"
+    },
+    "dark": {
+      "id": "node_780f2c3c-cbe1-4e8d-9f16-7f018f31daf2",
+      "sha256": "3cf17823e8e52f11959e689b53137467ca0525474a4e8b9d4f1907749958e1fe",
+      "stitchAsset": "dark-mobile-feed-latest-c56519.png"
+    },
+    "source": "ios-guest-capture"
+  },
+  {
+    "key": "feed-guest-for-you",
+    "title": "Guest For You",
+    "light": {
+      "id": "node_226e94cb-f195-4cdf-8419-1a873d9bf190",
+      "sha256": "2b18bcb84478a3d012fc70d95c8884c0a6cb95c39a726b724458bda15d878764",
+      "stitchAsset": "light-mobile-feed-for-you-b56492.png"
+    },
+    "dark": {
+      "id": "node_63800d0d-7149-4a1f-a1a6-455177eacdd0",
+      "sha256": "ae5bc822603b8baa46a9181431d51391db05df8b0cbaea051a01bb26af6ca7f2",
+      "stitchAsset": "dark-mobile-feed-for-you-24e007.png"
+    },
+    "source": "ios-guest-capture"
+  },
+  {
+    "key": "feed-guest-search",
+    "title": "Guest Search & filters",
+    "light": {
+      "id": "node_3efa5b55-2a83-4e04-8a7c-1eb9cc45e6e2",
+      "sha256": "1f8f15fc5f458cfc41d514b44d6baa24090dc12519df51d4670cca0f3580b8f7",
+      "stitchAsset": "light-mobile-feed-search-0d3dfa.png"
+    },
+    "dark": {
+      "id": "node_d13034f0-c363-454a-b4a1-b595c038074b",
+      "sha256": "3705deb2a9d3ab24929a5f1227ec07c6a3a3bb615658ac96db0313717b1934e4",
+      "stitchAsset": "dark-mobile-feed-search-15346a.png"
+    },
+    "source": "ios-guest-capture"
+  },
+  {
+    "key": "feed-guest-article",
+    "title": "Guest article",
+    "light": {
+      "id": "node_8d7d8e93-6653-453b-88df-e5213e118634",
+      "sha256": "c9db0270341bc1b19b370d471136dd70a4cef9abd34aafd2e3becf41e6960428",
+      "stitchAsset": "light-mobile-feed-article-9b197c.png"
+    },
+    "dark": {
+      "id": "node_3645179e-b078-460f-b148-425a9f2cbd11",
+      "sha256": "9b1a05ca059c462d030144d38cb0ce9a122b07f217072874ffcebdda023fe01b",
+      "stitchAsset": "dark-mobile-feed-article-c4716f.png"
+    },
+    "source": "ios-guest-capture"
+  },
+  {
     "key": "feed-latest",
     "title": "Latest",
     "light": {

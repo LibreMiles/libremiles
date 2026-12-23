@@ -164,6 +164,9 @@ interface WalletContextValue {
   cloudSync: CloudSyncContextValue;
 }
 
+const PARTNER_ACCOUNT_MISMATCH_MESSAGE =
+  'This membership doesn’t match your linked wallet account. Your saved balance is unchanged. Sign in with the linked membership, or unlink it from Wallet before syncing another.';
+
 const WalletContext = createContext<WalletContextValue | null>(null);
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
@@ -749,7 +752,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
     const update = applyAirIndiaSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
-    if (!update) return 'This Air India account doesn’t match the linked account. Close and sign in with the linked account.';
+    if (!update) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
     const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
     if (!commit.ok) return commit.error;
     setWalletState(commit.state);
@@ -780,7 +783,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
     const update = applyIndiGoSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
-    if (!update) return 'This IndiGo account doesn’t match the linked account. Close and sign in with the linked account.';
+    if (!update) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
     const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
     if (!commit.ok) return commit.error;
     setWalletState(commit.state);
@@ -811,7 +814,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
     const update = applyAccorSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
-    if (!update) return 'This ALL Accor account doesn’t match the linked account. Close and sign in with the linked account.';
+    if (!update) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
     const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
     if (!commit.ok) return commit.error;
     setWalletState(commit.state);
@@ -846,7 +849,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     }
     const update = applyMarriottSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
     if (!update) {
-      return 'This Marriott Bonvoy account doesn’t match the linked account. Close and sign in with the linked account.';
+      return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
     }
     const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
     if (!commit.ok) return commit.error;
@@ -881,7 +884,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     }
     const update = applyQatarSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
     if (!update) {
-      return 'This Qatar Privilege Club account doesn’t match the linked account. Close and sign in with the linked account.';
+      return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
     }
     const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
     if (!commit.ok) return commit.error;
@@ -916,7 +919,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     }
     const update = applyVirginAtlanticSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
     if (!update) {
-      return 'This Virgin Atlantic Flying Club account doesn’t match the linked account. Close and sign in with the linked account.';
+      return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
     }
     const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
     if (!commit.ok) return commit.error;
@@ -952,7 +955,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     }
     const update = applyKrisFlyerSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
     if (!update) {
-      return 'This Singapore KrisFlyer account doesn’t match the linked account. Close and sign in with the linked account.';
+      return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
     }
     const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
     if (!commit.ok) return commit.error;

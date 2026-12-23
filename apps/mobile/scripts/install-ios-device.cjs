@@ -2,7 +2,7 @@ const { execFileSync } = require('node:child_process');
 const { createHash, X509Certificate } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { stageSanitizedPublicEnv } = require('./public-env.cjs');
+const { resolveIPhonePublicEnv, stageResolvedPublicEnv } = require('./public-env.cjs');
 
 const root = path.resolve(__dirname, '..');
 const cache = path.join(root, '.expo', 'ios-device');
@@ -59,7 +59,7 @@ function selectTeam() {
   return [...teams][0];
 }
 
-function prepareProject() {
+function prepareProject(publicEnv) {
   if (!fs.existsSync(path.join(root, 'node_modules', '.bin', 'expo'))) {
     throw new Error('Install the mobile dependencies first with make mobile-install.');
   }
@@ -72,13 +72,8 @@ function prepareProject() {
   }
   run('rsync', ['-a', '--delete', path.join(root, 'node_modules') + '/', path.join(project, 'node_modules') + '/']);
 
-  const stagedEnv = stageSanitizedPublicEnv({ sourceDir: root, targetDir: project, env: process.env });
-  if (stagedEnv.presentKeys.length > 0) {
-    console.log(`Staged public Supabase env keys: ${stagedEnv.presentKeys.join(', ')}`);
-  }
-  if (stagedEnv.missingKeys.length > 0) {
-    console.warn(`Missing public Supabase env keys for Google sign-in: ${stagedEnv.missingKeys.join(', ')}`);
-  }
+  const stagedEnv = stageResolvedPublicEnv({ targetDir: project, resolved: publicEnv });
+  console.log(`Loaded apps/mobile/.env.iphone: ${stagedEnv.presentKeys.join(', ')}`);
 
   const hash = createHash('sha256');
   for (const file of ['expo-module.config.json', 'ios/PartnerSession.podspec']) {
@@ -99,9 +94,10 @@ function prepareProject() {
 }
 
 function install() {
+  const publicEnv = resolveIPhonePublicEnv(root);
   const device = selectDevice();
   const team = selectTeam();
-  const { workspace, xcodeEnv } = prepareProject();
+  const { workspace, xcodeEnv } = prepareProject(publicEnv);
   console.log(`Building LibreMiles for ${device.name}…`);
   run('xcodebuild', [
     '-quiet', '-workspace', workspace, '-scheme', 'LibreMiles',

@@ -27,7 +27,12 @@ import { applyAirIndiaSync, readAirIndiaEnrichment, readAirIndiaSummary } from '
 import { INDIGO_DASHBOARD_URL, INDIGO_OFFICIAL_ORIGIN, indigoDestination } from '../loyalty-accounts/indigo';
 import { buildIndiGoPilotScript } from '../loyalty-accounts/indigo/summaryScript';
 import { applyIndiGoSync, readIndiGoSummary } from '../loyalty-accounts/indigo/sync';
-import { createDefaultUserWalletState } from '../data/walletStore';
+import { applyAccorSync } from '../loyalty-accounts/accor/sync';
+import { applyMarriottSync } from '../loyalty-accounts/marriott/sync';
+import { applyQatarSync } from '../loyalty-accounts/qatar-airways/sync';
+import { applyKrisFlyerSync } from '../loyalty-accounts/singapore-airlines/sync';
+import { applyVirginAtlanticSync } from '../loyalty-accounts/virgin-atlantic/sync';
+import { createDefaultUserWalletState, deletePersonalAccount } from '../data/walletStore';
 
 const indigoOptions = {
   accountUrl: INDIGO_DASHBOARD_URL,
@@ -730,6 +735,48 @@ test('rapid double continue keeps the first resume token and rejects stale prior
     assert.equal(staleOldToken.apply, false);
     assert.equal(staleOldToken.state.status, 'resuming');
     assert.equal(partnerMaySaveSummary('resuming', true, 'doc-1', 'doc-0'), false);
+  }
+});
+
+test('every sync partner requires removing the linked membership before syncing another', () => {
+  const partners = {
+    Accor: applyAccorSync,
+    'Air India': applyAirIndiaSync,
+    IndiGo: applyIndiGoSync,
+    Marriott: applyMarriottSync,
+    Qatar: applyQatarSync,
+    KrisFlyer: applyKrisFlyerSync,
+    'Virgin Atlantic': applyVirginAtlanticSync,
+  };
+  const linkedKey = 'a'.repeat(64);
+  const replacementKey = 'b'.repeat(64);
+
+  for (const [name, applySync] of Object.entries(partners)) {
+    const linked = applySync(createDefaultUserWalletState('owner-handoff'), linkedKey, { balance: 100 });
+    assert.ok(linked, name);
+    const snapshot = structuredClone(linked.state);
+    assert.equal(applySync(linked.state, replacementKey, { balance: 200 }), null, name);
+    assert.equal(
+      applySync(linked.state, replacementKey, { balance: 200 }, linked.account.id),
+      null,
+      name,
+    );
+    assert.deepEqual(linked.state, snapshot, name);
+
+    const refreshed = applySync(linked.state, linkedKey, { balance: 110 }, linked.account.id);
+    assert.ok(refreshed, name);
+    assert.equal(refreshed.account.id, linked.account.id, name);
+
+    const unlinked = {
+      ...refreshed.state,
+      personalAccounts: deletePersonalAccount(refreshed.state.personalAccounts, refreshed.account.id),
+    };
+    const replacement = applySync(unlinked, replacementKey, { balance: 200 });
+    assert.ok(replacement, name);
+    assert.equal(replacement.account.syncMemberKey, replacementKey, name);
+    assert.notEqual(replacement.account.id, linked.account.id, name);
+    assert.deepEqual(replacement.state.personalAccounts, [replacement.account], name);
+    assert.deepEqual(replacement.account.history, [200], name);
   }
 });
 

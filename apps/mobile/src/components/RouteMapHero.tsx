@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, {
   Circle,
@@ -12,25 +12,20 @@ import Svg, {
   Stop,
   Text as SvgText,
 } from 'react-native-svg';
-import { BRAND_HEADER_ICON } from '../data/assets';
 import { NATURAL_EARTH_LAND_PATH } from '../data/worldMapPath';
 import { useWallet } from '../state/WalletContext';
-import { FONT_FAMILY } from '../theme/tokens';
-import { isDebugModeEnabled } from '../utils/debugLog';
-import { DebugHeaderButton } from './DebugDiagnosticsPanel';
-import { PlusIcon } from './Icons';
+import { TabScreenHeader } from './TabScreenHeader';
 
 interface RouteMapHeroProps {
   topInset: number;
   showAdd?: boolean;
   onAddPress?: () => void;
-  onModePress?: () => void;
 }
 
 export function RouteMapBackdrop({ topInset, height }: { topInset: number; height: number }) {
   const { palette } = useWallet();
   return (
-    <View style={[styles.mapBackdropWrap, { top: topInset + 54, height: Math.max(0, height - (topInset + 54)) }]} pointerEvents="none">
+      <View style={[styles.mapBackdropWrap, { top: topInset + 56, height: Math.max(0, height - (topInset + 56)) }]} pointerEvents="none">
       <Svg
         width="100%"
         height="100%"
@@ -139,12 +134,8 @@ export function RouteMapHero({
   topInset,
   showAdd = false,
   onAddPress,
-  onModePress,
 }: RouteMapHeroProps) {
-  const { palette, isGuestMode } = useWallet();
-  const modeLabel = isGuestMode ? 'GUEST DEMO' : 'PERSONAL';
-  const modeAccessibilityLabel = isGuestMode ? 'Guest demo preview' : 'Personal wallet profile';
-  const canShowAdd = showAdd && !isGuestMode && Boolean(onAddPress);
+  const { palette } = useWallet();
 
   return (
     <View
@@ -157,38 +148,8 @@ export function RouteMapHero({
         },
       ]}
     >
-      {/* Seamless header bar above the map SVG */}
       <View style={styles.header}>
-        <View style={styles.brandRow}>
-          <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
-          <Text style={styles.brandText}>LibreMiles</Text>
-          {isGuestMode ? (
-            <Pressable
-              onPress={onModePress}
-              accessibilityRole="button"
-              accessibilityLabel={modeAccessibilityLabel}
-              style={({ pressed }) => [styles.modePill, pressed && { opacity: 0.75 }]}
-            >
-              <Text style={styles.modeText}>{modeLabel}</Text>
-            </Pressable>
-          ) : null}
-        </View>
-
-        {canShowAdd || isDebugModeEnabled() ? (
-          <View style={styles.topRightActions}>
-            <DebugHeaderButton />
-            {canShowAdd && onAddPress ? (
-              <Pressable
-                onPress={onAddPress}
-                accessibilityRole="button"
-                accessibilityLabel="Add account"
-                style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
-              >
-                <PlusIcon color="#FFFFFF" size={18} />
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
+        <TabScreenHeader showAdd={showAdd} onAddPress={onAddPress} />
       </View>
 
       {/* Full-width map SVG explicitly placed below the top bar */}
@@ -204,11 +165,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   header: {
-    height: 54,
-    paddingHorizontal: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     zIndex: 2,
   },
   mapBackdropWrap: {
@@ -224,49 +180,5 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 46,
-  },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  logo: {
-    width: 34,
-    height: 34,
-  },
-  brandText: {
-    color: '#FFFFFF',
-    fontSize: 19,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: -0.9,
-  },
-  modePill: {
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.4)',
-    borderRadius: 7,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    marginLeft: 2,
-  },
-  modeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: 0.65,
-  },
-  topRightActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  addButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

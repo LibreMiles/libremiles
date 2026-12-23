@@ -1,20 +1,20 @@
-# Documentation
+---
+title: LibreMiles developer handbook
+slug: /
+description: Develop, test, and release the LibreMiles rewards wallet and Feed.
+---
 
-Repo-operational truth lives here in `docs/`. Design exploration and decision
-detail live on the [wiki](https://github.com/LibreMiles/libremiles/wiki).
+# LibreMiles developer handbook
 
-## In this repo
+LibreMiles is an open-source mobile wallet for loyalty balances and expiries. This handbook follows the two main features end to end and shows where to run and test them.
 
-- [Architecture](architecture.md) — surfaces, privacy model, backend, data-flow rules.
-- [Operations](operations.md) — infrastructure inventory, release-triggered deploys, observability, cost rule.
-- [Local testing](local-testing.md) — Docker Supabase, environment variables, the mobile app, and local checks.
-- [Mobile](mobile.md) — running the app, product decisions, and integration notes.
+| Start here | What you’ll find |
+| --- | --- |
+| [Local setup and testing](local-testing.md) | Run Expo and Supabase, configure sign-in, and reproduce a test. |
+| [System architecture](architecture.md) | What runs on-device, what goes to Supabase, and how Wallet and Feed stay separate. |
+| [Wallet and partner sync](wallet-sync.md) | Follow a partner sign-in through an on-device update, cloud restore, and failure recovery. |
+| [Feed](feed.md) | Follow a source link through verification, private review, and publication. |
+| [Run a Feed Reporter](feed-agent-drafts.md) | Send a link to Muse, Dot, or Grok and review the draft in LibreMiles. |
+| [Operations and releases](operations.md) | See which workflow owns each deployment. |
 
-## On the wiki
-
-- [Funding](https://github.com/LibreMiles/libremiles/wiki/Funding) — donations-only model, supporter badges, leaderboard.
-- [Feed Design](https://github.com/LibreMiles/libremiles/wiki/Feed-Design) — miles-news feed HLD (design only, no code yet).
-- [Feed Low Level Design](https://github.com/LibreMiles/libremiles/wiki/Feed-Low-Level-Design) — feed schema and publishing pipeline detail.
-- [Testing Strategy](https://github.com/LibreMiles/libremiles/wiki/Testing-Strategy) — planned test rollout.
-- [Design Improvements](https://github.com/LibreMiles/libremiles/wiki/Design-Improvements) — design backlog and decisions.
-- [Observability](https://github.com/LibreMiles/libremiles/wiki/Observability) — locked Better Stack one-place plan (issue #34).
+[Mobile app guide](mobile.md) · [Edit and preview this handbook](documentation-site.md) · [Design notes and decisions on the wiki](https://github.com/LibreMiles/libremiles/wiki)

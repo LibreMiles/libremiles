@@ -56,6 +56,12 @@ Production Supabase changes ship **only when a GitHub Release is published**:
   `SUPABASE_PROJECT_ID`.
 - As of 21 Dec 2026 no migrations are applied to production yet; the first
   published release applies the pending ones in `supabase/migrations/`.
+- Publishing the same release also builds the Android APK and attaches it
+  (plus a SHA-256 checksum) to the release via
+  `.github/workflows/release-apk.yml`. Release signing uses the
+  `ANDROID_KEYSTORE_*` secrets in the `production` environment; without
+  them the APK is debug-signed and labelled as such. See
+  [Android APK releases](android-release.md).
 
 ## Observability — locked, implementation started (21 Dec 2026)
 

@@ -10,16 +10,16 @@ import {
   useFonts,
 } from '@expo-google-fonts/inter';
 import { AppErrorBoundary } from './src/components/AppErrorBoundary';
-import { BottomTabBar } from './src/components/BottomTabBar';
+import { BottomTabBar, floatingTabBarClearance } from './src/components/BottomTabBar';
 import { DebugDiagnosticsModal, DebugDiagnosticsProvider } from './src/components/DebugDiagnosticsPanel';
 import { useSwipeBack } from './src/components/useSwipeBack';
 import { AccountDetailsScreen } from './src/screens/AccountDetailsScreen';
 import { AddAccountScreen } from './src/screens/AddAccountScreen';
 import { ExpiriesScreen } from './src/screens/ExpiriesScreen';
+import { FeedEditorScreen } from './src/screens/FeedEditorScreen';
 import { FeedScreen } from './src/screens/FeedScreen';
 import { ManualEntryScreen } from './src/screens/ManualEntryScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
-import { SettingsScreen } from './src/screens/SettingsScreen';
 import { WalletScreen } from './src/screens/WalletScreen';
 import { WelcomeScreen } from './src/screens/WelcomeScreen';
 import { useWallet, WalletProvider } from './src/state/WalletContext';
@@ -37,17 +37,18 @@ function AppShell() {
     activeTab,
     modal,
     setModal,
+    authUser,
   } = useWallet();
 
   const closeScreen = useCallback(() => setModal({ type: 'none' }), [setModal]);
-  const openSettings = useCallback(() => setModal({ type: 'settings' }), [setModal]);
+  const openFeedEditor = useCallback(() => setModal({ type: 'feed-editor' }), [setModal]);
   const isSwipeBackModal =
     (sessionKind === 'authenticated' &&
       (modal.type === 'manual' ||
         modal.type === 'add' ||
         modal.type === 'details' ||
-        modal.type === 'settings')) ||
-    (sessionKind === 'guest' && (modal.type === 'details' || modal.type === 'settings'));
+        modal.type === 'feed-editor')) ||
+    (sessionKind === 'guest' && modal.type === 'details');
   const swipeBack = useSwipeBack(hydrated && authHydrated && isSwipeBackModal, closeScreen);
 
   if (!hydrated || !authHydrated) {
@@ -83,8 +84,8 @@ function AppShell() {
         onClose={closeScreen}
       />
     );
-  } else if (modal.type === 'settings') {
-    content = <SettingsScreen onClose={closeScreen} />;
+  } else if (sessionKind === 'authenticated' && modal.type === 'feed-editor' && authUser) {
+    content = <FeedEditorScreen key={authUser.id} owner={authUser.id} onClose={closeScreen} />;
   } else {
     showTabBar = true;
     switch (activeTab) {
@@ -98,7 +99,7 @@ function AppShell() {
         content = <ExpiriesScreen />;
         break;
       case 'profile':
-        content = <ProfileScreen onOpenSettings={openSettings} />;
+        content = <ProfileScreen onOpenFeedEditor={openFeedEditor} />;
         break;
     }
   }
@@ -111,7 +112,11 @@ function AppShell() {
         <View
           style={[
             styles.storageNotice,
-            { backgroundColor: palette.warningTint, borderTopColor: palette.rule },
+            {
+              backgroundColor: palette.warningTint,
+              borderTopColor: palette.rule,
+              marginBottom: showTabBar ? floatingTabBarClearance(insets.bottom) - 12 : 0,
+            },
           ]}
         >
           <Text style={[styles.storageNoticeText, { color: palette.warning }]} numberOfLines={2}>
@@ -122,7 +127,11 @@ function AppShell() {
           </Pressable>
         </View>
       )}
-      {showTabBar && <BottomTabBar bottomInset={insets.bottom} />}
+      {showTabBar && (
+        <View pointerEvents="box-none" style={styles.tabDock}>
+          <BottomTabBar bottomInset={insets.bottom} />
+        </View>
+      )}
       <DebugDiagnosticsModal />
     </View>
   );
@@ -183,6 +192,14 @@ const styles = StyleSheet.create({
   },
   screenArea: {
     flex: 1,
+  },
+  tabDock: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 50,
+    elevation: 50,
   },
   webBackdrop: {
     flex: 1,

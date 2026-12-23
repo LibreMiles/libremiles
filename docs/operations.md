@@ -12,6 +12,7 @@ flag any cost before committing.
 | Piece | Setup |
 | --- | --- |
 | Website | Cloudflare Pages (separate LibreMiles account), `libremiles.com` + `www`. Deployed by `.github/workflows/deploy-pages.yml` on pushes to `main` touching `apps/website/**`, using the GitHub `production` environment (`CLOUDFLARE_API_TOKEN` secret, `CLOUDFLARE_ACCOUNT_ID` variable). |
+| Developer handbook | Cloudflare Pages Direct Upload project `libremiles-docs` in the same LibreMiles account. The [documentation workflow](documentation-site.md#publishing-on-cloudflare-pages) builds pull requests and deploys relevant pushes to `main`. |
 | Backend | Supabase Free, Mumbai `ap-south-1`. See [architecture](architecture.md). |
 | CI | `.github/workflows/mobile.yml` and `design.yml` on PRs/pushes; `supabase-health.yml` checks Auth health daily. Dependabot weekly. |
 | Community | X [@libremiles](https://x.com/libremiles) · Reddit [r/LibreMiles](https://www.reddit.com/r/LibreMiles/) · Slack [libremiles.slack.com](https://libremiles.slack.com). Slack `#developers` gets GitHub issues, pulls, releases and discussions only. |
@@ -29,8 +30,8 @@ Every PR merge to `main` (including docs/website) triggers
    and creates/updates a **draft** GitHub Release with generated notes.
    Bot-loop, stale-commit and already-tagged guards prevent double bumps;
    runs queue, never cancel.
-3. Nothing deploys on merge. **Publishing the release is the gate** (see
-   below): Supabase deploy now; TestFlight / Play internal later once store
+3. The static website and handbook can deploy independently on merge.
+   **Publishing the release is the gate** for the backend and app: Supabase deploy now; TestFlight / Play internal later once store
    accounts exist; store production rollout stays a manual promotion of the
    tested build. Prereleases deploy nothing.
 
@@ -43,7 +44,7 @@ Production Supabase changes ship **only when a GitHub Release is published**:
   release commit is on `main`, previews pending migrations
   (`supabase db push --dry-run`), applies them, deploys Edge Functions, and
   verifies with `supabase migration list`. (PR #35.)
-- Merges to `main` and tag pushes alone deploy nothing. Hotfixes ship as
+- Merges to `main` and tag pushes alone do not deploy Supabase. Hotfixes ship as
   patch releases.
 - Supabase's built-in GitHub integration is **intentionally disabled** — it
   only supports deploy-on-merge, with no release trigger. Leave it

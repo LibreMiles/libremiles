@@ -2,7 +2,7 @@
 
 A mobile rewards wallet for tracking miles, points and upcoming expiries across loyalty programs. Free and open-source. LibreMiles never stores your loyalty account credentials.
 
-[Design gallery](design/review.html) · [Interactive wallet flows](design/wallet-flows.html) · [Stitch canvas](https://stitch.google.com/projects/4921499626189983600) · [Documentation](docs/README.md)
+[Design gallery](design/review.html) · [Interactive wallet flows](design/wallet-flows.html) · [Stitch canvas](https://stitch.google.com/projects/4921499626189983600) · [Developer handbook](https://docs.libremiles.com/) · [Docs source](docs/README.md)
 
 ![LibreMiles sign-in, wallet, accounts and notifications in light and dark mode](design/screenshots/overview.png)
 
@@ -27,6 +27,7 @@ Open `design/review.html` locally to compare the 32 views in both themes. Use `d
 Pull requests and pushes to `main` run checks for the paths they change. You can also run workflows manually from **Actions**. Production Supabase changes deploy only on published releases — see [operations](docs/operations.md).
 
 - [Mobile](.github/workflows/mobile.yml) checks changes to `apps/mobile/`, the Makefile or its workflow. It installs locked dependencies, checks Expo compatibility and TypeScript, runs unit tests and bundles iOS, Android and web. It does not sign or publish builds.
+- [Developer handbook](.github/workflows/deploy-docs.yml) builds the docs on pull requests and publishes handbook changes through Cloudflare Pages. See [preview and deployment](docs/documentation-site.md).
 - [Design](.github/workflows/design.yml) checks changes to `design/` or its workflow. It verifies the Stitch snapshots and runs the gallery and demo flows in Chromium.
 - [Dependabot](.github/dependabot.yml) checks both npm lockfiles and GitHub Actions weekly. Review Expo and React updates together for SDK compatibility.
 

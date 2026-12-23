@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
-  Image,
   PanResponder,
   Pressable,
   ScrollView,
@@ -12,12 +11,12 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { floatingTabBarClearance } from '../components/BottomTabBar';
 import { ExpiriesOverviewCard } from '../components/ExpiriesOverviewCard';
 import { ExpirySummaryRow } from '../components/ExpirySummaryRow';
-import { DebugHeaderButton } from '../components/DebugDiagnosticsPanel';
-import { BellIcon, PlusIcon } from '../components/Icons';
+import { BellIcon } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
-import { BRAND_HEADER_ICON } from '../data/assets';
+import { TabScreenHeader } from '../components/TabScreenHeader';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { sanitizePointsExpiry } from '../utils/dates';
@@ -25,9 +24,8 @@ import { formatBalance, getUpcomingExpiries } from '../utils/format';
 
 export function ExpiriesScreen() {
   const insets = useSafeAreaInsets();
-  const { palette, accounts, isGuestMode, exitGuestToSignIn, referenceToday, setModal, setActiveTab } =
+  const { palette, accounts, isGuestMode, referenceToday, setModal, setActiveTab } =
     useWallet();
-  const modeLabel = isGuestMode ? 'GUEST DEMO' : 'PERSONAL';
 
   const upcomingExpiries = useMemo(
     () => getUpcomingExpiries(accounts, referenceToday),
@@ -176,39 +174,7 @@ export function ExpiriesScreen() {
 
       {/* Fixed Top Bar */}
       <View style={[styles.fixedTopBar, { paddingTop: insets.top }]}>
-        <View style={styles.topBarRow}>
-          <View style={styles.brandRow}>
-            <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
-            <Text style={styles.brandText}>Expiries</Text>
-            {isGuestMode ? (
-              <View style={styles.modePill}>
-                <Text style={styles.modeText}>{modeLabel}</Text>
-              </View>
-            ) : null}
-          </View>
-
-          <View style={styles.topRightActions}>
-            <DebugHeaderButton />
-            {!isGuestMode ? (
-              <Pressable
-                onPress={() => setModal({ type: 'add' })}
-                accessibilityRole="button"
-                accessibilityLabel="Add account"
-                style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
-              >
-                <PlusIcon color="#FFFFFF" size={18} />
-              </Pressable>
-            ) : (
-              <Pressable
-                onPress={exitGuestToSignIn}
-                accessibilityRole="button"
-                style={({ pressed }) => [pressed && { opacity: 0.75 }]}
-              >
-                <Text style={styles.signInAction}>Sign in</Text>
-              </Pressable>
-            )}
-          </View>
-        </View>
+        <TabScreenHeader title="Expiries" showAdd={!isGuestMode} />
       </View>
 
       {/* Transparent Overview Card */}
@@ -250,7 +216,10 @@ export function ExpiriesScreen() {
 
         <ScrollView
           style={styles.sheetScroll}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: floatingTabBarClearance(insets.bottom) },
+          ]}
           showsVerticalScrollIndicator={false}
         >
           {showInfoNote && (
@@ -388,62 +357,6 @@ const styles = StyleSheet.create({
   },
   fixedTopBar: {
     zIndex: 4,
-  },
-  topBarRow: {
-    height: 54,
-    paddingHorizontal: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  logo: {
-    width: 34,
-    height: 34,
-  },
-  brandText: {
-    color: '#FFFFFF',
-    fontSize: 19,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: -0.9,
-  },
-  modePill: {
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.42)',
-    borderRadius: 7,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  modeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: 0.65,
-  },
-  topRightActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  addButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  signInAction: {
-    color: '#ADFFDF',
-    fontSize: 14,
-    fontFamily: FONT_FAMILY.semiBold,
-    fontWeight: '600',
   },
   overviewWrap: {
     position: 'absolute',

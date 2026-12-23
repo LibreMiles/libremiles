@@ -127,6 +127,6 @@ export type ActiveModalScreen =
       prefillUnit?: string;
     }
   | { type: 'details'; accountId: string }
-  | { type: 'settings' }
+  | { type: 'feed-editor' }
   | { type: 'article'; articleId: string }
   | { type: 'expiry-batch'; entryId: string };

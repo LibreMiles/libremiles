@@ -1,12 +1,17 @@
 // Render the gallery inputs using the same viewport as the mobile designs.
 const { chromium } = require('playwright');
-const { readdirSync } = require('node:fs');
+const { readFileSync, readdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 async function render() {
   const source = join(__dirname, 'stitch');
-  const files = readdirSync(source).filter(f => f.endsWith('.html'));
+  const index = readFileSync(join(__dirname, 'screens.js'), 'utf8');
+  const screens = JSON.parse(index.slice(index.indexOf(' = ') + 3).trim().replace(/;$/, ''));
+  // Native screenshots come from the app. Never overwrite them with a browser render.
+  const captures = new Set(screens.filter(view => view.source === 'ios-guest-capture')
+    .flatMap(({key}) => ['light','dark'].map(theme => `${theme}-mobile-${key}.html`)));
+  const files = readdirSync(source).filter(f => f.endsWith('.html') && !captures.has(f));
   const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome' });
   try {
     const context = await browser.newContext({ viewport:{width:390,height:844} });

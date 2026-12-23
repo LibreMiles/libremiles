@@ -10,12 +10,13 @@ import {
   Text,
   View,
 } from 'react-native';
+import { floatingTabBarClearance } from '../components/BottomTabBar';
 import { WalletPrivacyModal } from '../components/WalletPrivacyModal';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ProfileAvatar } from '../components/HeaderProfileButton';
-import { DebugHeaderButton } from '../components/DebugDiagnosticsPanel';
+import { TabScreenHeader } from '../components/TabScreenHeader';
 import { APP_VERSION_LABEL } from '../utils/appVersion';
 import { formatLastSyncedToCloud, isDebugModeEnabled } from '../utils/debugLog';
 import {
@@ -24,20 +25,20 @@ import {
   CompassIcon,
   MailIcon,
   MoonIcon,
-  PlusIcon,
   ShieldCheckIcon,
   SunIcon,
 } from '../components/Icons';
-import { BRAND_HEADER_ICON, GOOGLE_MARK_ICON } from '../data/assets';
+import { GOOGLE_MARK_ICON } from '../data/assets';
+import { liveConnection } from '../data/feedConnection';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { ThemePreference } from '../types/wallet';
 
 interface ProfileScreenProps {
-  onOpenSettings: () => void;
+  onOpenFeedEditor: () => void;
 }
 
-export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreenProps) {
+export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
   const insets = useSafeAreaInsets();
   const {
     palette,
@@ -48,7 +49,6 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
     updateSettings,
     isGuestMode,
     exitGuestToSignIn,
-    setModal,
     authUser,
     authBusy,
     authError,
@@ -57,9 +57,28 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
     signOutGoogle,
     cloudSync,
   } = useWallet();
-  const modeLabel = isGuestMode ? 'GUEST DEMO' : 'PERSONAL';
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const owner = !isGuestMode ? authUser?.id : undefined;
+  const [editorOwner, setEditorOwner] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setEditorOwner(null);
+    if (owner) {
+      Promise.resolve()
+        .then(() => liveConnection(owner).isEditor())
+        .then((ok) => {
+          if (active && ok) setEditorOwner(owner);
+        })
+        .catch(() => {
+          /* Fail closed: Profile and Wallet continue to work. */
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [owner]);
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 30_000);
@@ -204,39 +223,7 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
 
       {/* Fixed Top Bar */}
       <View style={[styles.fixedTopBar, { paddingTop: insets.top }]}>
-        <View style={styles.topBarRow}>
-          <View style={styles.brandRow}>
-            <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
-            <Text style={styles.brandText}>Profile</Text>
-            {isGuestMode ? (
-              <View style={styles.modePill}>
-                <Text style={styles.modeText}>{modeLabel}</Text>
-              </View>
-            ) : null}
-          </View>
-
-          <View style={styles.topRightActions}>
-            <DebugHeaderButton />
-            {!isGuestMode ? (
-              <Pressable
-                onPress={() => setModal({ type: 'add' })}
-                accessibilityRole="button"
-                accessibilityLabel="Add account"
-                style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }]}
-              >
-                <PlusIcon color="#FFFFFF" size={18} />
-              </Pressable>
-            ) : (
-              <Pressable
-                onPress={exitGuestToSignIn}
-                accessibilityRole="button"
-                style={({ pressed }) => [pressed && { opacity: 0.75 }]}
-              >
-                <Text style={styles.signInAction}>Sign in</Text>
-              </Pressable>
-            )}
-          </View>
-        </View>
+        <TabScreenHeader title="Profile" showAdd={!isGuestMode} />
       </View>
 
       {/* Transparent Profile Overview */}
@@ -302,7 +289,10 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
 
         <ScrollView
           style={styles.sheetScroll}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: floatingTabBarClearance(insets.bottom) },
+          ]}
           showsVerticalScrollIndicator={false}
         >
           {/* Guest Sign-In Prompt (signed-in identity is already shown above) */}
@@ -488,6 +478,31 @@ export function ProfileScreen({ onOpenSettings: _onOpenSettings }: ProfileScreen
                 </View>
               </View>
 
+              {owner && editorOwner === owner ? (
+                <View
+                  style={[
+                    styles.panel,
+                    { backgroundColor: palette.surface, borderColor: palette.border },
+                  ]}
+                >
+                  <Text style={[styles.panelTitle, { color: palette.ink }]}>Editorial</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Feed editor"
+                    onPress={onOpenFeedEditor}
+                    style={styles.itemRow}
+                  >
+                    <View style={styles.itemCenter}>
+                      <Text style={[styles.itemTitle, { color: palette.ink }]}>Feed editor</Text>
+                      <Text style={[styles.itemSub, { color: palette.dim }]}>
+                        Create, review and publish source-linked stories
+                      </Text>
+                    </View>
+                    <ChevronRightIcon color={palette.dim} size={16} />
+                  </Pressable>
+                </View>
+              ) : null}
+
               {/* Privacy */}
               <View
                 style={[
@@ -614,62 +629,6 @@ const styles = StyleSheet.create({
   },
   fixedTopBar: {
     zIndex: 4,
-  },
-  topBarRow: {
-    height: 54,
-    paddingHorizontal: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  logo: {
-    width: 34,
-    height: 34,
-  },
-  brandText: {
-    color: '#FFFFFF',
-    fontSize: 19,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: -0.9,
-  },
-  modePill: {
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.42)',
-    borderRadius: 7,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  modeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: 0.65,
-  },
-  topRightActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  addButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  signInAction: {
-    color: '#ADFFDF',
-    fontSize: 14,
-    fontFamily: FONT_FAMILY.semiBold,
-    fontWeight: '600',
   },
   overviewWrap: {
     position: 'absolute',

@@ -13,7 +13,7 @@ Run LibreMiles against a Supabase stack on your machine, then launch the Expo ap
 
 1. Start Docker.
 2. Run `make sb-up` and then `make sb-status`.
-3. Copy `apps/mobile/.env.example` to `apps/mobile/.env.local` and fill the local API URL and publishable key.
+3. Set up the local profile in [ENV.md](../ENV.md). Keep any existing `apps/mobile/.env.local`.
 4. Run `make mobile-install` once.
 5. Start the app with `make mobile-ios`, `make mobile-android`, or `make mobile-web`.
 6. Run `make mobile-typecheck` and `make mobile-test-unit`.
@@ -44,46 +44,13 @@ Override the CLI with `make sb-status SUPABASE="npx supabase"`.
 
 ## Environment setup
 
-Copy the example file and edit the copy:
-
-```sh
-cp apps/mobile/.env.example apps/mobile/.env.local
-```
-
-`apps/mobile/.env.example` lists the public variables. Set them from `make sb-status`:
-
-- `EXPO_PUBLIC_SUPABASE_URL` is the local API URL, with the host chosen for the client you are running.
-- `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is the publishable key from the same status output. Older CLI versions label this key `anon key`.
-
-| Where the app runs | Host and port |
-| --- | --- |
-| iOS Simulator and web (`make mobile-web`) | `127.0.0.1:54321` |
-| Android Emulator | `10.0.2.2:54321` |
-| A physical phone on the same network | the computer's LAN IP, port `54321` |
-
-`10.0.2.2` is the Android Emulator alias for the host loopback address. On a physical phone, `127.0.0.1` is the phone itself, so use the computer's LAN address instead. Keep port `54321` unless `make sb-status` shows a different API port.
-
-`apps/mobile/.env.local` is gitignored (`.env.*`, with an exception for `.env.example`). Do not commit it. Do not put a secret key, a `service_role` JWT, an `sb_secret_…` value, or a Google OAuth client secret in that file. The mobile client rejects those values. `make sb-*` does not read `.env.local`.
-
-The mobile client allows `http://` only for local dev hosts (`127.0.0.1`, `localhost`, `10.0.2.2`, and private LAN IPv4 addresses). Remote hosts still require `https://`.
-
-### Local dev sign-in shortcut
-
-To test signed-in flows against local Docker Supabase without Google OAuth credentials, enable the local dev sign-in shortcut in `apps/mobile/.env.local` (add `EXPO_PUBLIC_DEBUG_MODE=true` to show the Debug diagnostics panel):
-
-```env
-EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
-EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable-key-from-make-sb-status>
-EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true
-```
-
-When `EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true` **and** `EXPO_PUBLIC_SUPABASE_URL` points to a local host, the welcome screen shows **Continue with Local Dev Auth**. It signs into a persistent local dev account (`dev@libremiles.local`, auto-created on first sign-in) so signing out and back in keeps the same user ID and restores your cloud-synced wallet.
-
-> **Safety:** Leave `EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH` unset or `false` in production and release builds. The app also refuses to enable it for any non-local Supabase URL. Restart Metro (`make mobile-ios` / `make mobile-android`) after changing `apps/mobile/.env.local`.
+See [ENV.md](../ENV.md) for the single mobile template, local Docker sign-in, and hosted Google sign-in on a USB-connected iPhone. The Supabase CLI uses its own [local config](../supabase/config.jsonc); it does not read the mobile env files.
 
 ## Database migrations
 
-Checked-in SQL lives in `supabase/migrations/`. [`supabase/migrations/20261219120000_wallet_owner_private.sql`](../supabase/migrations/20261219120000_wallet_owner_private.sql) creates the owner-private wallet: `wallet_profile`, `wallet_accounts`, `wallet_expiries`, and `wallet_account_balance_history`, plus owner row level security. Profile theme defaults to the system appearance. Hide-balance is not stored. Account rows keep `last_partner_sync_at` for the latest successful partner observation. Every applied partner sync appends a history row, including resyncs whose balance is unchanged, and each row keeps the partner observation timestamp. Clients can read their own rows. Direct writes are revoked. Changes go through security-definer RPCs owned by `libremiles_wallet_rpc`.
+Checked-in SQL lives in `supabase/migrations/`. [`supabase/migrations/20261222203621_wallet_baseline.sql`](../supabase/migrations/20261222203621_wallet_baseline.sql) creates the owner-private wallet: `wallet_profile`, `wallet_accounts`, `wallet_expiries`, and `wallet_account_balance_history`, plus owner row level security. Profile theme defaults to the system appearance. Hide-balance is not stored. Account rows keep `last_partner_sync_at` for the latest successful partner observation. Every applied partner sync appends a history row, including resyncs whose balance is unchanged, and each row keeps the partner observation timestamp. Clients can read their own rows. Direct writes are revoked. Changes go through security-definer RPCs owned by `libremiles_wallet_rpc`.
+
+For a fresh database, apply the Wallet baseline and then the [Feed baseline](../supabase/migrations/20261222215742_feed_baseline.sql). The Feed baseline includes private Reporter drafts, Editor approval and rejection, and published-story corrections. The Feed baseline creates the single review queue; it does not create a Source inbox. It has a new migration ID and deliberately aborts if a Feed schema is already present. **Do not run `make sb-push`, `make sb-reset`, or repair migration history on a data-bearing database as part of switching baselines.** Keep the existing instance intact. Use a fresh disposable database for testing, or back up and test a separate data-preserving upgrade on a copy before changing an existing instance. Verify both Wallet and Feed migration history before any hosted rollout.
 
 There is no seed SQL in the repository yet. `make sb-reset` still runs any seed paths configured in `supabase/config.jsonc`.
 

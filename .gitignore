@@ -9,3 +9,4 @@ apps/mobile/ios/
 __pycache__/
 design/brand/dist/
 design/brand/*.zip
+node_modules

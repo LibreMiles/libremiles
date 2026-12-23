@@ -1,55 +1,31 @@
-# Architecture
+# System architecture
 
-LibreMiles is a free, open-source, privacy-first rewards wallet for miles and
-points balances and expiries, India-focused. This page is the repo-operational
-summary; design detail lives on the
-[wiki](https://github.com/LibreMiles/libremiles/wiki).
+The Expo mobile app has two independent data paths. The Wallet keeps an owner’s accounts on the device and syncs a defined subset to Supabase. Feed reads a public catalog and matches stories to Wallet programs on the device.
 
-## Surfaces
+```mermaid
+flowchart LR
+    Partner["Official loyalty site"] -->|Member signs in| Device["Expo app and local Wallet"]
+    Device -->|Owner-scoped wallet RPCs| Wallet["Private Supabase Wallet"]
+    Wallet -->|Restore| Device
+    Editor["Human editor"] -->|Approve exact revision| Catalog["Public Feed catalog"]
+    Catalog -->|Anonymous published read| Device
+```
 
-- **Mobile app** — Expo / React Native / TypeScript in `apps/mobile/`
-  (iOS and Android). The primary surface.
-- **Chrome extension** — planned; syncs balances after the user logs in to
-  each program themselves.
-- **Website** — static marketing/privacy site at
-  [libremiles.com](https://libremiles.com), deployed from `apps/website/`.
-- **No public web app** and no desktop app. The HTML files under `design/`
-  are reference prototypes with example data.
+| Surface | Responsibility |
+| --- | --- |
+| `apps/mobile/` | React Native UI, Google or local development sign-in, local Wallet, partner adapters, Feed reader, and editor UI. |
+| `supabase/` | Auth and Postgres. Wallet tables use owner row-level security and scoped write RPCs. Feed has separate public-read and private editorial RPCs. |
+| `apps/website/` | Static public website, deployed independently from the handbook. |
+| `apps/safari-extension-prototype/` | Separate Safari experiment. Mobile sync uses its own adapters. |
+| `design/` | Interface references and interactive prototypes using example data. |
 
-## Privacy model
+## Privacy boundaries
 
-- No Gmail/inbox parsing. No stored loyalty passwords, OTPs, cookies or
-  session exports — ever, including in fixtures.
-- The user logs in to each loyalty program themselves (in-app browser or
-  extension). Balances are read on-device.
-- Only extracted fields sync to the cloud: balance, tier, expiry. Nothing
-  else about the user's accounts leaves the device.
-- Social/community screenshots use demo or masked data only, never real
-  membership IDs.
+- A member signs in to the official loyalty site themselves. The mobile adapter extracts supported fields on the device after sign-in.
+- Cloud Wallet stores a defined account and profile subset for the signed-in owner. Loyalty passwords, OTPs, cookies, member IDs, matching keys, notes, and Feed data stay out of the cloud payload. See [Wallet and partner sync](wallet-sync.md#what-reaches-supabase).
+- Public Feed requests carry no Wallet identifiers, balances, user token, or search query. Editor and worker operations have their own server-side authorization. See [Feed](feed.md).
+- Guest demo uses bundled examples and can also open the separately labeled public Feed.
 
-## Backend
+## Environments
 
-Supabase (Free plan, Mumbai `ap-south-1`):
-
-- **Postgres with Row Level Security** — each user can only read their own
-  accounts and balances.
-- **Auth** — Google/email sign-in; guest mode is a read-only sample portfolio.
-- **Edge Functions** — sync ingest endpoint and other server-side work.
-- **pg_cron / pgmq** — expiry scans and reminder jobs.
-- **Storage** — signed parser configs and user exports.
-
-Schema lives in `supabase/migrations/`; local config is
-`supabase/config.jsonc`. See [local testing](local-testing.md) to run the
-stack locally and [operations](operations.md) for how production changes ship.
-
-## Data-flow rules
-
-- **Schema and reference data** (programs, transfer partners, catalog):
-  migrations in git. Never edit production schema in the Supabase dashboard;
-  never edit an applied migration — always add a new one.
-- **User data** (accounts, balances, expiries): app/extension → Supabase Auth
-  session → PostgREST/RPC under RLS, or an Edge Function that validates and
-  writes. Never direct database access from a client.
-- **Secrets**: Supabase/GitHub secret stores only. Never in git, chat, or the
-  client bundle. No service-role key in any client.
-- **Files/exports**: Supabase Storage with signed URLs and RLS policies.
+Use [local Supabase and Expo](local-testing.md) for development. The Feed checklist describes remaining [staging and device verification](feed-publish-backend.md#release-checklist). [Operations](operations.md) describes the release gate for production Supabase and the independent static site workflows.

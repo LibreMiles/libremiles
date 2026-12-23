@@ -1,0 +1,12 @@
+---
+name: libremiles-ios-simulator
+description: Build, smoke-test, or capture the running LibreMiles Expo app on an iOS simulator. Use for native verification and screenshots; browser tests and physical-device installs are separate.
+---
+
+# Verify LibreMiles on iOS Simulator
+
+1. From the requested checkout, record `git rev-parse --show-toplevel`, `git status --short --branch`, and the revision. Use that checkout for the native build and Metro. Don't switch branches, create worktrees, or disturb existing changes just to run a check.
+2. Follow [local testing](../../../docs/local-testing.md) for dependencies, native build and environment. Check the available simulators with `xcrun simctl list devices available`. Pick an explicit simulator UDID, use a separate simulator when the user's is active, and check that the selected Metro port is free before starting. `make mobile-ios` can stop an existing Expo/Metro listener on its selected port; don't run it on an occupied port or let it pick an active user device. For a targeted build, run from `apps/mobile`: `./node_modules/.bin/expo run:ios --device "$UDID" --port "$PORT"`, with the intended UDID and unused port set. Rebuild after native changes; Metro reload alone doesn't update native modules.
+3. Choose the smallest environment that proves the work. For UI only, start from **Explore as guest** with local demo data. For signed-in behavior, use an isolated local backend and synthetic accounts, not hosted production or personal sessions. For partner sign-in behavior, use a synthetic fixture and identify it as such. Don't reset shared databases or simulators. Use the [Feed verification guide](../../../apps/mobile/scripts/test-feed-publish-web.md) for the separate web coverage of Feed publishing.
+4. Exercise the actual navigation, one success and the highest-risk alternative state. For visible changes, check both appearances if relevant. Capture evidence with `xcrun simctl io "$UDID" screenshot /absolute/path/filename.png` and review it before sharing. Keep private data, credentials, codes and raw logs out of images and artifacts. Clean up only the processes and disposable devices you created.
+5. Run relevant repo checks such as `make mobile-typecheck` and `make mobile-test-unit`. Report the revision, model/iOS runtime, scenario, backend mode, evidence and pass/fail results. If native validation is blocked, report which web or unit checks did run and the exact blocker; do not call them native passes.

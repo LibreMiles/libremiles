@@ -7,5 +7,9 @@ commit local CLI state (`.temp/`) or secrets (`functions/.env`).
 - Run it locally: [docs/local-testing.md](../docs/local-testing.md).
 - How production changes ship (release-triggered only, GitHub integration
   intentionally disabled): [docs/operations.md](../docs/operations.md).
-- Never edit production schema in the dashboard, and never edit an applied
-  migration — always add a new one.
+- A fresh project applies the Wallet baseline, then the Feed baseline. These
+  consolidate the migrations that ran during local development before the
+  first hosted deployment. See [local migration history](../docs/local-testing.md#database-migrations)
+  for existing local instances.
+- After a baseline has been applied in a shared environment, evolve it through
+  new migrations. Make production schema changes through the release workflow.

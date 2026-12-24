@@ -41,7 +41,7 @@ allocated_workdir=$workdir
 cleanup() {
   if [ -n "${allocated_workdir:-}" ] && [ "$workdir" = "$allocated_workdir" ]; then
     if [ -f "$workdir/supabase/config.jsonc" ] || [ -f "$workdir/supabase/config.toml" ]; then
-      npx supabase --workdir "$workdir" stop --project-id "$project_id" --no-backup >/dev/null 2>&1 || true
+      npx --yes supabase@3.8.0 --workdir "$workdir" stop --project-id "$project_id" --no-backup >/dev/null 2>&1 || true
     fi
     if [ "${PARTNER_SYNC_KEEP_ISO:-}" != "1" ]; then
       rm -rf "$allocated_workdir"
@@ -82,7 +82,7 @@ if docker ps --format '{{.Names}}' | grep -qx 'supabase_db_milesapp'; then
   echo "Existing milesapp database container is present and will not be modified."
 fi
 
-npx supabase --workdir "$workdir" start --exclude studio,imgproxy,logflare,vector
+npx --yes supabase@3.8.0 --workdir "$workdir" start --exclude studio,imgproxy,logflare,vector
 
 db_container="supabase_db_${project_id}"
 docker exec "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c \
@@ -91,6 +91,8 @@ docker exec "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c \
   "select extname from pg_extension where extname = 'pg_cron';"
 docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
   < "$root/supabase/tests/partner-sync-status.sql"
+docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+  < "$root/supabase/tests/partner-monitor-evidence.sql"
 
 # Concurrent reporters must not push the shared 600/min cap over the limit.
 docker exec -i "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
@@ -161,7 +163,37 @@ infra=$(curl -sS "http://127.0.0.1:${api_port}/functions/v1/partner-sync-monitor
 printf '%s' "$index" | grep -q 'href="?partner=air-india&view=html"'
 printf '%s' "$html" | grep -q '24-hour success rate:'
 printf '%s' "$html" | grep -q 'Last successful sync:'
-printf '%s' "$json" | grep -q '"partner_ok":'
-printf '%s' "$infra" | grep -q '"infrastructure":'
+printf '%s' "$json" | grep -q '"partner_ok":null'
+printf '%s' "$json" | grep -q '"alert_ready":false'
+printf '%s' "$infra" | grep -q '"infrastructure":"ok"'
+
+# Real Edge/REST check: a single unrelated stale snapshot is infrastructure
+# loss, not a success/failure verdict for that partner or a healthy pipeline.
+docker exec "$db_container" psql -Xq -U postgres -d postgres -v ON_ERROR_STOP=1 -c \
+  "select cron.alter_job(jobid, active := false) from cron.job where jobname = 'libremiles-partner-sync-monitor';
+   update libremiles_private.partner_sync_monitor set checked_at = now() - interval '16 minutes' where partner = 'marriott';"
+infra_status=$(curl -sS -o "$workdir/infra-response.json" -w '%{http_code}' \
+  "http://127.0.0.1:${api_port}/functions/v1/partner-sync-monitor?scope=infrastructure")
+partner_status=$(curl -sS -o "$workdir/partner-response.json" -w '%{http_code}' \
+  "http://127.0.0.1:${api_port}/functions/v1/partner-sync-monitor?partner=marriott")
+test "$infra_status" = "503"
+test "$partner_status" = "503"
+grep -q '"infrastructure":"unavailable"' "$workdir/infra-response.json"
+grep -q '"partner_ok":null' "$workdir/partner-response.json"
+grep -q '"alert_ready":false' "$workdir/partner-response.json"
+echo "Public edge support: sparse data is Unknown; a stale snapshot returns HTTP 503 without a partner verdict."
+
+# Verify the production preflight against the disposable local stack.
+npx --yes supabase@3.8.0 --workdir "$workdir" db query --read-only --output-format json \
+  --file "$root/supabase/scripts/check-partner-sync-upgrade.sql" \
+  | node "$root/supabase/scripts/assert-partner-sync-preflight.mjs"
+
+# Simulate only the old column signature and roll the fixture back.
+legacy_result=$({
+  printf '%s\n' 'begin;' 'alter table libremiles_private.sync_events add column reporter_id uuid;'
+  cat "$root/supabase/scripts/check-partner-sync-upgrade.sql"
+  printf '%s\n' 'rollback;'
+} | docker exec -i "$db_container" psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1)
+test "$legacy_result" = "legacy_preview"
 
 echo "Isolated Supabase CLI bootstrap scheduled both partner sync Cron jobs."

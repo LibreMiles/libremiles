@@ -73,8 +73,12 @@ function git(args) {
   }
 }
 
+function previewBranch() {
+  return process.env.GITHUB_HEAD_REF || git(['rev-parse', '--abbrev-ref', 'HEAD']);
+}
+
 function pathOnRemoteBranch(repoPath) {
-  const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']);
+  const branch = previewBranch();
   return Boolean(branch) && branch !== 'HEAD' && gitOk(['cat-file', '-e', `origin/${branch}:${repoPath}`]);
 }
 
@@ -103,14 +107,14 @@ test('source links use a remote ref GitHub can serve', () => {
       assert.match(partnerHtml, new RegExp(`/blob/main/${repoPath.replaceAll('.', '\\.')}`));
     } else {
       assert.doesNotMatch(partnerHtml, new RegExp(`/blob/main/${repoPath.replaceAll('.', '\\.')}`));
-      const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']);
+      const branch = previewBranch();
       assert.ok(pathOnRemoteBranch(repoPath), `${repoPath} is not on the pushed branch`);
       assert.match(partnerHtml, new RegExp(`/blob/${branch}/${repoPath.replaceAll('.', '\\.')}`));
     }
   }
   if (!pathOnMain('docs/partner-sync-status.md')) {
     assert.doesNotMatch(partnerHtml, /\/edit\/main\/docs\/partner-sync-status\.md/);
-    const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']);
+    const branch = previewBranch();
     assert.match(partnerHtml, new RegExp(`/edit/${branch}/docs/partner-sync-status\\.md`));
   }
 
@@ -123,4 +127,10 @@ test('source links use a remote ref GitHub can serve', () => {
       assert.doesNotMatch(html, new RegExp(`/edit/.+/docs/${docPath.replace('.', '\\.')}`));
     }
   }
+});
+
+test('public privacy policy publishes the optional reporting choice', () => {
+  const html = readFileSync(join(build, 'privacy', 'index.html'), 'utf8');
+  assert.match(html, /Community sync reports are off until you enable them/);
+  assert.match(html, /pseudonymous/);
 });

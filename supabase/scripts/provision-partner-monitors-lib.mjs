@@ -1,15 +1,5 @@
 const apiOrigin = 'https://incidents.betterstack.com';
 
-export const PARTNERS = Object.entries({
-  'air-india': 'Air India Maharaja Club',
-  indigo: 'IndiGo BluChip',
-  accor: 'Accor ALL',
-  marriott: 'Marriott Bonvoy',
-  'singapore-airlines': 'Singapore Airlines KrisFlyer',
-  'qatar-airways': 'Qatar Airways Privilege Club',
-  'virgin-atlantic': 'Virgin Atlantic Flying Club',
-});
-
 // Official create-monitor docs default keyword checks to 180 seconds.
 // Confirmation and recovery stay at 300 seconds, which those fields accept.
 export const MONITOR_CHECK_FREQUENCY = 180;
@@ -20,19 +10,6 @@ export const PUBLIC_METRICS_LINK_TEXT = 'Sync metrics';
 function withOptionalPolicy(spec, policyId) {
   if (policyId) spec.escalation_policy_id = policyId;
   return spec;
-}
-
-export function partnerMonitorSpec(endpoint, name, policyId) {
-  return withOptionalPolicy({
-    url: endpoint,
-    pronounceable_name: `${name} sync`,
-    monitor_type: 'keyword',
-    required_keyword: '"partner_ok":true',
-    check_frequency: MONITOR_CHECK_FREQUENCY,
-    confirmation_period: MONITOR_CONFIRMATION_PERIOD,
-    recovery_period: MONITOR_RECOVERY_PERIOD,
-    email: true,
-  }, policyId);
 }
 
 export function infrastructureMonitorSpec(endpoint, policyId) {
@@ -148,6 +125,26 @@ export async function provisionPartnerMonitors({
     request(statusPagePath),
   ]);
 
+  // A binary keyword check cannot express "no evidence" or distinguish a
+  // total upstream outage from a partner failure. Never create those checks.
+  const functionUrl = new URL('/functions/v1/partner-sync-monitor', projectUrl);
+  const legacy = monitors.filter(({ attributes }) => {
+    let url;
+    try {
+      url = new URL(attributes?.url);
+    } catch {
+      return false;
+    }
+    return url.origin === functionUrl.origin && url.pathname === functionUrl.pathname
+      && url.searchParams.has('partner');
+  });
+  if (legacy.length > 0) {
+    throw new Error(
+      `Retire legacy per-partner monitors (${legacy.map(({ id }) => id).join(', ')}) `
+      + 'and reconcile their incidents before provisioning. No changes were made.',
+    );
+  }
+
   const created = [];
 
   async function ensureMonitor(endpoint, spec, label) {
@@ -157,16 +154,6 @@ export async function provisionPartnerMonitors({
     if (!monitor) {
       log(`${apply ? 'Creating' : 'Would create'} monitor for ${label}`);
       if (apply) {
-        const preview = await fetchImpl(endpoint, { signal: AbortSignal.timeout(10000) });
-        const data = await preview.json();
-        if (spec.required_keyword === '"partner_ok":true') {
-          if (data.partner !== new URL(endpoint).searchParams.get('partner')
-              || typeof data.partner_ok !== 'boolean') {
-            throw new Error(`Monitor endpoint is not ready for ${label}.`);
-          }
-        } else if (data.infrastructure !== 'ok' && data.infrastructure !== 'unavailable') {
-          throw new Error(`Infrastructure endpoint is not ready.`);
-        }
         ({ data: monitor } = await request('/api/v6/monitors', spec));
         monitors.push(monitor);
         created.push(spec);
@@ -203,21 +190,19 @@ export async function provisionPartnerMonitors({
     }
   }
 
-  for (const [partner, name] of PARTNERS) {
-    const endpoint = new URL('/functions/v1/partner-sync-monitor', projectUrl);
-    endpoint.searchParams.set('partner', partner);
-    const spec = partnerMonitorSpec(endpoint.href, name, policyId);
-    const monitor = await ensureMonitor(endpoint.href, spec, name);
-    await ensureResource(
-      monitor,
-      name,
-      'Community sync health. Open Sync metrics for last success and the 24-hour percentage.',
-    );
-  }
-
   const infraEndpoint = new URL('/functions/v1/partner-sync-monitor', projectUrl);
   infraEndpoint.searchParams.set('scope', 'infrastructure');
   const infraSpec = infrastructureMonitorSpec(infraEndpoint.href, policyId);
+  if (apply) {
+    const preview = await fetchImpl(infraEndpoint.href, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000),
+    });
+    const data = await preview.json().catch(() => null);
+    if (!preview.ok || data?.infrastructure !== 'ok') {
+      throw new Error('Infrastructure endpoint is not healthy; no changes were made.');
+    }
+  }
   const infraMonitor = await ensureMonitor(infraEndpoint.href, infraSpec, 'partner sync infrastructure');
   await ensureResource(
     infraMonitor,

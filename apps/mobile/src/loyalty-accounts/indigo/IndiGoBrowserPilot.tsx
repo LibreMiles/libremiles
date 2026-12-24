@@ -3,8 +3,8 @@ import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View }
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
+import type { PartnerSyncAttempt } from '../../observability/syncStatusEmit';
 import { useWallet } from '../../state/WalletContext';
-import { emitSyncStatusEvent } from '../../observability/syncStatusEmit';
 import {
   createPartnerAuthHandoff,
   PARTNER_SIGN_IN_CONTINUE_LABEL,
@@ -34,6 +34,7 @@ export const indigoBrowserPilotEnabled = Platform.OS === 'ios';
 
 interface IndiGoBrowserPilotProps {
   ownerId: string;
+  syncAttempt?: PartnerSyncAttempt;
   accountId?: string;
   onClose: () => void;
   onSynced: () => void;
@@ -48,7 +49,7 @@ const progressText = {
   saving: 'Saving your balance…',
 };
 
-export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: IndiGoBrowserPilotProps) {
+export function IndiGoBrowserPilot({ ownerId, syncAttempt, accountId, onClose, onSynced }: IndiGoBrowserPilotProps) {
   const { palette, resolvedTheme, authUser, saveIndiGoSync } = useWallet();
   const [attempt, setAttempt] = useState(0);
   const [retryKey, setRetryKey] = useState(0);
@@ -60,7 +61,7 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
   const reportSyncError = (message: string, syncStep: 'sync' | 'save' = 'sync') => {
-    emitSyncStatusEvent({ partner: 'indigo', outcome: 'failure', errorMessage: message, syncStep });
+    syncAttempt?.report({ partner: 'indigo', outcome: 'failure', errorMessage: message, syncStep });
     setError(message);
   };
   const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
@@ -211,7 +212,7 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
 
   const persistSummary = async (summary: IndiGoSummary): Promise<string | null> => {
     try {
-      return await saveIndiGoSync(ownerId, summary, accountId);
+      return await saveIndiGoSync(ownerId, summary, accountId, undefined, syncAttempt);
     } catch {
       return 'LibreMiles couldn’t save the balance. Close this window and try again.';
     }

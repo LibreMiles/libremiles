@@ -12,6 +12,7 @@ module.exports = {
       items: [
         'architecture',
         'identity-and-settings',
+        'privacy',
         'wallet-sync',
         'partner-integrations',
         'partner-sync-status',

@@ -32,7 +32,7 @@ flowchart LR
 - Public Feed requests carry no Wallet identifiers, balances, user token, or search query. Editor and worker operations have their own server-side authorization. See [Feed](feed.md).
 - Guest demo uses bundled examples and can also open the separately labeled public Feed.
 
-On this branch, community sync-status events stay anonymous for 90 days. A private 24-hour pseudonymous vote uses SHA-256 of the Auth account ID and partner, which remains linkable to a known account ID while the vote exists. That path is unreleased. See [Partner sync and community status](partner-sync-status.md).
+Community sync reporting is opt-in, separate from personal Wallet sync. The 90-day event row has no direct account identifier. Deduplication uses a private, account-linked vote with a 24-hour reporting window. See [Privacy policy](privacy.md) and [Partner sync status](partner-sync-status.md).
 
 ## Environments
 

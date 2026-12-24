@@ -1,0 +1,33 @@
+name: Partner sync CI
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/partner-sync-ci.yml'
+      - '.github/workflows/deploy-supabase.yml'
+      - 'supabase/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: partner-sync-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Partner sync contracts and local stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Test monitor and incident contracts with mocked services
+        run: node --test supabase/scripts/partner-sync-monitor.test.mjs supabase/scripts/reconcile-partner-incidents.test.mjs
+      - name: Verify Cron, database, Edge and deployment preflight in disposable Supabase
+        run: sh supabase/tests/run-partner-sync-status.sh

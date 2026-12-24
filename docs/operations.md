@@ -11,7 +11,7 @@ flowchart TD
     Merge --> Docs["Handbook deploy if docs changed"]
     Patch --> Publish{"Release published?"}
     Publish -->|No| Wait["Draft only; backend unchanged"]
-    Publish -->|Yes| Dry["supabase db push --dry-run"]
+    Publish -->|Yes| Dry["supabase db push --remote --dry-run"]
     Dry --> Apply["Apply migrations and Edge Functions"]
     Apply --> Verify["supabase migration list"]
     classDef public stroke-width:1.5px
@@ -54,7 +54,7 @@ Every PR merge to `main` (including docs/website) triggers [`.github/workflows/a
 
 Production Supabase changes ship **only when a GitHub Release is published**:
 
-- GitHub Actions runs on `release: [published]`; prereleases are skipped; `workflow_dispatch` is the manual fallback. The [deploy workflow](../.github/workflows/deploy-supabase.yml) verifies the release commit is on `main`, previews pending migrations (`supabase db push --dry-run`), applies them, deploys Edge Functions when present, and verifies with `supabase migration list`.
+- GitHub Actions runs on `release: [published]`; prereleases are skipped; `workflow_dispatch` is the manual fallback. The [deploy workflow](../.github/workflows/deploy-supabase.yml) verifies the release commit is on `main`, previews pending migrations (`supabase db push --remote --dry-run`), applies them, deploys Edge Functions when present, and verifies with `supabase migration list --remote`. The CLI is pinned to 3.8.0; the actual workflow passes the configured project ref explicitly on every hosted command. The read-only partner sync preflight checks Cron and refuses earlier preview schemas.
 - Merges to `main` and tag pushes alone do not deploy Supabase. Hotfixes ship as patch releases.
 - Supabase's built-in GitHub integration is **intentionally disabled** — it only supports deploy-on-merge, with no release trigger. Leave it unconnected.
 - Credentials live in the GitHub `production` environment: `SUPABASE_ACCESS_TOKEN` (scoped token: this project only, read-only settings/API keys, Edge Functions read-write), `SUPABASE_DB_PASSWORD` (used by `db push` over direct Postgres), and variable `SUPABASE_PROJECT_ID`.
@@ -82,21 +82,33 @@ Donations only — no ads, no paywall — with lifetime supporter badges and an 
 
 ## Partner sync status (issue #39)
 
-**Unreleased** on this branch. After a partner sync, signed-in users' apps submit the partner slug, outcome, allowlisted error code and step, and numeric release version to `sync_event_ingest_v1()`. The 90-day event row is anonymous. The ingest RPC stores only a SHA-256 of the Auth account ID and partner in a private 24-hour pseudonymous vote table. Anyone who knows that account UUID can recompute the hash and read the current vote. The narrower 20/hour cap is per account and partner. The shared 600/min cap is serialized across all reporters. Reports contain no balance, partner member ID, email, IP address, or device ID. Community reporting stays on by default; this release has no opt-out toggle. Local CLI startup creates `pg_cron` and schedules both jobs. Hosted projects still enable Cron before this migration.
+**Unreleased** on this branch. [Community sync reports](partner-sync-status.md) are opt-in for the signed-in account on this device and do not control Wallet sync. See the [privacy policy](privacy.md) for the 90-day event and separate private 24-hour pseudonymous vote.
 
-`sync_status_v1()` counts one current vote per account per partner. The status stays unknown until five accounts have a vote within 24 hours. Repeated varied failures from one account cannot create or flip a verdict. One failed account among five stays operational. Two or more failed accounts below 90% degrade the partner. A 24-hour rate below 50% is down. The RPC also returns the hourly rate and marks a sharp hourly drop as degraded, including 90 older successful votes and 10 recent failed votes.
+Local CLI startup creates `pg_cron` and schedules analysis and retention. Hosted projects must enable Cron before release. The read-only deployment preflight rejects earlier local preview schemas that reused the partner migration IDs: if one is present on a shared target, apply a reviewed forward migration rather than resetting data. A fresh disposable local project is appropriate for rehearsals.
 
-### Better Stack partner monitors
+### Better Stack infrastructure and incident handling
 
-The app shows Operational, Degraded or Down from `sync_status_v1()` on Add Account and Account Details. Unknown results are hidden. A five-minute refresh records each partner's published result after hysteresis. A status change waits for two consecutive matching checks. Fewer than five accounts in the rolling 24-hour window keeps the previous known result for at most 15 minutes, then publishes Unknown.
+The public HTML index at `/functions/v1/partner-sync-monitor?view=html` links partner pages with community status, last success and the 24-hour percentage. Unknown and Unavailable are not evidence of recovery. For partner JSON, `partner_ok` is `true` only for known Operational, `false` for known Degraded/Down, and `null` for sparse, stale or unavailable evidence.
 
-Partner monitors are keyword checks for `"partner_ok":true`. Degraded and Down clear that keyword, so Better Stack can alert and later resolve on recovery. The public HTML index at `/functions/v1/partner-sync-monitor?view=html` links each partner page, which renders last success and the 24-hour percentage. A pipeline failure keeps partner `partner_ok` true and fails a separate infrastructure monitor that looks for `"infrastructure":"ok"`. Optional `BETTERSTACK_OPS_POLICY_ID` is sent as `escalation_policy_id`. A rerun without that variable omits the field and keeps any existing policy. Connecting Slack remains an external Better Stack step.
+The provisioner creates or reconciles one **infrastructure** check and adds the **Sync metrics** link. It will stop before writes if it sees a legacy binary partner check, which could silently resolve a real incident when telemetry is lost or mark every partner down when the shared endpoint is unavailable. Have an operator retire those checks explicitly. The infrastructure check verifies the freshness of snapshots for all seven programs and can be routed to an approved policy.
 
-After deploying the migrations and Edge Function, set `SUPABASE_URL`, `BETTERSTACK_STATUS_PAGE_ID` and a team-scoped `BETTERSTACK_API_TOKEN` in the provisioner's environment. Run the provisioner without arguments to preview additions, then pass `--apply` to create the monitors and attach the rows. The script lists existing monitors and status-page resources with the Better Stack v6 APIs, reuses monitors by endpoint URL, and PATCHes a monitor when type, keyword, `check_frequency`, `confirmation_period`, or `recovery_period` drifts. It compares `escalation_policy_id` only when `BETTERSTACK_OPS_POLICY_ID` is supplied. Keyword monitors check every 180 seconds. On a v2 status page it adds a **Sync metrics** navigation link to the public HTML index, because resource explanation text is only a tooltip. Keep the token in the operator's secret store. It is only needed for provisioning.
+Load secrets from the operator's secret store. Set `SUPABASE_URL`, `BETTERSTACK_STATUS_PAGE_ID`, `BETTERSTACK_API_TOKEN`, and optionally `BETTERSTACK_OPS_POLICY_ID` for the infrastructure policy. Preview before applying:
 
 ```sh
 node supabase/scripts/provision-partner-monitors.mjs
 node supabase/scripts/provision-partner-monitors.mjs --apply
 ```
 
-Better Stack handles incident notifications and resolution with the team's configured routing. See [Monitor creation](https://betterstack.com/docs/uptime/api/create-a-new-monitor/) and [Status page resources](https://betterstack.com/docs/uptime/api/create-a-new-status-page-resource/).
+Verify through separate staging and real routing before relying on alerts. A status transition or network fault in a mock is not proof that Slack `#ops` received the correct notification.
+
+For partner incidents, use the separate reconciler on a single trusted operator host. Dry-run is the default and makes only reads. It only handles exact, app-owned incidents in the selected team and escalation policy. It opens incidents on stable Degraded/Down evidence and resolves them only after stable Operational evidence. Unknown, pending changes, malformed data, or an infrastructure failure leave incidents alone.
+
+Set the exact HTTPS Supabase project URL, a Better Stack team-scoped token, `BETTERSTACK_TEAM_ID` (for example `t123`), and the numeric `BETTERSTACK_OPS_POLICY_ID`. Apply also requires `BETTERSTACK_REQUESTER_EMAIL` for the operator-approved incident identity.
+
+```sh
+node supabase/scripts/reconcile-partner-incidents.mjs --partner indigo
+# Only after approval and successful staging rehearsal:
+node supabase/scripts/reconcile-partner-incidents.mjs --partner indigo --apply
+```
+
+Do not schedule this against the production team until the staging incident and recovery reach the intended Slack channel. Avoid concurrent apply runs and review the actual incident state before retrying any timed-out write. See Better Stack’s [incident creation](https://betterstack.com/docs/uptime/api/create-a-new-incident/) and [resolution](https://betterstack.com/docs/uptime/api/resolve-an-ongoing-incident/) API references.

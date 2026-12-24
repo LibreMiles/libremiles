@@ -58,7 +58,9 @@ import {
   subscribeGoogleAuthChanges,
 } from '../auth/googleAuth';
 import { isLocalDevAuthEnabled } from '../auth/config';
-import { emitSyncStatusEvent } from '../observability/syncStatusEmit';
+import { createSyncStatusSessionTracker, sendSyncStatusRpc, type PartnerSyncAttempt } from '../observability/syncStatusEmit';
+import { getSyncReportingEnabled, getSyncReportingRevocationSignal } from '../observability/syncReportingPreference';
+import { APP_VERSION } from '../utils/appVersion';
 import { DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY } from '../data/fixtures';
 import {
   applySaveManualAccount,
@@ -108,47 +110,55 @@ interface WalletContextValue {
   toggleLightDark: () => void;
   updateSettings: (patch: Partial<AppSettings>) => void;
   saveManualAccount: (input: ManualAccountInput) => RewardAccount | null;
+  beginPartnerSyncAttempt: (ownerId: string) => PartnerSyncAttempt | undefined;
   saveAirIndiaSync: (
     ownerId: string,
     summary: AirIndiaSummary,
     accountId?: string,
-    options?: ApplyAirIndiaSyncOptions
+    options?: ApplyAirIndiaSyncOptions,
+    attempt?: PartnerSyncAttempt
   ) => Promise<string | null>;
   saveIndiGoSync: (
     ownerId: string,
     summary: IndiGoSummary,
     accountId?: string,
-    options?: ApplyIndiGoSyncOptions
+    options?: ApplyIndiGoSyncOptions,
+    attempt?: PartnerSyncAttempt
   ) => Promise<string | null>;
   saveAccorSync: (
     ownerId: string,
     summary: AccorSummary,
     accountId?: string,
-    options?: ApplyAccorSyncOptions
+    options?: ApplyAccorSyncOptions,
+    attempt?: PartnerSyncAttempt
   ) => Promise<string | null>;
   saveMarriottSync: (
     ownerId: string,
     summary: MarriottSummary,
     accountId?: string,
-    options?: ApplyMarriottSyncOptions
+    options?: ApplyMarriottSyncOptions,
+    attempt?: PartnerSyncAttempt
   ) => Promise<string | null>;
   saveKrisFlyerSync: (
     ownerId: string,
     summary: KrisFlyerSummary,
     accountId?: string,
-    options?: ApplyKrisFlyerSyncOptions
+    options?: ApplyKrisFlyerSyncOptions,
+    attempt?: PartnerSyncAttempt
   ) => Promise<string | null>;
   saveQatarSync: (
     ownerId: string,
     summary: QatarSummary,
     accountId?: string,
-    options?: ApplyQatarSyncOptions
+    options?: ApplyQatarSyncOptions,
+    attempt?: PartnerSyncAttempt
   ) => Promise<string | null>;
   saveVirginAtlanticSync: (
     ownerId: string,
     summary: VirginAtlanticSummary,
     accountId?: string,
-    options?: ApplyVirginAtlanticSyncOptions
+    options?: ApplyVirginAtlanticSyncOptions,
+    attempt?: PartnerSyncAttempt
   ) => Promise<string | null>;
   removePersonalAccount: (accountId: string) => void;
   clearPersonalWallet: () => void;
@@ -200,6 +210,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const authBusyRef = useRef(false);
   const mountedRef = useRef(true);
   const sessionEpochRef = useRef(0);
+  const [syncStatusSessions] = useState(createSyncStatusSessionTracker);
   const cloudNoticeAcceptedRef = useRef(false);
   cloudNoticeAcceptedRef.current = cloudNoticeAccepted;
   const cloudSyncingRef = useRef(false);
@@ -377,6 +388,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, [runCloudCycle]);
 
   const applyAuthenticatedIdentity = useCallback((nextUser: AuthSessionUser | null) => {
+    if (!nextUser) syncStatusSessions.observe(null);
     const { changed, snapshot } = coordinatorRef.current.setAuthenticatedUser(nextUser?.id ?? null);
     authUserRef.current = nextUser;
     setAuthUser(nextUser);
@@ -430,7 +442,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           setStorageError('Could not read saved wallet state.');
         });
     }
-  }, [refreshCloudStatusForOwner]);
+  }, [refreshCloudStatusForOwner, syncStatusSessions]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -440,6 +452,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     const unsubscribeAuth = subscribeGoogleAuthChanges((user) => {
       if (!active) return;
       applyAuthenticatedIdentity(user);
+    }, (session) => {
+      if (active) syncStatusSessions.observe(session);
     });
 
     restoreGoogleSession()
@@ -458,9 +472,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
       mountedRef.current = false;
+      syncStatusSessions.observe(null);
       unsubscribeAuth();
     };
-  }, [applyAuthenticatedIdentity]);
+  }, [applyAuthenticatedIdentity, syncStatusSessions]);
 
   // Automatic cloud sync when returning to foreground and periodic retries while active.
   useEffect(() => {
@@ -588,19 +603,40 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     });
   }, [triggerCloudFlush]);
 
+  const beginPartnerSyncAttempt = useCallback((ownerId: string): PartnerSyncAttempt | undefined => {
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId) return undefined;
+    try {
+      const { client } = getSupabaseClient();
+      if (!client) return undefined;
+      return syncStatusSessions.begin(ownerId, {
+        appVersion: APP_VERSION,
+        readSession: async () => {
+          const { data, error } = await client.auth.getSession();
+          return error ? null : data.session;
+        },
+        consent: () => getSyncReportingEnabled(ownerId),
+        consentSignal: getSyncReportingRevocationSignal(ownerId),
+        send: (payload, token, signal) => sendSyncStatusRpc(client, payload, token, signal),
+      });
+    } catch {
+      // A missing reporting configuration is never a partner sync failure.
+      return undefined;
+    }
+  }, [syncStatusSessions]);
+
   const queuePartnerSyncForCloud = useCallback((
     ownerId: string,
     epoch: number,
     before: RewardAccount | undefined,
-    after: RewardAccount
+    after: RewardAccount,
+    attempt?: PartnerSyncAttempt
   ) => {
-    const syncObservedEarly = Boolean(after.lastSyncedAt) && (!before || before.lastSyncedAt !== after.lastSyncedAt);
-    if (syncObservedEarly) {
-      emitSyncStatusEvent({ partner: after.providerId, outcome: 'success', syncStep: 'save' });
-    }
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent())) return;
+    const syncObserved = Boolean(after.lastSyncedAt) && (!before || before.lastSyncedAt !== after.lastSyncedAt);
+    if (syncObserved) attempt?.report({ partner: after.providerId, outcome: 'success', syncStep: 'save' });
     if (!cloudNoticeAcceptedRef.current) return;
     const balanceChanged = !before || before.balance !== after.balance;
-    const syncObserved = Boolean(after.lastSyncedAt) && (!before || before.lastSyncedAt !== after.lastSyncedAt);
     const enrichmentChanged =
       Boolean(before) &&
       (before!.membershipTier !== after.membershipTier ||
@@ -748,12 +784,15 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     ownerId: string,
     { memberId, ...summary }: AirIndiaSummary,
     accountId?: string,
-    options?: ApplyAirIndiaSyncOptions
+    options?: ApplyAirIndiaSyncOptions,
+    attempt?: PartnerSyncAttempt
   ): Promise<string | null> => {
+    const epoch = sessionEpochRef.current;
     const key = await digestStringAsync(CryptoDigestAlgorithm.SHA256, JSON.stringify([ownerId, memberId]));
     const coordinator = coordinatorRef.current;
     const snapshot = coordinator.getSnapshot();
-    if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent()) || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
     const update = applyAirIndiaSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
@@ -767,10 +806,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       if (rollback.ok) setWalletState(rollback.state);
     }
     if (!write.ok) return 'LibreMiles couldn’t save the balance. Close this window and try again.';
-    if (authUserRef.current?.id !== ownerId) return 'Your LibreMiles session changed.';
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent())) return 'Your LibreMiles session changed.';
     const beforeAcc = snapshot.state.personalAccounts.find((a) => a.id === update.account.id);
     const afterAcc = commit.state.personalAccounts.find((a) => a.id === update.account.id);
-    if (afterAcc) queuePartnerSyncForCloud(ownerId, sessionEpochRef.current, beforeAcc, afterAcc);
+    if (afterAcc) queuePartnerSyncForCloud(ownerId, epoch, beforeAcc, afterAcc, attempt);
     return null;
   }, [queuePartnerSyncForCloud]);
 
@@ -778,13 +818,16 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     ownerId: string,
     { memberId, ...summary }: IndiGoSummary,
     accountId?: string,
-    options?: ApplyIndiGoSyncOptions
+    options?: ApplyIndiGoSyncOptions,
+    attempt?: PartnerSyncAttempt
   ): Promise<string | null> => {
+    const epoch = sessionEpochRef.current;
     // Scope IndiGo identity hash per owner and provider so member keys cannot collide across providers.
     const key = await digestStringAsync(CryptoDigestAlgorithm.SHA256, JSON.stringify([ownerId, 'indigo', memberId]));
     const coordinator = coordinatorRef.current;
     const snapshot = coordinator.getSnapshot();
-    if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent()) || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
     const update = applyIndiGoSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
@@ -798,10 +841,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       if (rollback.ok) setWalletState(rollback.state);
     }
     if (!write.ok) return 'LibreMiles couldn’t save the balance. Close this window and try again.';
-    if (authUserRef.current?.id !== ownerId) return 'Your LibreMiles session changed.';
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent())) return 'Your LibreMiles session changed.';
     const beforeAcc = snapshot.state.personalAccounts.find((a) => a.id === update.account.id);
     const afterAcc = commit.state.personalAccounts.find((a) => a.id === update.account.id);
-    if (afterAcc) queuePartnerSyncForCloud(ownerId, sessionEpochRef.current, beforeAcc, afterAcc);
+    if (afterAcc) queuePartnerSyncForCloud(ownerId, epoch, beforeAcc, afterAcc, attempt);
     return null;
   }, [queuePartnerSyncForCloud]);
 
@@ -809,13 +853,16 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     ownerId: string,
     { memberId, ...summary }: AccorSummary,
     accountId?: string,
-    options?: ApplyAccorSyncOptions
+    options?: ApplyAccorSyncOptions,
+    attempt?: PartnerSyncAttempt
   ): Promise<string | null> => {
+    const epoch = sessionEpochRef.current;
     // Scope ALL Accor identity hash per owner and provider so member keys cannot collide across providers.
     const key = await digestStringAsync(CryptoDigestAlgorithm.SHA256, JSON.stringify([ownerId, 'accor', memberId]));
     const coordinator = coordinatorRef.current;
     const snapshot = coordinator.getSnapshot();
-    if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent()) || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
     const update = applyAccorSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
@@ -829,10 +876,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       if (rollback.ok) setWalletState(rollback.state);
     }
     if (!write.ok) return 'LibreMiles couldn’t save the balance. Close this window and try again.';
-    if (authUserRef.current?.id !== ownerId) return 'Your LibreMiles session changed.';
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent())) return 'Your LibreMiles session changed.';
     const beforeAcc = snapshot.state.personalAccounts.find((a) => a.id === update.account.id);
     const afterAcc = commit.state.personalAccounts.find((a) => a.id === update.account.id);
-    if (afterAcc) queuePartnerSyncForCloud(ownerId, sessionEpochRef.current, beforeAcc, afterAcc);
+    if (afterAcc) queuePartnerSyncForCloud(ownerId, epoch, beforeAcc, afterAcc, attempt);
     return null;
   }, [queuePartnerSyncForCloud]);
 
@@ -840,8 +888,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     ownerId: string,
     { memberId, ...summary }: MarriottSummary,
     accountId?: string,
-    options?: ApplyMarriottSyncOptions
+    options?: ApplyMarriottSyncOptions,
+    attempt?: PartnerSyncAttempt
   ): Promise<string | null> => {
+    const epoch = sessionEpochRef.current;
     // Scope Marriott Bonvoy identity hash per owner and provider so member keys cannot collide across providers.
     const key = await digestStringAsync(
       CryptoDigestAlgorithm.SHA256,
@@ -849,7 +899,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     );
     const coordinator = coordinatorRef.current;
     const snapshot = coordinator.getSnapshot();
-    if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent()) || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
     const update = applyMarriottSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
@@ -865,10 +916,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       if (rollback.ok) setWalletState(rollback.state);
     }
     if (!write.ok) return 'LibreMiles couldn’t save the balance. Close this window and try again.';
-    if (authUserRef.current?.id !== ownerId) return 'Your LibreMiles session changed.';
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent())) return 'Your LibreMiles session changed.';
     const beforeAcc = snapshot.state.personalAccounts.find((a) => a.id === update.account.id);
     const afterAcc = commit.state.personalAccounts.find((a) => a.id === update.account.id);
-    if (afterAcc) queuePartnerSyncForCloud(ownerId, sessionEpochRef.current, beforeAcc, afterAcc);
+    if (afterAcc) queuePartnerSyncForCloud(ownerId, epoch, beforeAcc, afterAcc, attempt);
     return null;
   }, [queuePartnerSyncForCloud]);
 
@@ -876,15 +928,18 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     ownerId: string,
     { memberId, ...summary }: QatarSummary,
     accountId?: string,
-    options?: ApplyQatarSyncOptions
+    options?: ApplyQatarSyncOptions,
+    attempt?: PartnerSyncAttempt
   ): Promise<string | null> => {
+    const epoch = sessionEpochRef.current;
     const key = await digestStringAsync(
       CryptoDigestAlgorithm.SHA256,
       JSON.stringify([ownerId, 'qatar-airways', memberId])
     );
     const coordinator = coordinatorRef.current;
     const snapshot = coordinator.getSnapshot();
-    if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent()) || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
     const update = applyQatarSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
@@ -900,10 +955,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       if (rollback.ok) setWalletState(rollback.state);
     }
     if (!write.ok) return 'LibreMiles couldn’t save the balance. Close this window and try again.';
-    if (authUserRef.current?.id !== ownerId) return 'Your LibreMiles session changed.';
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent())) return 'Your LibreMiles session changed.';
     const beforeAcc = snapshot.state.personalAccounts.find((a) => a.id === update.account.id);
     const afterAcc = commit.state.personalAccounts.find((a) => a.id === update.account.id);
-    if (afterAcc) queuePartnerSyncForCloud(ownerId, sessionEpochRef.current, beforeAcc, afterAcc);
+    if (afterAcc) queuePartnerSyncForCloud(ownerId, epoch, beforeAcc, afterAcc, attempt);
     return null;
   }, [queuePartnerSyncForCloud]);
 
@@ -911,15 +967,18 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     ownerId: string,
     { memberId, ...summary }: VirginAtlanticSummary,
     accountId?: string,
-    options?: ApplyVirginAtlanticSyncOptions
+    options?: ApplyVirginAtlanticSyncOptions,
+    attempt?: PartnerSyncAttempt
   ): Promise<string | null> => {
+    const epoch = sessionEpochRef.current;
     const key = await digestStringAsync(
       CryptoDigestAlgorithm.SHA256,
       JSON.stringify([ownerId, 'virgin-atlantic', memberId])
     );
     const coordinator = coordinatorRef.current;
     const snapshot = coordinator.getSnapshot();
-    if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent()) || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
     const update = applyVirginAtlanticSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
@@ -935,10 +994,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       if (rollback.ok) setWalletState(rollback.state);
     }
     if (!write.ok) return 'LibreMiles couldn’t save the balance. Close this window and try again.';
-    if (authUserRef.current?.id !== ownerId) return 'Your LibreMiles session changed.';
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent())) return 'Your LibreMiles session changed.';
     const beforeAcc = snapshot.state.personalAccounts.find((a) => a.id === update.account.id);
     const afterAcc = commit.state.personalAccounts.find((a) => a.id === update.account.id);
-    if (afterAcc) queuePartnerSyncForCloud(ownerId, sessionEpochRef.current, beforeAcc, afterAcc);
+    if (afterAcc) queuePartnerSyncForCloud(ownerId, epoch, beforeAcc, afterAcc, attempt);
     return null;
   }, [queuePartnerSyncForCloud]);
 
@@ -946,8 +1006,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     ownerId: string,
     { memberId, ...summary }: KrisFlyerSummary,
     accountId?: string,
-    options?: ApplyKrisFlyerSyncOptions
+    options?: ApplyKrisFlyerSyncOptions,
+    attempt?: PartnerSyncAttempt
   ): Promise<string | null> => {
+    const epoch = sessionEpochRef.current;
     // Scope KrisFlyer identity hash per owner and provider so member keys cannot collide across providers.
     const key = await digestStringAsync(
       CryptoDigestAlgorithm.SHA256,
@@ -955,7 +1017,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     );
     const coordinator = coordinatorRef.current;
     const snapshot = coordinator.getSnapshot();
-    if (authUserRef.current?.id !== ownerId || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent()) || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
     const update = applyKrisFlyerSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
@@ -971,10 +1034,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       if (rollback.ok) setWalletState(rollback.state);
     }
     if (!write.ok) return 'LibreMiles couldn’t save the balance. Close this window and try again.';
-    if (authUserRef.current?.id !== ownerId) return 'Your LibreMiles session changed.';
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent())) return 'Your LibreMiles session changed.';
     const beforeAcc = snapshot.state.personalAccounts.find((a) => a.id === update.account.id);
     const afterAcc = commit.state.personalAccounts.find((a) => a.id === update.account.id);
-    if (afterAcc) queuePartnerSyncForCloud(ownerId, sessionEpochRef.current, beforeAcc, afterAcc);
+    if (afterAcc) queuePartnerSyncForCloud(ownerId, epoch, beforeAcc, afterAcc, attempt);
     return null;
   }, [queuePartnerSyncForCloud]);
 
@@ -1274,6 +1338,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     toggleLightDark,
     updateSettings,
     saveManualAccount,
+    beginPartnerSyncAttempt,
     saveAirIndiaSync,
     saveIndiGoSync,
     saveAccorSync,

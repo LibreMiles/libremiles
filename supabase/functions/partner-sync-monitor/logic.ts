@@ -5,6 +5,7 @@ export type MonitorStatus = 'unknown' | 'operational' | 'degraded' | 'down';
 export interface MonitorSnapshot {
   partner: string;
   status: MonitorStatus;
+  raw_status: MonitorStatus;
   last_success_at: string | null;
   success_rate_24h: number | null;
 }
@@ -14,27 +15,44 @@ export interface PublicMonitorPayload {
   status: MonitorStatus | 'unavailable';
   last_success_at: string | null;
   success_rate_24h: number | null;
-  partner_ok: boolean;
+  partner_ok: boolean | null;
+  alert_ready: boolean;
   infrastructure: 'ok' | 'unavailable';
 }
 
 export function parseMonitorSnapshot(value: unknown, partner: string): MonitorSnapshot | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
-  if (row.partner !== partner || typeof row.status !== 'string' || !STATUSES.has(row.status)) {
-    return null;
+  if (
+    row.partner !== partner
+    || typeof row.status !== 'string' || !STATUSES.has(row.status)
+    || typeof row.raw_status !== 'string' || !STATUSES.has(row.raw_status)
+  ) return null;
+  if (row.raw_status === 'unknown' || row.status === 'unknown') {
+    return {
+      partner, status: 'unknown', raw_status: row.raw_status as MonitorStatus,
+      last_success_at: null, success_rate_24h: null,
+    };
   }
   const rate = row.success_rate_24h;
+  const lastSuccess = row.last_success_at;
+  if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0 || rate > 1) return null;
+  if (lastSuccess !== null && (typeof lastSuccess !== 'string'
+    || !/^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2})$/.test(lastSuccess)
+    || !Number.isFinite(Date.parse(lastSuccess)))) return null;
   return {
     partner,
     status: row.status as MonitorStatus,
-    last_success_at: typeof row.last_success_at === 'string' ? row.last_success_at : null,
-    success_rate_24h: typeof rate === 'number' ? rate : rate == null ? null : Number(rate),
+    raw_status: row.raw_status as MonitorStatus,
+    last_success_at: lastSuccess,
+    success_rate_24h: rate,
   };
 }
 
-export function partnerOk(status: string): boolean {
-  return status === 'operational' || status === 'unknown';
+export function partnerOk(status: PublicMonitorPayload['status']): boolean | null {
+  if (status === 'operational') return true;
+  if (status === 'degraded' || status === 'down') return false;
+  return null;
 }
 
 export function formatSuccessRate(rate: number | null): string {
@@ -53,7 +71,11 @@ export function publicMonitorPayload(
     status,
     last_success_at: snapshot?.last_success_at ?? null,
     success_rate_24h: snapshot?.success_rate_24h ?? null,
-    partner_ok: infrastructure === 'ok' ? partnerOk(status) : true,
+    partner_ok: infrastructure === 'ok' ? partnerOk(status) : null,
+    // The visible verdict can be held by hysteresis. An alert may only use
+    // current, known evidence that agrees with the stabilized verdict.
+    alert_ready: infrastructure === 'ok' && snapshot !== null
+      && snapshot.status !== 'unknown' && snapshot.raw_status === snapshot.status,
     infrastructure,
   };
 }
@@ -115,13 +137,12 @@ export function renderPublicMonitorHtml(payload: PublicMonitorPayload): string {
 export function monitorHttpResponse(snapshot: MonitorSnapshot | null, partner: string) {
   const infrastructure = snapshot ? 'ok' : 'unavailable';
   const body = publicMonitorPayload(snapshot, partner, infrastructure);
-  return { status: 200, body };
+  return { status: snapshot ? 200 : 503, body };
 }
 
 export function infrastructurePayload(ok: boolean) {
   return {
     infrastructure: ok ? 'ok' : 'unavailable',
-    partner_ok: true,
   };
 }
 
@@ -129,6 +150,7 @@ export function classifyMonitorFailure(payload: PublicMonitorPayload | null) {
   if (!payload || payload.infrastructure === 'unavailable' || payload.status === 'unavailable') {
     return 'infrastructure';
   }
+  if (payload.status === 'unknown') return 'unknown';
   if (payload.status === 'down') return 'partner_down';
   if (payload.status === 'degraded' || payload.partner_ok === false) return 'partner_degraded';
   return 'ok';

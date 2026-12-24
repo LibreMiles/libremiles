@@ -3,8 +3,8 @@ import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View }
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
+import type { PartnerSyncAttempt } from '../../observability/syncStatusEmit';
 import { useWallet } from '../../state/WalletContext';
-import { emitSyncStatusEvent } from '../../observability/syncStatusEmit';
 import {
   createPartnerAuthHandoff,
   PARTNER_SIGN_IN_CONTINUE_LABEL,
@@ -37,6 +37,7 @@ export const airIndiaBrowserPilotEnabled = Platform.OS === 'ios';
 
 interface AirIndiaBrowserPilotProps {
   ownerId: string;
+  syncAttempt?: PartnerSyncAttempt;
   accountId?: string;
   onClose: () => void;
   onSynced: () => void;
@@ -50,7 +51,7 @@ const progressText = {
   saving: 'Saving your balance…',
 };
 
-export function AirIndiaBrowserPilot({ ownerId, accountId, onClose, onSynced }: AirIndiaBrowserPilotProps) {
+export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose, onSynced }: AirIndiaBrowserPilotProps) {
   const { palette, resolvedTheme, authUser, saveAirIndiaSync } = useWallet();
   const [attempt, setAttempt] = useState(0);
   const [retryKey, setRetryKey] = useState(0);
@@ -61,7 +62,7 @@ export function AirIndiaBrowserPilot({ ownerId, accountId, onClose, onSynced }: 
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
   const reportSyncError = (message: string, syncStep: 'sync' | 'save' = 'sync') => {
-    emitSyncStatusEvent({ partner: 'air-india', outcome: 'failure', errorMessage: message, syncStep });
+    syncAttempt?.report({ partner: 'air-india', outcome: 'failure', errorMessage: message, syncStep });
     setError(message);
   };
   const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
@@ -254,7 +255,7 @@ export function AirIndiaBrowserPilot({ ownerId, accountId, onClose, onSynced }: 
     options?: ApplyAirIndiaSyncOptions
   ): Promise<string | null> => {
     try {
-      return await saveAirIndiaSync(ownerId, summary, accountId, options);
+      return await saveAirIndiaSync(ownerId, summary, accountId, options, syncAttempt);
     } catch {
       return 'LibreMiles couldn’t save the balance. Close this window and try again.';
     }

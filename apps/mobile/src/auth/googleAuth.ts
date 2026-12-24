@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import type { Session } from '@supabase/supabase-js';
 import * as WebBrowser from 'expo-web-browser';
 import { AuthSessionUser } from '../types/wallet';
 import { normalizeSupabaseAuthUser, parseOAuthCallbackUrl } from './callback';
@@ -109,7 +110,8 @@ export async function restoreGoogleSession(): Promise<RestoreSessionResult> {
 }
 
 export function subscribeGoogleAuthChanges(
-  onUserChange: (user: AuthSessionUser | null) => void
+  onUserChange: (user: AuthSessionUser | null) => void,
+  onSessionChange?: (session: Session | null) => void
 ): () => void {
   const { client } = getSupabaseClient();
   if (!client) {
@@ -118,9 +120,11 @@ export function subscribeGoogleAuthChanges(
 
   const { data } = client.auth.onAuthStateChange((event, session) => {
     if (event === 'SIGNED_OUT' || !session?.access_token) {
+      onSessionChange?.(null);
       onUserChange(null);
       return;
     }
+    onSessionChange?.(session);
     onUserChange(normalizeSupabaseAuthUser(session.user));
   });
 

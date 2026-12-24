@@ -68,14 +68,15 @@ function createContractAwareBetterStack({ existingMonitors = [], existingResourc
       return jsonResponse(page);
     }
     if (url.includes('/functions/v1/partner-sync-monitor') && url.includes('scope=infrastructure')) {
-      return jsonResponse({ infrastructure: 'ok', partner_ok: true });
+      return jsonResponse({ infrastructure: 'ok' });
     }
     if (url.includes('/functions/v1/partner-sync-monitor')) {
       const partner = new URL(url).searchParams.get('partner');
       return jsonResponse({
         partner,
         status: 'unknown',
-        partner_ok: true,
+        partner_ok: null,
+        alert_ready: false,
         infrastructure: 'ok',
         last_success_at: null,
         success_rate_24h: null,
@@ -125,6 +126,7 @@ test('partner handler renders public timestamps and percentage', async () => {
   const fetchImpl = async () => jsonResponse({
     partner: 'air-india',
     status: 'operational',
+    raw_status: 'operational',
     last_success_at: '2026-12-22T06:00:00Z',
     success_rate_24h: 0.95,
   });
@@ -135,6 +137,7 @@ test('partner handler renders public timestamps and percentage', async () => {
   assert.equal(json.status, 200);
   const body = await json.json();
   assert.equal(body.partner_ok, true);
+  assert.equal(body.alert_ready, true);
   assert.equal(body.success_rate_24h, 0.95);
   assert.equal(body.last_success_at, '2026-12-22T06:00:00Z');
 
@@ -164,6 +167,7 @@ test('degraded partner fails partner_ok while infrastructure stays ok', async ()
   const fetchImpl = async () => jsonResponse({
     partner: 'indigo',
     status: 'degraded',
+    raw_status: 'degraded',
     last_success_at: '2026-12-22T06:00:00Z',
     success_rate_24h: 0.8,
   });
@@ -174,6 +178,7 @@ test('degraded partner fails partner_ok while infrastructure stays ok', async ()
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.equal(body.partner_ok, false);
+  assert.equal(body.alert_ready, true);
   assert.equal(body.infrastructure, 'ok');
   assert.equal(classifyMonitorFailure(body), 'partner_degraded');
   assert.equal(
@@ -186,6 +191,34 @@ test('degraded partner fails partner_ok while infrastructure stays ok', async ()
   );
 });
 
+test('first operational raw sample cannot announce recovery from a stabilized Down', async () => {
+  const response = await handlePartnerSyncMonitor(
+    new Request('https://example.test/functions/v1/partner-sync-monitor?partner=accor'),
+    {
+      env: { SUPABASE_URL: 'https://example.test', SUPABASE_SERVICE_ROLE_KEY: 'service' },
+      fetchImpl: async () => jsonResponse({ partner: 'accor', status: 'down', raw_status: 'operational', last_success_at: '2026-12-01T06:00:00Z', success_rate_24h: 0.9 }),
+    },
+  );
+  const body = await response.json();
+  assert.equal(body.status, 'down');
+  assert.equal(body.partner_ok, false);
+  assert.equal(body.alert_ready, false);
+});
+
+test('held operational verdict cannot authorize incident recovery while raw evidence is degraded', async () => {
+  const response = await handlePartnerSyncMonitor(
+    new Request('https://example.test/functions/v1/partner-sync-monitor?partner=accor'),
+    {
+      env: { SUPABASE_URL: 'https://example.test', SUPABASE_SERVICE_ROLE_KEY: 'service' },
+      fetchImpl: async () => jsonResponse({ partner: 'accor', status: 'operational', raw_status: 'degraded', last_success_at: '2026-12-01T06:00:00Z', success_rate_24h: 0.7 }),
+    },
+  );
+  const body = await response.json();
+  assert.equal(body.status, 'operational');
+  assert.equal(body.partner_ok, true);
+  assert.equal(body.alert_ready, false);
+});
+
 test('infrastructure failure does not mark every partner down', async () => {
   const fetchImpl = async () => {
     throw new Error('rpc unavailable');
@@ -195,8 +228,9 @@ test('infrastructure failure does not mark every partner down', async () => {
     { env: { SUPABASE_URL: 'https://example.test', SUPABASE_SERVICE_ROLE_KEY: 'service' }, fetchImpl },
   );
   const partnerBody = await partner.json();
-  assert.equal(partner.status, 200);
-  assert.equal(partnerBody.partner_ok, true);
+  assert.equal(partner.status, 503);
+  assert.equal(partnerBody.partner_ok, null);
+  assert.equal(partnerBody.alert_ready, false);
   assert.equal(partnerBody.infrastructure, 'unavailable');
   assert.equal(classifyMonitorFailure(partnerBody), 'infrastructure');
 
@@ -204,11 +238,97 @@ test('infrastructure failure does not mark every partner down', async () => {
     new Request('https://example.test/functions/v1/partner-sync-monitor?scope=infrastructure'),
     { env: { SUPABASE_URL: 'https://example.test', SUPABASE_SERVICE_ROLE_KEY: 'service' }, fetchImpl },
   );
+  assert.equal(infra.status, 503);
   const infraBody = await infra.json();
-  assert.equal(infraBody.infrastructure, 'unavailable');
+  assert.deepEqual(infraBody, { infrastructure: 'unavailable' });
 });
 
-test('provisioner creates contract-valid keyword monitors and a public metrics link', async () => {
+test('sparse current evidence cannot turn a previous incident into a recovery', async () => {
+  const fetchImpl = async () => jsonResponse({
+    partner: 'accor',
+    status: 'down', // Stabilized SQL status carried through a short sparse window.
+    raw_status: 'unknown',
+    last_success_at: '2026-12-22T06:00:00Z',
+    success_rate_24h: 0.1,
+  });
+  const response = await handlePartnerSyncMonitor(
+    new Request('https://example.test/functions/v1/partner-sync-monitor?partner=accor'),
+    { env: { SUPABASE_URL: 'https://example.test', SUPABASE_SERVICE_ROLE_KEY: 'service' }, fetchImpl },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body, {
+    partner: 'accor', status: 'unknown', partner_ok: null, alert_ready: false,
+    last_success_at: null, success_rate_24h: null, infrastructure: 'ok',
+  });
+  assert.equal(classifyMonitorFailure(body), 'unknown');
+  assert.equal(opsNotificationForTransition('down', 'unknown', 'unknown'), null);
+});
+
+test('infrastructure checks all snapshot rows via a dedicated health RPC', async () => {
+  const env = { SUPABASE_URL: 'https://example.test', SUPABASE_SERVICE_ROLE_KEY: 'service' };
+  for (const healthy of [true, false]) {
+    const fetchImpl = async (url, init) => {
+      assert.equal(url, 'https://example.test/rest/v1/rpc/partner_sync_monitor_health_v1');
+      assert.deepEqual(JSON.parse(init.body), {});
+      return jsonResponse(healthy);
+    };
+    const response = await handlePartnerSyncMonitor(
+      new Request('https://example.test/functions/v1/partner-sync-monitor?scope=infrastructure'),
+      { env, fetchImpl },
+    );
+    assert.equal(response.status, healthy ? 200 : 503);
+    assert.deepEqual(await response.json(), { infrastructure: healthy ? 'ok' : 'unavailable' });
+  }
+});
+
+test('infrastructure or invalid evidence cannot be interpreted as a partner pass', async () => {
+  const env = { SUPABASE_URL: 'https://example.test', SUPABASE_SERVICE_ROLE_KEY: 'service' };
+  const failures = [
+    async () => jsonResponse({ code: 'upstream' }, 500),
+    async () => jsonResponse({ partner: 'accor', status: 'operational' }), // Old/mismatched RPC.
+    async () => new Response('Non-JSON gateway reply'),
+  ];
+  for (const fetchImpl of failures) {
+    const response = await handlePartnerSyncMonitor(
+      new Request('https://example.test/functions/v1/partner-sync-monitor?partner=accor'),
+      { env, fetchImpl },
+    );
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.partner_ok, null);
+    assert.equal(body.alert_ready, false);
+  }
+});
+
+test('legacy partner keyword checks stop provisioning without changing incidents', async () => {
+  const api = createContractAwareBetterStack({
+    existingMonitors: [{
+      id: 'legacy-1',
+      attributes: { url: 'https://example.supabase.co/functions/v1/partner-sync-monitor?view=html&partner=accor' },
+    }],
+  });
+  await assert.rejects(
+    provisionPartnerMonitors({ env: provisionEnv, fetchImpl: api.fetchImpl, apply: true, log() {} }),
+    /Retire legacy per-partner monitors \(legacy-1\).*No changes were made/,
+  );
+  assert.ok(api.calls.every((call) => call.method === 'GET'));
+});
+
+test('provisioner makes no writes if the infrastructure route already fails', async () => {
+  const api = createContractAwareBetterStack();
+  const fetchImpl = async (input, init) => {
+    if (String(input).includes('scope=infrastructure')) return jsonResponse({ infrastructure: 'unavailable' }, 503);
+    return api.fetchImpl(input, init);
+  };
+  await assert.rejects(
+    provisionPartnerMonitors({ env: provisionEnv, fetchImpl, apply: true, log() {} }),
+    /Infrastructure endpoint is not healthy; no changes were made/,
+  );
+  assert.ok(api.calls.every((call) => call.method === 'GET'));
+});
+
+test('provisioner creates only an infrastructure keyword monitor and a public metrics link', async () => {
   const api = createContractAwareBetterStack();
 
   await provisionPartnerMonitors({
@@ -219,16 +339,16 @@ test('provisioner creates contract-valid keyword monitors and a public metrics l
   });
 
   const createdMonitors = api.calls.filter((call) => call.method === 'POST' && call.url.endsWith('/api/v6/monitors'));
-  assert.equal(createdMonitors.length, 8);
+  assert.equal(createdMonitors.length, 1);
   assert.ok(createdMonitors.every((call) => call.body.monitor_type === 'keyword'));
-  assert.ok(createdMonitors.some((call) => call.body.required_keyword === '"partner_ok":true'));
+  assert.equal(api.calls.some((call) => call.url.includes('partner=')), false);
   assert.ok(createdMonitors.some((call) => call.body.required_keyword === '"infrastructure":"ok"'));
   assert.ok(createdMonitors.every((call) => call.body.escalation_policy_id === 'pol_ops'));
   assert.ok(createdMonitors.every((call) => call.body.check_frequency === 180));
   assert.equal(createdMonitors.some((call) => Object.hasOwn(call.body, 'policy_id')), false);
 
   const createdResources = api.calls.filter((call) => call.method === 'POST' && call.url.includes('/resources'));
-  assert.equal(createdResources.length, 8);
+  assert.equal(createdResources.length, 1);
   assert.ok(createdResources.every((call) => call.body.widget_type === 'history'));
 
   const pagePatch = api.calls.find((call) => call.method === 'PATCH' && call.url.includes('/api/v8/status-pages/'));
@@ -280,7 +400,7 @@ test('repeat provision leaves matching monitors unchanged and PATCHes drifted se
     log() {},
   });
   const patches = drifted.calls.filter((call) => call.method === 'PATCH' && call.url.includes('/api/v6/monitors/'));
-  assert.equal(patches.length, 8);
+  assert.equal(patches.length, 1);
   assert.ok(patches.every((call) => call.body.check_frequency === 180));
   assert.ok(patches.every((call) => call.body.confirmation_period === 300));
   assert.ok(patches.every((call) => call.body.recovery_period === 300));
@@ -322,7 +442,7 @@ test('rerun without BETTERSTACK_OPS_POLICY_ID preserves existing escalation poli
     log() {},
   });
   const patches = api.calls.filter((call) => call.method === 'PATCH' && call.url.includes('/api/v6/monitors/'));
-  assert.equal(patches.length, 8);
+  assert.equal(patches.length, 1);
   assert.ok(patches.every((call) => call.body.check_frequency === 180));
   assert.ok(patches.every((call) => !Object.hasOwn(call.body, 'escalation_policy_id')));
   assert.ok(api.monitors.every((monitor) => monitor.attributes.escalation_policy_id === 'pol_ops'));
@@ -344,6 +464,7 @@ test('public HTML helper includes rate and timestamp', () => {
   const html = renderPublicMonitorHtml({
     partner: 'marriott',
     status: 'degraded',
+    raw_status: 'degraded',
     last_success_at: '2026-12-22T06:00:00Z',
     success_rate_24h: 0.8,
     infrastructure: 'ok',
@@ -351,4 +472,22 @@ test('public HTML helper includes rate and timestamp', () => {
   assert.match(html, /24-hour success rate: 80%/);
   assert.match(html, /Last successful sync: 2026-12-22T06:00:00Z/);
   assert.match(renderPublicMonitorIndexHtml(), /href="\?partner=marriott&view=html"/);
+});
+
+test('malformed known snapshot is unavailable and cannot authorize an incident change', async () => {
+  const request = new Request('https://example.test/functions/v1/partner-sync-monitor?partner=accor');
+  const env = { SUPABASE_URL: 'https://example.test', SUPABASE_SERVICE_ROLE_KEY: 'service' };
+  for (const invalid of [{ success_rate_24h: '' }, { last_success_at: 'not a timestamp' }]) {
+    const response = await handlePartnerSyncMonitor(request, {
+      env,
+      fetchImpl: async () => jsonResponse({
+        partner: 'accor', status: 'degraded', raw_status: 'degraded',
+        success_rate_24h: 0.55, last_success_at: null, ...invalid,
+      }),
+    });
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.partner_ok, null);
+    assert.equal(body.alert_ready, false);
+  }
 });

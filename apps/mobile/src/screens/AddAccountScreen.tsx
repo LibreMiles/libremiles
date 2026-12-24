@@ -59,12 +59,14 @@ import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
 } from '../loyalty-accounts/registry';
+import type { PartnerSyncAttempt } from '../observability/syncStatusEmit';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { AccountCategory } from '../types/wallet';
 import { formatBalance, formatWalletAccountStatus } from '../utils/format';
 
 type FilterOption = 'all' | AccountCategory;
+type PilotProvider = 'air-india' | 'indigo' | 'accor' | 'marriott' | 'singapore-airlines' | 'qatar-airways' | 'virgin-atlantic';
 
 interface AddAccountScreenProps {
   onClose: () => void;
@@ -72,7 +74,7 @@ interface AddAccountScreenProps {
 
 export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
   const insets = useSafeAreaInsets();
-  const { palette, personalAccounts, authUser, sessionKind, setModal, setActiveTab } = useWallet();
+  const { palette, personalAccounts, authUser, sessionKind, setModal, setActiveTab, beginPartnerSyncAttempt } = useWallet();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterOption>('all');
   const [showFilters, setShowFilters] = useState(false);
@@ -80,8 +82,9 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
   const [selectedPreview, setSelectedPreview] = useState<ProviderCatalogEntry | null>(null);
   const [browserBusy, setBrowserBusy] = useState(false);
   const [pilotSession, setPilotSession] = useState<{
-    providerId: 'air-india' | 'indigo' | 'accor' | 'marriott' | 'singapore-airlines' | 'qatar-airways' | 'virgin-atlantic';
+    providerId: PilotProvider;
     userId: string;
+    attempt?: PartnerSyncAttempt;
   } | null>(null);
   const [browserNotice, setBrowserNotice] = useState<{
     isError: boolean;
@@ -152,6 +155,10 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
     });
   }, [query, filter, personalAccounts]);
 
+  const openPilot = (providerId: PilotProvider, userId: string) => {
+    setPilotSession({ providerId, userId, attempt: beginPartnerSyncAttempt(userId) });
+  };
+
   if (sessionKind !== 'authenticated') {
     return null;
   }
@@ -161,6 +168,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
       return (
         <IndiGoBrowserPilot
           ownerId={pilotSession.userId}
+          syncAttempt={pilotSession.attempt}
           onClose={() => setPilotSession(null)}
           onSynced={() => {
             setActiveTab('wallet');
@@ -173,6 +181,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
       return (
         <AccorBrowserPilot
           ownerId={pilotSession.userId}
+          syncAttempt={pilotSession.attempt}
           onClose={() => setPilotSession(null)}
           onSynced={() => {
             setActiveTab('wallet');
@@ -185,6 +194,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
       return (
         <MarriottBrowserPilot
           ownerId={pilotSession.userId}
+          syncAttempt={pilotSession.attempt}
           onClose={() => setPilotSession(null)}
           onSynced={() => {
             setActiveTab('wallet');
@@ -197,6 +207,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
       return (
         <KrisFlyerBrowserPilot
           ownerId={pilotSession.userId}
+          syncAttempt={pilotSession.attempt}
           onClose={() => setPilotSession(null)}
           onSynced={() => {
             setActiveTab('wallet');
@@ -209,6 +220,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
       return (
         <QatarBrowserPilot
           ownerId={pilotSession.userId}
+          syncAttempt={pilotSession.attempt}
           onClose={() => setPilotSession(null)}
           onSynced={() => {
             setActiveTab('wallet');
@@ -221,6 +233,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
       return (
         <VirginAtlanticBrowserPilot
           ownerId={pilotSession.userId}
+          syncAttempt={pilotSession.attempt}
           onClose={() => setPilotSession(null)}
           onSynced={() => {
             setActiveTab('wallet');
@@ -232,6 +245,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
     return (
       <AirIndiaBrowserPilot
         ownerId={pilotSession.userId}
+        syncAttempt={pilotSession.attempt}
         onClose={() => setPilotSession(null)}
         onSynced={() => {
           setActiveTab('wallet');
@@ -446,7 +460,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
 
             {showAirIndiaConnect ? (
               <Pressable
-                onPress={() => setPilotSession({ providerId: 'air-india', userId: showAirIndiaConnect.id })}
+                onPress={() => openPilot('air-india', showAirIndiaConnect.id)}
                 accessibilityRole="button"
                 style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
               >
@@ -456,7 +470,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
               </Pressable>
             ) : showIndiGoConnect ? (
               <Pressable
-                onPress={() => setPilotSession({ providerId: 'indigo', userId: showIndiGoConnect.id })}
+                onPress={() => openPilot('indigo', showIndiGoConnect.id)}
                 accessibilityRole="button"
                 style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
               >
@@ -466,7 +480,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
               </Pressable>
             ) : showAccorConnect ? (
               <Pressable
-                onPress={() => setPilotSession({ providerId: 'accor', userId: showAccorConnect.id })}
+                onPress={() => openPilot('accor', showAccorConnect.id)}
                 accessibilityRole="button"
                 style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
               >
@@ -476,7 +490,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
               </Pressable>
             ) : showMarriottConnect ? (
               <Pressable
-                onPress={() => setPilotSession({ providerId: 'marriott', userId: showMarriottConnect.id })}
+                onPress={() => openPilot('marriott', showMarriottConnect.id)}
                 accessibilityRole="button"
                 style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
               >
@@ -486,7 +500,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
               </Pressable>
             ) : showKrisFlyerConnect ? (
               <Pressable
-                onPress={() => setPilotSession({ providerId: 'singapore-airlines', userId: showKrisFlyerConnect.id })}
+                onPress={() => openPilot('singapore-airlines', showKrisFlyerConnect.id)}
                 accessibilityRole="button"
                 style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
               >
@@ -496,7 +510,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
               </Pressable>
             ) : showQatarConnect ? (
               <Pressable
-                onPress={() => setPilotSession({ providerId: 'qatar-airways', userId: showQatarConnect.id })}
+                onPress={() => openPilot('qatar-airways', showQatarConnect.id)}
                 accessibilityRole="button"
                 style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
               >
@@ -506,7 +520,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
               </Pressable>
             ) : showVirginAtlanticConnect ? (
               <Pressable
-                onPress={() => setPilotSession({ providerId: 'virgin-atlantic', userId: showVirginAtlanticConnect.id })}
+                onPress={() => openPilot('virgin-atlantic', showVirginAtlanticConnect.id)}
                 accessibilityRole="button"
                 style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
               >

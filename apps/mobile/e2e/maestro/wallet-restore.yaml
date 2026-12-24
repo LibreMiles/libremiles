@@ -1,0 +1,25 @@
+appId: org.libremiles.smoke
+name: Restore a Wallet after clearing the app
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: welcome-local-auth
+    timeout: 30000
+- tapOn:
+    id: welcome-local-auth
+- extendedWaitUntil:
+    visible:
+      id: wallet-sheet-handle
+    timeout: 35000
+- tapOn:
+    id: wallet-sheet-handle
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: wallet-account-row
+      text: 'Native Smoke Rewards, .*, 1,234 points'
+- assertNotVisible:
+    id: wallet-guest-preview
+- takeScreenshot: local-wallet-restored

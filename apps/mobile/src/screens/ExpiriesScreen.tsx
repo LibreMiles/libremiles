@@ -208,6 +208,7 @@ export function ExpiriesScreen() {
           {...panResponder.panHandlers}
           accessible
           accessibilityRole="button"
+          testID="expiries-sheet-handle"
           accessibilityLabel="Drag or tap to expand or collapse expiries sheet"
           style={styles.grabberWrap}
         >
@@ -245,7 +246,7 @@ export function ExpiriesScreen() {
             ]}
           >
             <View style={styles.panelHeadRow}>
-              <Text style={[styles.panelTitle, { color: palette.ink }]}>Upcoming expiries</Text>
+              <Text testID="expiries-upcoming-heading" style={[styles.panelTitle, { color: palette.ink }]}>Upcoming expiries</Text>
               {upcomingExpiries.length > 0 && (
                 <Text style={[styles.countText, { color: palette.dim }]}>
                   {upcomingExpiries.length}
@@ -268,6 +269,7 @@ export function ExpiriesScreen() {
                   key={item.id}
                   onPress={() => setModal({ type: 'details', accountId: item.accountId })}
                   accessibilityRole="button"
+                  testID="expiries-upcoming-row"
                   accessibilityLabel={`${item.programName}, ${formatBalance(item.amount)} ${item.unit}, open account details`}
                   style={({ pressed }) => [
                     styles.upcomingRowWrap,

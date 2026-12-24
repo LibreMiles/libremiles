@@ -72,7 +72,6 @@ function runMarriottScript(options: {
         getClientRects: () => [{}],
       }
     : null;
-  let nowReads = 0;
   const startedAt = 1_700_000_000_000;
   const elapsedMs = options.elapsedMs ?? 0;
 

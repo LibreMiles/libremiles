@@ -4,7 +4,7 @@ module.exports = {
     {
       type: 'category',
       label: 'Getting started',
-      items: ['local-testing', 'mobile'],
+      items: ['local-testing', 'mobile', 'native-release-testing'],
     },
     {
       type: 'category',

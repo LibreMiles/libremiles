@@ -245,6 +245,7 @@ export function WalletScreen() {
             <Pressable
               onPress={() => setModal({ type: 'add' })}
               accessibilityRole="button"
+              testID="wallet-first-add"
               accessibilityLabel="Add account"
               style={({ pressed }) => [
                 styles.emptyPrimaryBtn,
@@ -305,6 +306,7 @@ export function WalletScreen() {
           {...panResponder.panHandlers}
           accessible
           accessibilityRole="button"
+          testID="wallet-sheet-handle"
           accessibilityLabel="Drag or tap to expand or collapse wallet sheet"
           style={styles.grabberWrap}
         >
@@ -331,7 +333,7 @@ export function WalletScreen() {
             ]}
           >
             <View style={{ flex: 1 }}>
-              <Text style={[styles.guestBannerTitle, { color: palette.accent }]}>
+              <Text testID="wallet-guest-preview" style={[styles.guestBannerTitle, { color: palette.accent }]}>
                 Guest preview · Read-only
               </Text>
               <Text style={[styles.guestBannerSub, { color: palette.dim }]}>
@@ -616,6 +618,7 @@ function AccountRow({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
+      testID="wallet-account-row"
       accessibilityLabel={`${account.programName}${account.membershipTier ? `, ${account.membershipTier}` : ''}, ${statusLabel}, ${formatBalance(account.balance)} ${account.unit}`}
       style={({ pressed }) => [
         styles.accountRow,

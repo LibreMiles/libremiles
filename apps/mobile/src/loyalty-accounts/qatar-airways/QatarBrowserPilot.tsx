@@ -65,7 +65,7 @@ export function QatarBrowserPilot({ ownerId, accountId, onClose, onSynced }: Qat
   const active = useRef(true);
   const captured = useRef(false);
   const inFlight = useRef(false);
-  const webRef = useRef<any>(null);
+  const webRef = useRef<React.ComponentRef<typeof WebView>>(null);
   const handoffRef = useRef<PartnerAuthHandoffState>(createPartnerAuthHandoff());
   const resumeUrlRef = useRef<string | null>(null);
   const resumeDocumentRef = useRef<string | null>(null);

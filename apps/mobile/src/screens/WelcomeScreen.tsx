@@ -144,6 +144,7 @@ export function WelcomeScreen() {
                 }}
                 disabled={authBusy}
                 accessibilityRole="button"
+                testID="welcome-local-auth"
                 accessibilityLabel="Continue with Local Dev Auth"
                 accessibilityState={{ disabled: authBusy, busy: authBusy }}
                 style={({ pressed }) => [
@@ -170,6 +171,7 @@ export function WelcomeScreen() {
                 onPress={handleExploreAsGuest}
                 disabled={authBusy}
                 accessibilityRole="button"
+                testID="welcome-guest"
                 accessibilityLabel="Explore as guest"
                 accessibilityState={{ disabled: authBusy }}
                 style={({ pressed }) => [

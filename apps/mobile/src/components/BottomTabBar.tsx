@@ -158,6 +158,7 @@ export function FloatingTabBar<Key extends string>({
         onPress={() => onSelect(tab.key)}
         disabled={disabled}
         accessibilityRole="tab"
+        testID={`navigation-${tab.key}`}
         accessibilityLabel={tab.label}
         accessibilityState={{ selected: active, disabled }}
         aria-selected={active}

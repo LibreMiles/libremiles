@@ -1,0 +1,44 @@
+# Native smoke and release evidence
+
+The [Android native smoke workflow](https://github.com/LibreMiles/libremiles/actions/workflows/android-smoke.yml) runs nightly after it lands on the default branch, can be run manually, and runs on PRs that change the smoke harness. It uses a temporary Android emulator, a disposable local Supabase stack and a throwaway app ID (`org.libremiles.smoke`). The workflow does not deploy, use hosted keys or upload an APK.
+
+## What the Android emulator checks
+
+- Guest Wallet is read-only and has example expiries. The guest flow runs in both in-app appearances and records screenshots.
+- The synthetic local-dev user signs in. A manual Wallet account and its exact-day expiry appear in the app.
+- The harness waits for the balance and date through the real local Auth/PostgREST API. It then clears app data, signs in again, and checks that the server-backed Wallet restores.
+
+These checks do not cover Google OAuth, physical-device behavior, release signing, accessibility services, or live partner login. The current partner browser pilots are iOS-only. Android smoke does not claim fixture-based airline sync; use the parser and Wallet regression tests for that contract until a native iOS fixture path is available. Screenshots are comparison evidence, not automated pixel matching.
+
+## Run on a disposable local Android emulator
+
+Install Node 24, JDK 17, Android build tools/platform tools, a Docker-compatible runtime, and [Maestro CLI 2.14.0](https://github.com/mobile-dev-inc/Maestro/releases/tag/cli-2.14.0). Boot a **fresh emulator**, not an active emulator or real phone. Find its serial using `adb devices`, then run from the repo root:
+
+```sh
+export NATIVE_SMOKE_SERIAL=emulator-5554  # replace with the disposable serial
+export NATIVE_SMOKE_OUTPUT="$(mktemp -d)/results"
+bash supabase/tests/with-local-stack.sh bash apps/mobile/e2e/android-smoke.sh
+```
+
+The command copies the app without dotenv files, prebuilds a release-mode APK signed for testing, and restricts local cleartext access to the emulator's host alias. It switches the smoke app appearance and clears the smoke app's data as part of the tests. It does not target the normal installed app. Do not distribute this APK or use the synthetic local login on hosted environments.
+
+## Release evidence template
+
+Use the **actual release candidate** against a **separate staging project** with synthetic accounts and Google test sign-in enabled as needed. Do not use production as staging. Fill in one row per platform and flow. Mark unrun items `NOT RUN` or `BLOCKED` with the reason, not `PASS`.
+
+- Commit/tag:
+- Artifact/version and checksum:
+- Staging project label (no tokens or keys):
+- Date/tester:
+- Previous build/version for upgrade test:
+
+| Platform and device/OS | Test | Result | Evidence or blocker |
+| --- | --- | --- | --- |
+| iPhone | Install release-mode app, Google sign-in, Wallet restore after relaunch | NOT RUN | |
+| iPhone | Large text and VoiceOver through Wallet, Expiries, and changed screens | NOT RUN | |
+| Android phone | Confirm expected signing certificate, install APK, upgrade from same-signing build without losing Wallet data | NOT RUN | |
+| Android phone | Large text and TalkBack through Wallet, Expiries, and changed screens | NOT RUN | |
+| Each platform being shipped | Guest and signed-in entry, changed Wallet/Feed flows, offline/reconnect | NOT RUN | |
+| Disposable local and separate staging | Migration and API suite for any backend change | NOT RUN | |
+
+Label simulator/emulator, browser, disposable local Supabase, and hosted staging evidence separately. Build and test before public release: publishing a stable GitHub release can trigger the production database workflow.

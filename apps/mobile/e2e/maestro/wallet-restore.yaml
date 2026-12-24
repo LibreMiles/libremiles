@@ -23,3 +23,11 @@ name: Restore a Wallet after clearing the app
 - assertNotVisible:
     id: wallet-guest-preview
 - takeScreenshot: local-wallet-restored
+- tapOn:
+    id: navigation-expiries
+- tapOn:
+    id: expiries-sheet-handle
+- assertVisible:
+    id: expiries-upcoming-row
+    text: 'Native Smoke Rewards, 1,234 points, open account details'
+- takeScreenshot: local-expiry-restored

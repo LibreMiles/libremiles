@@ -10,4 +10,8 @@ function run(...args) {
 }
 
 run(require.resolve('typescript/bin/tsc'), '-p', 'tsconfig.unit.json');
-run('--test', '.expo/test-dist/**/__tests__/**/*.test.js');
+run(
+  '--test',
+  '.expo/test-dist/**/__tests__/**/*.test.js',
+  'scripts/**/*.test.cjs',
+);

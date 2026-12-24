@@ -91,12 +91,14 @@ These do not need a running Supabase stack or an `.env.local` file.
 | Command | What it does |
 | --- | --- |
 | `make mobile-typecheck` | Typecheck `apps/mobile` with `tsc --noEmit`. |
-| `make mobile-test-unit` | Compile and run discovered `src/**/__tests__/**/*.test.ts` unit tests. |
+| `make mobile-test-unit` | Run discovered TypeScript unit tests and `scripts/**/*.test.cjs` tests, including Android release versioning and signing configuration. |
 | `make mobile-test-component` | Run React Native behavior tests for Feed review and Wallet sync failure/recovery. |
 | `make mobile-lint` / `make mobile-format-check` | Run the targeted Biome source lint and format check for test tooling. |
 | `make db-test` | Run the isolated Feed SQL fixture with modeled client roles. |
 
 `make db-test-integration` additionally requires Docker on PATH. It pins Supabase CLI 3.8.0, starts a temporary project on unused loopback API/DB ports, and destroys only that project on exit. It uses synthetic identities with real local Auth/PostgREST to check two-owner Wallet isolation, balance ordering, tombstones and account deletion, plus Feed Reporter/Editor/reader permissions. It also rehearses a Wallet-only database upgrade while keeping synthetic Wallet data intact. This is not a claim that an existing hosted migration ledger has been tested.
+
+After the [Database CI workflow](../.github/workflows/database-ci.yml) lands on the default branch and both jobs have passed there, configure the branch rules to require the exact GitHub Actions check names `Feed SQL fixture` and `Wallet and Feed on local Supabase`. Adding the workflow alone does not make the checks required.
 
 [Native smoke and release evidence](native-release-testing.md) describes emulator automation and which physical-device, staging, and accessibility checks must still be recorded separately.
 

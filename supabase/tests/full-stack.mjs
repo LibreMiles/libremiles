@@ -91,15 +91,24 @@ async function walletContracts() {
   const two = await signUp('wallet-b');
   const first = makeWallet(one, 100);
   const second = makeWallet(two, 200);
+  second.p_balance_history.push({
+    id: randomUUID(), account_id: second.p_account.id, balance: 190,
+    balance_date: '2025-01-15', observed_at: '2025-01-15T10:00:00Z',
+  });
   first.p_account.source = 'synced';
   await rpc('wallet_write_account', first, one);
   await rpc('wallet_write_account', second, two);
   await rpc('wallet_write_profile', { p_owner_id: one.id, p_expected_revision: 0, p_theme: 'dark',
     p_expiry_reminders: true, p_sync_issues: true, p_monthly_summary: false }, one);
+  await rpc('wallet_write_profile', { p_owner_id: two.id, p_expected_revision: 0, p_theme: 'light',
+    p_expiry_reminders: false, p_sync_issues: false, p_monthly_summary: true }, two);
   const id = first.p_account.id;
-  const account2 = byId(await restore(two), second.p_account.id);
+  const otherWallet = await restore(two);
+  assert.equal(otherWallet.profile.theme, 'light');
+  assert.deepEqual(otherWallet.balance_history.map(row => row.id), [second.p_balance_history[0].id]);
+  assert.deepEqual(otherWallet.expiries.map(row => row.id).sort(), second.p_expiries.map(row => row.id).sort());
   assert.equal(byId(await restore(one), id).balance, 100);
-  assert.equal(account2.balance, 200);
+  assert.equal(byId(otherWallet, second.p_account.id).balance, 200);
   assert.deepEqual((await table('wallet_accounts?select=id', two)).map(row => row.id), [second.p_account.id]);
   await table('wallet_accounts?select=id', null, [401, 403]);
   await denied('wallet_restore', { p_owner_id: one.id }, two);
@@ -145,7 +154,7 @@ async function walletContracts() {
   for (const name of ['wallet_accounts', 'wallet_expiries', 'wallet_account_balance_history', 'wallet_profile']) {
     assert.equal(sql(`select count(*) from public.${name} where owner_id = '${one.id}';`), '0', name);
   }
-  assert.deepEqual(byId(await restore(two), second.p_account.id), account2);
+  assert.deepEqual(await restore(two), otherWallet, 'Deleting one Auth user must not change any other owner Wallet rows');
   console.log('Wallet: real sign-in and restore, owner isolation, date precision, stale observations, revisions and deletion passed.');
 }
 

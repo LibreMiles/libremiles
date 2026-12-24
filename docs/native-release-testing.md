@@ -6,7 +6,7 @@ The [Android native smoke workflow](https://github.com/LibreMiles/libremiles/act
 
 - Guest Wallet is read-only and has example expiries. The guest flow runs in both in-app appearances and records screenshots.
 - The synthetic local-dev user signs in. A manual Wallet account and its exact-day expiry appear in the app.
-- The harness waits for the balance and date through the real local Auth/PostgREST API. It then clears app data, signs in again, and checks that the server-backed Wallet restores.
+- The harness waits for the balance and date through the real local Auth/PostgREST API. It then clears app data, signs in again, and checks that the restored account appears in Wallet and its expiry appears in Expiries.
 
 These checks do not cover Google OAuth, physical-device behavior, release signing, accessibility services, or live partner login. The current partner browser pilots are iOS-only. Android smoke does not claim fixture-based airline sync; use the parser and Wallet regression tests for that contract until a native iOS fixture path is available. Screenshots are comparison evidence, not automated pixel matching.
 

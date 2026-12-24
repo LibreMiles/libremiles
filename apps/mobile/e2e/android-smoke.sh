@@ -67,7 +67,7 @@ config = main / 'res/xml/smoke_network.xml'
 config.parent.mkdir(parents=True, exist_ok=True)
 config.write_text('''<network-security-config>
   <base-config cleartextTrafficPermitted="false" />
-  <domain-config cleartextTrafficPermitted="true"><domain>10.0.2.2</domain></domain-config>
+  <domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="false">10.0.2.2</domain></domain-config>
 </network-security-config>
 ''')
 PY

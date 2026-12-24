@@ -42,13 +42,13 @@ Use this list for [PR #30](https://github.com/LibreMiles/libremiles/pull/30). A 
 
 ## Runnable database test (no Docker or Supabase project)
 
-From the repository root, use a temporary npm installation of the pinned test engine:
+From the repository root, run:
 
 ```sh
-test_deps="$(mktemp -d)"
-npm install --prefix "$test_deps" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.3
-node supabase/tests/feed-publish-local.mjs "$test_deps/node_modules/@electric-sql/pglite/dist/index.js"
+make db-test
 ```
+
+[Database CI](https://github.com/LibreMiles/libremiles/blob/main/.github/workflows/database-ci.yml) runs the same command on every PR as the `Feed SQL fixture` check. The command installs the locked test-only dependency and requires no Supabase CLI, Docker, or hosted configuration.
 
 The runner applies the exact Feed baseline to a fresh in-memory PostgreSQL via PGlite, with a minimal model of Supabase roles and the verified request claims PostgREST supplies. It verifies draft isolation, two distinct authenticated readers and the anonymous reader before and after publication, role revocation, input validation, stale/repeated approvals, future-publication filtering, and rollback if audit insertion fails. It does **not** test a running Auth or PostgREST service, a device login, or concurrent sessions.
 

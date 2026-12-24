@@ -7,12 +7,13 @@ WEBSITE_PORT ?= 8000
 DOCS_DIR := docs/site
 DOCS_PORT ?= 3000
 DOCS_NPM := npm --prefix $(DOCS_DIR)
+DB_TEST_NPM := npm --prefix supabase/tests
 SUPABASE ?= npx supabase
 NAME ?=
 DB_URL ?=
 
 .PHONY: help website docs-install docs-build docs-test docs-serve mobile-install mobile-port-free mobile-ios mobile-ios-install mobile-android mobile-web mobile-typecheck mobile-test-unit \
-	sb-start sb-up sb-stop sb-restart sb-status sb-reset sb-push sb-migration-new sb-diff sb-login
+	sb-start sb-up sb-stop sb-restart sb-status sb-reset sb-push sb-migration-new sb-diff sb-login db-test
 
 help:
 	@echo "make website           Serve the website at http://localhost:$(WEBSITE_PORT)"
@@ -32,6 +33,8 @@ help:
 	@echo "make docs-test         Build and smoke-test handbook pages and search"
 	@echo "make docs-serve        Serve the built handbook at http://127.0.0.1:$(DOCS_PORT)"
 	@echo "Set DOCS_PORT to override the local handbook port."
+	@echo ""
+	@echo "make db-test           Run the isolated Feed SQL fixture (no Docker)"
 	@echo ""
 	@echo "Local Supabase:"
 	@echo "make sb-start          Start the local Supabase stack"
@@ -113,6 +116,10 @@ mobile-typecheck:
 
 mobile-test-unit:
 	$(MOBILE_NPM) test
+
+db-test:
+	$(DB_TEST_NPM) ci --ignore-scripts --no-audit --no-fund
+	$(DB_TEST_NPM) test
 
 sb-migration-new: ## Create a new migration: make sb-migration-new NAME=describe_change
 	@test -n "$(NAME)" || (echo "NAME is required. Example: make sb-migration-new NAME=add_profile_indexes" && exit 1)

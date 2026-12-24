@@ -1,0 +1,14 @@
+{
+  "name": "libremiles-database-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node feed-publish-local.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

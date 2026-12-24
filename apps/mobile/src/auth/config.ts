@@ -44,21 +44,34 @@ function decodeBase64UrlToUtf8(input: string): string | null {
   }
 }
 
-function inspectJwtRole(token: string): string | null {
+function readJwtClaims(token: string): { role?: unknown; session_id?: unknown; sub?: unknown } | null {
   const parts = token.split('.');
-  if (parts.length !== 3 || !parts[1]) {
-    return null;
-  }
+  if (parts.length !== 3 || !parts[1]) return null;
   const decoded = decodeBase64UrlToUtf8(parts[1]);
-  if (!decoded) {
-    return null;
-  }
+  if (!decoded) return null;
   try {
-    const parsed = JSON.parse(decoded) as { role?: unknown };
-    return typeof parsed.role === 'string' ? parsed.role : null;
+    const parsed: unknown = JSON.parse(decoded);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as { role?: unknown; session_id?: unknown; sub?: unknown }
+      : null;
   } catch {
     return null;
   }
+}
+
+function inspectJwtRole(token: string): string | null {
+  const role = readJwtClaims(token)?.role;
+  return typeof role === 'string' ? role : null;
+}
+
+// This only correlates sessions in the client. Supabase verifies the bearer.
+export function supabaseSessionId(token: string, ownerId: string): string | null {
+  const claims = readJwtClaims(token);
+  return claims?.sub === ownerId &&
+    typeof claims.session_id === 'string' &&
+    /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(claims.session_id)
+    ? claims.session_id
+    : null;
 }
 
 const LOCAL_SUPABASE_HOST_RE =

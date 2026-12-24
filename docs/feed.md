@@ -1,5 +1,7 @@
 # Feed
 
+**Implemented** in this checkout. Staging and physical-device rollout remain open; see the [Feed release checklist](feed-publish-backend.md#release-checklist).
+
 Feed is a curated catalog of loyalty news. A Reporter turns a verified public link into a private brief. An Editor approves the exact revision before readers can see it.
 
 ```mermaid
@@ -10,9 +12,14 @@ flowchart LR
     Manual["Human-written draft"] --> Review
     Review -->|Editor approves exact revision| Readers["Public Feed"]
     Review -->|Editor rejects with reason| Rejected["Private audit; removed from queue"]
+    classDef bad stroke-width:1.5px
+    classDef private stroke-width:1.5px
+    classDef public stroke-width:1.5px
+    classDef hold stroke-width:1.5px
+    class Stop bad
+    class Review,Rejected private
+    class Readers public
 ```
-
-The guide describes the implementation in development. Rollout and device verification are tracked in the [Feed release checklist](feed-publish-backend.md#release-checklist).
 
 ## Submit, verify, review
 
@@ -28,7 +35,7 @@ In **Profile → Feed editor → Published** (in the bottom bar), select a live 
 
 ## What readers see
 
-**Latest** reads the anonymous published catalog. **For You** matches story program IDs against Wallet programs on-device. Search, topics, and saved items are handled locally. The guest demo has bundled examples and a separate **Read public feed** entry. Readers can retry a public catalog request after a network failure.
+**Latest** reads the anonymous published catalog. **For You** matches story program IDs against Wallet programs on-device. Search and topics run locally. Saved Feed IDs exist in signed-in Wallet state, but the current Feed UI does not offer a save control. The guest demo has bundled examples and a separate **Read public feed** entry. Readers can retry a public catalog request after a network failure.
 
 ## Code and verification
 

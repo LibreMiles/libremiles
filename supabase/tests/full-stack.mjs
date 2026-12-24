@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, renameSync } from 'node:fs';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const { DB_TEST_PROJECT, DB_TEST_WORKDIR, DB_TEST_STATUS, DISPOSABLE_SUPABASE_URL, DISPOSABLE_SUPABASE_PUBLISHABLE_KEY } = process.env;
@@ -13,6 +14,8 @@ const publishable = DISPOSABLE_SUPABASE_PUBLISHABLE_KEY;
 const service = status.SECRET_KEY ?? status.SERVICE_ROLE_KEY;
 assert.ok(publishable && service, 'Disposable project keys required');
 const walletBaseline = '20261222203621';
+const partnerSyncRelease = '20261224192541';
+const walletDeletionFix = '20261224193935';
 
 function sql(input) {
   return execFileSync('docker', ['exec', '-i', 'supabase_db_' + DB_TEST_PROJECT,
@@ -205,10 +208,33 @@ const owner = await signUp('upgrade-owner');
 const fixture = makeWallet(owner, 321);
 await rpc('wallet_write_account', fixture, owner);
 const beforeUpgrade = await restore(owner);
+// Rehearse the released migration sequence first. Hold later migrations in the
+// disposable workdir so future additions cannot cause an out-of-order push.
+const migrationDir = join(DB_TEST_WORKDIR, 'supabase', 'migrations');
+const later = readdirSync(migrationDir).filter(name =>
+  /^\d{14}_.+\.sql$/.test(name) && name.slice(0, 14) > partnerSyncRelease);
+assert.ok(later.includes(walletDeletionFix + '_allow_wallet_auth_account_deletion.sql'));
+const held = [];
+try {
+  for (const name of later) {
+    renameSync(join(migrationDir, name), join(DB_TEST_WORKDIR, name));
+    held.push(name);
+  }
+  supabase('db', 'push', '--skip-vault', '--yes');
+} finally {
+  for (const name of held) renameSync(join(DB_TEST_WORKDIR, name), join(migrationDir, name));
+}
+const applied = (version) => sql(`select count(*) from supabase_migrations.schema_migrations where version = '${version}';`);
+assert.equal(applied(partnerSyncRelease), '1', 'Partner sync release is already in migration history');
+assert.equal(applied(walletDeletionFix), '0', 'PR #50 migration must still be pending');
+assert.deepEqual(await restore(owner), beforeUpgrade);
 supabase('db', 'push', '--skip-vault', '--yes');
+assert.equal(applied(walletDeletionFix), '1');
 sql("notify pgrst, 'reload schema';");
 await waitFor('Feed API after upgrade', () => rpc('feed_list_published_v1', {}));
 assert.equal(sql("select to_regnamespace('libremiles_feed') is not null;"), 't');
 assert.deepEqual(await restore(owner), beforeUpgrade);
 assert.deepEqual(await rpc('feed_list_published_v1', {}), []);
-console.log('Upgrade rehearsal: Wallet rows and exact/month-only expiries survived applying the pending migrations.');
+await api('/auth/v1/admin/users/' + owner.id, { method: 'DELETE', admin: true, expect: [200, 204] });
+assert.equal(sql(`select count(*) from public.wallet_accounts where owner_id = '${owner.id}';`), '0');
+console.log('Upgrade rehearsal: Wallet rows and expiries survived the partner-sync release and the forward deletion fix; Auth deletion then removed the Wallet.');

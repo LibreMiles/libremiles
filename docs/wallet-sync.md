@@ -1,6 +1,6 @@
 # Wallet and partner sync
 
-**Partner sync** reads a loyalty account and updates the device’s Wallet. **Cloud sync** copies supported Wallet fields to the signed-in owner’s Supabase account and restores them across devices. The loyalty site and LibreMiles have separate sign-ins.
+**Implemented.** **Partner sync** reads a loyalty account and updates the device’s Wallet. **Cloud sync** copies supported Wallet fields to the signed-in owner’s Supabase account and restores them across devices. The loyalty site and LibreMiles have separate sign-ins.
 
 ```mermaid
 sequenceDiagram
@@ -17,6 +17,12 @@ sequenceDiagram
         Cloud-->>Wallet: Restore state and return current revision
     end
 ```
+
+## Wallet accounts and balances
+
+The Wallet holds accounts with their program, unit, balance and optional tier and expiry data. Manual entry and partner sync both create or update accounts. Balances remain grouped by unit, so miles and points are not added together. The overview and account detail views derive their data from the active device Wallet, including available balance history and sync timestamps.
+
+The provider catalog and manual entry support programs without an automatic adapter. Seven registered adapters currently declare automatic sync availability. Exact fields and supported routes vary by adapter. Changes to balances, deletion and cloud replay use owner-scoped state and revision checks.
 
 ## From partner sign-in to a saved balance
 
@@ -42,6 +48,8 @@ Cloud sync is enabled by default for signed-in LibreMiles accounts when the back
 - To link a different membership for the same synced provider, remove the current account and reconnect. The native iOS removal path clears that provider’s saved browser session.
 - A failed cloud request leaves the device’s Wallet available. The outbox retains pending changes. The cloud layer checks current revisions and deleted records before replay so an old queued write cannot silently resurrect a removed account.
 
+Community-reported health is calculated separately from an individual Wallet sync. See [Partner sync and community status](partner-sync-status.md).
+
 ## Code and verification
 
-Start with [the partner adapter guide](../apps/mobile/src/loyalty-accounts/README.md), [Wallet state](../apps/mobile/src/state/WalletContext.tsx), and the [cloud outbox](../apps/mobile/src/data/cloudWallet.ts). Run `make mobile-test-unit` for handoff, partner parsing, ownership, and cloud queue tests. Use synthetic accounts and fixtures for automated coverage. See [Local testing](local-testing.md) for backend and simulator setup.
+Start with [Partner integrations](partner-integrations.md), [Wallet state](../apps/mobile/src/state/WalletContext.tsx), and the [cloud outbox](../apps/mobile/src/data/cloudWallet.ts). Run `make mobile-test-unit` for handoff, partner parsing, ownership, and cloud queue tests. Use synthetic accounts and fixtures for automated coverage. See [Local testing](local-testing.md) for backend and simulator setup.

@@ -29,6 +29,7 @@ import {
 } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
 import { TierBadge } from '../components/TierBadge';
+import { PartnerSyncStatusLine } from '../components/PartnerSyncStatusLine';
 import { openPartnerPortalInAppBrowser } from '../loyalty-accounts/browserTransport';
 import { AccorBrowserPilot, accorBrowserPilotEnabled } from '../loyalty-accounts/accor/AccorBrowserPilot';
 import { AirIndiaBrowserPilot, airIndiaBrowserPilotEnabled } from '../loyalty-accounts/air-india/AirIndiaBrowserPilot';
@@ -57,6 +58,7 @@ import {
   PARTNER_INR_VALUATIONS,
   PortfolioInrSummary,
 } from '../data/valuations';
+import type { PartnerSyncAttempt } from '../observability/syncStatusEmit';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import {
@@ -87,12 +89,13 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     exitGuestToSignIn,
     removePersonalAccount,
     setModal,
+    beginPartnerSyncAttempt,
   } = useWallet();
   const [browserBusy, setBrowserBusy] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const [removalError, setRemovalError] = useState<string | null>(null);
-  const [pilotUserId, setPilotUserId] = useState<string | null>(null);
+  const [pilotSession, setPilotSession] = useState<{ userId: string; attempt?: PartnerSyncAttempt } | null>(null);
   const [showValuationNote, setShowValuationNote] = useState(false);
   const [containerHeight, setContainerHeight] = useState(0);
   const [overviewHeight, setOverviewHeight] = useState(208);
@@ -310,73 +313,80 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     }
   };
 
-  if (canSyncAirIndia && pilotUserId === canSyncAirIndia.id) {
+  if (canSyncAirIndia && pilotSession && pilotSession.userId === canSyncAirIndia.id) {
     return (
       <AirIndiaBrowserPilot
         accountId={accountId}
-        ownerId={pilotUserId}
-        onClose={() => setPilotUserId(null)}
-        onSynced={() => setPilotUserId(null)}
+        ownerId={pilotSession.userId}
+        syncAttempt={pilotSession.attempt}
+        onClose={() => setPilotSession(null)}
+        onSynced={() => setPilotSession(null)}
       />
     );
   }
-  if (canSyncIndiGo && pilotUserId === canSyncIndiGo.id) {
+  if (canSyncIndiGo && pilotSession && pilotSession.userId === canSyncIndiGo.id) {
     return (
       <IndiGoBrowserPilot
         accountId={accountId}
-        ownerId={pilotUserId}
-        onClose={() => setPilotUserId(null)}
-        onSynced={() => setPilotUserId(null)}
+        ownerId={pilotSession.userId}
+        syncAttempt={pilotSession.attempt}
+        onClose={() => setPilotSession(null)}
+        onSynced={() => setPilotSession(null)}
       />
     );
   }
-  if (canSyncAccor && pilotUserId === canSyncAccor.id) {
+  if (canSyncAccor && pilotSession && pilotSession.userId === canSyncAccor.id) {
     return (
       <AccorBrowserPilot
         accountId={accountId}
-        ownerId={pilotUserId}
-        onClose={() => setPilotUserId(null)}
-        onSynced={() => setPilotUserId(null)}
+        ownerId={pilotSession.userId}
+        syncAttempt={pilotSession.attempt}
+        onClose={() => setPilotSession(null)}
+        onSynced={() => setPilotSession(null)}
       />
     );
   }
-  if (canSyncMarriott && pilotUserId === canSyncMarriott.id) {
+  if (canSyncMarriott && pilotSession && pilotSession.userId === canSyncMarriott.id) {
     return (
       <MarriottBrowserPilot
         accountId={accountId}
-        ownerId={pilotUserId}
-        onClose={() => setPilotUserId(null)}
-        onSynced={() => setPilotUserId(null)}
+        ownerId={pilotSession.userId}
+        syncAttempt={pilotSession.attempt}
+        onClose={() => setPilotSession(null)}
+        onSynced={() => setPilotSession(null)}
       />
     );
   }
-  if (canSyncKrisFlyer && pilotUserId === canSyncKrisFlyer.id) {
+  if (canSyncKrisFlyer && pilotSession && pilotSession.userId === canSyncKrisFlyer.id) {
     return (
       <KrisFlyerBrowserPilot
         accountId={accountId}
-        ownerId={pilotUserId}
-        onClose={() => setPilotUserId(null)}
-        onSynced={() => setPilotUserId(null)}
+        ownerId={pilotSession.userId}
+        syncAttempt={pilotSession.attempt}
+        onClose={() => setPilotSession(null)}
+        onSynced={() => setPilotSession(null)}
       />
     );
   }
-  if (canSyncQatar && pilotUserId === canSyncQatar.id) {
+  if (canSyncQatar && pilotSession && pilotSession.userId === canSyncQatar.id) {
     return (
       <QatarBrowserPilot
         accountId={accountId}
-        ownerId={pilotUserId}
-        onClose={() => setPilotUserId(null)}
-        onSynced={() => setPilotUserId(null)}
+        ownerId={pilotSession.userId}
+        syncAttempt={pilotSession.attempt}
+        onClose={() => setPilotSession(null)}
+        onSynced={() => setPilotSession(null)}
       />
     );
   }
-  if (canSyncVirginAtlantic && pilotUserId === canSyncVirginAtlantic.id) {
+  if (canSyncVirginAtlantic && pilotSession && pilotSession.userId === canSyncVirginAtlantic.id) {
     return (
       <VirginAtlanticBrowserPilot
         accountId={accountId}
-        ownerId={pilotUserId}
-        onClose={() => setPilotUserId(null)}
-        onSynced={() => setPilotUserId(null)}
+        ownerId={pilotSession.userId}
+        syncAttempt={pilotSession.attempt}
+        onClose={() => setPilotSession(null)}
+        onSynced={() => setPilotSession(null)}
       />
     );
   }
@@ -557,7 +567,10 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Sync now"
-              onPress={() => setPilotUserId(activeSyncUser.id)}
+              onPress={() => setPilotSession({
+                userId: activeSyncUser.id,
+                attempt: beginPartnerSyncAttempt(activeSyncUser.id),
+              })}
               style={({ pressed }) => [styles.headerSyncBtn, pressed && { opacity: 0.78 }]}
             >
               <RefreshIcon color="#FFFFFF" size={14} />
@@ -669,6 +682,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           )}
 
           <View style={styles.sheetBody}>
+            {!isGuestMode && (
+              <PartnerSyncStatusLine key={account.providerId} providerId={account.providerId} />
+            )}
 
         {isConnectedPartner && (
           <>

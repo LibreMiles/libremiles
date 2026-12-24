@@ -4,21 +4,32 @@ module.exports = {
     {
       type: 'category',
       label: 'Getting started',
-      items: ['local-testing', 'mobile', 'native-release-testing'],
+      items: ['local-testing', 'environment', 'mobile', 'native-release-testing'],
     },
     {
       type: 'category',
       label: 'How it works',
       items: [
         'architecture',
+        'identity-and-settings',
+        'privacy',
         'wallet-sync',
+        'partner-integrations',
+        'partner-sync-status',
+        'expiries',
         {
           type: 'category',
           label: 'Feed',
           link: { type: 'doc', id: 'feed' },
           items: ['feed-agent-drafts', 'feed-publish-backend', 'feed-search-and-illustrations'],
         },
+        'safari-extension-prototype',
       ],
+    },
+    {
+      type: 'category',
+      label: 'Design and website',
+      items: ['design', 'design-icons', 'website'],
     },
     {
       type: 'category',

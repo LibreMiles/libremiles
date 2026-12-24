@@ -3,6 +3,7 @@ import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View }
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
+import type { PartnerSyncAttempt } from '../../observability/syncStatusEmit';
 import { useWallet } from '../../state/WalletContext';
 import {
   createPartnerAuthHandoff,
@@ -33,6 +34,7 @@ export const indigoBrowserPilotEnabled = Platform.OS === 'ios';
 
 interface IndiGoBrowserPilotProps {
   ownerId: string;
+  syncAttempt?: PartnerSyncAttempt;
   accountId?: string;
   onClose: () => void;
   onSynced: () => void;
@@ -47,7 +49,7 @@ const progressText = {
   saving: 'Saving your balance…',
 };
 
-export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: IndiGoBrowserPilotProps) {
+export function IndiGoBrowserPilot({ ownerId, syncAttempt, accountId, onClose, onSynced }: IndiGoBrowserPilotProps) {
   const { palette, resolvedTheme, authUser, saveIndiGoSync } = useWallet();
   const [attempt, setAttempt] = useState(0);
   const [retryKey, setRetryKey] = useState(0);
@@ -58,6 +60,10 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
   const [blockedNavigation, setBlockedNavigation] = useState(false);
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
+  const reportSyncError = (message: string, syncStep: 'sync' | 'save' = 'sync') => {
+    syncAttempt?.report({ partner: 'indigo', outcome: 'failure', errorMessage: message, syncStep });
+    setError(message);
+  };
   const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
   const saving = stage === 'saving' && !error;
   const active = useRef(true);
@@ -130,10 +136,10 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
       if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
       if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
       if (handoffRef.current.status === 'resuming') {
-        setError('We couldn’t find your signed-in IndiGo account yet. Tap Retry to sign in again.');
+        reportSyncError('We couldn’t find your signed-in IndiGo account yet. Tap Retry to sign in again.');
         return;
       }
-      setError('IndiGo is taking too long to respond. Your balance hasn’t changed.');
+      reportSyncError('IndiGo is taking too long to respond. Your balance hasn’t changed.');
     }, timeoutMs);
     return () => clearTimeout(timeout);
   }, [stage, error, retryDelay, handoffStatus, ownerId]);
@@ -172,7 +178,7 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
       setRetryDelay(delay);
       return;
     }
-    setError(
+    reportSyncError(
       code === -1005
         ? 'The connection to IndiGo dropped. Check your connection and try again.'
         : `IndiGo couldn’t load (error ${code}).`
@@ -206,7 +212,7 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
 
   const persistSummary = async (summary: IndiGoSummary): Promise<string | null> => {
     try {
-      return await saveIndiGoSync(ownerId, summary, accountId);
+      return await saveIndiGoSync(ownerId, summary, accountId, undefined, syncAttempt);
     } catch {
       return 'LibreMiles couldn’t save the balance. Close this window and try again.';
     }
@@ -297,7 +303,7 @@ export function IndiGoBrowserPilot({ ownerId, accountId, onClose, onSynced }: In
 
     if (issue) {
       captured.current = true;
-      setError(issue);
+      reportSyncError(issue, 'save');
       return;
     }
 

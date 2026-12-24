@@ -3,6 +3,7 @@ import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View }
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
+import type { PartnerSyncAttempt } from '../../observability/syncStatusEmit';
 import { useWallet } from '../../state/WalletContext';
 import {
   createPartnerAuthHandoff,
@@ -34,6 +35,7 @@ export const marriottBrowserPilotEnabled = Platform.OS === 'ios';
 
 interface MarriottBrowserPilotProps {
   ownerId: string;
+  syncAttempt?: PartnerSyncAttempt;
   accountId?: string;
   onClose: () => void;
   onSynced: () => void;
@@ -48,7 +50,7 @@ const progressText = {
   saving: 'Saving your balance…',
 };
 
-export function MarriottBrowserPilot({ ownerId, accountId, onClose, onSynced }: MarriottBrowserPilotProps) {
+export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose, onSynced }: MarriottBrowserPilotProps) {
   const { palette, resolvedTheme, authUser, saveMarriottSync } = useWallet();
   const [attempt, setAttempt] = useState(0);
   const [retryKey, setRetryKey] = useState(0);
@@ -60,6 +62,10 @@ export function MarriottBrowserPilot({ ownerId, accountId, onClose, onSynced }: 
   const [blockedOrigin, setBlockedOrigin] = useState<string | null>(null);
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
+  const reportSyncError = (message: string, syncStep: 'sync' | 'save' = 'sync') => {
+    syncAttempt?.report({ partner: 'marriott', outcome: 'failure', errorMessage: message, syncStep });
+    setError(message);
+  };
   const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
   const saving = stage === 'saving' && !error;
   const active = useRef(true);
@@ -140,10 +146,10 @@ export function MarriottBrowserPilot({ ownerId, accountId, onClose, onSynced }: 
       if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
       if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
       if (handoffRef.current.status === 'resuming') {
-        setError('We couldn’t find your signed-in Marriott Bonvoy account yet. Tap Retry to sign in again.');
+        reportSyncError('We couldn’t find your signed-in Marriott Bonvoy account yet. Tap Retry to sign in again.');
         return;
       }
-      setError('Marriott Bonvoy is taking too long to respond. Your balance hasn’t changed.');
+      reportSyncError('Marriott Bonvoy is taking too long to respond. Your balance hasn’t changed.');
     }, timeoutMs);
     return () => clearTimeout(timeout);
   }, [stage, error, retryDelay, handoffStatus, ownerId]);
@@ -182,7 +188,7 @@ export function MarriottBrowserPilot({ ownerId, accountId, onClose, onSynced }: 
       setRetryDelay(delay);
       return;
     }
-    setError(
+    reportSyncError(
       code === -1005
         ? 'The connection to Marriott Bonvoy dropped. Check your connection and try again.'
         : `Marriott Bonvoy couldn’t load (error ${code}).`
@@ -216,7 +222,7 @@ export function MarriottBrowserPilot({ ownerId, accountId, onClose, onSynced }: 
 
   const persistSummary = async (summary: MarriottSummary): Promise<string | null> => {
     try {
-      return await saveMarriottSync(ownerId, summary, accountId);
+      return await saveMarriottSync(ownerId, summary, accountId, undefined, syncAttempt);
     } catch {
       return 'LibreMiles couldn’t save the balance. Close this window and try again.';
     }
@@ -307,7 +313,7 @@ export function MarriottBrowserPilot({ ownerId, accountId, onClose, onSynced }: 
 
     if (issue) {
       captured.current = true;
-      setError(issue);
+      reportSyncError(issue, 'save');
       return;
     }
 

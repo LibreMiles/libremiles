@@ -4,7 +4,7 @@ module.exports = {
     {
       type: 'category',
       label: 'Getting started',
-      items: ['local-testing', 'mobile'],
+      items: ['local-testing', 'environment', 'mobile'],
     },
     {
       type: 'category',
@@ -13,6 +13,7 @@ module.exports = {
         'architecture',
         'identity-and-settings',
         'wallet-sync',
+        'partner-integrations',
         'partner-sync-status',
         'expiries',
         {

@@ -1,0 +1,80 @@
+# Partner integrations
+
+**Implemented.** Catalog programs can be added by hand. Seven registered adapters also declare automatic sync. The member always signs in on the official loyalty site. LibreMiles never collects partner passwords, OTPs, cookies, or session exports.
+
+```mermaid
+flowchart TD
+    Catalog["Provider catalog"] --> Manual["Manual entry"]
+    Catalog --> Adapter{"Registered adapter?"}
+    Adapter -->|No| Manual
+    Adapter -->|Yes| Open["Open official HTTPS sign-in"]
+    Open --> Challenge{"Sign-in or OTP visible?"}
+    Challenge -->|Yes| Continue["Pause until the member presses Continue"]
+    Continue --> Observe["Read supported account fields"]
+    Challenge -->|No| Observe
+    Observe --> Match{"Linked membership matches?"}
+    Match -->|Yes| Save["Update local Wallet"]
+    Match -->|No| Keep["Keep the last good balance"]
+    classDef warn stroke-width:1.5px
+    classDef ok stroke-width:1.5px
+    classDef bad stroke-width:1.5px
+    classDef public stroke-width:1.5px
+    class Manual public
+    class Continue warn
+    class Save ok
+    class Keep bad
+```
+
+## Catalog and adapters
+
+Catalog metadata lives in [`providers.ts`](../apps/mobile/src/data/providers.ts). Catalog-only programs stay there; do not create empty adapter folders.
+
+| Program | Adapter | Automatic sync flag |
+| --- | --- | --- |
+| Air India Maharaja Club | [`air-india/`](../apps/mobile/src/loyalty-accounts/air-india/) | `true` |
+| IndiGo BluChip | [`indigo/`](../apps/mobile/src/loyalty-accounts/indigo/) | `true` |
+| ALL Accor Live Limitless | [`accor/`](../apps/mobile/src/loyalty-accounts/accor/) | `true` |
+| Marriott Bonvoy | [`marriott/`](../apps/mobile/src/loyalty-accounts/marriott/) | `true` |
+| Singapore Airlines KrisFlyer | [`singapore-airlines/`](../apps/mobile/src/loyalty-accounts/singapore-airlines/) | `true` |
+| Qatar Airways Privilege Club | [`qatar-airways/`](../apps/mobile/src/loyalty-accounts/qatar-airways/) | `true` |
+| Virgin Atlantic Flying Club | [`virgin-atlantic/`](../apps/mobile/src/loyalty-accounts/virgin-atlantic/) | `true` |
+| HDFC, Axis, Amex, Emirates, custom | Catalog only | Manual entry |
+
+Some adapter instruction strings still say automatic reading is unconfirmed. The registry flag and the browser pilots are the source of truth for whether the app offers sync. Treat live partner pages as unverified until a device check says otherwise.
+
+## Shared pieces
+
+- [`types.ts`](../apps/mobile/src/loyalty-accounts/types.ts) — adapter, login entry, and portal result contracts.
+- [`registry.ts`](../apps/mobile/src/loyalty-accounts/registry.ts) — `getPartnerIntegration` and the **Sync supported** / **Auto-sync coming soon** labels.
+- [`authHandoff.ts`](../apps/mobile/src/loyalty-accounts/authHandoff.ts) — pauses automation on visible sign-in or OTP until **Continue**.
+- [`portalLauncher.ts`](../apps/mobile/src/loyalty-accounts/portalLauncher.ts) — HTTPS and host checks.
+- [`partnerSession.ts`](../apps/mobile/src/loyalty-accounts/partnerSession.ts) — iOS domain-scoped session clearing on account removal. The native module returns only a boolean; it does not expose cookie values to JavaScript.
+
+Summary extraction stays on each partner’s verified account routes. Sign-in hosts and login paths are navigation only.
+
+| Program | Summary origin and routes | Sign-in navigation only |
+| --- | --- | --- |
+| Air India | `www.airindia.com` Maharaja Club account-summary, points, and tier-status pages | Maharaja Club landing |
+| IndiGo | `www.goindigo.in` `/account/my-profile.html` and `/loyalty/dashboard.html` | `/loyalty` landing |
+| Accor | `https://all.accor.com` account, profile, and loyalty summary routes | `https://login.accor.com` |
+| Marriott | `https://www.marriott.com` loyalty account routes | `https://www.marriott.com/sign-in.mi` |
+| KrisFlyer | `https://www.singaporeair.com` KrisFlyer account routes | Login and sign-in paths |
+| Qatar Airways | `https://www.qatarairways.com` post-login dashboard routes | `login.mobile.html` |
+| Virgin Atlantic | `https://www.virginatlantic.com` Flying Club account overview routes | `https://identity.virginatlantic.com` |
+
+## Add or change an adapter
+
+1. Add `apps/mobile/src/loyalty-accounts/<partner-id>/` and register it in [`registry.ts`](../apps/mobile/src/loyalty-accounts/registry.ts). Keep `automaticSyncAvailable: false` until the path is verified.
+2. Allow only exact HTTPS first-party origins and verified summary routes. Reject lookalike hosts. Do not guess third-party hosts or auto-click auth controls.
+3. Wire [`authHandoff.ts`](../apps/mobile/src/loyalty-accounts/authHandoff.ts) so visible sign-in or OTP challenges pause automation until the member presses **Continue**. Keep reloads paused and reject stale document messages so a late response from an earlier page cannot complete a new attempt.
+4. Hash member identity locally with SHA-256, scoped per owner and provider. Reject mismatches. Preserve the last good balance, tier, expiry precision, and observation time on failure.
+5. On iOS, add the canonical `ProviderId` to exact root-domain mapping in [`PartnerWebsiteData.swift`](../apps/mobile/modules/partner-session/ios/PartnerWebsiteData.swift). Never read, export, or return cookie or session values to JavaScript; return only a boolean confirmation. Add the new provider and lookalike-domain assertions to [`test-partner-session.swift`](../apps/mobile/scripts/test-partner-session.swift). Wire `clearPartnerSession(account.providerId)` from [`partnerSession.ts`](../apps/mobile/src/loyalty-accounts/partnerSession.ts) into **Remove** in [`AccountDetailsScreen.tsx`](../apps/mobile/src/screens/AccountDetailsScreen.tsx), and update the confirmation copy. Rebuild the native iOS app (`make mobile-ios` for Simulator, `make mobile-ios-install` for device) after native changes.
+6. Add synthetic parser, handoff, origin-gate, and persistence tests. Run `make mobile-typecheck` and `make mobile-test-unit`.
+
+A member login does not by itself authorize automated access. Without a documented interface or provider approval, ship manual entry or the official sign-in handoff only.
+
+The isolated [Safari prototype](../apps/safari-extension-prototype/README.md) is a separate experiment. Mobile sync uses these adapters.
+
+## Code and checks
+
+Follow the [loyalty integration skill](../.agents/skills/libremiles-loyalty-integration/SKILL.md). Wallet save, cloud copy, and recovery are in [Wallet and partner sync](wallet-sync.md). Community health is in [Partner sync status](partner-sync-status.md).

@@ -1,5 +1,7 @@
 # Partner sync and community status
 
+**Unreleased** on this branch. The ingest, aggregate, and in-app indicator are in this checkout. Publishing those statuses to Better Stack is **planned**.
+
 The Wallet records when a member last synced their own account. The community indicator answers a different question — how often have recent syncs succeeded for this partner across LibreMiles accounts?
 
 ## How a sync reaches the app
@@ -23,9 +25,16 @@ flowchart TD
     Aggregate -.-> Publisher["Planned Better Stack publisher"]
     Publisher -.-> Page["Public status page"]
     Publisher -.-> Alerts["Slack and email alerts"]
-    style Save fill:#d1fae5,stroke:#059669,color:#065f46
-    style Keep fill:#fee2e2,stroke:#dc2626,color:#991b1b
-    style Aggregate fill:#ccfbf1,stroke:#0d9488,color:#115e59
+    classDef ok stroke-width:1.5px
+    classDef bad stroke-width:1.5px
+    classDef private stroke-width:1.5px
+    classDef public stroke-width:1.5px
+    classDef planned stroke-width:1.5px
+    class Save ok
+    class Keep bad
+    class Cloud,Ingest,Validate,Events,Aggregate,Cleanup private
+    class App public
+    class Publisher,Page,Alerts planned
 ```
 
 Solid arrows show the implemented flow. Dashed arrows show planned publishing and alerts. The [mobile indicator](../apps/mobile/src/components/PartnerSyncStatusLine.tsx) caches the aggregate for five minutes and hides unknown results.
@@ -49,11 +58,22 @@ flowchart TD
     Rate -->|90% or higher| Good["Operational"]
     Rate -->|50% to below 90%| Partial["Degraded"]
     Rate -->|Below 50%| Down["Down"]
-    style Unknown fill:#e2e8f0,stroke:#64748b,color:#334155
-    style Good fill:#d1fae5,stroke:#059669,color:#065f46
-    style Partial fill:#fef3c7,stroke:#d97706,color:#92400e
-    style Down fill:#fee2e2,stroke:#dc2626,color:#991b1b
+    classDef hold stroke-width:1.5px
+    classDef ok stroke-width:1.5px
+    classDef warn stroke-width:1.5px
+    classDef bad stroke-width:1.5px
+    class Unknown hold
+    class Good ok
+    class Partial warn
+    class Down bad
 ```
+
+| Latest 24-hour result | Status shown |
+| --- | --- |
+| Fewer than 5 distinct accounts | Unknown; hide the indicator |
+| 90% or higher success | Operational |
+| 50% to below 90% | Degraded |
+| Below 50% | Down |
 
 For example, if four of five accounts successfully sync Air India, the rate is **80% (Degraded)**. If the fifth account retries successfully, its success replaces its failure. The rate becomes **100% (Operational)**. Repeated failures from one account still count once.
 

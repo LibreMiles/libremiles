@@ -27,9 +27,205 @@
   width: 1.8rem;
 }
 
-.markdown .mermaid {
+.markdown .docusaurus-mermaid-container {
   overflow-x: auto;
 }
+
+/* Semantic diagram colors. Light fills use dark text; dark theme inverts both. */
+:root {
+  --diagram-ok-fill: #d1fae5;
+  --diagram-ok-stroke: #047857;
+  --diagram-ok-text: #064e3b;
+  --diagram-bad-fill: #fee2e2;
+  --diagram-bad-stroke: #b91c1c;
+  --diagram-bad-text: #7f1d1d;
+  --diagram-warn-fill: #fef3c7;
+  --diagram-warn-stroke: #b45309;
+  --diagram-warn-text: #78350f;
+  --diagram-hold-fill: #e2e8f0;
+  --diagram-hold-stroke: #475569;
+  --diagram-hold-text: #1e293b;
+  --diagram-private-fill: #ccfbf1;
+  --diagram-private-stroke: #0f766e;
+  --diagram-private-text: #115e59;
+  --diagram-public-fill: #e0f2fe;
+  --diagram-public-stroke: #0369a1;
+  --diagram-public-text: #0c4a6e;
+  --diagram-planned-fill: #f8fafc;
+  --diagram-planned-stroke: #64748b;
+  --diagram-planned-text: #334155;
+}
+
+[data-theme='dark'] {
+  --diagram-ok-fill: #064e3b;
+  --diagram-ok-stroke: #34d399;
+  --diagram-ok-text: #d1fae5;
+  --diagram-bad-fill: #7f1d1d;
+  --diagram-bad-stroke: #f87171;
+  --diagram-bad-text: #fee2e2;
+  --diagram-warn-fill: #78350f;
+  --diagram-warn-stroke: #fbbf24;
+  --diagram-warn-text: #fef3c7;
+  --diagram-hold-fill: #1e293b;
+  --diagram-hold-stroke: #94a3b8;
+  --diagram-hold-text: #e2e8f0;
+  --diagram-private-fill: #134e4a;
+  --diagram-private-stroke: #2dd4bf;
+  --diagram-private-text: #ccfbf1;
+  --diagram-public-fill: #0c4a6e;
+  --diagram-public-stroke: #38bdf8;
+  --diagram-public-text: #e0f2fe;
+  --diagram-planned-fill: #1e293b;
+  --diagram-planned-stroke: #94a3b8;
+  --diagram-planned-text: #e2e8f0;
+}
+
+.markdown .docusaurus-mermaid-container .node.ok > rect,
+.markdown .docusaurus-mermaid-container .node.ok > polygon,
+.markdown .docusaurus-mermaid-container .node.ok > circle,
+.markdown .docusaurus-mermaid-container .node.bad > rect,
+.markdown .docusaurus-mermaid-container .node.bad > polygon,
+.markdown .docusaurus-mermaid-container .node.warn > rect,
+.markdown .docusaurus-mermaid-container .node.warn > polygon,
+.markdown .docusaurus-mermaid-container .node.hold > rect,
+.markdown .docusaurus-mermaid-container .node.hold > polygon,
+.markdown .docusaurus-mermaid-container .node.private > rect,
+.markdown .docusaurus-mermaid-container .node.private > polygon,
+.markdown .docusaurus-mermaid-container .node.private > path,
+.markdown .docusaurus-mermaid-container .node.public > rect,
+.markdown .docusaurus-mermaid-container .node.public > polygon,
+.markdown .docusaurus-mermaid-container .node.planned > rect,
+.markdown .docusaurus-mermaid-container .node.planned > polygon {
+  stroke-width: 1.5px;
+}
+
+.markdown .docusaurus-mermaid-container .node.ok > rect,
+.markdown .docusaurus-mermaid-container .node.ok > polygon,
+.markdown .docusaurus-mermaid-container .node.ok > circle { fill: var(--diagram-ok-fill) !important; stroke: var(--diagram-ok-stroke) !important; }
+.markdown .docusaurus-mermaid-container .node.bad > rect,
+.markdown .docusaurus-mermaid-container .node.bad > polygon { fill: var(--diagram-bad-fill) !important; stroke: var(--diagram-bad-stroke) !important; }
+.markdown .docusaurus-mermaid-container .node.warn > rect,
+.markdown .docusaurus-mermaid-container .node.warn > polygon { fill: var(--diagram-warn-fill) !important; stroke: var(--diagram-warn-stroke) !important; }
+.markdown .docusaurus-mermaid-container .node.hold > rect,
+.markdown .docusaurus-mermaid-container .node.hold > polygon { fill: var(--diagram-hold-fill) !important; stroke: var(--diagram-hold-stroke) !important; }
+.markdown .docusaurus-mermaid-container .node.private > rect,
+.markdown .docusaurus-mermaid-container .node.private > polygon,
+.markdown .docusaurus-mermaid-container .node.private > path { fill: var(--diagram-private-fill) !important; stroke: var(--diagram-private-stroke) !important; }
+.markdown .docusaurus-mermaid-container .node.public > rect,
+.markdown .docusaurus-mermaid-container .node.public > polygon { fill: var(--diagram-public-fill) !important; stroke: var(--diagram-public-stroke) !important; }
+.markdown .docusaurus-mermaid-container .node.planned > rect,
+.markdown .docusaurus-mermaid-container .node.planned > polygon {
+  fill: var(--diagram-planned-fill) !important;
+  stroke: var(--diagram-planned-stroke) !important;
+  stroke-dasharray: 4 3;
+}
+
+.markdown .docusaurus-mermaid-container .node.ok .nodeLabel,
+.markdown .docusaurus-mermaid-container .node.ok .label,
+.diagram-viewer .node.ok .nodeLabel,
+.diagram-viewer .node.ok .label { color: var(--diagram-ok-text) !important; fill: var(--diagram-ok-text) !important; }
+.markdown .docusaurus-mermaid-container .node.bad .nodeLabel,
+.markdown .docusaurus-mermaid-container .node.bad .label,
+.diagram-viewer .node.bad .nodeLabel,
+.diagram-viewer .node.bad .label { color: var(--diagram-bad-text) !important; fill: var(--diagram-bad-text) !important; }
+.markdown .docusaurus-mermaid-container .node.warn .nodeLabel,
+.markdown .docusaurus-mermaid-container .node.warn .label,
+.diagram-viewer .node.warn .nodeLabel,
+.diagram-viewer .node.warn .label { color: var(--diagram-warn-text) !important; fill: var(--diagram-warn-text) !important; }
+.markdown .docusaurus-mermaid-container .node.hold .nodeLabel,
+.markdown .docusaurus-mermaid-container .node.hold .label,
+.diagram-viewer .node.hold .nodeLabel,
+.diagram-viewer .node.hold .label { color: var(--diagram-hold-text) !important; fill: var(--diagram-hold-text) !important; }
+.markdown .docusaurus-mermaid-container .node.private .nodeLabel,
+.markdown .docusaurus-mermaid-container .node.private .label,
+.diagram-viewer .node.private .nodeLabel,
+.diagram-viewer .node.private .label { color: var(--diagram-private-text) !important; fill: var(--diagram-private-text) !important; }
+.markdown .docusaurus-mermaid-container .node.public .nodeLabel,
+.markdown .docusaurus-mermaid-container .node.public .label,
+.diagram-viewer .node.public .nodeLabel,
+.diagram-viewer .node.public .label { color: var(--diagram-public-text) !important; fill: var(--diagram-public-text) !important; }
+.markdown .docusaurus-mermaid-container .node.planned .nodeLabel,
+.markdown .docusaurus-mermaid-container .node.planned .label,
+.diagram-viewer .node.planned .nodeLabel,
+.diagram-viewer .node.planned .label { color: var(--diagram-planned-text) !important; fill: var(--diagram-planned-text) !important; }
+
+.diagram-viewer .node.ok > rect,
+.diagram-viewer .node.ok > polygon,
+.diagram-viewer .node.ok > circle { fill: var(--diagram-ok-fill) !important; stroke: var(--diagram-ok-stroke) !important; }
+.diagram-viewer .node.bad > rect,
+.diagram-viewer .node.bad > polygon { fill: var(--diagram-bad-fill) !important; stroke: var(--diagram-bad-stroke) !important; }
+.diagram-viewer .node.warn > rect,
+.diagram-viewer .node.warn > polygon { fill: var(--diagram-warn-fill) !important; stroke: var(--diagram-warn-stroke) !important; }
+.diagram-viewer .node.hold > rect,
+.diagram-viewer .node.hold > polygon { fill: var(--diagram-hold-fill) !important; stroke: var(--diagram-hold-stroke) !important; }
+.diagram-viewer .node.private > rect,
+.diagram-viewer .node.private > polygon,
+.diagram-viewer .node.private > path { fill: var(--diagram-private-fill) !important; stroke: var(--diagram-private-stroke) !important; }
+.diagram-viewer .node.public > rect,
+.diagram-viewer .node.public > polygon { fill: var(--diagram-public-fill) !important; stroke: var(--diagram-public-stroke) !important; }
+.diagram-viewer .node.planned > rect,
+.diagram-viewer .node.planned > polygon {
+  fill: var(--diagram-planned-fill) !important;
+  stroke: var(--diagram-planned-stroke) !important;
+  stroke-dasharray: 4 3;
+}
+
+.diagram-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem .75rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+.diagram-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  font-size: .9rem;
+}
+.diagram-legend span {
+  width: .85rem;
+  height: .85rem;
+  border-radius: .2rem;
+  border: 1.5px solid currentColor;
+}
+.diagram-legend .ok span { background: var(--diagram-ok-fill); border-color: var(--diagram-ok-stroke); }
+.diagram-legend .bad span { background: var(--diagram-bad-fill); border-color: var(--diagram-bad-stroke); }
+.diagram-legend .warn span { background: var(--diagram-warn-fill); border-color: var(--diagram-warn-stroke); }
+.diagram-legend .hold span { background: var(--diagram-hold-fill); border-color: var(--diagram-hold-stroke); }
+.diagram-legend .private span { background: var(--diagram-private-fill); border-color: var(--diagram-private-stroke); }
+.diagram-legend .public span { background: var(--diagram-public-fill); border-color: var(--diagram-public-stroke); }
+.diagram-legend .planned span { background: var(--diagram-planned-fill); border-color: var(--diagram-planned-stroke); border-style: dashed; }
+
+.markdown .docusaurus-mermaid-container .node.ok .nodeLabel p,
+.markdown .docusaurus-mermaid-container .node.ok foreignObject div,
+.diagram-viewer .node.ok .nodeLabel p,
+.diagram-viewer .node.ok foreignObject div { color: var(--diagram-ok-text) !important; }
+.markdown .docusaurus-mermaid-container .node.bad .nodeLabel p,
+.markdown .docusaurus-mermaid-container .node.bad foreignObject div,
+.diagram-viewer .node.bad .nodeLabel p,
+.diagram-viewer .node.bad foreignObject div { color: var(--diagram-bad-text) !important; }
+.markdown .docusaurus-mermaid-container .node.warn .nodeLabel p,
+.markdown .docusaurus-mermaid-container .node.warn foreignObject div,
+.diagram-viewer .node.warn .nodeLabel p,
+.diagram-viewer .node.warn foreignObject div { color: var(--diagram-warn-text) !important; }
+.markdown .docusaurus-mermaid-container .node.hold .nodeLabel p,
+.markdown .docusaurus-mermaid-container .node.hold foreignObject div,
+.diagram-viewer .node.hold .nodeLabel p,
+.diagram-viewer .node.hold foreignObject div { color: var(--diagram-hold-text) !important; }
+.markdown .docusaurus-mermaid-container .node.private .nodeLabel p,
+.markdown .docusaurus-mermaid-container .node.private foreignObject div,
+.diagram-viewer .node.private .nodeLabel p,
+.diagram-viewer .node.private foreignObject div { color: var(--diagram-private-text) !important; }
+.markdown .docusaurus-mermaid-container .node.public .nodeLabel p,
+.markdown .docusaurus-mermaid-container .node.public foreignObject div,
+.diagram-viewer .node.public .nodeLabel p,
+.diagram-viewer .node.public foreignObject div { color: var(--diagram-public-text) !important; }
+.markdown .docusaurus-mermaid-container .node.planned .nodeLabel p,
+.markdown .docusaurus-mermaid-container .node.planned foreignObject div,
+.diagram-viewer .node.planned .nodeLabel p,
+.diagram-viewer .node.planned foreignObject div { color: var(--diagram-planned-text) !important; }
 
 .diagram-trigger {
   position: relative;

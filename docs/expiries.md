@@ -1,6 +1,6 @@
 # Expiries
 
-The Expiries screen derives its overview from the current Wallet accounts and the reference date. It uses account expiry dates, expiry batches and supported partner-provided month and year information. Accounts without usable expiry information appear separately as unknown.
+**Implemented.** The Expiries screen derives its overview from the current Wallet accounts and the reference date. It uses account expiry dates, expiry batches and supported partner-provided month and year information. Accounts without usable expiry information appear separately as unknown.
 
 ```mermaid
 flowchart LR
@@ -10,11 +10,17 @@ flowchart LR
     Dates --> Unknown["Unknown expiry accounts"]
     Upcoming --> Screen["Expiries screen"]
     Unknown --> Screen
+    classDef ok stroke-width:1.5px
+    classDef hold stroke-width:1.5px
+    classDef public stroke-width:1.5px
+    class Upcoming ok
+    class Unknown hold
+    class Screen public
 ```
 
 A partner observation can include an expiry alongside a balance and tier. The Wallet keeps month-and-year precision when the partner does not provide an exact day. A failed or partial sync preserves previously known optional fields, as described in [Wallet and partner sync](wallet-sync.md).
 
-The reminder preference is part of profile settings. Real notification permissions, scheduling and delivery need separate implementation and verification. The presence of a preference or a design reference does not establish that alerts are delivered.
+The reminder preference is part of profile settings. Live notification permissions, scheduling, and delivery are **planned**. A preference or a design reference does not mean alerts are delivered. The header bell currently opens this screen.
 
 ## Code and checks
 

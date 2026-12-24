@@ -1,5 +1,7 @@
 # System architecture
 
+**Implemented**, except the community sync-status path, which is **unreleased** on this branch.
+
 The Expo mobile app has two independent data paths. The Wallet keeps an owner’s accounts on the device and syncs a defined subset to Supabase. Feed reads a public catalog and matches stories to Wallet programs on the device.
 
 ```mermaid
@@ -9,6 +11,10 @@ flowchart LR
     Wallet -->|Restore| Device
     Editor["Human editor"] -->|Approve exact revision| Catalog["Public Feed catalog"]
     Catalog -->|Anonymous published read| Device
+    classDef private stroke-width:1.5px
+    classDef public stroke-width:1.5px
+    class Wallet private
+    class Catalog public
 ```
 
 | Surface | Responsibility |
@@ -26,7 +32,7 @@ flowchart LR
 - Public Feed requests carry no Wallet identifiers, balances, user token, or search query. Editor and worker operations have their own server-side authorization. See [Feed](feed.md).
 - Guest demo uses bundled examples and can also open the separately labeled public Feed.
 
-Community sync-status reports use a private account-linked table and expose an aggregate. See [Partner sync and community status](partner-sync-status.md) for the reporting and retention boundaries.
+On this branch, community sync-status reports use a private account-linked table and expose an aggregate. That path is unreleased. See [Partner sync and community status](partner-sync-status.md).
 
 ## Environments
 

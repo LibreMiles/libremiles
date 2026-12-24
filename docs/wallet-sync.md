@@ -1,6 +1,6 @@
 # Wallet and partner sync
 
-**Partner sync** reads a loyalty account and updates the device’s Wallet. **Cloud sync** copies supported Wallet fields to the signed-in owner’s Supabase account and restores them across devices. The loyalty site and LibreMiles have separate sign-ins.
+**Implemented.** **Partner sync** reads a loyalty account and updates the device’s Wallet. **Cloud sync** copies supported Wallet fields to the signed-in owner’s Supabase account and restores them across devices. The loyalty site and LibreMiles have separate sign-ins.
 
 ```mermaid
 sequenceDiagram
@@ -52,4 +52,4 @@ Community-reported health is calculated separately from an individual Wallet syn
 
 ## Code and verification
 
-Start with [the partner adapter guide](../apps/mobile/src/loyalty-accounts/README.md), [Wallet state](../apps/mobile/src/state/WalletContext.tsx), and the [cloud outbox](../apps/mobile/src/data/cloudWallet.ts). Run `make mobile-test-unit` for handoff, partner parsing, ownership, and cloud queue tests. Use synthetic accounts and fixtures for automated coverage. See [Local testing](local-testing.md) for backend and simulator setup.
+Start with [Partner integrations](partner-integrations.md), [Wallet state](../apps/mobile/src/state/WalletContext.tsx), and the [cloud outbox](../apps/mobile/src/data/cloudWallet.ts). Run `make mobile-test-unit` for handoff, partner parsing, ownership, and cloud queue tests. Use synthetic accounts and fixtures for automated coverage. See [Local testing](local-testing.md) for backend and simulator setup.

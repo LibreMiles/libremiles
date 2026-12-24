@@ -28,6 +28,6 @@ jobs:
         with:
           node-version: 24
       - name: Test monitor and incident contracts with mocked services
-        run: node --test supabase/scripts/partner-sync-monitor.test.mjs supabase/scripts/reconcile-partner-incidents.test.mjs
+        run: node --test supabase/scripts/partner-sync-monitor.test.mjs supabase/scripts/reconcile-partner-incidents.test.mjs supabase/scripts/assert-partner-sync-preflight.test.mjs
       - name: Verify Cron, database, Edge and deployment preflight in disposable Supabase
         run: sh supabase/tests/run-partner-sync-status.sh

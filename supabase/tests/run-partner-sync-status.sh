@@ -184,7 +184,7 @@ grep -q '"alert_ready":false' "$workdir/partner-response.json"
 echo "Public edge support: sparse data is Unknown; a stale snapshot returns HTTP 503 without a partner verdict."
 
 # Verify the production preflight against the disposable local stack.
-npx --yes supabase@3.8.0 --workdir "$workdir" db query --read-only --output-format json \
+npx --yes supabase@3.8.0 --workdir "$workdir" db query --agent=no --read-only --output-format json \
   --file "$root/supabase/scripts/check-partner-sync-upgrade.sql" \
   | node "$root/supabase/scripts/assert-partner-sync-preflight.mjs"
 

@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 
 function preflightResult() {
   try {
-    const rows = JSON.parse(readFileSync(0, 'utf8')).rows;
+    const result = JSON.parse(readFileSync(0, 'utf8'));
+    // CLI v3 emits an array normally, or an envelope in agent mode.
+    const rows = Array.isArray(result) ? result : result?.rows;
     return Array.isArray(rows) && rows.length === 1 ? rows[0]?.partner_sync_preflight : undefined;
   } catch {
     return undefined;

@@ -61,7 +61,7 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         shell: bash
         run: |
-          supabase db query --remote="$SUPABASE_PROJECT_ID" --read-only --output-format json \
+          supabase db query --agent=no --remote="$SUPABASE_PROJECT_ID" --read-only --output-format json \
             --file supabase/scripts/check-partner-sync-upgrade.sql \
             | node supabase/scripts/assert-partner-sync-preflight.mjs
 

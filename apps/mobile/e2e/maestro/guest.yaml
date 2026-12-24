@@ -1,8 +1,7 @@
 appId: org.libremiles.smoke
 name: Guest Wallet and Expiries
 ---
-- launchApp:
-    clearState: true
+- runFlow: start-smoke-app.yaml
 - extendedWaitUntil:
     visible:
       id: welcome-guest

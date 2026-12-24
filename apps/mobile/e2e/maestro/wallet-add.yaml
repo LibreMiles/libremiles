@@ -1,8 +1,7 @@
 appId: org.libremiles.smoke
 name: Local sign-in, manual Wallet entry, and exact expiry
 ---
-- launchApp:
-    clearState: true
+- runFlow: start-smoke-app.yaml
 - extendedWaitUntil:
     visible:
       id: welcome-local-auth

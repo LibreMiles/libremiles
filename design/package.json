@@ -8,7 +8,7 @@
     "test": "npm run check && node verify.cjs"
   },
   "devDependencies": {
-    "playwright": "1.61.1",
+    "playwright": "1.66.1",
     "sharp": "0.35.6"
   }
 }

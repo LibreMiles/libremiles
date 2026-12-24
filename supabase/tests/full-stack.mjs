@@ -47,6 +47,29 @@ const rpc = (name, body, actor, expect) =>
 const table = (name, actor, expect) => api('/rest/v1/' + name, { token: actor?.token, expect });
 const denied = (name, body, actor) => rpc(name, body, actor, actor ? [403] : [401, 403, 404]);
 
+async function expectRpcError(name, body, actor, code) {
+  const failure = await rpc(name, body, actor, [400, 409]);
+  assert.equal(failure.code, code, name);
+}
+
+const walletTables = ['wallet_accounts', 'wallet_expiries', 'wallet_account_balance_history', 'wallet_profile'];
+const walletRowCount = (tableName, actor) =>
+  Number(sql(`select count(*) from public.${tableName} where owner_id = '${actor.id}';`));
+
+async function expectDirectWalletDeleteDenied(actor, accountId) {
+  const failure = await api('/rest/v1/wallet_accounts?id=eq.' + accountId, {
+    method: 'DELETE', token: actor.token, expect: [403],
+  });
+  assert.equal(failure.code, '42501');
+}
+
+async function expectAuthWalletCascade(actor) {
+  for (const name of walletTables) assert.ok(walletRowCount(name, actor) > 0, `${name} was not seeded`);
+  await api('/auth/v1/admin/users/' + actor.id, { method: 'DELETE', admin: true, expect: [200, 204] });
+  assert.equal(sql(`select count(*) from auth.users where id = '${actor.id}';`), '0');
+  for (const name of walletTables) assert.equal(walletRowCount(name, actor), 0, name);
+}
+
 async function waitFor(label, probe) {
   let last;
   for (let i = 0; i < 30; i += 1) {
@@ -94,10 +117,13 @@ async function walletContracts() {
   const two = await signUp('wallet-b');
   const first = makeWallet(one, 100);
   const second = makeWallet(two, 200);
-  second.p_balance_history.push({
-    id: randomUUID(), account_id: second.p_account.id, balance: 190,
-    balance_date: '2025-01-15', observed_at: '2025-01-15T10:00:00Z',
-  });
+  function seedHistory(wallet, balance) {
+    wallet.p_balance_history.push({
+      id: randomUUID(), account_id: wallet.p_account.id, balance,
+      balance_date: '2025-01-15', observed_at: '2025-01-15T10:00:00Z',
+    });
+  }
+  seedHistory(second, 190);
   first.p_account.source = 'synced';
   await rpc('wallet_write_account', first, one);
   await rpc('wallet_write_account', second, two);
@@ -152,11 +178,11 @@ async function walletContracts() {
   const replay = await rpc('wallet_write_account', first, one, [400, 409, 500]);
   assert.ok(['40001', '23505'].includes(replay.code));
   assert.deepEqual(await restore(one), deleted);
-  await api('/rest/v1/wallet_accounts?id=eq.' + id, { method: 'DELETE', token: one.token, expect: [403] });
-  await api('/auth/v1/admin/users/' + one.id, { method: 'DELETE', admin: true, expect: [200, 204] });
-  for (const name of ['wallet_accounts', 'wallet_expiries', 'wallet_account_balance_history', 'wallet_profile']) {
-    assert.equal(sql(`select count(*) from public.${name} where owner_id = '${one.id}';`), '0', name);
-  }
+  const liveAccount = makeWallet(one, 110);
+  seedHistory(liveAccount, 105);
+  await rpc('wallet_write_account', liveAccount, one);
+  await expectDirectWalletDeleteDenied(one, liveAccount.p_account.id);
+  await expectAuthWalletCascade(one);
   assert.deepEqual(await restore(two), otherWallet, 'Deleting one Auth user must not change any other owner Wallet rows');
   console.log('Wallet: real sign-in and restore, owner isolation, date precision, stale observations, revisions and deletion passed.');
 }
@@ -173,6 +199,7 @@ async function feedContracts() {
     p_source_name: 'Test source', p_source_url: 'https://example.test/ci-feed',
   };
   await denied('feed_submit_reporter_draft_v1', draftBody, reader);
+  await expectRpcError('feed_submit_reporter_draft_v1', { ...draftBody, p_tags: [''] }, reporter, '22023');
   const [draft] = await rpc('feed_submit_reporter_draft_v1', draftBody, reporter);
   const approval = { p_id: draft.id, p_expected_revision: draft.revision };
   await denied('feed_list_drafts_v1', {}, reporter);
@@ -182,11 +209,54 @@ async function feedContracts() {
   assert.deepEqual(await rpc('feed_list_published_v1', {}), []);
   const [pending] = await rpc('feed_list_drafts_v1', {}, editor);
   assert.equal(pending.id, draft.id);
-  await rpc('feed_approve_draft_v1', approval, editor);
+  const { p_story_key: _storyKey, ...fields } = draftBody;
+  const edit = { ...fields, ...approval, p_title: 'Reviewed synthetic CI guide' };
+  await denied('feed_revise_draft_v1', edit, reporter);
+  const [revised] = await rpc('feed_revise_draft_v1', edit, editor);
+  assert.equal(revised.revision, draft.revision + 1);
+  await expectRpcError('feed_approve_draft_v1', approval, editor, 'P0001');
+  const exactApproval = { ...approval, p_expected_revision: revised.revision };
+  await rpc('feed_approve_draft_v1', exactApproval, editor);
+  await expectRpcError('feed_approve_draft_v1', exactApproval, editor, 'P0001');
   const [story] = await rpc('feed_list_published_v1', {});
   assert.equal(story.id, draft.id);
   assert.equal('revision' in story, false);
-  assert.deepEqual((await rpc('feed_list_published_v1', {}, reader)).map(item => item.id), [draft.id]);
+  assert.equal(story.title, edit.p_title);
+  assert.deepEqual(await rpc('feed_list_published_v1', {}, reader), [story]);
+
+  const [live] = await rpc('feed_list_editor_published_v1', {}, editor);
+  const correction = { ...edit, p_title: 'Corrected synthetic CI guide', p_expected_revision: live.revision };
+  await denied('feed_correct_published_v1', correction, reader);
+  await expectRpcError('feed_correct_published_v1', { ...correction, p_expected_revision: revised.revision }, editor, 'P0001');
+  // Verify an audit-write failure rolls the correction back on the real stack.
+  sql("alter table libremiles_feed.editorial_events add constraint ci_reject_correction check (action <> 'published_corrected');");
+  try {
+    await expectRpcError('feed_correct_published_v1', correction, editor, '23514');
+    assert.deepEqual(await rpc('feed_list_published_v1', {}), [story]);
+  } finally {
+    sql('alter table libremiles_feed.editorial_events drop constraint ci_reject_correction;');
+  }
+  const [corrected] = await rpc('feed_correct_published_v1', correction, editor);
+  assert.equal(corrected.revision, live.revision + 1);
+  const [publicCorrection] = await rpc('feed_list_published_v1', {});
+  assert.equal(publicCorrection.id, story.id);
+  assert.equal(publicCorrection.published_at, story.published_at);
+  assert.equal(publicCorrection.title, correction.p_title);
+  assert.equal('revision' in publicCorrection, false);
+  assert.equal('before_story' in publicCorrection, false);
+  await expectRpcError('feed_correct_published_v1', correction, editor, 'P0001');
+
+  const [declined] = await rpc('feed_submit_reporter_draft_v1', { ...draftBody, p_story_key: 'synthetic-ci-reject' }, reporter);
+  const rejection = { p_id: declined.id, p_expected_revision: declined.revision, p_reason: 'Incomplete source' };
+  await denied('feed_reject_draft_v1', rejection, reporter);
+  await expectRpcError('feed_reject_draft_v1', { ...rejection, p_reason: ' ' }, editor, '22023');
+  await expectRpcError('feed_reject_draft_v1', { ...rejection, p_expected_revision: declined.revision + 1 }, editor, 'P0001');
+  const [rejected] = await rpc('feed_reject_draft_v1', rejection, editor);
+  assert.equal(rejected.revision, declined.revision + 1);
+  assert.deepEqual(await rpc('feed_list_drafts_v1', {}, editor), []);
+  await expectRpcError('feed_approve_draft_v1', { p_id: declined.id, p_expected_revision: rejected.revision }, editor, 'P0001');
+  assert.deepEqual(await rpc('feed_list_published_v1', {}), [publicCorrection]);
+
   sql(`update libremiles_feed.editors set enabled = false where user_id = '${editor.id}';`);
   await denied('feed_list_drafts_v1', {}, editor);
   assert.equal(sql(`select count(*) from pg_catalog.pg_auth_members m
@@ -194,7 +264,7 @@ async function feedContracts() {
     join pg_catalog.pg_roles member on m.member = member.oid
     where role.rolname in ('libremiles_feed_rpc', 'libremiles_wallet_rpc')
       and member.rolname in ('anon', 'authenticated', 'service_role', 'authenticator');`), '0');
-  console.log('Feed: real Reporter draft, Editor publish, reader visibility, revocation and role grants passed.');
+  console.log('Feed: real Reporter draft, stale approvals, Editor rejection and correction, audit rollback, validation, public projection and revocation passed.');
 }
 
 await walletContracts();
@@ -206,7 +276,13 @@ assert.equal(sql("select to_regnamespace('libremiles_feed') is null;"), 't');
 await waitFor('Auth after reset', () => api('/auth/v1/health'));
 const owner = await signUp('upgrade-owner');
 const fixture = makeWallet(owner, 321);
+fixture.p_balance_history.push({
+  id: randomUUID(), account_id: fixture.p_account.id, balance: 310,
+  balance_date: '2025-01-15', observed_at: '2025-01-15T10:00:00Z',
+});
 await rpc('wallet_write_account', fixture, owner);
+await rpc('wallet_write_profile', { p_owner_id: owner.id, p_expected_revision: 0, p_theme: 'dark',
+  p_expiry_reminders: true, p_sync_issues: true, p_monthly_summary: false }, owner);
 const beforeUpgrade = await restore(owner);
 // Rehearse the released migration sequence first. Hold later migrations in the
 // disposable workdir so future additions cannot cause an out-of-order push.
@@ -235,6 +311,7 @@ await waitFor('Feed API after upgrade', () => rpc('feed_list_published_v1', {}))
 assert.equal(sql("select to_regnamespace('libremiles_feed') is not null;"), 't');
 assert.deepEqual(await restore(owner), beforeUpgrade);
 assert.deepEqual(await rpc('feed_list_published_v1', {}), []);
-await api('/auth/v1/admin/users/' + owner.id, { method: 'DELETE', admin: true, expect: [200, 204] });
-assert.equal(sql(`select count(*) from public.wallet_accounts where owner_id = '${owner.id}';`), '0');
+await expectDirectWalletDeleteDenied(owner, fixture.p_account.id);
+assert.deepEqual(await restore(owner), beforeUpgrade);
+await expectAuthWalletCascade(owner);
 console.log('Upgrade rehearsal: Wallet rows and expiries survived the partner-sync release and the forward deletion fix; Auth deletion then removed the Wallet.');

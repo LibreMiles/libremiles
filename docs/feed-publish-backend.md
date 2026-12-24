@@ -71,7 +71,7 @@ This is not a native simulator test, or a test of GoTrue, PostgREST, or producti
 
 ## Full stack smoke test (disposable local Supabase only)
 
-Run `make db-test-integration` for automated real local Auth and PostgREST checks. The steps below are useful when reproducing the flow manually or with the app.
+Run `make db-test-integration` to apply the complete migration history to a disposable local Supabase instance. The full-history check exercises real Auth and PostgREST: Reporter submission and invalid input, denial for non-Editors, stale approval, rejection, published correction, audit rollback, public projection, and Editor revocation. The PGlite test above additionally checks the original Feed baseline in isolation. Use the steps below to reproduce the flow manually or with the app.
 
 Use the [Supabase local CLI](https://supabase.com/docs/guides/local-development) and Docker to create a fresh disposable local instance. Never link it to a hosted project or run migration commands with `--linked`. Copy the checked-in migrations from `supabase/migrations/` into the disposable project's migrations before starting it. Verify `supabase status` shows a loopback URL for the API and database. If using the mobile dev sign-in shortcut, use a fresh app install or a separate simulator to avoid mixing a cached hosted project session with this local environment.
 

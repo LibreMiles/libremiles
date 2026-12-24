@@ -82,9 +82,20 @@ expiry_date="$(node -p 'new Date(Date.now() + 30 * 86400000).toISOString().slice
 run_flow() {
   local flow="$1" name="$2" theme="${3:-light}"
   mkdir -p "$out/$name"
-  maestro --device "$serial" test --test-output-dir "$out/$name" \
+  local rc=0
+  maestro --device "$serial" test \
+    --test-output-dir "$out/$name" --debug-output "$out/$name/debug" \
     --format junit --output "$out/$name/results.xml" --env "EXPIRY_DATE=$expiry_date" \
-    --env "SMOKE_THEME=$theme" "$flow_dir/$flow.yaml"
+    --env "SMOKE_THEME=$theme" "$flow_dir/$flow.yaml" || rc=$?
+  if (( rc != 0 )); then
+    # Capture before uninstall or the CI action stops the emulator. Limit the
+    # capture to crash and launch diagnostics on the synthetic test device.
+    "${device[@]}" logcat -d -t 1500 -b main -b system -b crash -v threadtime \
+      AndroidRuntime:E ActivityManager:I ActivityTaskManager:I ReactNativeJS:W '*:S' \
+      > "$out/$name/logcat.txt" 2>&1 || true
+    echo "Maestro failed in $name (exit $rc); see the Maestro debug log and logcat in $out/$name." >&2
+    return "$rc"
+  fi
 }
 
 run_flow guest guest-light light

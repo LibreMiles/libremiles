@@ -4,7 +4,10 @@ on:
   pull_request:
     paths:
       - '.github/workflows/android-smoke.yml'
-      - 'apps/mobile/e2e/**'
+      - 'apps/mobile/**'
+      - 'supabase/config.jsonc'
+      - 'supabase/migrations/**'
+      - 'supabase/tests/with-local-stack.sh'
   schedule:
     - cron: '17 19 * * *'
   workflow_dispatch:
@@ -75,6 +78,8 @@ jobs:
           name: android-native-smoke
           path: |
             ${{ runner.temp }}/libremiles-native-smoke/**/results.xml
+            ${{ runner.temp }}/libremiles-native-smoke/**/maestro.log
+            ${{ runner.temp }}/libremiles-native-smoke/**/logcat.txt
             ${{ runner.temp }}/libremiles-native-smoke/**/*.png
             ${{ runner.temp }}/libremiles-native-smoke/environment.txt
           if-no-files-found: ignore

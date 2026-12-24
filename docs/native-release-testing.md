@@ -1,6 +1,6 @@
 # Native smoke and release evidence
 
-The [Android native smoke workflow](https://github.com/LibreMiles/libremiles/actions/workflows/android-smoke.yml) runs nightly after it lands on the default branch, can be run manually, and runs on PRs that change the smoke harness. It uses a temporary Android emulator, a disposable local Supabase stack and a throwaway app ID (`org.libremiles.smoke`). The workflow does not deploy, use hosted keys or upload an APK.
+The [Android native smoke workflow](https://github.com/LibreMiles/libremiles/actions/workflows/android-smoke.yml) runs nightly after it lands on the default branch, can be run manually, and runs on PRs that change the mobile app, its smoke harness or the disposable Supabase configuration or migrations. Because it is path-filtered, do not make it an unconditional required check: unrelated PRs do not produce that check. It uses a temporary Android emulator, a disposable local Supabase stack and a throwaway app ID (`org.libremiles.smoke`). The workflow does not deploy, use hosted keys or upload an APK.
 
 ## What the Android emulator checks
 
@@ -8,7 +8,7 @@ The [Android native smoke workflow](https://github.com/LibreMiles/libremiles/act
 - The synthetic local-dev user signs in. A manual Wallet account and its exact-day expiry appear in the app.
 - The harness waits for the balance and date through the real local Auth/PostgREST API. It then clears app data, signs in again, and checks that the restored account appears in Wallet and its expiry appears in Expiries.
 
-These checks do not cover Google OAuth, physical-device behavior, release signing, accessibility services, or live partner login. The current partner browser pilots are iOS-only. Android smoke does not claim fixture-based airline sync; use the parser and Wallet regression tests for that contract until a native iOS fixture path is available. Screenshots are comparison evidence, not automated pixel matching.
+These checks do not cover Google OAuth, physical-device behavior, release signing, accessibility services, or live partner login. The current partner browser pilots are iOS-only. Android smoke does not claim fixture-based airline sync; use the parser and Wallet regression tests for that contract until a native iOS fixture path is available. Screenshots are comparison evidence, not automated pixel matching. A failing Maestro flow also retains its debug log and filtered emulator logcat in the synthetic evidence artifact.
 
 ## Run on a disposable local Android emulator
 

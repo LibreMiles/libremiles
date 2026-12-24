@@ -21,4 +21,4 @@ The Expo app lives in [`apps/mobile`](apps/mobile). Design prototypes use exampl
 
 ## GitHub automation
 
-Pull requests and pushes to `main` run path-filtered checks. Production Supabase deploys only on a published release. See [Operations](docs/operations.md) and [Documentation site](docs/documentation-site.md).
+Database CI runs on every pull request and push to `main`. Mobile, Android native smoke, Design, and the developer handbook run for relevant changes; Android smoke also runs nightly. Production Supabase deploys only on a published release. See [Operations](docs/operations.md) and [Documentation site](docs/documentation-site.md).

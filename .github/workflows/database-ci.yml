@@ -1,7 +1,7 @@
 name: Database CI
 
 # Keep a stable status check on every PR, including when only migrations change.
-# The in-memory fixture is fast enough to run without path filters.
+# PRs, including migration-only and merge-queue revisions, must run the same checks.
 on:
   pull_request:
   merge_group:
@@ -31,3 +31,16 @@ jobs:
           cache: npm
           cache-dependency-path: supabase/tests/package-lock.json
       - run: make db-test
+
+  local-supabase:
+    name: Wallet and Feed on local Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: make db-test-integration

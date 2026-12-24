@@ -54,6 +54,8 @@ The runner applies the exact Feed baseline to a fresh in-memory PostgreSQL via P
 
 ## Full stack smoke test (disposable local Supabase only)
 
+Run `make db-test-integration` for automated real local Auth and PostgREST checks. The steps below are useful when reproducing the flow manually or with the app.
+
 Use the [Supabase local CLI](https://supabase.com/docs/guides/local-development) and Docker to create a fresh disposable local instance. Never link it to a hosted project or run migration commands with `--linked`. Copy the checked-in migrations from `supabase/migrations/` into the disposable project's migrations before starting it. Verify `supabase status` shows a loopback URL for the API and database. If using the mobile dev sign-in shortcut, use a fresh app install or a separate simulator to avoid mixing a cached hosted project session with this local environment.
 
 1. In local Studio, create three confirmed, disposable Auth users: one editor and two readers. Use fresh test-only email/password credentials and keep them out of source control. For an iOS app smoke test, the existing local-only dev sign-in shortcut can create the app's test user; use that user's UUID for the editor if testing the editing UI. Use local sandbox test sign-ins for the two readers.

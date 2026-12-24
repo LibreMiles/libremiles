@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { getSupabaseClient } from '../auth/supabase';
 import {
+  cachedPartnerSyncRow,
   parsePartnerSyncStatusRows,
+  partnerSyncCacheIsFresh,
   partnerSyncStatusLabel,
   PartnerSyncStatusRow,
 } from '../observability/partnerSyncStatus';
@@ -15,24 +17,34 @@ let cache: { at: number; rows: PartnerSyncStatusRow[] } | null = null;
 export function PartnerSyncStatusLine({ providerId }: { providerId: string }) {
   const { palette } = useWallet();
   const [row, setRow] = useState<PartnerSyncStatusRow | undefined>(() =>
-    cache?.rows.find((r) => r.partner === providerId),
+    cachedPartnerSyncRow(cache, providerId, Date.now()),
   );
 
   useEffect(() => {
     let cancelled = false;
     const refresh = () => {
-      if (cache && Date.now() - cache.at < 5 * 60_000) {
-        setRow(cache.rows.find((r) => r.partner === providerId));
+      const now = Date.now();
+      if (partnerSyncCacheIsFresh(cache, now)) {
+        setRow(cachedPartnerSyncRow(cache, providerId, now));
         return;
       }
       const { client } = getSupabaseClient();
-      if (!client) return;
+      if (!client) {
+        if (!partnerSyncCacheIsFresh(cache, now)) setRow(undefined);
+        return;
+      }
       void client.rpc('sync_status_v1').then(({ data, error }) => {
-        if (cancelled || error) return;
+        if (cancelled) return;
+        if (error) {
+          if (!partnerSyncCacheIsFresh(cache, Date.now())) setRow(undefined);
+          return;
+        }
         const rows = parsePartnerSyncStatusRows(data);
         cache = { at: Date.now(), rows };
         setRow(rows.find((r) => r.partner === providerId));
-      }, () => undefined);
+      }, () => {
+        if (!cancelled && !partnerSyncCacheIsFresh(cache, Date.now())) setRow(undefined);
+      });
     };
     refresh();
     const timer = setInterval(refresh, 60_000);

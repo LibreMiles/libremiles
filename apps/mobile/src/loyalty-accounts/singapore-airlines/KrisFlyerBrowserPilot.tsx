@@ -61,8 +61,8 @@ export function KrisFlyerBrowserPilot({ ownerId, accountId, onClose, onSynced }:
   const [blockedOrigin, setBlockedOrigin] = useState<string | null>(null);
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
-  const reportSyncError = (message: string) => {
-    emitSyncStatusEvent({ partner: 'singapore-airlines', outcome: 'failure', errorMessage: message, syncStep: 'sync' });
+  const reportSyncError = (message: string, syncStep: 'sync' | 'save' = 'sync') => {
+    emitSyncStatusEvent({ partner: 'singapore-airlines', outcome: 'failure', errorMessage: message, syncStep });
     setError(message);
   };
   const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
@@ -312,7 +312,7 @@ export function KrisFlyerBrowserPilot({ ownerId, accountId, onClose, onSynced }:
 
     if (issue) {
       captured.current = true;
-      reportSyncError(issue);
+      reportSyncError(issue, 'save');
       return;
     }
 

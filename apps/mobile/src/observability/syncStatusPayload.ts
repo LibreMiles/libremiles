@@ -64,8 +64,18 @@ export function syncErrorCodeFromMessage(message: string): string {
   const text = message.toLowerCase();
   if (text.includes('taking too long') || text.includes('timed out')) return 'timeout';
   if (text.includes('session changed')) return 'session_changed';
+  if (
+    text.includes('doesn’t match')
+    || text.includes("doesn't match")
+    || text.includes('linked wallet')
+  ) {
+    return 'account_mismatch';
+  }
   if (text.includes('signed-in') || text.includes('sign in')) return 'not_signed_in';
-  if (text.includes('match') || text.includes('linked account')) return 'account_mismatch';
   if (text.includes('network') || text.includes('connection')) return 'network_error';
   return 'sync_failed';
+}
+
+export function syncStepForPilotFailure(fromSave: boolean): 'sync' | 'save' {
+  return fromSave ? 'save' : 'sync';
 }

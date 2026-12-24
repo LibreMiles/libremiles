@@ -8,7 +8,8 @@ import {
 
 /**
  * Fire-and-forget community sync report from a signed-in account.
- * The server uses the authenticated account ID to deduplicate reports.
+ * The payload stays anonymous. The server uses the authenticated account
+ * only for a short-lived private pseudonymous vote and rate limits.
  */
 export function emitSyncStatusEvent(input: {
   partner: string;

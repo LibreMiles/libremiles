@@ -60,8 +60,8 @@ export function AirIndiaBrowserPilot({ ownerId, accountId, onClose, onSynced }: 
   const [blockedNavigation, setBlockedNavigation] = useState(false);
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
-  const reportSyncError = (message: string) => {
-    emitSyncStatusEvent({ partner: 'air-india', outcome: 'failure', errorMessage: message, syncStep: 'sync' });
+  const reportSyncError = (message: string, syncStep: 'sync' | 'save' = 'sync') => {
+    emitSyncStatusEvent({ partner: 'air-india', outcome: 'failure', errorMessage: message, syncStep });
     setError(message);
   };
   const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
@@ -331,7 +331,7 @@ export function AirIndiaBrowserPilot({ ownerId, accountId, onClose, onSynced }: 
       }
       if (issue) {
         captured.current = true;
-        reportSyncError(issue);
+        reportSyncError(issue, 'save');
         return;
       }
       if (!summary.pointsExpiry) {

@@ -7,8 +7,27 @@ export interface PartnerSyncStatusRow {
   partner: SyncPartner;
   status: PartnerSyncHealth;
   events24h: number;
+  successRate1h: number | null;
   successRate24h: number | null;
   lastSuccessAt: string | null;
+}
+
+export const PARTNER_SYNC_STATUS_CACHE_MS = 5 * 60_000;
+
+export function partnerSyncCacheIsFresh(
+  cache: { at: number } | null | undefined,
+  nowMs: number,
+): boolean {
+  return !!cache && nowMs - cache.at < PARTNER_SYNC_STATUS_CACHE_MS;
+}
+
+export function cachedPartnerSyncRow(
+  cache: { at: number; rows: PartnerSyncStatusRow[] } | null | undefined,
+  partner: string,
+  nowMs: number,
+): PartnerSyncStatusRow | undefined {
+  if (!partnerSyncCacheIsFresh(cache, nowMs) || !cache) return undefined;
+  return cache.rows.find((row) => row.partner === partner);
 }
 
 export function parsePartnerSyncStatusRows(value: unknown): PartnerSyncStatusRow[] {
@@ -26,6 +45,8 @@ export function parsePartnerSyncStatusRows(value: unknown): PartnerSyncStatusRow
       partner: row.partner,
       status,
       events24h: typeof row.events_24h === 'number' ? row.events_24h : 0,
+      successRate1h:
+        typeof row.success_rate_1h === 'number' ? row.success_rate_1h : null,
       successRate24h:
         typeof row.success_rate_24h === 'number' ? row.success_rate_24h : null,
       lastSuccessAt:

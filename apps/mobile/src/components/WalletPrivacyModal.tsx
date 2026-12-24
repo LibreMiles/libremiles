@@ -9,6 +9,7 @@ const PRIVACY_POINTS = [
   'Enter loyalty passwords and verification codes only on the provider’s website.',
   WALLET_CLOUD_NOTICE,
   'Cloud wallet rows stay private to the signed-in account.',
+  'After a signed-in partner sync, LibreMiles may send a community report with the partner, success or failure, a short error code, whether the failure happened while reading or saving, and the app version. The 90-day report row does not include your account ID, balances, member IDs, email, device ID, or partner credentials. For 24 hours, a private pseudonymous vote row stores SHA-256 of your LibreMiles account ID and the partner, plus that account’s latest outcome. Anyone who knows the account ID can recompute that hash and read the current vote. The raw account ID is not stored. Community reports are on by default for signed-in syncs; this release has no opt-out toggle.',
 ];
 
 export function WalletPrivacyModal({

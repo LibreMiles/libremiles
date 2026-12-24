@@ -65,7 +65,7 @@ Checked-in SQL lives in `supabase/migrations/`.
 
 For a fresh database, apply the Wallet baseline and then the [Feed baseline](../supabase/migrations/20261222215742_feed_baseline.sql). The Feed baseline includes private Reporter drafts, Editor approval and rejection, and published-story corrections. It creates the single review queue; it does not create a Source inbox. It has a new migration ID and deliberately aborts if a Feed schema is already present.
 
-The [partner sync-status migration](../supabase/migrations/20261222220000_partner_sync_status.sql) is **unreleased** on this branch. Enable `pg_cron` before applying it. See [Partner sync status](partner-sync-status.md).
+The [partner sync-status migration](../supabase/migrations/20261222220000_partner_sync_status.sql) is **unreleased** on this branch. A fresh local Supabase CLI start creates `pg_cron` and schedules both partner sync jobs. Verify that bootstrap with `sh supabase/tests/run-partner-sync-status.sh`. That script allocates its own workdir, generates a unique project ID, and uses isolated ports. Hosted projects still need Cron enabled first. See [Partner sync status](partner-sync-status.md).
 
 **Do not run `make sb-push`, `make sb-reset`, or repair migration history on a data-bearing database as part of switching baselines.** Keep the existing instance intact. Use a fresh disposable database for testing, or back up and test a separate data-preserving upgrade on a copy before changing an existing instance. Verify Wallet and Feed migration history before any hosted rollout.
 
@@ -115,7 +115,7 @@ These do not need a running Supabase stack or an `.env.local` file.
 | `npm --prefix apps/safari-extension-prototype test` | Run the Safari prototype JS parser, manifest, and fixture checks. See [Safari extension prototype](safari-extension-prototype.md). |
 | `npm --prefix apps/safari-extension-prototype run test:swift` | Run the Safari prototype native validator and store tests. |
 
-Feed database and web checks are listed in [Feed publishing](feed-publish-backend.md). Partner sync-status SQL checks are in [`partner-sync-status.sql`](../supabase/tests/partner-sync-status.sql). Website preview is in [Website](website.md).
+Feed database and web checks are listed in [Feed publishing](feed-publish-backend.md). Partner sync-status checks start an isolated Supabase CLI project with `sh supabase/tests/run-partner-sync-status.sh` and do not use the existing local Supabase database. The runner allocates its own workdir and a unique project ID, then runs a concurrent ingest check against the shared 600/min cap. Monitor integration checks are in `node --test supabase/scripts/partner-sync-monitor.test.mjs`. Website preview is in [Website](website.md).
 
 ## Troubleshooting
 

@@ -62,4 +62,4 @@ The header bell currently opens Expiries. It is not a delivered notification inb
 | Expiry | expiries, notification-expiry |
 | Feed | feed-latest, feed-for-you, feed-article, feed-search, feed-saved, feed-notifications |
 
-Use `design/stitch/{light\|dark}-mobile-{key}.html` and `design/screenshots/`. The [wallet flow prototype](../design/wallet-flows.html) demonstrates transitions. Follow [the design guide](../design/README.md) when changing references. Design keys such as `feed-saved` and `notification-expiry` can exist before the matching product behavior ships.
+Use `design/stitch/{light\|dark}-mobile-{key}.html` and `design/screenshots/`. The [wallet flow prototype](../design/wallet-flows.html) demonstrates transitions. Follow [Design references](design.md) when changing references. Design keys such as `feed-saved` and `notification-expiry` can exist before the matching product behavior ships.

@@ -21,9 +21,9 @@ flowchart LR
 | --- | --- |
 | `apps/mobile/` | React Native UI, Google or local development sign-in, local Wallet, partner adapters, Feed reader, and editor UI. |
 | `supabase/` | Auth and Postgres. Wallet tables use owner row-level security and scoped write RPCs. Feed has separate public-read and private editorial RPCs. |
-| `apps/website/` | Static public website, deployed independently from the handbook. |
-| `apps/safari-extension-prototype/` | Separate Safari experiment. Mobile sync uses its own adapters. |
-| `design/` | Interface references and interactive prototypes using example data. |
+| [`apps/website/`](website.md) | Static public website, deployed independently from the handbook. |
+| [`apps/safari-extension-prototype/`](safari-extension-prototype.md) | Separate Safari experiment. Mobile sync uses its own adapters. |
+| [`design/`](design.md) | Interface references and interactive prototypes using example data. |
 
 ## Privacy boundaries
 

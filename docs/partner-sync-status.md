@@ -1,6 +1,6 @@
 # Partner sync and community status
 
-**Unreleased** on this branch. The ingest, aggregate, and in-app indicator are in this checkout. Publishing those statuses to Better Stack is **planned**.
+**Unreleased** on this branch. The ingest, aggregate, and in-app indicator are in this checkout. The Better Stack monitors and public rows require production setup.
 
 The Wallet records when a member last synced their own account. The community indicator answers a different question — how often have recent syncs succeeded for this partner across LibreMiles accounts?
 
@@ -22,7 +22,7 @@ flowchart TD
     end
     Report --> Ingest
     Aggregate -->|Known status| App["Add Account and Account Details"]
-    Aggregate -.-> Publisher["Planned Better Stack publisher"]
+    Aggregate -.-> Publisher["Better Stack partner monitors"]
     Publisher -.-> Page["Public status page"]
     Publisher -.-> Alerts["Slack and email alerts"]
     classDef ok stroke-width:1.5px
@@ -37,7 +37,7 @@ flowchart TD
     class Publisher,Page,Alerts planned
 ```
 
-Solid arrows show the implemented flow. Dashed arrows show planned publishing and alerts. The [mobile indicator](../apps/mobile/src/components/PartnerSyncStatusLine.tsx) caches the aggregate for five minutes and hides unknown results.
+Solid arrows show the implemented flow. Dashed arrows show Better Stack checks and incident routing. The [mobile indicator](../apps/mobile/src/components/PartnerSyncStatusLine.tsx) caches the aggregate for five minutes and hides unknown results.
 
 The partner WebView and LibreMiles Auth are separate sessions. The adapter validates the partner observation and checks the linked membership before saving it. Failures and mismatches preserve the last good Wallet state. For the personal Wallet path, matching, cloud sync, retries and unlinking, see [Wallet and partner sync](wallet-sync.md).
 
@@ -79,9 +79,25 @@ For example, if four of five accounts successfully sync Air India, the rate is *
 
 Below five accounts, the API returns zero counts and withholds the rate and timestamps. The public aggregate exposes one-hour and 24-hour counts based on each account's latest report in the 24-hour window. Once the threshold is met, it also exposes the last successful report within 90 days. The app shows this community status separately from the user's own sync time.
 
-## Retention and deployment
+## Retention
 
-Deleting a LibreMiles Auth account cascades to its reports. An hourly pg_cron job invokes the restricted pruning function to delete reports older than 90 days. Supabase Cron must be enabled before applying the migration. [Operations](operations.md#partner-sync-status-issue-39) covers deployment and the planned Better Stack publisher. The publisher is a follow-up, so the current implementation does not publish these statuses to Better Stack.
+Deleting a LibreMiles Auth account cascades to its reports. An hourly pg_cron job invokes the restricted pruning function to delete reports older than 90 days.
+
+## Enable partner sync status in production
+
+1. **Enable Supabase Cron** in the production project before applying the migrations. The feature uses Cron to refresh monitor results every five minutes and prune old reports hourly.
+2. **Deploy the backend.** Publish a stable GitHub release from `main` that includes the partner sync migrations and the `partner-sync-monitor` Edge Function. Confirm the [Deploy Supabase workflow](../.github/workflows/deploy-supabase.yml) succeeds and both Cron jobs, `libremiles-partner-sync-monitor` and `libremiles-sync-events-prune`, are active. After a refresh, call `<SUPABASE_URL>/functions/v1/partner-sync-monitor?partner=air-india` and verify it returns a partner and status. HTTP 502 indicates an unavailable endpoint or stale snapshot. HTTP 503 with `status: down` indicates the partner is Down.
+3. **Provision the public rows.** Set `SUPABASE_URL` to the production project URL, `BETTERSTACK_STATUS_PAGE_ID` to the numeric ID for [status.libremiles.com](https://status.libremiles.com/), and `BETTERSTACK_API_TOKEN` to a team token with write access to monitors and status pages. Load the token from the operator's secret store. From the repository root, preview the additions, then apply them.
+
+   ```sh
+   node supabase/scripts/provision-partner-monitors.mjs
+   node supabase/scripts/provision-partner-monitors.mjs --apply
+   ```
+
+4. **Verify alerts and public display.** Confirm all seven partner rows appear on the status page and the monitors belong to the team with the intended notification routing. Verify incident creation and resolution against a staging monitor before relying on production alerts. The monitor checks every five minutes. Better Stack requires five minutes of failing checks to open an incident and five minutes of passing checks to resolve it. The public rows reflect monitor availability. The app also shows Degraded.
+5. **Release and verify the mobile app** after the backend is ready. With a signed-in account, complete a partner sync and confirm the report reaches Supabase. Check Add Account and Account Details on the production build. The community indicator appears once five distinct accounts have reported for that partner within 24 hours. Until then, the app hides the indicator and the public monitor passes if it has no previous known result.
+
+See [Operations](operations.md#partner-sync-status-issue-39) for monitor behavior when reports become sparse or the endpoint fails.
 
 ## Code and checks
 

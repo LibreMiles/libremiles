@@ -36,7 +36,7 @@ Website and handbook deploys are **implemented**. Production Supabase deploy on 
 
 | Piece | Setup |
 | --- | --- |
-| Website | Cloudflare Pages in the separate LibreMiles account, `libremiles.com` + `www`. Deployed by [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) on pushes to `main` touching `apps/website/**` or the workflow file, or by `workflow_dispatch`, using the GitHub `production` environment (`CLOUDFLARE_API_TOKEN` secret, `CLOUDFLARE_ACCOUNT_ID` variable). |
+| Website | Cloudflare Pages in the separate LibreMiles account, `libremiles.com` + `www`. Local preview and page list: [Website](website.md). Deployed by [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) on pushes to `main` touching `apps/website/**` or the workflow file, or by `workflow_dispatch`, using the GitHub `production` environment (`CLOUDFLARE_API_TOKEN` secret, `CLOUDFLARE_ACCOUNT_ID` variable). |
 | Developer handbook | Cloudflare Pages Direct Upload project `libremiles-docs` in the same LibreMiles account. The [documentation workflow](documentation-site.md#publishing-on-cloudflare-pages) builds pull requests and deploys relevant pushes to `main`. |
 | Backend | Supabase Free, Mumbai `ap-south-1`. See [architecture](architecture.md). |
 | CI | [`.github/workflows/mobile.yml`](../.github/workflows/mobile.yml) and [`design.yml`](../.github/workflows/design.yml) on PRs/pushes; [`supabase-health.yml`](../.github/workflows/supabase-health.yml) checks Auth health daily. Dependabot weekly. |
@@ -81,11 +81,17 @@ Donations only — no ads, no paywall — with lifetime supporter badges and an 
 
 `sync_status_v1()` counts each account's latest outcome per partner. The status stays unknown and the public aggregate is suppressed until five distinct accounts report within 24 hours. The 24-hour success rate determines status (operational ≥90%, degraded 50–<90%, down <50%). These are community-reported outcomes. LibreMiles Auth verifies the reporting account, while the outcome comes from the app.
 
-Hybrid publishing (locked 22 Dec 2026): the app emits **only to Supabase**; Better Stack is a display/alert surface fed server-side. That publisher is **planned**:
+### Better Stack partner monitors
 
-- A Supabase Edge Function `publish-sync-status` (or pg_cron + pg_net) runs every 5 minutes: reads `sync_status_v1()`, maps each partner to a Better Stack status-page component (Air India, IndiGo, Accor, Marriott, KrisFlyer, Qatar Airways, Virgin Atlantic) on [status.libremiles.com](https://status.libremiles.com), and updates component status operational/degraded/down (unknown = leave unchanged).
-- The Better Stack API token lives only in Supabase Edge Function secrets (`BETTERSTACK_API_TOKEN`) / cron vault — never in the app, website, or repo. Component IDs are config in the function env.
-- Alerts: Better Stack incidents from component degradation post to private Slack `#ops` + email (existing integration); the publisher itself heartbeats Better Stack so a dead publisher alerts too. Hysteresis: publish a status change only after two consecutive differing polls.
-- In-app display reads the same aggregate RPC directly (status dot + "last successful sync X ago (community)"), distinct from the user's own last-sync time.
+The app shows Operational, Degraded or Down from `sync_status_v1()` on Add Account and Account Details. Unknown results are hidden. A five-minute Supabase Cron job records each partner's last known result. Fewer than five distinct accounts in the rolling 24-hour window leaves that result in place.
 
-This branch ships ingest, aggregation, and in-app display. See [Partner sync status](partner-sync-status.md) for the data boundary and checks.
+Better Stack checks one Supabase endpoint per partner every five minutes. Down means fewer than half of the latest reports succeeded, with at least five distinct reporting accounts. A Down result must persist for five minutes before Better Stack opens an incident. Five minutes of passing checks resolves it. The public rows show monitor availability. Degraded remains visible in the app and passes the monitor. Before the first qualifying sample, Unknown also passes. A stale snapshot or endpoint failure can also fail the monitor. Inspect the response to distinguish a partner marked Down from a monitoring failure.
+
+After deploying the migrations and Edge Function, set `SUPABASE_URL`, `BETTERSTACK_STATUS_PAGE_ID` and a team-scoped `BETTERSTACK_API_TOKEN` in the provisioner's environment. Run the provisioner without arguments to preview additions, then pass `--apply` to create the monitors and attach the seven rows. The script reuses monitors by endpoint URL and skips existing attachments. Keep the token in the operator's secret store. It is only needed for provisioning.
+
+```sh
+node supabase/scripts/provision-partner-monitors.mjs
+node supabase/scripts/provision-partner-monitors.mjs --apply
+```
+
+Better Stack handles incident notifications and resolution with the team's configured routing. See [Monitor creation](https://betterstack.com/docs/uptime/api/create-a-new-monitor/) and [Status page resources](https://betterstack.com/docs/uptime/api/create-a-new-status-page-resource/).

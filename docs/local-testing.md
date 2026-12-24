@@ -110,14 +110,18 @@ These do not need a running Supabase stack or an `.env.local` file.
 | `make mobile-typecheck` | Typecheck `apps/mobile` with `tsc --noEmit`. |
 | `make mobile-test-unit` | Compile and run the wallet unit tests in `apps/mobile`. |
 | `make docs-test` | Build the handbook and smoke-test key pages. |
+| `python3 design/stitch_preview.py --check` | Compare local design exports to the saved hashes. See [Design references](design.md). |
+| `npm --prefix design test` | Run gallery and demo browser checks after `npm --prefix design ci`. |
+| `npm --prefix apps/safari-extension-prototype test` | Run the Safari prototype JS parser, manifest, and fixture checks. See [Safari extension prototype](safari-extension-prototype.md). |
+| `npm --prefix apps/safari-extension-prototype run test:swift` | Run the Safari prototype native validator and store tests. |
 
-Feed database and web checks are listed in [Feed publishing](feed-publish-backend.md). Partner sync-status SQL checks are in [`partner-sync-status.sql`](../supabase/tests/partner-sync-status.sql).
+Feed database and web checks are listed in [Feed publishing](feed-publish-backend.md). Partner sync-status SQL checks are in [`partner-sync-status.sql`](../supabase/tests/partner-sync-status.sql). Website preview is in [Website](website.md).
 
 ## Troubleshooting
 
 **Docker is not running.** `make sb-start` and `make sb-up` need a running Docker daemon. Start Docker Desktop, wait until it is ready, then run `make sb-up` again. When start fails, `sb-up` prints: `Warning: Could not start local Supabase. Ensure Docker Desktop is running.`
 
-**Port conflicts.** The local stack uses a block of ports, including API `54321`, database `54322`, Studio `54323`, and the shadow database `54320` used by `make sb-diff`. If start reports a port already allocated, another Supabase project or Postgres is using it. Stop that stack (`make sb-stop` in that project, or `npx supabase stop`) and retry. Metro uses `8091`. `make mobile-ios` runs `mobile-port-free` first and stops an existing Expo or Metro process on that port. If some other process holds `8091`, it exits and leaves that process running. Set `MOBILE_PORT` to choose another Metro port. The static website uses `8000` (`make website`, override with `WEBSITE_PORT`). The handbook preview uses `3000` (`make docs-serve`, override with `DOCS_PORT`).
+**Port conflicts.** The local stack uses a block of ports, including API `54321`, database `54322`, Studio `54323`, and the shadow database `54320` used by `make sb-diff`. If start reports a port already allocated, another Supabase project or Postgres is using it. Stop that stack (`make sb-stop` in that project, or `npx supabase stop`) and retry. Metro uses `8091`. `make mobile-ios` runs `mobile-port-free` first and stops an existing Expo or Metro process on that port. If some other process holds `8091`, it exits and leaves that process running. Set `MOBILE_PORT` to choose another Metro port. The static website uses `8000` (`make website`, override with `WEBSITE_PORT`). The handbook preview uses `3000` (`make docs-serve`, override with `DOCS_PORT`). The Safari prototype fixture uses `4173`.
 
 **Stale iPhone install lock.** `make mobile-ios-install` uses `apps/mobile/.expo/ios-device/install.lock`. If an install, `xcodebuild`, or `devicectl` process is still running, the target leaves the lock in place and exits. Wait for that install to finish. If those processes are gone and the lock remains, run `make mobile-ios-install` again. It removes the stale lock and continues. Do not delete the lock while an install is running.
 

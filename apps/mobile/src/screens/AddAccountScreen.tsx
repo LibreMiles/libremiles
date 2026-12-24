@@ -395,7 +395,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
                     </Text>
                   </View>
                 </View>
-                <PartnerSyncStatusLine providerId={selectedPreview.id} />
+                <PartnerSyncStatusLine key={selectedPreview.id} providerId={selectedPreview.id} />
               </View>
             </View>
 

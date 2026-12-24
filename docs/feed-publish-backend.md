@@ -23,7 +23,7 @@ The migrations never seed sample stories. Never approve synthetic fixtures on sh
 
 ### Validate the branch locally
 
-1. From the intended checkout, run `make mobile-typecheck`, `make mobile-test-unit`, and the isolated database test below. Run the [Expo web smoke](../apps/mobile/scripts/test-feed-publish-web.md) for editor, two readers with different wallets, and guest. The web smoke uses synthetic Auth and is not a substitute for testing the actual API.
+1. From the intended checkout, run `make mobile-typecheck`, `make mobile-test-unit`, and the isolated database test below. Run the [Expo web smoke](#expo-web-smoke) for editor, two readers with different wallets, and guest. The web smoke uses synthetic Auth and is not a substitute for testing the actual API.
 2. Run the full stack smoke below against disposable loopback Supabase. Use the [iOS simulator workflow](../.agents/skills/libremiles-ios-simulator/SKILL.md) and walk **Profile → Feed editor → new draft → preview → confirm source → approve**, then **Explore as guest → Feed → Read public feed**. The guest demo is intentionally separate from the curated catalog. Validate search and inline filters with the sheet raised and lowered.
 3. Check that the editor entry is absent for non-editors or if the role check fails. If the backend is unavailable, check that the curated view shows an error and can retry; it must not silently fall back to demo content. Wallet should still open normally.
 
@@ -57,6 +57,17 @@ node supabase/tests/feed-publish-local.mjs "$test_deps/node_modules/@electric-sq
 ```
 
 The runner applies the exact Feed baseline to a fresh in-memory PostgreSQL via PGlite, with a minimal model of Supabase roles and the verified request claims PostgREST supplies. It verifies draft isolation, Reporter submission, Editor revise/reject/correct, two distinct authenticated readers and the anonymous reader before and after publication, role revocation, input validation, stale/repeated approvals, future-publication filtering, and rollback if audit insertion fails. It does **not** test a running Auth or PostgREST service, a device login, or concurrent sessions.
+
+## Expo web smoke
+
+This optional Expo web smoke drives the App at a phone viewport with synthetic Auth and an in-memory Feed database. From `apps/mobile`, after installing locked dependencies and the temporary Playwright / PGlite tools:
+
+```sh
+EXPO_NO_DOTENV=1 EXPO_NO_TELEMETRY=1 EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:55721 EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_local_fixture_only ./node_modules/.bin/expo export --platform web --output-dir /tmp/libremiles-feed-test-web
+node scripts/test-feed-publish-web.mjs /tmp/libremiles-feed-test-web /path/to/playwright/index.mjs /path/to/@electric-sql/pglite/dist/index.js
+```
+
+This is not a native simulator test, or a test of GoTrue, PostgREST, or production keys. The companion script lives at [`apps/mobile/scripts/test-feed-publish-web.mjs`](../apps/mobile/scripts/test-feed-publish-web.mjs).
 
 ## Full stack smoke test (disposable local Supabase only)
 

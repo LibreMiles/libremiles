@@ -73,7 +73,7 @@ Summary extraction stays on each partner’s verified account routes. Sign-in ho
 
 A member login does not by itself authorize automated access. Without a documented interface or provider approval, ship manual entry or the official sign-in handoff only.
 
-The isolated [Safari prototype](../apps/safari-extension-prototype/README.md) is a separate experiment. Mobile sync uses these adapters.
+The isolated [Safari prototype](safari-extension-prototype.md) is a separate experiment. Mobile sync uses these adapters.
 
 ## Code and checks
 

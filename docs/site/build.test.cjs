@@ -22,6 +22,10 @@ const handbookRoutes = [
   '/feed-search-and-illustrations/',
   '/operations/',
   '/documentation-site/',
+  '/design/',
+  '/design-icons/',
+  '/safari-extension-prototype/',
+  '/website/',
 ];
 
 test('the handbook and search pages are generated', () => {
@@ -113,7 +117,7 @@ test('source links use a remote ref GitHub can serve', () => {
   const walletHtml = readFileSync(join(build, 'wallet-sync', 'index.html'), 'utf8');
   assert.match(walletHtml, /\/blob\/main\/apps\/mobile\/src\/state\/WalletContext\.tsx/);
 
-  for (const docPath of ['environment.md', 'partner-integrations.md']) {
+  for (const docPath of ['environment.md', 'partner-integrations.md', 'design.md', 'design-icons.md', 'safari-extension-prototype.md', 'website.md']) {
     if (!pathOnMain(`docs/${docPath}`) && !pathOnRemoteBranch(`docs/${docPath}`)) {
       const html = readFileSync(join(build, docPath.replace(/\.md$/, ''), 'index.html'), 'utf8');
       assert.doesNotMatch(html, new RegExp(`/edit/.+/docs/${docPath.replace('.', '\\.')}`));

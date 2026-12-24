@@ -13,7 +13,9 @@ A mobile rewards wallet for tracking miles, points and upcoming expiries across 
 - [Environment setup](docs/environment.md)
 - [Architecture](docs/architecture.md)
 - [Operations](docs/operations.md)
-- [Design guide](design/README.md)
+- [Design references](docs/design.md)
+- [Website](docs/website.md)
+- [Safari extension prototype](docs/safari-extension-prototype.md)
 
 The Expo app lives in [`apps/mobile`](apps/mobile). Design prototypes use example data and require no credentials.
 

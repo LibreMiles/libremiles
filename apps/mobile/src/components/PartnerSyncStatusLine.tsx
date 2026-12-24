@@ -20,20 +20,25 @@ export function PartnerSyncStatusLine({ providerId }: { providerId: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    if (cache && Date.now() - cache.at < 5 * 60_000) {
-      setRow(cache.rows.find((r) => r.partner === providerId));
-      return;
-    }
-    const { client } = getSupabaseClient();
-    if (!client) return;
-    void client.rpc('sync_status_v1').then(({ data, error }) => {
-      if (cancelled || error) return;
-      const rows = parsePartnerSyncStatusRows(data);
-      cache = { at: Date.now(), rows };
-      setRow(rows.find((r) => r.partner === providerId));
-    }, () => undefined);
+    const refresh = () => {
+      if (cache && Date.now() - cache.at < 5 * 60_000) {
+        setRow(cache.rows.find((r) => r.partner === providerId));
+        return;
+      }
+      const { client } = getSupabaseClient();
+      if (!client) return;
+      void client.rpc('sync_status_v1').then(({ data, error }) => {
+        if (cancelled || error) return;
+        const rows = parsePartnerSyncStatusRows(data);
+        cache = { at: Date.now(), rows };
+        setRow(rows.find((r) => r.partner === providerId));
+      }, () => undefined);
+    };
+    refresh();
+    const timer = setInterval(refresh, 60_000);
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
   }, [providerId]);
 

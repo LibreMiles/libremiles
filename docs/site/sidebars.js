@@ -22,7 +22,13 @@ module.exports = {
           link: { type: 'doc', id: 'feed' },
           items: ['feed-agent-drafts', 'feed-publish-backend', 'feed-search-and-illustrations'],
         },
+        'safari-extension-prototype',
       ],
+    },
+    {
+      type: 'category',
+      label: 'Design and website',
+      items: ['design', 'design-icons', 'website'],
     },
     {
       type: 'category',

@@ -645,7 +645,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                   {account.statusText}
                   {updatedLabel ? ` · ${updatedLabel}` : ''}
                 </Text>
-                <PartnerSyncStatusLine providerId={account.providerId} />
               </View>
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={[styles.compactPartnerBalance, { color: palette.ink }]}>
@@ -671,6 +670,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           )}
 
           <View style={styles.sheetBody}>
+            {!isGuestMode && (
+              <PartnerSyncStatusLine key={account.providerId} providerId={account.providerId} />
+            )}
 
         {isConnectedPartner && (
           <>

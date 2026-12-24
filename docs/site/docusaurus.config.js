@@ -71,6 +71,7 @@ module.exports = {
       logo: { alt: 'LibreMiles', src: 'favicon.svg' },
       items: [
         { href: 'https://libremiles.com', label: 'LibreMiles', position: 'right' },
+        { href: 'https://app.slack.com/t/libremiles/join/cFGQcsDxMSn', label: 'Slack', position: 'right' },
         { href: repository, label: 'GitHub', position: 'right' },
       ],
     },

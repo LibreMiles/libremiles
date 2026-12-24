@@ -1,38 +1,63 @@
 # Partner sync and community status
 
-Partner sync updates an individual's local Wallet. Community status summarizes reported sync outcomes across signed-in LibreMiles accounts. The two paths have different data and purposes.
+The Wallet records when a member last synced their own account. The community indicator answers a different question — how often have recent syncs succeeded for this partner across LibreMiles accounts?
+
+## How a sync reaches the app
 
 ```mermaid
 flowchart TD
-    Member["Member signs in at partner"] --> Adapter["On-device partner adapter"]
-    Adapter -->|Valid observation| Wallet["Personal Wallet"]
-    Wallet -->|Owner-scoped queue| Cloud["Private cloud Wallet"]
-    Adapter -->|Failure| Report["Outcome report"]
-    Wallet -->|Successful partner save| Report
-    Report -->|Signed-in LibreMiles account| Ingest["sync_event_ingest_v1"]
-    Ingest --> Private["Private sync reports"]
-    Private -->|Latest report per account, 24 hours| Aggregate["sync_status_v1"]
-    Aggregate -->|At least five accounts| App["Community status in app"]
-    Private -->|Hourly job| Retention["Delete reports older than 90 days"]
-    Aggregate -.->|Planned| Publisher["Better Stack publisher"]
+    Start["Partner sync in the app"] --> Check{"Valid observation for the linked membership?"}
+    Check -->|Yes| Save["Update personal Wallet"]
+    Check -->|No| Keep["Keep the last good balance"]
+    Save -->|Queue wallet changes| Cloud["Private cloud Wallet"]
+    Save -->|Success| Report["Signed-in outcome report"]
+    Keep -->|Reported failure| Report
+    subgraph Backend["Supabase"]
+        Ingest["sync_event_ingest_v1"] --> Validate["Validate and deduplicate"]
+        Validate --> Events[("Private sync reports")]
+        Events --> Aggregate["sync_status_v1"]
+        Events --> Cleanup["Hourly cleanup after 90 days"]
+    end
+    Report --> Ingest
+    Aggregate -->|Known status| App["Add Account and Account Details"]
+    Aggregate -.-> Publisher["Planned Better Stack publisher"]
+    Publisher -.-> Page["Public status page"]
+    Publisher -.-> Alerts["Slack and email alerts"]
+    style Save fill:#d1fae5,stroke:#059669,color:#065f46
+    style Keep fill:#fee2e2,stroke:#dc2626,color:#991b1b
+    style Aggregate fill:#ccfbf1,stroke:#0d9488,color:#115e59
 ```
+
+Solid arrows show the implemented flow. Dashed arrows show planned publishing and alerts. The [mobile indicator](../apps/mobile/src/components/PartnerSyncStatusLine.tsx) caches the aggregate for five minutes and hides unknown results.
 
 The partner WebView and LibreMiles Auth are separate sessions. The adapter validates the partner observation and checks the linked membership before saving it. Failures and mismatches preserve the last good Wallet state. For the personal Wallet path, matching, cloud sync, retries and unlinking, see [Wallet and partner sync](wallet-sync.md).
 
-## Report and aggregate
+## What a report contains
 
 The mobile app emits a report without waiting for the result. A failure in reporting does not block the personal sync. A signed-in, non-anonymous LibreMiles session is required. Guest activity does not submit a report. Reports contain the partner, outcome, allowlisted error code and step, and bounded numeric app version. PostgREST supplies the authenticated account ID, which is stored in the private report table for deduplication. No partner member ID, balance, email, IP address, device ID, raw response or error message is included in the report.
 
 The ingest RPC serializes submissions per account and partner. An identical consecutive report within one minute is ignored. A global one-minute write guard also limits ingest. The latest report from each account contributes one vote for that partner over 24 hours. Reports are app-provided outcomes, so account authentication does not establish that a partner sync actually occurred.
 
-| Reports from distinct accounts in 24 hours | Public status |
-| --- | --- |
-| Fewer than five | Unknown. Counts and timestamps are suppressed. |
-| At least five, success rate at least 90% | Operational |
-| At least five, success rate at least 50% and below 90% | Degraded |
-| At least five, success rate below 50% | Down |
+## How each partner’s status is calculated
 
-The public aggregate exposes one-hour and 24-hour counts based on each account's latest report in the 24-hour window. Once the threshold is met, it also exposes the last successful report within 90 days. The app shows this community status separately from the user's own sync time.
+```mermaid
+flowchart TD
+    Window["Reports for one partner in the last 24 hours"] --> Latest["Keep the latest outcome per account"]
+    Latest --> Enough{"At least 5 distinct accounts?"}
+    Enough -->|No| Unknown["Unknown · hide indicator"]
+    Enough -->|Yes| Rate["Successful accounts ÷ reporting accounts"]
+    Rate -->|90% or higher| Good["Operational"]
+    Rate -->|50% to below 90%| Partial["Degraded"]
+    Rate -->|Below 50%| Down["Down"]
+    style Unknown fill:#e2e8f0,stroke:#64748b,color:#334155
+    style Good fill:#d1fae5,stroke:#059669,color:#065f46
+    style Partial fill:#fef3c7,stroke:#d97706,color:#92400e
+    style Down fill:#fee2e2,stroke:#dc2626,color:#991b1b
+```
+
+For example, if four of five accounts successfully sync Air India, the rate is **80% (Degraded)**. If the fifth account retries successfully, its success replaces its failure. The rate becomes **100% (Operational)**. Repeated failures from one account still count once.
+
+Below five accounts, the API returns zero counts and withholds the rate and timestamps. The public aggregate exposes one-hour and 24-hour counts based on each account's latest report in the 24-hour window. Once the threshold is met, it also exposes the last successful report within 90 days. The app shows this community status separately from the user's own sync time.
 
 ## Retention and deployment
 

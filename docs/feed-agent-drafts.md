@@ -5,9 +5,33 @@ description: Send a link to Muse, Dot, or Grok and review its private draft in L
 
 # Run a LibreMiles Feed Reporter
 
-Send an agent one source link. It verifies the story against official evidence and, if it passes, submits an original, **unpublished** draft. The app shows it in **Profile → Feed editor → Review queue**. A human Editor then approves or rejects it. There is no Source inbox, claim token, scheduled discovery, or automatic publication in this workflow.
+**Implemented.** Send an agent one source link. It verifies the story against official evidence and, if it passes, submits an original, **unpublished** draft. The app shows it in **Profile → Feed editor → Review queue**. A human Editor then approves or rejects it. There is no Source inbox, claim token, scheduled discovery, or automatic publication in this workflow.
 
-`draft_created` is the private audit **event**, not a queue or table to write to. The Reporter helper calls `feed_submit_reporter_draft_v1`; the database creates the story at revision 1 and records the event in one transaction. Do not insert rows directly.
+```mermaid
+flowchart TD
+    Link["Public discovery link"] --> Evidence["Find the official public announcement"]
+    Evidence --> Facts{"Material facts verified?"}
+    Facts -->|No| Stop["Report why; do not submit"]
+    Facts -->|Yes| JSON["Write original draft JSON"]
+    JSON --> Validate["submit-draft.mjs validate"]
+    Validate --> Session{"Reporter session on the approved target?"}
+    Session -->|No| Return["Return JSON; do not submit"]
+    Session -->|Yes| Submit["feed_submit_reporter_draft_v1"]
+    Submit --> Queue["Private Review queue at revision 1"]
+    Queue --> Editor["Human Editor reviews"]
+    classDef bad stroke-width:1.5px
+    classDef warn stroke-width:1.5px
+    classDef private stroke-width:1.5px
+    classDef ok stroke-width:1.5px
+    class Stop bad
+    class Return warn
+    class Submit,Queue private
+    class Editor ok
+```
+
+`draft_created` is the private audit **event**, not a queue or table to write to. The Reporter helper calls `feed_submit_reporter_draft_v1`; the database creates the story at revision 1 and records the event in one transaction. Do not insert rows directly. The Reporter cannot list the queue, revise, reject, or publish.
+
+Source: [drafting skill](../.agents/skills/libremiles-feed-drafting/SKILL.md) and [`submit-draft.mjs`](../.agents/skills/libremiles-feed-drafting/scripts/submit-draft.mjs).
 
 ## 1. Choose an agent and give it the skill
 

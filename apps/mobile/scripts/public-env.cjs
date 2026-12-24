@@ -156,7 +156,7 @@ function resolveIPhonePublicEnv(sourceDir) {
     parsed = parseDotEnvContent(fs.readFileSync(path.join(sourceDir, filename), 'utf8'));
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
-    throw new Error('Create apps/mobile/.env.iphone from apps/mobile/.env.example for USB installs. See ENV.md.');
+    throw new Error('Create apps/mobile/.env.iphone from apps/mobile/.env.example for USB installs. See docs/environment.md.');
   }
   const missingKeys = PUBLIC_SUPABASE_ENV_KEYS.filter((key) => !parsed[key]?.trim());
   if (missingKeys.length) {

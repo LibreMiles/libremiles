@@ -1,61 +1,64 @@
 # Operations
 
-Infrastructure inventory and locked operational decisions. Secret **names**
-only — values live in the respective secret stores, never in this repo.
+Infrastructure inventory and locked operational decisions. Secret **names** only — values live in the respective secret stores, never in this repo.
 
-**Cost rule:** LibreMiles is a free open-source project and must cost $0 to
-run. Enable a feature only if it is free for public repos / on free plans;
-flag any cost before committing.
+**Cost rule:** LibreMiles is a free open-source project and must cost $0 to run. Enable a feature only if it is free for public repos / on free plans; flag any cost before committing.
+
+```mermaid
+flowchart TD
+    Merge["Merge to main"] --> Patch["Auto-patch draft GitHub Release"]
+    Merge --> Site["Website deploy if apps/website or its workflow changed"]
+    Merge --> Docs["Handbook deploy if docs changed"]
+    Patch --> Publish{"Release published?"}
+    Publish -->|No| Wait["Draft only; backend unchanged"]
+    Publish -->|Yes| Dry["supabase db push --remote --dry-run"]
+    Dry --> Apply["Apply migrations and Edge Functions"]
+    Apply --> Verify["supabase migration list"]
+    classDef public stroke-width:1.5px
+    classDef hold stroke-width:1.5px
+    classDef private stroke-width:1.5px
+    classDef ok stroke-width:1.5px
+    class Site,Docs public
+    class Wait hold
+    class Dry,Apply private
+    class Verify ok
+```
+
+| Trigger | What ships |
+| --- | --- |
+| Merge to `main` | Draft patch release. Website if `apps/website` or its workflow changed. Handbook if docs changed. |
+| Published GitHub Release | Production Supabase migrations, then Edge Functions when present. |
+| Store accounts | TestFlight / Play internal later. Store production stays a manual promotion. **Planned.** |
+
+Website and handbook deploys are **implemented**. Production Supabase deploy on published release is **implemented** as a workflow. Store builds are **planned**. Confirm applied production migrations from the release workflow rather than from a dated note in this page.
 
 ## Inventory
 
 | Piece | Setup |
 | --- | --- |
-| Website | Cloudflare Pages (separate LibreMiles account), `libremiles.com` + `www`. Deployed by `.github/workflows/deploy-pages.yml` on pushes to `main` touching `apps/website/**`, using the GitHub `production` environment (`CLOUDFLARE_API_TOKEN` secret, `CLOUDFLARE_ACCOUNT_ID` variable). |
+| Website | Cloudflare Pages in the separate LibreMiles account, `libremiles.com` + `www`. Local preview and page list: [Website](website.md). Deployed by [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) on pushes to `main` touching `apps/website/**` or the workflow file, or by `workflow_dispatch`, using the GitHub `production` environment (`CLOUDFLARE_API_TOKEN` secret, `CLOUDFLARE_ACCOUNT_ID` variable). |
 | Developer handbook | Cloudflare Pages Direct Upload project `libremiles-docs` in the same LibreMiles account. The [documentation workflow](documentation-site.md#publishing-on-cloudflare-pages) builds pull requests and deploys relevant pushes to `main`. |
 | Backend | Supabase Free, Mumbai `ap-south-1`. See [architecture](architecture.md). |
-| CI | `.github/workflows/mobile.yml` and `design.yml` on PRs/pushes; `supabase-health.yml` checks Auth health daily. Dependabot weekly. |
+| CI | [`.github/workflows/mobile.yml`](../.github/workflows/mobile.yml) and [`design.yml`](../.github/workflows/design.yml) on PRs/pushes; [`supabase-health.yml`](../.github/workflows/supabase-health.yml) checks Auth health daily. Dependabot weekly. |
 | Community | X [@libremiles](https://x.com/libremiles) · Reddit [r/LibreMiles](https://www.reddit.com/r/LibreMiles/) · Slack [libremiles.slack.com](https://libremiles.slack.com). Slack `#developers` gets GitHub issues, pulls, releases and discussions only. |
 
 ## Auto-patch releases (locked 21 Dec 2026)
 
-Every PR merge to `main` (including docs/website) triggers
-`.github/workflows/auto-patch-release.yml`:
+Every PR merge to `main` (including docs/website) triggers [`.github/workflows/auto-patch-release.yml`](../.github/workflows/auto-patch-release.yml):
 
-1. Patch version is bumped in `apps/mobile/app.json` (`expo.version`, the
-   source of truth, starting at 0.1.0) and mirrored to
-   `apps/mobile/package.json`. Minor/major bumps are manual edits in a PR;
-   the next merge patches from there.
-2. `github-actions[bot]` commits the bump with `[skip ci]`, tags `vX.Y.Z`,
-   and creates/updates a **draft** GitHub Release with generated notes.
-   Bot-loop, stale-commit and already-tagged guards prevent double bumps;
-   runs queue, never cancel.
-3. The static website and handbook can deploy independently on merge.
-   **Publishing the release is the gate** for the backend and app: Supabase deploy now; TestFlight / Play internal later once store
-   accounts exist; store production rollout stays a manual promotion of the
-   tested build. Prereleases deploy nothing.
+1. Patch version is bumped in `apps/mobile/app.json` (`expo.version`, the source of truth, starting at 0.1.0) and mirrored to `apps/mobile/package.json`. Minor/major bumps are manual edits in a PR; the next merge patches from there.
+2. `github-actions[bot]` commits the bump with `[skip ci]`, tags `vX.Y.Z`, and creates/updates a **draft** GitHub Release with generated notes. Bot-loop, stale-commit and already-tagged guards prevent double bumps; runs queue, never cancel.
+3. The static website and handbook can deploy independently on merge. **Publishing the release is the gate** for the backend and app: Supabase deploy now; TestFlight / Play internal later once store accounts exist; store production rollout stays a manual promotion of the tested build. Prereleases deploy nothing.
 
 ## Production deploys — release-triggered (locked 21 Dec 2026)
 
 Production Supabase changes ship **only when a GitHub Release is published**:
 
-- GitHub Actions runs on `release: [published]`; prereleases are skipped;
-  `workflow_dispatch` is the manual fallback. The workflow verifies the
-  release commit is on `main`, previews pending migrations
-  (`supabase db push --dry-run`), applies them, deploys Edge Functions, and
-  verifies with `supabase migration list`. (PR #35.)
-- Merges to `main` and tag pushes alone do not deploy Supabase. Hotfixes ship as
-  patch releases.
-- Supabase's built-in GitHub integration is **intentionally disabled** — it
-  only supports deploy-on-merge, with no release trigger. Leave it
-  unconnected.
-- Credentials live in the GitHub `production` environment:
-  `SUPABASE_ACCESS_TOKEN` (scoped token: this project only, read-only
-  settings/API keys, Edge Functions read-write), `SUPABASE_DB_PASSWORD`
-  (used by `db push` over direct Postgres), and variable
-  `SUPABASE_PROJECT_ID`.
-- As of 21 Dec 2026 no migrations are applied to production yet; the first
-  published release applies the pending ones in `supabase/migrations/`.
+- GitHub Actions runs on `release: [published]`; prereleases are skipped; `workflow_dispatch` is the manual fallback. The [deploy workflow](../.github/workflows/deploy-supabase.yml) verifies the release commit is on `main`, previews pending migrations (`supabase db push --remote --dry-run`), applies them, deploys Edge Functions when present, and verifies with `supabase migration list --remote`. The CLI is pinned to 3.8.0; the actual workflow passes the configured project ref explicitly on every hosted command. The read-only partner sync preflight checks Cron and refuses earlier preview schemas.
+- Merges to `main` and tag pushes alone do not deploy Supabase. Hotfixes ship as patch releases.
+- Supabase's built-in GitHub integration is **intentionally disabled** — it only supports deploy-on-merge, with no release trigger. Leave it unconnected.
+- Credentials live in the GitHub `production` environment: `SUPABASE_ACCESS_TOKEN` (scoped token: this project only, read-only settings/API keys, Edge Functions read-write), `SUPABASE_DB_PASSWORD` (used by `db push` over direct Postgres), and variable `SUPABASE_PROJECT_ID`.
+- After a published release, confirm the applied versions with `supabase migration list`. The first published release applies the pending files in `supabase/migrations/`.
 - Publishing the same release also builds the Android APK and attaches it
   (plus a SHA-256 checksum) to the release via
   `.github/workflows/release-apk.yml`. Release signing uses the
@@ -65,34 +68,47 @@ Production Supabase changes ship **only when a GitHub Release is published**:
 
 ## Observability — locked, implementation started (21 Dec 2026)
 
-One place for errors, uptime, heartbeats, alerts and status:
-**Better Stack free** (EU region), fed by the Sentry SDK (scrubbed, no
-replay/tracing/analytics) from mobile, extension and Edge Functions.
-Supabase native logs remain the backend investigation tool. Supabase Log
-Drains were rejected ($60/drain/month, Pro-only). Tracked in issue #34;
-full decision on the
-[wiki](https://github.com/LibreMiles/libremiles/wiki/Observability).
+One place for errors, uptime, heartbeats, alerts and status: **Better Stack free** (EU region), fed by the Sentry SDK (scrubbed, no replay/tracing/analytics) from mobile, extension and Edge Functions. Supabase native logs remain the backend investigation tool. Supabase Log Drains were rejected ($60/drain/month, Pro-only). Tracked in issue #34; full decision on the [wiki](https://github.com/LibreMiles/libremiles/wiki/Observability).
 
-Mobile step 1 is in code: `@sentry/react-native` (Expo config plugin in
-`app.json`), root error boundary, and an allowlist `beforeSend` scrubber
-(`apps/mobile/src/observability/scrubEvent.ts`, with redaction tests) that
-keeps only service/environment/release/platform/error-code style fields and
-drops balances, member IDs, emails, tokens, URL query strings and page
-content. Errors only: `tracesSampleRate: 0`, no profiling, replay,
-screenshots or breadcrumbs.
+Mobile step 1 is **implemented**: `@sentry/react-native` (Expo config plugin in `app.json`), root error boundary, and an allowlist `beforeSend` scrubber ([`scrubEvent.ts`](../apps/mobile/src/observability/scrubEvent.ts), with [redaction tests](../apps/mobile/src/__tests__/scrubEvent.test.ts)) that keeps only service/environment/release/platform/error-code style fields and drops balances, member IDs, emails, tokens, URL query strings and page content. Errors only: `tracesSampleRate: 0`, no profiling, replay, screenshots or breadcrumbs.
 
-The SDK initialises **only when `EXPO_PUBLIC_SENTRY_DSN` is set** at build
-time; no DSN is committed to this repo, so builds without it send nothing.
-Still pending Ashish: create the Better Stack account (EU region, free, no
-card if possible), create the mobile error application, set quota alerts at
-50%/80%, add Slack/email alerts to a private ops channel, and provide the
-DSN via build environment/secrets. Extension, Edge Functions, monitors and
-heartbeats follow in later steps of issue #34.
+The SDK initialises **only when `EXPO_PUBLIC_SENTRY_DSN` is set** at build time; no DSN is committed to this repo, so builds without it send nothing. Remaining operational setup: create the Better Stack account (EU region, free), create the mobile error application, set quota alerts at 50% and 80%, add Slack/email alerts to a private ops channel, and provide the DSN via build environment or secrets. Extension, Edge Functions, monitors and heartbeats are **planned** later steps of issue #34.
 
 Public status page: [status.libremiles.com](https://status.libremiles.com) (fallback: [libremiles.betteruptime.com](https://libremiles.betteruptime.com)).
 
 ## Funding
 
-Donations only — no ads, no paywall — with lifetime supporter badges and an
-opt-in leaderboard. Detail on the
-[wiki](https://github.com/LibreMiles/libremiles/wiki/Funding).
+Donations only — no ads, no paywall — with lifetime supporter badges and an opt-in leaderboard. Detail on the [wiki](https://github.com/LibreMiles/libremiles/wiki/Funding).
+
+## Partner sync status (issue #39)
+
+**Unreleased** on this branch. [Community sync reports](partner-sync-status.md) are opt-in for the signed-in account on this device and do not control Wallet sync. See the [privacy policy](privacy.md) for the 90-day event and separate private 24-hour pseudonymous vote.
+
+Local CLI startup creates `pg_cron` and schedules analysis and retention. Hosted projects must enable Cron before release. The read-only deployment preflight rejects earlier local preview schemas that reused the partner migration IDs: if one is present on a shared target, apply a reviewed forward migration rather than resetting data. A fresh disposable local project is appropriate for rehearsals.
+
+### Better Stack infrastructure and incident handling
+
+The public HTML index at `/functions/v1/partner-sync-monitor?view=html` links partner pages with community status, last success and the 24-hour percentage. Unknown and Unavailable are not evidence of recovery. For partner JSON, `partner_ok` is `true` only for known Operational, `false` for known Degraded/Down, and `null` for sparse, stale or unavailable evidence.
+
+The provisioner creates or reconciles one **infrastructure** check and adds the **Sync metrics** link. It will stop before writes if it sees a legacy binary partner check, which could silently resolve a real incident when telemetry is lost or mark every partner down when the shared endpoint is unavailable. Have an operator retire those checks explicitly. The infrastructure check verifies the freshness of snapshots for all seven programs and can be routed to an approved policy.
+
+Load secrets from the operator's secret store. Set `SUPABASE_URL`, `BETTERSTACK_STATUS_PAGE_ID`, `BETTERSTACK_API_TOKEN`, and optionally `BETTERSTACK_OPS_POLICY_ID` for the infrastructure policy. Preview before applying:
+
+```sh
+node supabase/scripts/provision-partner-monitors.mjs
+node supabase/scripts/provision-partner-monitors.mjs --apply
+```
+
+Verify through separate staging and real routing before relying on alerts. A status transition or network fault in a mock is not proof that Slack `#ops` received the correct notification.
+
+For partner incidents, use the separate reconciler on a single trusted operator host. Dry-run is the default and makes only reads. It only handles exact, app-owned incidents in the selected team and escalation policy. It opens incidents on confirmed Degraded/Down evidence and resolves them only after confirmed Operational evidence. Confirmation requires ten distinct reporting accounts in the relevant window (including six failures for an adverse verdict) and two agreeing refreshes at least four minutes apart. Polling one snapshot twice is not confirmation. A five-account community advisory alone cannot change an incident. Unknown, pending changes, malformed data, or an infrastructure failure leave incidents alone.
+
+Set the exact HTTPS Supabase project URL, a Better Stack team-scoped token, `BETTERSTACK_TEAM_ID` (for example `t123`), and the numeric `BETTERSTACK_OPS_POLICY_ID`. Apply also requires `BETTERSTACK_REQUESTER_EMAIL` for the operator-approved incident identity.
+
+```sh
+node supabase/scripts/reconcile-partner-incidents.mjs --partner indigo
+# Only after approval and successful staging rehearsal:
+node supabase/scripts/reconcile-partner-incidents.mjs --partner indigo --apply
+```
+
+Do not schedule this against the production team until the staging incident and recovery reach the intended Slack channel. Avoid concurrent apply runs and review the actual incident state before retrying any timed-out write. See Better Stack’s [incident creation](https://betterstack.com/docs/uptime/api/create-a-new-incident/) and [resolution](https://betterstack.com/docs/uptime/api/resolve-an-ongoing-incident/) API references.

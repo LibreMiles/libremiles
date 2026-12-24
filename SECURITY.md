@@ -101,4 +101,6 @@ We will not pursue or support legal action against anyone who, in good faith:
 Good-faith security research that follows this policy is authorised, and we
 will work with you to understand and resolve the issue quickly.
 
+Privacy and data-boundary notes for contributors live in the [handbook architecture](docs/architecture.md) and [Wallet sync](docs/wallet-sync.md) pages.
+
 Thank you for helping keep LibreMiles and its users safe. ✈️

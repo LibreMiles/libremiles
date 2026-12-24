@@ -79,21 +79,68 @@ installed=true
 
 flow_dir="$root/apps/mobile/e2e/maestro"
 expiry_date="$(node -p 'new Date(Date.now() + 30 * 86400000).toISOString().slice(0,10)')"
-run_flow() {
-  local flow="$1" name="$2" theme="${3:-light}"
-  mkdir -p "$out/$name"
-  local rc=0
+# Wait briefly only for an already-selected disposable emulator to reconnect.
+wait_for_emulator() {
+  local stable=0 attempt
+  for ((attempt = 0; attempt < 15; attempt++)); do
+    if [[ "$("${device[@]}" get-state 2>/dev/null)" == device ]]; then
+      stable=$((stable + 1))
+      if (( stable >= 3 )); then return 0; fi
+    else
+      stable=0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+run_flow_attempt() {
+  local flow="$1" dir="$2" theme="$3" rc=0 logcat_pid
+  mkdir -p "$dir" || return
+  # Stream before Maestro starts: a vanished emulator cannot answer a later
+  # logcat dump and adb can wait indefinitely for that missing device.
+  "${device[@]}" logcat -T 1 -b main -b system -b crash -v threadtime \
+    AndroidRuntime:E ActivityManager:I ActivityTaskManager:I ReactNativeJS:W '*:S' \
+    > "$dir/logcat.txt" 2>&1 &
+  logcat_pid=$!
   maestro --device "$serial" test \
-    --test-output-dir "$out/$name" --debug-output "$out/$name/debug" \
-    --format junit --output "$out/$name/results.xml" --env "EXPIRY_DATE=$expiry_date" \
+    --test-output-dir "$dir" --debug-output "$dir/debug" \
+    --format junit --output "$dir/results.xml" --env "EXPIRY_DATE=$expiry_date" \
     --env "SMOKE_THEME=$theme" "$flow_dir/$flow.yaml" || rc=$?
+  kill "$logcat_pid" 2>/dev/null || true
+  wait "$logcat_pid" 2>/dev/null || true
   if (( rc != 0 )); then
-    # Capture before uninstall or the CI action stops the emulator. Limit the
-    # capture to crash and launch diagnostics on the synthetic test device.
-    "${device[@]}" logcat -d -t 1500 -b main -b system -b crash -v threadtime \
-      AndroidRuntime:E ActivityManager:I ActivityTaskManager:I ReactNativeJS:W '*:S' \
-      > "$out/$name/logcat.txt" 2>&1 || true
-    echo "Maestro failed in $name (exit $rc); see the Maestro debug log and logcat in $out/$name." >&2
+    echo "Maestro failed in $dir (exit $rc); see the Maestro debug log and logcat." >&2
+    return "$rc"
+  fi
+}
+
+is_driver_disconnect() {
+  local dir="$1" log
+  # Maestro reports some transport losses as "Unknown error" in JUnit. Check
+  # its primary command error, not errors while taking failure screenshots.
+  if [[ -s "$dir/results.xml" ]] \
+    && grep -Eq 'Device server died during.*(UNAVAILABLE|DEADLINE_EXCEEDED)' "$dir/results.xml"; then
+    return 0
+  fi
+  log="$(find "$dir" -type f -name maestro.log -print -quit)"
+  [[ -n "$log" ]] || return 1
+  grep -F '[Command execution]' "$log" \
+    | grep -F "Command failed (host:transport:$serial): device " \
+    | grep -E '(offline|not found)$' >/dev/null
+}
+
+run_flow() {
+  local flow="$1" name="$2" theme="${3:-light}" rc=0
+  run_flow_attempt "$flow" "$out/$name" "$theme" || rc=$?
+  if (( rc == 0 )); then return 0; fi
+  # A lost Maestro driver is different from an app assertion. Guest is
+  # read-only and clears local state on launch, so only that flow is retryable.
+  # https://github.com/mobile-dev-inc/maestro/issues/3720
+  if [[ "$flow" == guest ]] && is_driver_disconnect "$out/$name" && wait_for_emulator; then
+    echo "Maestro lost the Android driver in $name. Retrying once in a fresh session." >&2
+    run_flow_attempt "$flow" "$out/$name/retry" "$theme"
+  else
     return "$rc"
   fi
 }

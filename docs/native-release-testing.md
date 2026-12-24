@@ -8,7 +8,7 @@ The [Android native smoke workflow](https://github.com/LibreMiles/libremiles/act
 - The synthetic local-dev user signs in. A manual Wallet account and its exact-day expiry appear in the app.
 - The harness waits for the balance and date through the real local Auth/PostgREST API. It then clears app data, signs in again, and checks that the restored account appears in Wallet and its expiry appears in Expiries.
 
-These checks do not cover Google OAuth, physical-device behavior, release signing, accessibility services, or live partner login. The current partner browser pilots are iOS-only. Android smoke does not claim fixture-based airline sync; use the parser and Wallet regression tests for that contract until a native iOS fixture path is available. Screenshots are comparison evidence, not automated pixel matching. A failing Maestro flow also retains its debug log and filtered emulator logcat in the synthetic evidence artifact.
+These checks do not cover Google OAuth, physical-device behavior, release signing, accessibility services, or live partner login. The current partner browser pilots are iOS-only. Android smoke does not claim fixture-based airline sync; use the parser and Wallet regression tests for that contract until a native iOS fixture path is available. Screenshots are comparison evidence, not automated pixel matching. The evidence artifact includes Maestro debug logs and filtered emulator logcat streamed from before each flow starts. If the read-only guest flow loses its Maestro driver, it retries once in a new session after ADB reconnects. App assertion failures and signed-in flows are not retried.
 
 ## Run on a disposable local Android emulator
 

@@ -75,6 +75,7 @@ Use these labels throughout:
 | Page | What you will find |
 | --- | --- |
 | [Operations and releases](operations.md) | Which workflow owns each deploy, and what is still planned. |
+| [Android APK releases](android-release.md) | Build, sign and attach the APK to each published release. |
 | [Documentation site](documentation-site.md) | Preview, build, and handbook publishing. |
 
 [Join LibreMiles on Slack](https://app.slack.com/t/libremiles/join/cFGQcsDxMSn) · [Design notes and decisions on the wiki](https://github.com/LibreMiles/libremiles/wiki) · [Security reports](../SECURITY.md)

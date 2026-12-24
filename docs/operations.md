@@ -58,8 +58,13 @@ Production Supabase changes ship **only when a GitHub Release is published**:
 - Merges to `main` and tag pushes alone do not deploy Supabase. Hotfixes ship as patch releases.
 - Supabase's built-in GitHub integration is **intentionally disabled** — it only supports deploy-on-merge, with no release trigger. Leave it unconnected.
 - Credentials live in the GitHub `production` environment: `SUPABASE_ACCESS_TOKEN` (scoped token: this project only, read-only settings/API keys, Edge Functions read-write), `SUPABASE_DB_PASSWORD` (used by `db push` over direct Postgres), and variable `SUPABASE_PROJECT_ID`.
-- There are currently no Edge Functions in `supabase/functions/`. The deploy step is a no-op until a function is added.
 - After a published release, confirm the applied versions with `supabase migration list`. The first published release applies the pending files in `supabase/migrations/`.
+- Publishing the same release also builds the Android APK and attaches it
+  (plus a SHA-256 checksum) to the release via
+  `.github/workflows/release-apk.yml`. Release signing uses the
+  `ANDROID_KEYSTORE_*` secrets in the `production` environment; without
+  them the APK is debug-signed and labelled as such. See
+  [Android APK releases](android-release.md).
 
 ## Observability — locked, implementation started (21 Dec 2026)
 

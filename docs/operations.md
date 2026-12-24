@@ -101,7 +101,7 @@ node supabase/scripts/provision-partner-monitors.mjs --apply
 
 Verify through separate staging and real routing before relying on alerts. A status transition or network fault in a mock is not proof that Slack `#ops` received the correct notification.
 
-For partner incidents, use the separate reconciler on a single trusted operator host. Dry-run is the default and makes only reads. It only handles exact, app-owned incidents in the selected team and escalation policy. It opens incidents on stable Degraded/Down evidence and resolves them only after stable Operational evidence. Unknown, pending changes, malformed data, or an infrastructure failure leave incidents alone.
+For partner incidents, use the separate reconciler on a single trusted operator host. Dry-run is the default and makes only reads. It only handles exact, app-owned incidents in the selected team and escalation policy. It opens incidents on confirmed Degraded/Down evidence and resolves them only after confirmed Operational evidence. Confirmation requires ten distinct reporting accounts in the relevant window (including six failures for an adverse verdict) and two agreeing refreshes at least four minutes apart. Polling one snapshot twice is not confirmation. A five-account community advisory alone cannot change an incident. Unknown, pending changes, malformed data, or an infrastructure failure leave incidents alone.
 
 Set the exact HTTPS Supabase project URL, a Better Stack team-scoped token, `BETTERSTACK_TEAM_ID` (for example `t123`), and the numeric `BETTERSTACK_OPS_POLICY_ID`. Apply also requires `BETTERSTACK_REQUESTER_EMAIL` for the operator-approved incident identity.
 

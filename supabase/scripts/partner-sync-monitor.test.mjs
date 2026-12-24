@@ -126,7 +126,7 @@ test('partner handler renders public timestamps and percentage', async () => {
   const fetchImpl = async () => jsonResponse({
     partner: 'air-india',
     status: 'operational',
-    raw_status: 'operational',
+    paging_ready: true, raw_status: 'operational',
     last_success_at: '2026-12-22T06:00:00Z',
     success_rate_24h: 0.95,
   });
@@ -167,7 +167,7 @@ test('degraded partner fails partner_ok while infrastructure stays ok', async ()
   const fetchImpl = async () => jsonResponse({
     partner: 'indigo',
     status: 'degraded',
-    raw_status: 'degraded',
+    paging_ready: true, raw_status: 'degraded',
     last_success_at: '2026-12-22T06:00:00Z',
     success_rate_24h: 0.8,
   });
@@ -196,7 +196,7 @@ test('first operational raw sample cannot announce recovery from a stabilized Do
     new Request('https://example.test/functions/v1/partner-sync-monitor?partner=accor'),
     {
       env: { SUPABASE_URL: 'https://example.test', SUPABASE_SERVICE_ROLE_KEY: 'service' },
-      fetchImpl: async () => jsonResponse({ partner: 'accor', status: 'down', raw_status: 'operational', last_success_at: '2026-12-01T06:00:00Z', success_rate_24h: 0.9 }),
+      fetchImpl: async () => jsonResponse({ partner: 'accor', status: 'down', paging_ready: true, raw_status: 'operational', last_success_at: '2026-12-01T06:00:00Z', success_rate_24h: 0.9 }),
     },
   );
   const body = await response.json();
@@ -210,7 +210,7 @@ test('held operational verdict cannot authorize incident recovery while raw evid
     new Request('https://example.test/functions/v1/partner-sync-monitor?partner=accor'),
     {
       env: { SUPABASE_URL: 'https://example.test', SUPABASE_SERVICE_ROLE_KEY: 'service' },
-      fetchImpl: async () => jsonResponse({ partner: 'accor', status: 'operational', raw_status: 'degraded', last_success_at: '2026-12-01T06:00:00Z', success_rate_24h: 0.7 }),
+      fetchImpl: async () => jsonResponse({ partner: 'accor', status: 'operational', paging_ready: true, raw_status: 'degraded', last_success_at: '2026-12-01T06:00:00Z', success_rate_24h: 0.7 }),
     },
   );
   const body = await response.json();
@@ -247,7 +247,7 @@ test('sparse current evidence cannot turn a previous incident into a recovery', 
   const fetchImpl = async () => jsonResponse({
     partner: 'accor',
     status: 'down', // Stabilized SQL status carried through a short sparse window.
-    raw_status: 'unknown',
+    paging_ready: false, raw_status: 'unknown',
     last_success_at: '2026-12-22T06:00:00Z',
     success_rate_24h: 0.1,
   });
@@ -464,7 +464,7 @@ test('public HTML helper includes rate and timestamp', () => {
   const html = renderPublicMonitorHtml({
     partner: 'marriott',
     status: 'degraded',
-    raw_status: 'degraded',
+    paging_ready: true, raw_status: 'degraded',
     last_success_at: '2026-12-22T06:00:00Z',
     success_rate_24h: 0.8,
     infrastructure: 'ok',
@@ -477,17 +477,36 @@ test('public HTML helper includes rate and timestamp', () => {
 test('malformed known snapshot is unavailable and cannot authorize an incident change', async () => {
   const request = new Request('https://example.test/functions/v1/partner-sync-monitor?partner=accor');
   const env = { SUPABASE_URL: 'https://example.test', SUPABASE_SERVICE_ROLE_KEY: 'service' };
-  for (const invalid of [{ success_rate_24h: '' }, { last_success_at: 'not a timestamp' }]) {
+  for (const invalid of [{ paging_ready: 'true' }, { paging_ready: undefined }, { success_rate_24h: '' }, { last_success_at: 'not a timestamp' }]) {
     const response = await handlePartnerSyncMonitor(request, {
       env,
       fetchImpl: async () => jsonResponse({
-        partner: 'accor', status: 'degraded', raw_status: 'degraded',
+        partner: 'accor', status: 'degraded', paging_ready: true, raw_status: 'degraded',
         success_rate_24h: 0.55, last_success_at: null, ...invalid,
       }),
     });
     assert.equal(response.status, 503);
     const body = await response.json();
     assert.equal(body.partner_ok, null);
+    assert.equal(body.alert_ready, false);
+  }
+});
+
+test('a known community verdict alone cannot page or recover', async () => {
+  for (const status of ['down', 'degraded', 'operational']) {
+    const response = await handlePartnerSyncMonitor(
+      new Request('https://example.test/functions/v1/partner-sync-monitor?partner=indigo'),
+      {
+        env: { SUPABASE_URL: 'https://example.test', SUPABASE_SERVICE_ROLE_KEY: 'fixture' },
+        fetchImpl: async () => jsonResponse({
+          partner: 'indigo', status, raw_status: status, paging_ready: false,
+          last_success_at: null, success_rate_24h: status === 'operational' ? 1 : 0.25,
+        }),
+      },
+    );
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.status, status);
     assert.equal(body.alert_ready, false);
   }
 });

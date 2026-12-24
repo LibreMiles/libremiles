@@ -60,12 +60,12 @@ export function formatRelativeAgo(iso: string | null, nowMs: number): string | n
   if (!iso) return null;
   const then = Date.parse(iso);
   if (!Number.isFinite(then)) return null;
-  const minutes = Math.max(0, Math.floor((nowMs - then) / 60_000));
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
+  // Public timestamps identify an hour, not the exact time of a sync.
+  const hours = Math.max(0, Math.floor(nowMs / 3_600_000) - Math.floor(then / 3_600_000));
+  if (hours === 0) return 'this hour';
+  if (hours === 1) return 'last hour';
+  if (hours < 24) return `about ${hours}h ago`;
+  return `about ${Math.floor(hours / 24)}d ago`;
 }
 
 /**
@@ -75,6 +75,7 @@ export function formatRelativeAgo(iso: string | null, nowMs: number): string | n
 export function partnerSyncStatusLabel(
   row: PartnerSyncStatusRow | undefined,
   nowMs: number,
+  showPilotPlatform = false,
 ): string | null {
   if (!row || row.status === 'unknown') return null;
   const ago = formatRelativeAgo(row.lastSuccessAt, nowMs);
@@ -84,5 +85,6 @@ export function partnerSyncStatusLabel(
       : row.status === 'degraded'
         ? 'Sync degraded'
         : 'Sync down';
-  return ago ? `${health} · last successful sync ${ago} (community)` : `${health} (community)`;
+  const source = showPilotPlatform ? 'iOS community reports' : 'community';
+  return ago ? `${health} · last successful sync ${ago} (${source})` : `${health} (${source})`;
 }

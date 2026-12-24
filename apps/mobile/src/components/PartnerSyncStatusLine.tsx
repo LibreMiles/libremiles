@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { getSupabaseClient } from '../auth/supabase';
 import {
   cachedPartnerSyncRow,
@@ -16,6 +16,7 @@ let cache: { at: number; rows: PartnerSyncStatusRow[] } | null = null;
 /** Community aggregate partner sync health (issue #39). Hidden when unknown. */
 export function PartnerSyncStatusLine({ providerId }: { providerId: string }) {
   const { palette } = useWallet();
+  const [now, setNow] = useState(Date.now);
   const [row, setRow] = useState<PartnerSyncStatusRow | undefined>(() =>
     cachedPartnerSyncRow(cache, providerId, Date.now()),
   );
@@ -24,6 +25,7 @@ export function PartnerSyncStatusLine({ providerId }: { providerId: string }) {
     let cancelled = false;
     const refresh = () => {
       const now = Date.now();
+      setNow(now);
       if (partnerSyncCacheIsFresh(cache, now)) {
         setRow(cachedPartnerSyncRow(cache, providerId, now));
         return;
@@ -54,7 +56,7 @@ export function PartnerSyncStatusLine({ providerId }: { providerId: string }) {
     };
   }, [providerId]);
 
-  const label = partnerSyncStatusLabel(row, Date.now());
+  const label = partnerSyncStatusLabel(row?.partner === providerId ? row : undefined, now, Platform.OS === 'android');
   if (!label || !row) return null;
   const dotColor =
     row.status === 'operational'

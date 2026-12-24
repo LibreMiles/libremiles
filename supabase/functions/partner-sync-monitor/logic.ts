@@ -6,6 +6,7 @@ export interface MonitorSnapshot {
   partner: string;
   status: MonitorStatus;
   raw_status: MonitorStatus;
+  paging_ready: boolean;
   last_success_at: string | null;
   success_rate_24h: number | null;
 }
@@ -26,11 +27,12 @@ export function parseMonitorSnapshot(value: unknown, partner: string): MonitorSn
   if (
     row.partner !== partner
     || typeof row.status !== 'string' || !STATUSES.has(row.status)
+    || typeof row.paging_ready !== 'boolean'
     || typeof row.raw_status !== 'string' || !STATUSES.has(row.raw_status)
   ) return null;
   if (row.raw_status === 'unknown' || row.status === 'unknown') {
     return {
-      partner, status: 'unknown', raw_status: row.raw_status as MonitorStatus,
+      partner, status: 'unknown', paging_ready: false, raw_status: row.raw_status as MonitorStatus,
       last_success_at: null, success_rate_24h: null,
     };
   }
@@ -44,6 +46,7 @@ export function parseMonitorSnapshot(value: unknown, partner: string): MonitorSn
     partner,
     status: row.status as MonitorStatus,
     raw_status: row.raw_status as MonitorStatus,
+    paging_ready: row.paging_ready,
     last_success_at: lastSuccess,
     success_rate_24h: rate,
   };
@@ -75,7 +78,7 @@ export function publicMonitorPayload(
     // The visible verdict can be held by hysteresis. An alert may only use
     // current, known evidence that agrees with the stabilized verdict.
     alert_ready: infrastructure === 'ok' && snapshot !== null
-      && snapshot.status !== 'unknown' && snapshot.raw_status === snapshot.status,
+      && snapshot.paging_ready === true && snapshot.status !== 'unknown' && snapshot.raw_status === snapshot.status,
     infrastructure,
   };
 }

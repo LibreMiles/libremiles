@@ -1,3 +1,5 @@
+import { createSessionPublication } from '../auth/sessionPublication';
+import type { Session } from '@supabase/supabase-js';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, useColorScheme } from 'react-native';
 import { DARK_THEME, LIGHT_THEME, ThemeMode, ThemePalette } from '../theme/tokens';
@@ -388,7 +390,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, [runCloudCycle]);
 
   const applyAuthenticatedIdentity = useCallback((nextUser: AuthSessionUser | null) => {
-    if (!nextUser) syncStatusSessions.observe(null);
     const { changed, snapshot } = coordinatorRef.current.setAuthenticatedUser(nextUser?.id ?? null);
     authUserRef.current = nextUser;
     setAuthUser(nextUser);
@@ -442,30 +443,32 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           setStorageError('Could not read saved wallet state.');
         });
     }
-  }, [refreshCloudStatusForOwner, syncStatusSessions]);
+  }, [refreshCloudStatusForOwner]);
+
+  const authPublication = useMemo(() => createSessionPublication<AuthSessionUser, Session>(
+    syncStatusSessions.observe, applyAuthenticatedIdentity,
+  ), [applyAuthenticatedIdentity, syncStatusSessions]);
 
   useEffect(() => {
     mountedRef.current = true;
     installDebugErrorHandler();
     let active = true;
 
-    const unsubscribeAuth = subscribeGoogleAuthChanges((user) => {
-      if (!active) return;
-      applyAuthenticatedIdentity(user);
-    }, (session) => {
-      if (active) syncStatusSessions.observe(session);
+    const completeRestore = authPublication.beginRead();
+    const unsubscribeAuth = subscribeGoogleAuthChanges((user, session) => {
+      if (active) authPublication.event(user, session);
     });
 
     restoreGoogleSession()
       .then((res) => {
         if (!active) return;
-        applyAuthenticatedIdentity(res.user);
+        completeRestore(res.user, res.session);
         setAuthHydrated(true);
       })
       .catch((error) => {
         if (!active) return;
         recordDebugError('AuthRestore', error);
-        applyAuthenticatedIdentity(null);
+        completeRestore(null, null);
         setAuthHydrated(true);
       });
 
@@ -475,7 +478,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       syncStatusSessions.observe(null);
       unsubscribeAuth();
     };
-  }, [applyAuthenticatedIdentity, syncStatusSessions]);
+  }, [authPublication, syncStatusSessions]);
 
   // Automatic cloud sync when returning to foreground and periodic retries while active.
   useEffect(() => {
@@ -1121,14 +1124,14 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     setAuthError(null);
 
     try {
+      const completeSignIn = authPublication.beginRead();
       const result = await startLocalDevAuth();
       if (!mountedRef.current) {
         return result.ok;
       }
 
       if (result.ok) {
-        applyAuthenticatedIdentity(result.user);
-        return true;
+        return completeSignIn(result.user, result.session) || authUserRef.current?.id === result.user.id;
       }
 
       if (!result.cancelled && result.error) {
@@ -1141,7 +1144,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         setAuthBusy(false);
       }
     }
-  }, [applyAuthenticatedIdentity]);
+  }, [authPublication]);
 
   const signInWithGoogle = useCallback(async (): Promise<boolean> => {
     if (authBusyRef.current) {
@@ -1152,14 +1155,14 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     setAuthError(null);
 
     try {
+      const completeSignIn = authPublication.beginRead();
       const result = await startGoogleOAuth();
       if (!mountedRef.current) {
         return result.ok;
       }
 
       if (result.ok) {
-        applyAuthenticatedIdentity(result.user);
-        return true;
+        return completeSignIn(result.user, result.session) || authUserRef.current?.id === result.user.id;
       }
 
       if (!result.cancelled && result.error) {
@@ -1172,7 +1175,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         setAuthBusy(false);
       }
     }
-  }, [applyAuthenticatedIdentity]);
+  }, [authPublication]);
 
   const signOutGoogle = useCallback(async (): Promise<boolean> => {
     if (authBusyRef.current) {
@@ -1190,7 +1193,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (res.ok) {
-        applyAuthenticatedIdentity(null);
+        authPublication.event(null, null);
         return true;
       }
 
@@ -1202,7 +1205,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         setAuthBusy(false);
       }
     }
-  }, [applyAuthenticatedIdentity]);
+  }, [authPublication]);
 
   const enableCloudSync = useCallback(async (): Promise<boolean> => {
     const currentUser = authUserRef.current;

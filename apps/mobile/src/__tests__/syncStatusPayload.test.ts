@@ -106,8 +106,11 @@ test('aggregate rows parse and label as community, distinct from own sync', () =
   const now = Date.parse('2026-12-22T08:30:00Z');
   assert.equal(
     partnerSyncStatusLabel(rows[0], now),
-    'Sync operational · last successful sync 2h ago (community)',
+    'Sync operational · last successful sync about 2h ago (community)',
   );
+  assert.match(partnerSyncStatusLabel(rows[0], Date.parse('2026-12-22T06:59:59Z'))!, /this hour/);
+  assert.match(partnerSyncStatusLabel(rows[0], Date.parse('2026-12-22T07:00:00Z'))!, /last hour/);
+  assert.match(partnerSyncStatusLabel(rows[0], now + 3_600_000, true)!, /3h ago \(iOS community reports\)/);
   assert.equal(partnerSyncStatusLabel(undefined, now), null);
   assert.equal(
     partnerSyncStatusLabel({ ...rows[0]!, status: 'unknown' }, now),

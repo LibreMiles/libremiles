@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
+import { createSessionPublication } from '../auth/sessionPublication';
 import { createClient } from '@supabase/supabase-js';
 import {
   createSyncStatusSessionTracker,
@@ -253,4 +254,35 @@ test('real SDK transport preserves the explicit origin bearer even when its curr
   assert.equal(result.error, null);
   assert.equal(observed, `Bearer ${originToken}`);
   assert.equal(observedSignal, signal);
+});
+
+test('SDK restore/sign-in seeds reporting before user readiness, even if Auth events arrive later', async () => {
+  const h = harness();
+  h.tracker.observe(null);
+  const first = makeSession('synthetic-A', A1);
+  let attempt: ReturnType<typeof h.tracker.begin>;
+  const publication = createSessionPublication<string, SyncStatusSession>(h.tracker.observe, owner => {
+    // The same synchronous call a user starting a sync would make on readiness.
+    attempt = owner ? h.tracker.begin(owner, h.transport) : undefined;
+  });
+  const completeRestore = publication.beginRead();
+  assert.equal(completeRestore(first.user.id, first), true);
+  const restored = attempt;
+  assert.ok(restored);
+  publication.event(first.user.id, makeSession('synthetic-A', A1, 2));
+  assert.equal(restored.isCurrent(), true);
+  publication.event(null, null);
+  assert.equal(restored.isCurrent(), false);
+
+  const superseded = publication.beginRead();
+  const completeSignIn = publication.beginRead();
+  assert.equal(superseded(null, null), false);
+  assert.equal(completeSignIn(first.user.id, first), true);
+  assert.ok(attempt?.isCurrent());
+  const staleRestore = publication.beginRead();
+  const next = makeSession('synthetic-B', B1);
+  publication.event(next.user.id, next);
+  assert.equal(staleRestore(first.user.id, first), false);
+  assert.equal(h.tracker.begin('synthetic-A', h.transport), undefined);
+  assert.ok(h.tracker.begin('synthetic-B', h.transport));
 });

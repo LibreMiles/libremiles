@@ -13,10 +13,11 @@ try {
 }
 
 export type GoogleSignInResult =
-  | { ok: true; user: AuthSessionUser }
+  | { ok: true; user: AuthSessionUser; session: Session }
   | { ok: false; cancelled: boolean; error: string | null };
 
 export interface RestoreSessionResult {
+  session: Session | null;
   user: AuthSessionUser | null;
   error: string | null;
 }
@@ -65,53 +66,64 @@ function isDeletedOrInvalidAuthError(err: {
 export async function restoreGoogleSession(): Promise<RestoreSessionResult> {
   const { client } = getSupabaseClient();
   if (!client) {
-    return { user: null, error: null };
+    return { session: null, user: null, error: null };
   }
 
   try {
     const { data, error } = await client.auth.getSession();
     if (error) {
-      return { user: null, error: error.message };
+      return { session: null, user: null, error: error.message };
     }
     if (!data.session?.access_token) {
-      return { user: null, error: null };
+      return { session: null, user: null, error: null };
     }
+
+    // Validation may finish after an account switch. Never sign out the new
+    // SDK session just because the captured restore token failed validation.
+    const restoredToken = data.session.access_token;
+    const discardRestoredSession = async () => {
+      const current = await client.auth.getSession();
+      if (current.data.session?.access_token === restoredToken) {
+        await client.auth.signOut({ scope: 'local' }).catch(() => {});
+      }
+    };
 
     const { data: userData, error: userError } = await client.auth.getUser(
       data.session.access_token
     );
     if (userError) {
       if (isDeletedOrInvalidAuthError(userError)) {
-        await client.auth.signOut({ scope: 'local' }).catch(() => {});
-        return { user: null, error: null };
+        await discardRestoredSession();
+        return { session: null, user: null, error: null };
       }
       // Keep cached session on transient network/offline errors.
       return {
+        session: data.session,
         user: normalizeSupabaseAuthUser(data.session.user),
         error: null,
       };
     }
 
     if (!userData.user) {
-      await client.auth.signOut({ scope: 'local' }).catch(() => {});
-      return { user: null, error: null };
+      await discardRestoredSession();
+      return { session: null, user: null, error: null };
     }
 
     return {
+      session: data.session,
       user: normalizeSupabaseAuthUser(userData.user),
       error: null,
     };
   } catch (err) {
     return {
-      user: null,
+      session: null, user: null,
       error: toErrorMessage(err, 'Could not restore Google session.'),
     };
   }
 }
 
 export function subscribeGoogleAuthChanges(
-  onUserChange: (user: AuthSessionUser | null) => void,
-  onSessionChange?: (session: Session | null) => void
+  onChange: (user: AuthSessionUser | null, session: Session | null) => void
 ): () => void {
   const { client } = getSupabaseClient();
   if (!client) {
@@ -120,12 +132,10 @@ export function subscribeGoogleAuthChanges(
 
   const { data } = client.auth.onAuthStateChange((event, session) => {
     if (event === 'SIGNED_OUT' || !session?.access_token) {
-      onSessionChange?.(null);
-      onUserChange(null);
+      onChange(null, null);
       return;
     }
-    onSessionChange?.(session);
-    onUserChange(normalizeSupabaseAuthUser(session.user));
+    onChange(normalizeSupabaseAuthUser(session.user), session);
   });
 
   return () => {
@@ -220,17 +230,19 @@ export async function signInWithGoogle(): Promise<GoogleSignInResult> {
       };
     }
 
-    let user = sessionData.session?.access_token
-      ? normalizeSupabaseAuthUser(sessionData.session.user ?? sessionData.user)
+    let session: Session | null = sessionData.session;
+    let user = session?.access_token
+      ? normalizeSupabaseAuthUser(session.user ?? sessionData.user)
       : null;
     if (!user) {
       const { data: restored } = await client.auth.getSession();
-      user = restored.session?.access_token
-        ? normalizeSupabaseAuthUser(restored.session.user)
+      session = restored.session;
+      user = session?.access_token
+        ? normalizeSupabaseAuthUser(session.user)
         : null;
     }
 
-    if (!user) {
+    if (!user || !session) {
       return {
         ok: false,
         cancelled: false,
@@ -238,7 +250,7 @@ export async function signInWithGoogle(): Promise<GoogleSignInResult> {
       };
     }
 
-    return { ok: true, user };
+    return { ok: true, user, session };
   } catch (err) {
     return {
       ok: false,
@@ -309,7 +321,7 @@ export async function signInWithLocalDevAuth(): Promise<GoogleSignInResult> {
       ? normalizeSupabaseAuthUser(session.user ?? rawUser)
       : null;
 
-    if (!user) {
+    if (!user || !session) {
       return {
         ok: false,
         cancelled: false,
@@ -317,7 +329,7 @@ export async function signInWithLocalDevAuth(): Promise<GoogleSignInResult> {
       };
     }
 
-    return { ok: true, user };
+    return { ok: true, user, session };
   } catch (err) {
     return {
       ok: false,

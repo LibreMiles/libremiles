@@ -26,6 +26,8 @@ flowchart LR
 - Public Feed requests carry no Wallet identifiers, balances, user token, or search query. Editor and worker operations have their own server-side authorization. See [Feed](feed.md).
 - Guest demo uses bundled examples and can also open the separately labeled public Feed.
 
+Community sync-status reports use a private account-linked table and expose an aggregate. See [Partner sync and community status](partner-sync-status.md) for the reporting and retention boundaries.
+
 ## Environments
 
 Use [local Supabase and Expo](local-testing.md) for development. The Feed checklist describes remaining [staging and device verification](feed-publish-backend.md#release-checklist). [Operations](operations.md) describes the release gate for production Supabase and the independent static site workflows.

@@ -49,6 +49,7 @@ module.exports = {
       docsRouteBasePath: '/',
     }],
   ],
+  plugins: ['docusaurus-plugin-image-zoom'],
   presets: [
     ['classic', {
       docs: {
@@ -64,6 +65,7 @@ module.exports = {
     }],
   ],
   themeConfig: {
+    zoom: { selector: '.markdown img', background: { light: 'rgba(255,255,255,0.95)', dark: 'rgba(9,27,38,0.95)' }, config: { margin: 24 } },
     navbar: {
       title: 'LibreMiles Docs',
       logo: { alt: 'LibreMiles', src: 'favicon.svg' },

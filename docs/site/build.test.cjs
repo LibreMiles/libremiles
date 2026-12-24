@@ -4,7 +4,7 @@ const { join } = require('node:path');
 const { test } = require('node:test');
 
 const build = join(__dirname, 'build');
-const handbookRoutes = ['/', '/feed/', '/wallet-sync/'];
+const handbookRoutes = ['/', '/feed/', '/wallet-sync/', '/identity-and-settings/', '/expiries/', '/partner-sync-status/'];
 
 test('the handbook and search pages are generated', () => {
   for (const route of handbookRoutes) {

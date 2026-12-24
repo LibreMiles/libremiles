@@ -11,7 +11,10 @@ module.exports = {
       label: 'How it works',
       items: [
         'architecture',
+        'identity-and-settings',
         'wallet-sync',
+        'partner-sync-status',
+        'expiries',
         {
           type: 'category',
           label: 'Feed',

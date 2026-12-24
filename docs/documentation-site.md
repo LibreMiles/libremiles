@@ -15,6 +15,12 @@ make docs-serve   # preview the last build
 
 Open [the local preview](http://127.0.0.1:3000/), or override the port with `make docs-serve DOCS_PORT=3001`. The static output is `docs/site/build/`. For a live preview while editing Markdown, use `npm run start --prefix docs/site` instead.
 
+## Images and diagrams
+
+Markdown images open in an enlarged overlay on click. Images outside links can also be focused and opened with Enter or Space. Escape closes the overlay.
+
+Mermaid diagrams open in a viewer with zoom, pan and reset. Drag with a pointer or touch to pan. Use the toolbar, mouse wheel, or the + and - keys to zoom. Press 0 to reset or Escape to close. The viewer follows the selected light or dark theme.
+
 ## Publishing on Cloudflare Pages
 
 The [documentation workflow](../.github/workflows/deploy-docs.yml) checks the build on relevant pull requests and deploys documentation changes on `main`. It uploads the static output to the Direct Upload project **libremiles-docs** in the LibreMiles Cloudflare account. The website deploys through its own workflow.

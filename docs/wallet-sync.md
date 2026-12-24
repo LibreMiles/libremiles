@@ -18,6 +18,12 @@ sequenceDiagram
     end
 ```
 
+## Wallet accounts and balances
+
+The Wallet holds accounts with their program, unit, balance and optional tier and expiry data. Manual entry and partner sync both create or update accounts. Balances remain grouped by unit, so miles and points are not added together. The overview and account detail views derive their data from the active device Wallet, including available balance history and sync timestamps.
+
+The provider catalog and manual entry support programs without an automatic adapter. Seven registered adapters currently declare automatic sync availability. Exact fields and supported routes vary by adapter. Changes to balances, deletion and cloud replay use owner-scoped state and revision checks.
+
 ## From partner sign-in to a saved balance
 
 1. The user chooses a supported program and opens its official sign-in. The adapter restricts navigation and observation to the partner’s approved origins and routes.
@@ -41,6 +47,8 @@ Cloud sync is enabled by default for signed-in LibreMiles accounts when the back
 - An expired partner session sends the member back through sign-in. A login challenge, account mismatch, or failed read preserves the last good balance and its observation time.
 - To link a different membership for the same synced provider, remove the current account and reconnect. The native iOS removal path clears that provider’s saved browser session.
 - A failed cloud request leaves the device’s Wallet available. The outbox retains pending changes. The cloud layer checks current revisions and deleted records before replay so an old queued write cannot silently resurrect a removed account.
+
+Community-reported health is calculated separately from an individual Wallet sync. See [Partner sync and community status](partner-sync-status.md).
 
 ## Code and verification
 

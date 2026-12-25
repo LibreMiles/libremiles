@@ -1,11 +1,7 @@
 name: Partner sync CI
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/partner-sync-ci.yml'
-      - '.github/workflows/deploy-supabase.yml'
-      - 'supabase/**'
+  workflow_call:
   workflow_dispatch:
 
 permissions:

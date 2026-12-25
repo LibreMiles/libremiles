@@ -6,8 +6,7 @@ on:
     paths: &design_paths
       - design/**
       - .github/workflows/design.yml
-  pull_request:
-    paths: *design_paths
+  workflow_call:
   workflow_dispatch:
 
 permissions:

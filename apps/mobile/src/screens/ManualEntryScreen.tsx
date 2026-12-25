@@ -179,6 +179,7 @@ export function ManualEntryScreen({
                     color: palette.ink,
                   },
                 ]}
+                testID="manual-program-name"
                 accessibilityLabel="Program name"
               />
               {errors.programName ? (
@@ -212,6 +213,7 @@ export function ManualEntryScreen({
                         color: palette.ink,
                       },
                     ]}
+                    testID="manual-balance"
                     accessibilityLabel="Current balance"
                   />
                 </View>
@@ -333,6 +335,7 @@ export function ManualEntryScreen({
                       color: palette.ink,
                     },
                   ]}
+                  testID="manual-expiry-date"
                   accessibilityLabel="Expiry date"
                 />
                 {expiryText.length > 0 && (
@@ -367,6 +370,7 @@ export function ManualEntryScreen({
           <Pressable
             onPress={handleSave}
             accessibilityRole="button"
+            testID="manual-save"
             accessibilityLabel={isEditing ? 'Save changes' : 'Save balance'}
             style={({ pressed }) => [
               styles.saveBtn,

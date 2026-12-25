@@ -3,14 +3,8 @@
 // Supabase project, credentials, service endpoint, or persistent DB is involved.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { isAbsolute } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { PGlite } from '@electric-sql/pglite';
 
-const modulePath = process.argv[2];
-if (!modulePath || !isAbsolute(modulePath)) {
-  throw new Error('Pass the absolute path to a local @electric-sql/pglite package dist/index.js');
-}
-const { PGlite } = await import(pathToFileURL(modulePath));
 const db = new PGlite();
 const editor = '10000000-0000-0000-0000-000000000001';
 const readerOne = '10000000-0000-0000-0000-000000000002';

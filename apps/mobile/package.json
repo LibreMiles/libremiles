@@ -9,7 +9,10 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "tsc --ignoreConfig --ignoreDeprecations 6.0 --types node --outDir .expo/test-dist --module commonjs --moduleResolution node --esModuleInterop --target es2022 --skipLibCheck --strict src/__tests__/walletLogic.test.ts src/__tests__/googleAuth.test.ts src/__tests__/indigo.test.ts src/__tests__/authHandoff.test.ts src/__tests__/accor.test.ts src/__tests__/marriott.test.ts src/__tests__/krisflyer.test.ts src/__tests__/qatarAirways.test.ts src/__tests__/virginAtlantic.test.ts src/__tests__/partnerBalanceObservation.test.ts src/__tests__/cloudWallet.test.ts src/__tests__/debugLog.test.ts src/__tests__/feedCatalog.test.ts src/__tests__/curatedFeed.test.ts src/__tests__/scrubEvent.test.ts src/__tests__/syncStatusPayload.test.ts src/__tests__/syncStatusEmit.test.ts src/__tests__/syncReportingPreference.test.ts && node --test .expo/test-dist/__tests__/walletLogic.test.js .expo/test-dist/__tests__/googleAuth.test.js .expo/test-dist/__tests__/indigo.test.js .expo/test-dist/__tests__/authHandoff.test.js .expo/test-dist/__tests__/accor.test.js .expo/test-dist/__tests__/marriott.test.js .expo/test-dist/__tests__/krisflyer.test.js .expo/test-dist/__tests__/qatarAirways.test.js .expo/test-dist/__tests__/virginAtlantic.test.js .expo/test-dist/__tests__/partnerBalanceObservation.test.js .expo/test-dist/__tests__/cloudWallet.test.js .expo/test-dist/__tests__/debugLog.test.js .expo/test-dist/__tests__/feedCatalog.test.js .expo/test-dist/__tests__/curatedFeed.test.js .expo/test-dist/__tests__/scrubEvent.test.js .expo/test-dist/__tests__/syncStatusPayload.test.js .expo/test-dist/__tests__/syncStatusEmit.test.js .expo/test-dist/__tests__/syncReportingPreference.test.js"
+    "test": "node scripts/test-unit.cjs",
+    "test:component": "jest --ci --runInBand",
+    "lint": "biome lint src tests scripts/test-unit.cjs jest.config.cjs",
+    "format:check": "biome format tests/component scripts/test-unit.cjs jest.config.cjs tsconfig.unit.json biome.json"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.3",
@@ -44,8 +47,14 @@
     }
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@react-native/jest-preset": "0.88.2",
+    "@testing-library/react-native": "14.1.1",
     "@types/node": "^26.6.12",
     "@types/react": "~19.3.0",
+    "jest": "30.5.2",
+    "jest-expo": "58.0.18",
+    "test-renderer": "1.3.4",
     "typescript": "~6.0.3"
   }
 }

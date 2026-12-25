@@ -357,6 +357,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
             placeholder="Search providers"
             placeholderTextColor={palette.dim}
             style={[styles.searchInput, { color: palette.ink }]}
+            testID="provider-search"
             accessibilityLabel="Search providers"
           />
           {query.length > 0 && (
@@ -831,6 +832,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
         {!selectedPreview && <Pressable
           onPress={() => setModal({ type: 'manual' })}
           accessibilityRole="button"
+          testID="provider-custom-manual"
           accessibilityLabel="Add custom program manually"
           style={({ pressed }) => [styles.footerFallback, pressed && { opacity: 0.72 }]}
         >

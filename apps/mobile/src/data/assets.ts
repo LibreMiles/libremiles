@@ -7,7 +7,7 @@ export const GOOGLE_MARK_ICON = require('../../assets/providers/google.png') as 
 
 export const PROVIDER_ICONS: Record<Exclude<ProviderId, 'custom'>, ImageSourcePropType> = {
   'air-india': require('../../assets/providers/air-india.png') as ImageSourcePropType,
-  indigo: require('../../assets/providers/indigo.png') as ImageSourcePropType,
+  indigo: require('../../assets/providers/indigo.jpg') as ImageSourcePropType,
   marriott: require('../../assets/providers/marriott.png') as ImageSourcePropType,
   'singapore-airlines': require('../../assets/providers/singapore-airlines.png') as ImageSourcePropType,
   hdfc: require('../../assets/providers/hdfc.png') as ImageSourcePropType,

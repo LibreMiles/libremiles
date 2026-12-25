@@ -108,12 +108,21 @@ These do not need a running Supabase stack or an `.env.local` file.
 | Command | What it does |
 | --- | --- |
 | `make mobile-typecheck` | Typecheck `apps/mobile` with `tsc --noEmit`. |
-| `make mobile-test-unit` | Compile and run the wallet unit tests in `apps/mobile`. |
+| `make mobile-test-unit` | Run discovered TypeScript unit tests and `scripts/**/*.test.cjs` tests, including Android release versioning and signing configuration. |
+| `make mobile-test-component` | Run React Native behavior tests for Feed review and Wallet sync failure/recovery. |
+| `make mobile-lint` / `make mobile-format-check` | Run the targeted Biome source lint and format check for test tooling. |
+| `make db-test` | Run the isolated Feed SQL fixture with modeled client roles. |
 | `make docs-test` | Build the handbook and smoke-test key pages. |
 | `python3 design/stitch_preview.py --check` | Compare local design exports to the saved hashes. See [Design references](design.md). |
 | `npm --prefix design test` | Run gallery and demo browser checks after `npm --prefix design ci`. |
 | `npm --prefix apps/safari-extension-prototype test` | Run the Safari prototype JS parser, manifest, and fixture checks. See [Safari extension prototype](safari-extension-prototype.md). |
 | `npm --prefix apps/safari-extension-prototype run test:swift` | Run the Safari prototype native validator and store tests. |
+
+`make db-test-integration` additionally requires Docker on PATH. It pins Supabase CLI 3.8.0, starts a temporary project on unused loopback API/DB ports, and destroys only that project on exit. It uses synthetic identities with real local Auth/PostgREST to check two-owner Wallet isolation, balance ordering, tombstones and account deletion, plus Feed draft revision and rejection, published corrections and rollback, and Reporter/Editor/reader permissions against the full history. It upgrades a synthetic Wallet-only database through the partner-sync release, then applies the forward Auth-deletion migration separately and verifies the existing Wallet data survives both steps. This is not a claim that an existing hosted migration ledger has been tested.
+
+On relevant pull requests and merge-queue revisions, the [required gate](required-gate.md) invokes Database CI. The `All required checks passed` result requires both the `Feed SQL fixture` and `Wallet and Feed on local Supabase` jobs to pass when database coverage is selected.
+
+[Native smoke and release evidence](native-release-testing.md) describes emulator automation and which physical-device, staging, and accessibility checks must still be recorded separately.
 
 Feed database and web checks are listed in [Feed publishing](feed-publish-backend.md). Partner sync-status checks start an isolated Supabase CLI project with `sh supabase/tests/run-partner-sync-status.sh` and do not use the existing local Supabase database. The runner allocates its own workdir and a unique project ID, then runs a concurrent ingest check against the shared 600/min cap. Monitor integration checks are in `node --test supabase/scripts/partner-sync-monitor.test.mjs`. Website preview is in [Website](website.md).
 

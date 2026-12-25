@@ -7,12 +7,13 @@ WEBSITE_PORT ?= 8000
 DOCS_DIR := docs/site
 DOCS_PORT ?= 3000
 DOCS_NPM := npm --prefix $(DOCS_DIR)
+DB_TEST_NPM := npm --prefix supabase/tests
 SUPABASE ?= npx supabase
 NAME ?=
 DB_URL ?=
 
 .PHONY: help website docs-install docs-build docs-test docs-serve mobile-install mobile-port-free mobile-ios mobile-ios-install mobile-android mobile-web mobile-typecheck mobile-test-unit \
-	sb-start sb-up sb-stop sb-restart sb-status sb-reset sb-push sb-migration-new sb-diff sb-login
+	sb-start sb-up sb-stop sb-restart sb-status sb-reset sb-push sb-migration-new sb-diff sb-login db-test db-test-integration mobile-lint mobile-format-check mobile-test-component
 
 help:
 	@echo "make website           Serve the website at http://localhost:$(WEBSITE_PORT)"
@@ -22,7 +23,10 @@ help:
 	@echo "make mobile-android    Open LibreMiles in Expo Go on Android Emulator"
 	@echo "make mobile-web        Open the Expo web preview"
 	@echo "make mobile-typecheck  Check mobile TypeScript"
-	@echo "make mobile-test-unit Run wallet unit tests"
+	@echo "make mobile-test-unit Run mobile unit tests (automatically discovered)"
+	@echo "make mobile-test-component Run React Native behavior tests"
+	@echo "make mobile-lint      Lint mobile code and tests"
+	@echo "make mobile-format-check Check formatting for the test tooling"
 	@echo "Set MOBILE_PORT to override the default Metro port ($(MOBILE_PORT))."
 	@echo "Set WEBSITE_PORT to override the website port ($(WEBSITE_PORT))."
 	@echo ""
@@ -32,6 +36,9 @@ help:
 	@echo "make docs-test         Build and smoke-test handbook pages and search"
 	@echo "make docs-serve        Serve the built handbook at http://127.0.0.1:$(DOCS_PORT)"
 	@echo "Set DOCS_PORT to override the local handbook port."
+	@echo ""
+	@echo "make db-test           Run the isolated Feed SQL fixture (no Docker)"
+	@echo "make db-test-integration  Run Wallet/Feed API and migration tests in disposable Supabase"
 	@echo ""
 	@echo "Local Supabase:"
 	@echo "make sb-start          Start the local Supabase stack"
@@ -113,6 +120,22 @@ mobile-typecheck:
 
 mobile-test-unit:
 	$(MOBILE_NPM) test
+
+mobile-test-component:
+	$(MOBILE_NPM) run test:component
+
+mobile-lint:
+	$(MOBILE_NPM) run lint
+
+mobile-format-check:
+	$(MOBILE_NPM) run format:check
+
+db-test:
+	$(DB_TEST_NPM) ci --ignore-scripts --no-audit --no-fund
+	$(DB_TEST_NPM) test
+
+db-test-integration:
+	bash supabase/tests/with-local-stack.sh node supabase/tests/full-stack.mjs
 
 sb-migration-new: ## Create a new migration: make sb-migration-new NAME=describe_change
 	@test -n "$(NAME)" || (echo "NAME is required. Example: make sb-migration-new NAME=add_profile_indexes" && exit 1)

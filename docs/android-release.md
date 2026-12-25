@@ -1,19 +1,19 @@
 ---
 title: Android APK releases
-description: How publishing a GitHub Release builds and attaches the Android APK, and how to set up release signing.
+description: Planned Android APK release automation and release signing setup.
 ---
 
 # Android APK releases
 
-LibreMiles distributes Android builds as an APK attached to each published
-GitHub Release (free, no store account needed). F-Droid / PhonePe Appstore /
-Google Play can come later; the same release signing key should be reused
-there, so set it up once and keep it safe.
+LibreMiles plans to distribute Android builds as an APK attached to a
+published GitHub Release. **There is no automatic APK build and attachment
+workflow today.** Publishing a stable release can deploy Supabase; it does
+not attach an APK. The [Android smoke build](native-release-testing.md) is
+test-only and must not be distributed.
 
-## How it works
+## Planned automation
 
-Publishing a GitHub Release (the same gate that deploys Supabase, see
-[Operations](operations.md)) triggers `.github/workflows/release-apk.yml`:
+The planned Android APK workflow would:
 
 1. Checks out the release tag and verifies it is on `main`.
 2. Stamps `expo.version` and `android.versionCode` from the tag
@@ -25,11 +25,10 @@ Publishing a GitHub Release (the same gate that deploys Supabase, see
 4. Configures signing (below), then `./gradlew assembleRelease`.
 5. Attaches `libremiles-vX.Y.Z.apk` plus a `.sha256` checksum to the release.
 
-Prereleases are skipped. To rebuild or attach an APK for an existing tag
-without republishing, run the workflow manually (**Actions → Release APK →
-Run workflow**) with the tag.
+The planned workflow would skip prereleases and support building from
+an existing tag without republishing.
 
-Public build config comes from the GitHub `production` environment:
+Public build configuration would come from the GitHub `production` environment:
 variables `EXPO_PUBLIC_SUPABASE_URL` and
 `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and the optional secret
 `EXPO_PUBLIC_SENTRY_DSN`. These are client-readable values, never server
@@ -37,7 +36,7 @@ credentials (see [ENV.md](../ENV.md)).
 
 ## Release signing (do this before the first public APK)
 
-Without signing secrets the workflow still builds, but the APK is
+Without signing secrets the planned workflow would build an APK that is
 **debug-signed** and named `libremiles-vX.Y.Z-debug-signed.apk`. Debug-signed
 APKs install fine for testing, but users cannot upgrade in place to a
 release-signed build later (Android requires the same signing key), so set
@@ -64,11 +63,11 @@ keystore or passwords to the repo:
 | `ANDROID_KEY_ALIAS` | `libremiles` |
 | `ANDROID_KEY_PASSWORD` | Key password chosen above |
 
-If only some of the four secrets are set, the workflow fails instead of
-silently falling back to debug signing.
+The planned workflow should fail if only some of the four secrets are set,
+rather than silently falling back to debug signing.
 
 ## Installing
 
-Download the APK from the release page and open it on the phone (allow
+When a signed APK is attached to a release, download it and open it on the phone (allow
 "install unknown apps" for the browser/files app when prompted). Verify the
 download with the attached `.sha256` file if desired.

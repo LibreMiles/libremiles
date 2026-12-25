@@ -48,13 +48,13 @@ Record the app revision, environment, device/OS, identities used (without creden
 
 ## Runnable database test (no Docker or Supabase project)
 
-From the repository root, use a temporary npm installation of the pinned test engine:
+From the repository root, run:
 
 ```sh
-test_deps="$(mktemp -d)"
-npm install --prefix "$test_deps" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.3
-node supabase/tests/feed-publish-local.mjs "$test_deps/node_modules/@electric-sql/pglite/dist/index.js"
+make db-test
 ```
+
+[Database CI](../.github/workflows/database-ci.yml) runs the same command as the `Feed SQL fixture` check on relevant pull requests and merge-queue revisions through the [required gate](required-gate.md), and on pushes to `main`. The command installs the locked test-only dependency and requires no Supabase CLI, Docker, or hosted configuration.
 
 The runner applies the exact Feed baseline to a fresh in-memory PostgreSQL via PGlite, with a minimal model of Supabase roles and the verified request claims PostgREST supplies. It verifies draft isolation, Reporter submission, Editor revise/reject/correct, two distinct authenticated readers and the anonymous reader before and after publication, role revocation, input validation, stale/repeated approvals, future-publication filtering, and rollback if audit insertion fails. It does **not** test a running Auth or PostgREST service, a device login, or concurrent sessions.
 
@@ -71,7 +71,9 @@ This is not a native simulator test, or a test of GoTrue, PostgREST, or producti
 
 ## Full stack smoke test (disposable local Supabase only)
 
-Use the [Supabase local CLI](https://supabase.com/docs/guides/local-development) and Docker to create a fresh disposable local instance. Never link it to a hosted project or run migration commands with `--linked`. Apply the checked-in migrations from `supabase/migrations/`. Verify `supabase status` shows a loopback URL for the API and database. If using the mobile dev sign-in shortcut, use a fresh app install or a separate simulator to avoid mixing a cached hosted project session with this local environment.
+Run `make db-test-integration` to apply the complete migration history to a disposable local Supabase instance. The full-history check exercises real Auth and PostgREST: Reporter submission and invalid input, denial for non-Editors, stale approval, rejection, published correction, audit rollback, public projection, and Editor revocation. The PGlite test above additionally checks the original Feed baseline in isolation. Use the steps below to reproduce the flow manually or with the app.
+
+Use the [Supabase local CLI](https://supabase.com/docs/guides/local-development) and Docker to create a fresh disposable local instance. Never link it to a hosted project or run migration commands with `--linked`. Copy the checked-in migrations from `supabase/migrations/` into the disposable project's migrations before starting it. Verify `supabase status` shows a loopback URL for the API and database. If using the mobile dev sign-in shortcut, use a fresh app install or a separate simulator to avoid mixing a cached hosted project session with this local environment.
 
 1. In local Studio, create three confirmed, disposable Auth users: one editor and two readers. Use fresh test-only email/password credentials and keep them out of source control. For an iOS app smoke test, the existing local-only dev sign-in shortcut can create the app's test user; use that user's UUID for the editor if testing the editing UI.
 2. In **local** Studio's SQL Editor only, copy the editor UID from Authentication → Users and grant role membership. Do not grant the internal database executor role to users.

@@ -4,8 +4,17 @@ import { QATAR_TIER_BADGES } from './tiers';
 export const QATAR_OFFICIAL_HOST = 'www.qatarairways.com';
 export const QATAR_OFFICIAL_ORIGIN = `https://${QATAR_OFFICIAL_HOST}`;
 export const QATAR_ROOT_DOMAIN = 'qatarairways.com';
+const QATAR_RECAPTCHA_ORIGIN = 'https://www.recaptcha.net';
 export const QATAR_ACCOUNT_URL = `${QATAR_OFFICIAL_ORIGIN}/en/Privilege-Club/postLogin/dashboardqrpcuser.html`;
 export const QATAR_LOGIN_URL = `${QATAR_OFFICIAL_ORIGIN}/en/Privilege-Club/login.mobile.html`;
+export const QATAR_BALANCE_URL =
+  `${QATAR_OFFICIAL_ORIGIN}/en-in/Privilege-Club/postLogin/dashboardqrpcuser/avios-balance.html`;
+
+export function qatarBalanceUrl(dashboardUrl: string): string | null {
+  if (!isQatarSummaryPath(dashboardUrl)) return null;
+  const isDashboard = /^\/[a-z]{2}(?:-[a-z]{2})?\/privilege-club\/postlogin\/dashboardqrpcuser\.html$/i;
+  return isDashboard.test(new URL(dashboardUrl).pathname) ? QATAR_BALANCE_URL : null;
+}
 
 /**
  * First-party Privilege Club post-login dashboard routes, including a single
@@ -85,7 +94,8 @@ export interface QatarNavigationDecision {
  * Navigation policy for the Qatar Privilege Club WebView pilot:
  * - Allows exact HTTPS https://qatarairways.com and *.qatarairways.com (default port, no credentials)
  * - Allows benign about:blank subframes without granting first-party origin access
- * - Blocks every other origin and lookalike domain (e.g. evil-qatarairways.com, qatarairways.com.evil.com)
+ * - Allows Qatar's reCAPTCHA origin only in subframes
+ * - Blocks other origins and lookalike domains
  *
  * Summary extraction remains strictly locked to https://www.qatarairways.com post-login routes.
  */
@@ -98,6 +108,12 @@ export function shouldAllowQatarNavigation(
   }
   if (isTopFrame && url === 'about:blank') {
     return { allow: false, blockedTopFrame: false };
+  }
+  if (!isTopFrame && URL.canParse(url)) {
+    const target = new URL(url);
+    if (target.origin === QATAR_RECAPTCHA_ORIGIN && !target.username && !target.password) {
+      return { allow: true, blockedTopFrame: false };
+    }
   }
   const allowed = isQatarDomainUrl(url);
   return {

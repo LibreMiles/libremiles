@@ -1,3 +1,5 @@
+import type { QatarBalanceIdentity } from './sync';
+
 /**
  * Read-only WebView observer script for the local iOS Qatar Privilege Club pilot.
  *
@@ -6,17 +8,22 @@
  * - Privilege Club post-login dashboard route + explicit heading or member-identity gate
  * - Zero automatic clicks, zero form submissions, zero DOM mutation
  * - Never reads cookies, localStorage, sessionStorage, tokens, iframe documents, or network responses
- * - Pauses on visible auth/OTP inputs, on login routes, and when a summary route
- *   stays empty past a 6-second skeleton grace
+ * - Pauses on visible auth/OTP inputs and on login routes
+ * - Reports an unavailable balance when a dashboard stays incomplete
  * - Redeemable Avios stay separate from Qpoints, Qcredits, oneworld progress, and promos
  * - Publishes only after memberId|balance|tier stays unchanged for 1.25s (3s when the balance is 0)
  */
-export function buildQatarPilotScript(allowedOrigin = 'https://www.qatarairways.com'): string {
+export function buildQatarPilotScript(
+  allowedOrigin = 'https://www.qatarairways.com',
+  balancePage?: QatarBalanceIdentity & { path: string }
+): string {
   const originLiteral = JSON.stringify(allowedOrigin);
   return String.raw`
 (function () {
   if (location.origin !== ${originLiteral} || window.top !== window) return;
   if (window.libreMilesQatarPilot && window.libreMilesQatarPilot.active) return;
+  window.libreMilesQatarPilot?.stop?.();
+  const balancePage = ${JSON.stringify(balancePage ?? null)};
 
   let sent = false;
   let lastStage;
@@ -123,13 +130,15 @@ export function buildQatarPilotScript(allowedOrigin = 'https://www.qatarairways.
     return LOGIN_PATH_RE.test(location.pathname || '');
   }
 
-  function isVisibleAuthPresent() {
+  function isVisibleAuthPresent(includeContactFields) {
     return [...document.querySelectorAll(
-      'input[type="password"], input[autocomplete="one-time-code"], input[autocomplete="username"], input[type="email"], input[type="tel"]'
+      includeContactFields
+        ? 'input[type="email"], input[type="tel"]'
+        : 'input[type="password"], input[autocomplete="one-time-code"], input[autocomplete="username"]'
     )].some(visible);
   }
 
-  function publish(memberId, balance, tier, pointsExpiry) {
+  function publish(memberId, balance, tier, metadata) {
     sent = true;
     clearInterval(timer);
     window.ReactNativeWebView.postMessage(JSON.stringify({
@@ -137,7 +146,7 @@ export function buildQatarPilotScript(allowedOrigin = 'https://www.qatarairways.
       memberId,
       balance,
       tier,
-      pointsExpiry,
+      ...metadata,
     }));
   }
 
@@ -145,7 +154,7 @@ export function buildQatarPilotScript(allowedOrigin = 'https://www.qatarairways.
     if (window.libreMilesPartnerHandoff === 'paused') return;
     if (sent || !document.body) return;
 
-    if (isVisibleAuthPresent()) {
+    if (isVisibleAuthPresent(false)) {
       window.libreMilesPartnerHandoff = 'paused';
       progress('qatar-verification');
       return;
@@ -156,6 +165,15 @@ export function buildQatarPilotScript(allowedOrigin = 'https://www.qatarairways.
     if (isLoginPath()) {
       window.libreMilesPartnerHandoff = 'paused';
       progress('qatar-verification');
+      return;
+    }
+
+    if (balancePage && location.pathname === balancePage.path) {
+      const amounts = [...document.querySelectorAll('.privilege_details > .balance')].filter(visible);
+      const balance = amounts.length === 1 ? parseSafeAmount(amounts[0].innerText.trim()) : null;
+      const validity = document.querySelector('.privilege_details .privilege-valid-date-field');
+      const validUntil = visible(validity) ? validity.innerText.trim().slice(0, 40) : undefined;
+      settle(balancePage.memberId, balance, balancePage.tier, { validUntil });
       return;
     }
 
@@ -177,7 +195,8 @@ export function buildQatarPilotScript(allowedOrigin = 'https://www.qatarairways.
     for (let i = 0; i < lines.length; i += 1) {
       if (memberIdFromLine(lines[i], lines[i + 1] || '', lines[i - 1] || '')) hasIdentity = true;
     }
-    if (lines.some((line) => LOGIN_WALL_RE.test(line)) && !hasIdentity) {
+    // Contact fields can also appear on an authenticated dashboard.
+    if (!hasIdentity && isVisibleAuthPresent(true) && lines.some((line) => LOGIN_WALL_RE.test(line))) {
       window.libreMilesPartnerHandoff = 'paused';
       progress('qatar-verification');
       return;
@@ -185,16 +204,9 @@ export function buildQatarPilotScript(allowedOrigin = 'https://www.qatarairways.
 
     const hasHeading = lines.some((line) => SUMMARY_HEADING_RE.test(line));
     if (!hasHeading && !hasIdentity) {
-      if (Date.now() - startedAt > 6000) {
-        window.libreMilesPartnerHandoff = 'paused';
-        progress('qatar-verification');
-        return;
-      }
-      progress('qatar-checking');
+      progress(Date.now() - startedAt > 10000 ? 'qatar-summary-unavailable' : 'qatar-checking');
       return;
     }
-
-    progress('qatar-checking');
 
     const memberIds = new Set();
     const memberCardTiers = new Set();
@@ -259,35 +271,50 @@ export function buildQatarPilotScript(allowedOrigin = 'https://www.qatarairways.
       }
     }
 
-    if (memberIds.size !== 1 || balances.size !== 1) {
-      progress('qatar-checking');
-      return;
-    }
-
-    const capturedBalance = [...balances][0];
     const resolvedTier =
       memberCardTiers.size === 1
         ? [...memberCardTiers][0]
         : tiers.size === 1
           ? [...tiers][0]
           : undefined;
-    const candidateMemberId = [...memberIds][0];
-    const now = Date.now();
+    if (memberIds.size === 1 &&
+        /^\/[a-z]{2}(?:-[a-z]{2})?\/privilege-club\/postlogin\/dashboardqrpcuser\.html$/i.test(location.pathname)) {
+      sent = true;
+      clearInterval(timer);
+      window.ReactNativeWebView.postMessage(JSON.stringify({
+        type: 'qatar-balance-identity', memberId: [...memberIds][0], tier: resolvedTier,
+      }));
+      return;
+    }
+    settle(
+      memberIds.size === 1 ? [...memberIds][0] : null,
+      balances.size === 1 ? [...balances][0] : null,
+      resolvedTier
+    );
+  }
 
-    const candidateKey = candidateMemberId + '|' + capturedBalance + '|' + (resolvedTier || '');
+  function settle(candidateMemberId, capturedBalance, resolvedTier, metadata) {
+    const now = Date.now();
+    if (!candidateMemberId || capturedBalance === null) {
+      lastCandidateKey = '';
+      progress(now - startedAt > 10000 ? 'qatar-summary-unavailable' : 'qatar-checking');
+      return;
+    }
+
+    const candidateKey = JSON.stringify([candidateMemberId, capturedBalance, resolvedTier, metadata]);
     if (candidateKey !== lastCandidateKey) {
       lastCandidateKey = candidateKey;
       candidateSince = now;
       progress('qatar-checking');
       return;
     }
-    const minSettleMs = capturedBalance === 0 ? 3000 : 1250;
+    const minSettleMs = metadata || capturedBalance === 0 ? 3000 : 1250;
     if (now - candidateSince < minSettleMs) {
       progress('qatar-checking');
       return;
     }
 
-    publish(candidateMemberId, capturedBalance, resolvedTier, undefined);
+    publish(candidateMemberId, capturedBalance, resolvedTier, metadata);
   }
 
   const timer = setInterval(inspect, 250);

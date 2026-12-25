@@ -1,5 +1,5 @@
 import { AppSettings, PersistedWalletState, RewardAccount } from '../types/wallet';
-import { isValidIsoTimestamp, sanitizePointsExpiry } from '../utils/dates';
+import { formatIsoCalendarDate, isValidIsoTimestamp, parseCalendarDate, sanitizePointsExpiry } from '../utils/dates';
 import { appendBalanceHistoryEntry, inferProviderAndCategory, MAX_BALANCE_HISTORY_ENTRIES, sanitizeHistoryEntries } from '../utils/format';
 
 export const LEGACY_UNOWNED_STORAGE_KEY = 'libremiles.wallet.state.v1';
@@ -113,6 +113,9 @@ function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
     return historyEntries ? { ...acc, historyEntries } : { ...acc, historyEntries: undefined };
   }
   const pointsExpiry = sanitizePointsExpiry(acc.pointsExpiry);
+  const exactExpiry = acc.providerId === 'qatar-airways' && acc.expiryDate
+    ? parseCalendarDate(acc.expiryDate)
+    : null;
   const membershipId =
     typeof acc.membershipId === 'string' && /^[A-Za-z0-9 -]{4,32}$/.test(acc.membershipId.trim())
       ? acc.membershipId.trim()
@@ -124,9 +127,9 @@ function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
   const lastSyncedAt = isValidIsoTimestamp(acc.lastSyncedAt) ? acc.lastSyncedAt.trim() : undefined;
   return {
     ...acc,
-    expiryDate: null,
-    expiryConfirmed: false,
-    pointsExpiry,
+    expiryDate: exactExpiry ? formatIsoCalendarDate(exactExpiry) : null,
+    expiryConfirmed: Boolean(exactExpiry && acc.expiryConfirmed),
+    pointsExpiry: exactExpiry ? undefined : pointsExpiry,
     membershipId,
     membershipTier,
     lastSyncedAt,

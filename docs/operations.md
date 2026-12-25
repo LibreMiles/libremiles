@@ -6,7 +6,7 @@ Infrastructure inventory and locked operational decisions. Secret **names** only
 
 ```mermaid
 flowchart TD
-    Merge["Merge to main"] --> Patch["Auto-patch draft GitHub Release"]
+    Manual["Manual Release workflow"] --> Patch["Bump PR -> tag + draft GitHub Release"]
     Merge --> Site["Website deploy if apps/website or its workflow changed"]
     Merge --> Docs["Handbook deploy if docs changed"]
     Patch --> Publish{"Release published?"}
@@ -26,7 +26,7 @@ flowchart TD
 
 | Trigger | What ships |
 | --- | --- |
-| Merge to `main` | Draft patch release. Website if `apps/website` or its workflow changed. Handbook if docs changed. |
+| Merge to `main` | Website if `apps/website` or its workflow changed. Handbook if docs changed. |
 | Published GitHub Release | Production Supabase migrations, then Edge Functions when present. |
 | Store accounts | TestFlight / Play internal later. Store production stays a manual promotion. **Planned.** |
 
@@ -42,13 +42,32 @@ Website and handbook deploys are **implemented**. Production Supabase deploy on 
 | CI | [`.github/workflows/mobile.yml`](../.github/workflows/mobile.yml) and [`design.yml`](../.github/workflows/design.yml) on PRs/pushes; [`supabase-health.yml`](../.github/workflows/supabase-health.yml) checks Auth health daily. Dependabot weekly. |
 | Community | X [@libremiles](https://x.com/libremiles) · Reddit [r/LibreMiles](https://www.reddit.com/r/LibreMiles/) · Slack [libremiles.slack.com](https://libremiles.slack.com). Slack `#developers` gets GitHub issues, pulls, releases and discussions only. |
 
-## Auto-patch releases (locked 21 Dec 2026)
+## Manual releases (changed 25 Dec 2026)
 
-Every PR merge to `main` (including docs/website) triggers [`.github/workflows/auto-patch-release.yml`](../.github/workflows/auto-patch-release.yml):
+Merging to `main` no longer bumps the version or creates a tag/release.
+(The old auto-patch-on-merge workflow pushed directly to `main`, which the
+required gate + merge queue now correctly block, and tagging every merge
+was noise.) To cut a release:
 
-1. Patch version is bumped in `apps/mobile/app.json` (`expo.version`, the source of truth, starting at 0.1.0) and mirrored to `apps/mobile/package.json`. Minor/major bumps are manual edits in a PR; the next merge patches from there.
-2. `github-actions[bot]` commits the bump with `[skip ci]`, tags `vX.Y.Z`, and creates/updates a **draft** GitHub Release with generated notes. Bot-loop, stale-commit and already-tagged guards prevent double bumps; runs queue, never cancel.
-3. The static website and handbook can deploy independently on merge. **Publishing the release is the gate** for the backend and app: Supabase deploy now; TestFlight / Play internal later once store accounts exist; store production rollout stays a manual promotion of the tested build. Prereleases deploy nothing.
+1. **Actions → Release - manual version bump, tag and draft → Run workflow**,
+   pick patch/minor/major. [`.github/workflows/release.yml`](../.github/workflows/release.yml)
+   bumps `apps/mobile/app.json` (`expo.version`, the source of truth) and
+   mirrors it to `apps/mobile/package.json` on a `release/vX.Y.Z` branch,
+   opens a bump PR, and enables auto-merge so it passes the required gate
+   and merge queue like any other PR.
+2. When that PR merges, the same workflow tags the merge commit `vX.Y.Z`
+   and creates a **draft** GitHub Release with generated notes.
+3. The static website and handbook still deploy independently on merge.
+   **Publishing the release is the gate** for the backend and app: Supabase
+   deploy now; TestFlight / Play internal later once store accounts exist;
+   store production rollout stays a manual promotion of the tested build.
+   Prereleases deploy nothing.
+
+The bump PR is opened with the `PROJECT_TOKEN` secret when configured
+(PRs opened with the default `GITHUB_TOKEN` do not trigger `pull_request`
+workflows, so the required gate would never run). `PROJECT_TOKEN` therefore
+also needs repository **Contents: read and write** and **Pull requests:
+read and write**, on top of its Kanban Projects permissions.
 
 ## Production deploys — release-triggered (locked 21 Dec 2026)
 

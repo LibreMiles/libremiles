@@ -1,0 +1,13 @@
+appId: org.libremiles.app
+---
+- tapOn:
+    text: "^Wallet$"
+- waitForAnimationToEnd
+- swipe:
+    start: 50%,63%
+    end: 50%,22%
+    duration: 400
+- waitForAnimationToEnd
+- assertVisible:
+    text: "6M HIGH"
+- takeScreenshot: after-ios-wallet-stats

@@ -38,7 +38,22 @@ export function WelcomeScreen() {
     localDevAuthEnabled,
     signInWithGoogle,
     signInWithLocalDevAuth,
+    accountDeletionNotice,
+    retryAccountDeletionCleanup,
   } = useWallet();
+  const needsCleanup = accountDeletionNotice === 'cleanup_pending' || accountDeletionNotice === 'cleanup_pending_this_run';
+  const cleanupBusy = authBusy && needsCleanup;
+  const deletionText = accountDeletionNotice === 'deleted'
+    ? 'Your LibreMiles account was deleted. Its saved wallet data was removed from this device.'
+    : accountDeletionNotice === 'shared_signins_retained'
+      ? 'Your LibreMiles account was deleted and its saved wallet data was removed from this device. Shared partner sign-ins were kept to protect other accounts. Sign out on the provider’s site before linking it again.'
+      : accountDeletionNotice === 'cleanup_pending'
+        ? 'Your LibreMiles account was deleted, but some saved data on this device may remain. Retry cleanup to finish removing it from this device.'
+        : accountDeletionNotice === 'cleanup_pending_this_run'
+          ? 'Your LibreMiles account was deleted, but some saved data may remain. Retry cleanup before closing the app; this device couldn’t save the retry record.'
+          : accountDeletionNotice === 'unconfirmed'
+            ? 'We couldn’t confirm whether your LibreMiles account was deleted. Your saved data was not cleared from this device.'
+            : null;
 
   const handleExploreAsGuest = () => {
     clearAuthError();
@@ -112,6 +127,25 @@ export function WelcomeScreen() {
             <Text style={[styles.introText, { color: palette.dim }]}>
               Sign in with Google to see your miles, points and expiry dates together.
             </Text>
+            {deletionText ? (
+              <View style={[styles.authErrorBox, { backgroundColor: palette.surfaceSoft }]}>
+                <Text accessibilityRole="alert" accessibilityLiveRegion="polite"
+                  style={[styles.authErrorText, { color: palette.ink }]}>{deletionText}</Text>
+                {needsCleanup ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: authBusy, busy: cleanupBusy }}
+                    disabled={authBusy}
+                    onPress={() => { void retryAccountDeletionCleanup(); }}
+                    style={[styles.secondaryBtn, { backgroundColor: palette.tint, borderColor: palette.border }]}
+                  >
+                    <Text style={[styles.devAuthBtnText, { color: palette.accent }]}>
+                      {cleanupBusy ? 'Clearing this device…' : 'Retry local cleanup'}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
 
             <Pressable
               onPress={() => {
@@ -133,7 +167,7 @@ export function WelcomeScreen() {
                 <Image source={GOOGLE_MARK_ICON} style={styles.googleIcon} resizeMode="contain" />
               )}
               <Text style={styles.googleBtnText}>
-                {authBusy ? 'Signing in with Google…' : 'Continue with Google'}
+                {authBusy && !cleanupBusy ? 'Signing in with Google…' : 'Continue with Google'}
               </Text>
             </Pressable>
 

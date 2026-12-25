@@ -1,4 +1,11 @@
 import { createSessionPublication } from '../auth/sessionPublication';
+import {
+  type AccountDeletionIntent,
+  type AccountDeletionNotice,
+  type AccountDeletionResult,
+  requestAccountDeletion,
+} from '../auth/accountDeletion';
+import { type DeletionReauthGrant, reauthenticateForAccountDeletion } from '../auth/accountDeletionReauth';
 import type { Session } from '@supabase/supabase-js';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, useColorScheme } from 'react-native';
@@ -32,6 +39,9 @@ import {
 import { collapseSyncedPartnerAccounts, reconcileCloudWalletIntoLocal } from '../data/partnerBalanceObservation';
 import { supabaseCloudWalletTransport } from '../data/walletRemote';
 import { getSupabaseClient } from '../auth/supabase';
+import {
+  createDeviceErasure, type DeviceErasure, eraseDeviceWallet, forgetDeviceErasure, readDeviceErasures, rememberDeviceErasure,
+} from '../data/accountDeletionLocal';
 import { installDebugErrorHandler, recordDebugError, recordDebugEvent } from '../utils/debugLog';
 import { AccorSummary, applyAccorSync, ApplyAccorSyncOptions } from '../loyalty-accounts/accor/sync';
 import { AirIndiaSummary, applyAirIndiaSync, ApplyAirIndiaSyncOptions } from '../loyalty-accounts/air-india/sync';
@@ -57,9 +67,10 @@ import {
   signInWithGoogle as startGoogleOAuth,
   signInWithLocalDevAuth as startLocalDevAuth,
   signOutGoogle as endGoogleSession,
+  signOutDeletedOwner,
   subscribeGoogleAuthChanges,
 } from '../auth/googleAuth';
-import { isLocalDevAuthEnabled } from '../auth/config';
+import { isLocalDevAuthEnabled, supabaseSessionId, validateSupabasePublicConfig } from '../auth/config';
 import { createSyncStatusSessionTracker, sendSyncStatusRpc, type PartnerSyncAttempt } from '../observability/syncStatusEmit';
 import { getSyncReportingEnabled, getSyncReportingRevocationSignal } from '../observability/syncReportingPreference';
 import { APP_VERSION } from '../utils/appVersion';
@@ -174,6 +185,12 @@ interface WalletContextValue {
   signInWithGoogle: () => Promise<boolean>;
   signInWithLocalDevAuth: () => Promise<boolean>;
   signOutGoogle: () => Promise<boolean>;
+  beginAccountDeletion: () => AccountDeletionIntent | null;
+  endAccountDeletion: (intent: AccountDeletionIntent) => void;
+  verifyAccountDeletionIdentity: (intent: AccountDeletionIntent) => Promise<'verified' | 'cancelled' | 'wrong_account' | 'unavailable'>;
+  permanentlyDeleteAccount: (intent: AccountDeletionIntent) => Promise<AccountDeletionResult>;
+  accountDeletionNotice: AccountDeletionNotice | null;
+  retryAccountDeletionCleanup: () => Promise<void>;
   cloudSync: CloudSyncContextValue;
 }
 
@@ -181,6 +198,8 @@ const PARTNER_ACCOUNT_MISMATCH_MESSAGE =
   'This membership doesn’t match your linked wallet account. Your saved balance is unchanged. Sign in with the linked membership, or unlink it from Wallet before syncing another.';
 
 const WalletContext = createContext<WalletContextValue | null>(null);
+type DeletionSession = { ownerId: string; sessionId: string };
+type DeletionOperation = { intent: AccountDeletionIntent; origin: DeletionSession; grant?: DeletionReauthGrant };
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
@@ -188,6 +207,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [authHydrated, setAuthHydrated] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [accountDeletionNotice, setAccountDeletionNotice] = useState<AccountDeletionNotice | null>(null);
 
   const [isGuestMode, setIsGuestMode] = useState(false);
   const [walletState, setWalletState] = useState<PersistedWalletState | null>(null);
@@ -212,6 +232,12 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const authBusyRef = useRef(false);
   const mountedRef = useRef(true);
   const sessionEpochRef = useRef(0);
+  const deletionSessionRef = useRef<DeletionSession | null>(null);
+  const deletionOperationRef = useRef<DeletionOperation | null>(null);
+  const deletingOwnerRef = useRef<string | null>(null);
+  const deletedOwnersRef = useRef(new Set<string>());
+  const pendingDeviceErasuresRef = useRef(new Map<string, DeviceErasure>());
+  const unrecordedDeviceErasuresRef = useRef(new Set<string>());
   const [syncStatusSessions] = useState(createSyncStatusSessionTracker);
   const cloudNoticeAcceptedRef = useRef(false);
   cloudNoticeAcceptedRef.current = cloudNoticeAccepted;
@@ -234,7 +260,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const runCloudCycle = useCallback(async (ownerId: string, epoch: number, importMissingLocal: boolean): Promise<boolean> => {
     const isCurrent = () =>
-      mountedRef.current && authUserRef.current?.id === ownerId && sessionEpochRef.current === epoch;
+      mountedRef.current && authUserRef.current?.id === ownerId && sessionEpochRef.current === epoch &&
+      deletingOwnerRef.current !== ownerId && !deletedOwnersRef.current.has(ownerId);
     if (!isCurrent()) return false;
     if (cloudSyncingRef.current) return false;
     const transport = supabaseCloudWalletTransport();
@@ -348,7 +375,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       return false;
     } finally {
       cloudSyncingRef.current = false;
-      if (isCurrent()) setCloudSyncing(false);
+      if (mountedRef.current && authUserRef.current?.id === ownerId && sessionEpochRef.current === epoch) {
+        setCloudSyncing(false);
+      }
     }
   }, []);
 
@@ -390,12 +419,14 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, [runCloudCycle]);
 
   const applyAuthenticatedIdentity = useCallback((nextUser: AuthSessionUser | null) => {
+    if (nextUser && deletedOwnersRef.current.has(nextUser.id)) nextUser = null;
     const { changed, snapshot } = coordinatorRef.current.setAuthenticatedUser(nextUser?.id ?? null);
     authUserRef.current = nextUser;
     setAuthUser(nextUser);
 
     if (nextUser) {
       setIsGuestMode(false);
+      setAccountDeletionNotice(null);
     }
 
     if (!changed) {
@@ -446,23 +477,50 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, [refreshCloudStatusForOwner]);
 
   const authPublication = useMemo(() => createSessionPublication<AuthSessionUser, Session>(
-    syncStatusSessions.observe, applyAuthenticatedIdentity,
+    (session) => {
+      const ownerId = session?.user.id;
+      const usable = session && ownerId && !session.user.is_anonymous && !deletedOwnersRef.current.has(ownerId);
+      syncStatusSessions.observe(usable ? session : null);
+      const sessionId = usable ? supabaseSessionId(session.access_token, ownerId) : null;
+      const previous = deletionSessionRef.current;
+      if (sessionId && previous?.sessionId === sessionId && previous.ownerId === ownerId) return;
+      deletionSessionRef.current = ownerId && sessionId ? { ownerId, sessionId } : null;
+      deletionOperationRef.current?.grant?.dispose();
+      deletionOperationRef.current = null;
+    }, applyAuthenticatedIdentity,
   ), [applyAuthenticatedIdentity, syncStatusSessions]);
 
   useEffect(() => {
     mountedRef.current = true;
     installDebugErrorHandler();
     let active = true;
+    let unsubscribeAuth = () => {};
+    let completeRestore = authPublication.beginRead();
 
-    const completeRestore = authPublication.beginRead();
-    const unsubscribeAuth = subscribeGoogleAuthChanges((user, session) => {
-      if (active) authPublication.event(user, session);
-    });
-
-    restoreGoogleSession()
+    readDeviceErasures().catch(() => []).then((pending) => {
+      if (!active) return null;
+      for (const receipt of pending) {
+        deletedOwnersRef.current.add(receipt.ownerId);
+        pendingDeviceErasuresRef.current.set(receipt.ownerId, receipt);
+      }
+      if (pending.length) {
+        setAccountDeletionNotice('cleanup_pending');
+      }
+      // Load confirmed device erasure fences before a persisted SDK session
+      // can trigger Wallet hydration or a foreground cloud restore.
+      completeRestore = authPublication.beginRead();
+      unsubscribeAuth = subscribeGoogleAuthChanges((user, session) => {
+        if (active) authPublication.event(user, session);
+      });
+      return restoreGoogleSession();
+    })
       .then((res) => {
-        if (!active) return;
-        completeRestore(res.user, res.session);
+        if (!active || !res) return;
+        if (res.user && deletedOwnersRef.current.has(res.user.id)) {
+          completeRestore(null, null);
+        } else {
+          completeRestore(res.user, res.session);
+        }
         setAuthHydrated(true);
       })
       .catch((error) => {
@@ -1194,6 +1252,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
       if (res.ok) {
         authPublication.event(null, null);
+        if (pendingDeviceErasuresRef.current.size) setAccountDeletionNotice('cleanup_pending');
         return true;
       }
 
@@ -1206,6 +1265,170 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       }
     }
   }, [authPublication]);
+
+  const beginAccountDeletion = useCallback((): AccountDeletionIntent | null => {
+    const user = authUserRef.current;
+    const origin = deletionSessionRef.current;
+    if (authBusyRef.current || !user?.email || !origin || origin.ownerId !== user.id ||
+        deletedOwnersRef.current.has(user.id)) return null;
+    deletionOperationRef.current?.grant?.dispose();
+    const intent = { ownerId: user.id, email: user.email };
+    deletionOperationRef.current = { intent, origin };
+    return intent;
+  }, []);
+
+  const endAccountDeletion = useCallback((intent: AccountDeletionIntent) => {
+    const operation = deletionOperationRef.current;
+    if (operation?.intent !== intent) return;
+    deletionOperationRef.current = null;
+    operation.grant?.dispose();
+  }, []);
+
+  const getDeletionOperation = useCallback((intent: AccountDeletionIntent) => {
+    const operation = deletionOperationRef.current;
+    return operation?.intent === intent && operation.origin === deletionSessionRef.current &&
+      authUserRef.current?.id === intent.ownerId && authUserRef.current.email === intent.email &&
+      !deletedOwnersRef.current.has(intent.ownerId)
+      ? operation : null;
+  }, []);
+
+  const verifyAccountDeletionIdentity = useCallback(async (intent: AccountDeletionIntent) => {
+    const operation = getDeletionOperation(intent);
+    if (!operation || authBusyRef.current) return 'unavailable' as const;
+    authBusyRef.current = true;
+    setAuthBusy(true);
+    try {
+      operation.grant?.dispose();
+      operation.grant = undefined;
+      const result = await reauthenticateForAccountDeletion(intent.ownerId, intent.email, operation.origin.sessionId);
+      if (result.status !== 'verified') return result.status;
+      if (!mountedRef.current || getDeletionOperation(intent) !== operation) {
+        result.grant.dispose();
+        return 'unavailable' as const;
+      }
+      operation.grant = result.grant;
+      return 'verified' as const;
+    } finally {
+      authBusyRef.current = false;
+      if (mountedRef.current) setAuthBusy(false);
+    }
+  }, [getDeletionOperation]);
+
+  const finishDeviceErasure = useCallback(async (receipt: DeviceErasure): Promise<AccountDeletionNotice> => {
+    const ownerId = receipt.ownerId;
+    const sameOwnerOrSignedOut = () =>
+      (!authUserRef.current || authUserRef.current.id === ownerId) &&
+      (!deletionSessionRef.current || deletionSessionRef.current.ownerId === ownerId);
+    const [signedOut, wallet] = await Promise.allSettled([
+      signOutDeletedOwner(ownerId, sameOwnerOrSignedOut),
+      (async () => {
+        // Writes for this exact owner have been fenced; let earlier writes
+        // finish before removing the owner's wallet storage.
+        await coordinatorRef.current.flushWrites();
+        return eraseDeviceWallet(receipt, sameOwnerOrSignedOut);
+      })(),
+    ]);
+    if (signedOut.status !== 'fulfilled' || !signedOut.value || wallet.status !== 'fulfilled') {
+      return 'cleanup_pending';
+    }
+    try {
+      await forgetDeviceErasure(ownerId);
+      pendingDeviceErasuresRef.current.delete(ownerId);
+      unrecordedDeviceErasuresRef.current.delete(ownerId);
+      return wallet.value === 'shared_signins_retained' ? wallet.value : 'deleted';
+    } catch {
+      return 'cleanup_pending';
+    }
+  }, []);
+
+  const permanentlyDeleteAccount = useCallback(async (intent: AccountDeletionIntent): Promise<AccountDeletionResult> => {
+    const operation = getDeletionOperation(intent);
+    if (!operation || authBusyRef.current) return 'unauthorized';
+    const config = validateSupabasePublicConfig();
+    const { client } = getSupabaseClient();
+    if (!client || !config.ok) return 'unavailable';
+    const ownerId = intent.ownerId;
+    authBusyRef.current = true;
+    deletingOwnerRef.current = ownerId;
+    coordinatorRef.current.pauseWritesForDeletion(ownerId);
+    setAuthBusy(true);
+    let serverConfirmed = false;
+    let transmitted = false;
+    const grant = operation.grant;
+    operation.grant = undefined;
+    try {
+      const current = await client.auth.getSession();
+      const session = current.data.session;
+      if (current.error || !session || session.user.id !== ownerId || session.user.is_anonymous ||
+          supabaseSessionId(session.access_token, ownerId) !== operation.origin.sessionId ||
+          !mountedRef.current || getDeletionOperation(intent) !== operation) return 'unauthorized';
+      const snapshot = coordinatorRef.current.getSnapshot();
+      const receipt = createDeviceErasure(ownerId,
+        snapshot.activeUserId === ownerId ? snapshot.state?.personalAccounts ?? [] : []);
+      transmitted = true;
+      const result = await requestAccountDeletion(config.config, grant?.token ?? session.access_token);
+      if (result !== 'deleted') {
+        if (!authUserRef.current && (result === 'delete_unconfirmed' || result === 'unauthorized') && mountedRef.current) {
+          setAccountDeletionNotice('unconfirmed');
+        }
+        return result;
+      }
+
+      // From here on the server has confirmed deletion. Only the captured
+      // owner's keys may be purged, even if the current auth session changed.
+      serverConfirmed = true;
+      deletedOwnersRef.current.add(ownerId);
+      pendingDeviceErasuresRef.current.set(ownerId, receipt);
+      if (authUserRef.current?.id === ownerId) {
+        authPublication.event(null, null);
+      }
+      await rememberDeviceErasure(receipt).catch(() => { unrecordedDeviceErasuresRef.current.add(ownerId); });
+      const notice = await finishDeviceErasure(receipt);
+      if (mountedRef.current && !authUserRef.current) {
+        setAccountDeletionNotice(notice === 'cleanup_pending' && unrecordedDeviceErasuresRef.current.has(ownerId)
+          ? 'cleanup_pending_this_run' : notice);
+      }
+      return 'deleted';
+    } catch {
+      if (mountedRef.current && !authUserRef.current) {
+        if (serverConfirmed) {
+          setAccountDeletionNotice(unrecordedDeviceErasuresRef.current.has(ownerId) ? 'cleanup_pending_this_run' : 'cleanup_pending');
+        }
+        else if (transmitted) setAccountDeletionNotice('unconfirmed');
+      }
+      return serverConfirmed ? 'deleted' : transmitted ? 'delete_unconfirmed' : 'unavailable';
+    } finally {
+      grant?.dispose();
+      deletingOwnerRef.current = null;
+      if (!serverConfirmed) coordinatorRef.current.resumeWritesAfterDeletionAttempt(ownerId);
+      authBusyRef.current = false;
+      if (mountedRef.current) setAuthBusy(false);
+    }
+  }, [authPublication, finishDeviceErasure, getDeletionOperation]);
+
+  const retryAccountDeletionCleanup = useCallback(async () => {
+    if (authBusyRef.current || authUserRef.current || !pendingDeviceErasuresRef.current.size) return;
+    authBusyRef.current = true;
+    setAuthBusy(true);
+    try {
+      let notice: AccountDeletionNotice = 'deleted';
+      for (const receipt of pendingDeviceErasuresRef.current.values()) {
+        if (authUserRef.current) break;
+        if (unrecordedDeviceErasuresRef.current.has(receipt.ownerId)) {
+          await rememberDeviceErasure(receipt)
+            .then(() => { unrecordedDeviceErasuresRef.current.delete(receipt.ownerId); }).catch(() => {});
+        }
+        const result = await finishDeviceErasure(receipt);
+        if (result === 'cleanup_pending' || (result === 'shared_signins_retained' && notice === 'deleted')) notice = result;
+      }
+      if (mountedRef.current && !authUserRef.current) setAccountDeletionNotice(
+        notice === 'cleanup_pending' && unrecordedDeviceErasuresRef.current.size ? 'cleanup_pending_this_run' : notice,
+      );
+    } finally {
+      authBusyRef.current = false;
+      if (mountedRef.current) setAuthBusy(false);
+    }
+  }, [finishDeviceErasure]);
 
   const enableCloudSync = useCallback(async (): Promise<boolean> => {
     const currentUser = authUserRef.current;
@@ -1361,6 +1584,12 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     signInWithGoogle,
     signInWithLocalDevAuth,
     signOutGoogle,
+    beginAccountDeletion,
+    endAccountDeletion,
+    verifyAccountDeletionIdentity,
+    permanentlyDeleteAccount,
+    accountDeletionNotice,
+    retryAccountDeletionCleanup,
     cloudSync,
   };
 

@@ -1,4 +1,4 @@
-name: Required gate
+name: CI - Required checks
 
 on:
   pull_request:
@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   changes:
-    name: Detect changed areas
+    name: Detect changed areas (mobile/design/docs/db)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -85,7 +85,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   mobile:
-    name: Mobile
+    name: Mobile - typecheck, tests, bundle
     needs: changes
     if: needs.changes.outputs.mobile == 'true'
     permissions:
@@ -93,7 +93,7 @@ jobs:
     uses: ./.github/workflows/mobile.yml
 
   design:
-    name: Design
+    name: Design - gallery checks
     needs: changes
     if: needs.changes.outputs.design == 'true'
     permissions:
@@ -101,7 +101,7 @@ jobs:
     uses: ./.github/workflows/design.yml
 
   docs:
-    name: Documentation
+    name: Docs - handbook build
     needs: changes
     if: needs.changes.outputs.docs == 'true'
     permissions:
@@ -111,7 +111,7 @@ jobs:
     secrets: inherit
 
   db:
-    name: Partner sync
+    name: DB - partner sync contracts
     needs: changes
     if: needs.changes.outputs.db == 'true'
     permissions:
@@ -119,7 +119,7 @@ jobs:
     uses: ./.github/workflows/partner-sync-ci.yml
 
   required-gate:
-    name: Required gate
+    name: CI - Required checks
     needs: [changes, mobile, design, docs, db]
     if: always()
     runs-on: ubuntu-latest

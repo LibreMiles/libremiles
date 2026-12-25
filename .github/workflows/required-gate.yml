@@ -119,7 +119,7 @@ jobs:
     uses: ./.github/workflows/partner-sync-ci.yml
 
   required-gate:
-    name: CI - Required checks
+    name: All required checks passed
     needs: [changes, mobile, design, docs, db]
     if: always()
     runs-on: ubuntu-latest

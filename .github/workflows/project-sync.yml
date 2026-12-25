@@ -1,0 +1,44 @@
+name: Kanban - sync project board status
+
+on:
+  issues:
+    types: [opened, reopened, closed, assigned, unassigned, labeled, unlabeled]
+  pull_request:
+    types: [opened, reopened, closed, ready_for_review, converted_to_draft, synchronize, labeled, unlabeled]
+  pull_request_review:
+    types: [submitted]
+  schedule:
+    - cron: "30 3 * * *" # daily reconciliation 09:00 IST
+  workflow_dispatch:
+    inputs:
+      reconcile:
+        description: Reconcile all open issues and PRs
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kanban-project-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync Kanban status from repo event
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test status rules
+        run: node --test .github/scripts/project-sync.test.mjs
+      - name: Sync board item status
+        env:
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          RECONCILE: ${{ (github.event_name == 'schedule' || inputs.reconcile) && '1' || '0' }}
+        run: node .github/scripts/project-sync.mjs

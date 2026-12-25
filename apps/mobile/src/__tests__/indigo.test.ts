@@ -417,9 +417,9 @@ test('applyIndiGoSync and walletStore preserve legacy Air India, manual accounts
   state = aiResult.state;
 
   const manualResult = upsertPersonalAccount(state.personalAccounts, {
-    programName: 'HDFC Infinia',
-    providerId: 'hdfc',
-    category: 'card',
+    programName: 'Custom Hotel Club',
+    providerId: 'custom',
+    category: 'other',
     balance: 50000,
     unit: 'points',
     expiryDate: null,
@@ -472,7 +472,7 @@ test('applyIndiGoSync and walletStore preserve legacy Air India, manual accounts
   assert.equal(loaded.state.personalAccounts.length, 3);
   assert.ok(loaded.state.personalAccounts.some((a) => a.providerId === 'air-india' && a.source === 'synced'));
   assert.ok(loaded.state.personalAccounts.some((a) => a.providerId === 'indigo' && a.source === 'synced' && a.balance === 10500));
-  assert.ok(loaded.state.personalAccounts.some((a) => a.providerId === 'hdfc' && a.source === 'manual'));
+  assert.ok(loaded.state.personalAccounts.some((a) => a.providerId === 'custom' && a.source === 'manual'));
 
   // Invalid syncMemberKey on synced IndiGo account is dropped on load
   const corrupted = {

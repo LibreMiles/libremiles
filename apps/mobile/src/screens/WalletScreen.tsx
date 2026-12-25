@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Platform,
   Animated,
   Image,
   PanResponder,
@@ -33,6 +34,11 @@ import { floatingTabBarClearance } from '../components/BottomTabBar';
 import { RouteMapHero } from '../components/RouteMapHero';
 import { TabScreenHeader } from '../components/TabScreenHeader';
 import { TierBadge } from '../components/TierBadge';
+import {
+  ProviderCatalogEntry,
+  unmatchedCatalogProvidersForSearch,
+} from '../data/providers';
+import { supportsPartnerSetup } from '../loyalty-accounts/registry';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { AccountCategory, RewardAccount } from '../types/wallet';
@@ -88,6 +94,10 @@ export function WalletScreen() {
     return account.programName.toLowerCase().includes(searchTerm) ||
       account.unit.toLowerCase().includes(searchTerm);
   }), [accounts, filter, searchTerm]);
+  const unmatchedCatalogProviders = useMemo(
+    () => (isGuestMode ? [] : unmatchedCatalogProvidersForSearch(query, filter, accounts)),
+    [accounts, filter, isGuestMode, query]
+  );
 
   const nextExpiry = useMemo(
     () => getUpcomingExpiries(accounts, referenceToday)[0] ?? null,
@@ -240,7 +250,7 @@ export function WalletScreen() {
         <View style={[styles.firstRunSheet, { backgroundColor: palette.surface }]}>
           <Text style={[styles.emptyHeading, { color: palette.ink }]}>Your wallet is empty</Text>
           <Text style={[styles.emptyBody, { color: palette.dim }]}>
-            Choose a rewards program to check availability or track a balance manually.
+            Choose a rewards program that is ready to set up.
           </Text>
 
           <View style={styles.emptyActions}>
@@ -519,7 +529,7 @@ export function WalletScreen() {
             <View style={styles.accountsTitleRow}>
               <Text style={[styles.cardTitleLarge, { color: palette.ink }]}>Loyalty accounts</Text>
               <Text style={[styles.countText, { color: palette.dim }]}>
-                {filteredAccounts.length}
+                {filteredAccounts.length + unmatchedCatalogProviders.length}
               </Text>
             </View>
 
@@ -553,16 +563,14 @@ export function WalletScreen() {
 
           {showFilters && (
             <View style={styles.filterChipsRow}>
-              {(['all', 'airline', 'hotel', 'card'] as FilterOption[]).map((option) => {
+              {(['all', 'airline', 'hotel'] as FilterOption[]).map((option) => {
                 const active = filter === option;
                 const label =
                   option === 'all'
                     ? 'All'
                     : option === 'airline'
                       ? 'Airlines'
-                      : option === 'hotel'
-                        ? 'Hotels'
-                        : 'Cards';
+                      : 'Hotels';
                 return (
                   <Pressable
                     key={option}
@@ -588,26 +596,86 @@ export function WalletScreen() {
             </View>
           )}
 
-          {filteredAccounts.length === 0 ? (
+          {filteredAccounts.length === 0 && unmatchedCatalogProviders.length === 0 ? (
             <View style={[styles.emptyFilterRow, { borderTopColor: palette.rule }]}>
               <Text style={[styles.emptyFilterText, { color: palette.dim }]}>
                 {searchTerm ? 'No loyalty accounts match your search.' : 'No loyalty accounts match this category.'}
               </Text>
             </View>
           ) : (
-            filteredAccounts.map((account) => (
-              <AccountRow
-                key={account.id}
-                account={account}
-                nowMs={nowMs}
-                onPress={() => setModal({ type: 'details', accountId: account.id })}
-              />
-            ))
+            <>
+              {filteredAccounts.map((account) => (
+                <AccountRow
+                  key={account.id}
+                  account={account}
+                  nowMs={nowMs}
+                  onPress={() => setModal({ type: 'details', accountId: account.id })}
+                />
+              ))}
+              {unmatchedCatalogProviders.map((provider) => (
+                <CatalogSetupRow
+                  key={provider.id}
+                  provider={provider}
+                  canSetup={supportsPartnerSetup(provider.id, Platform.OS)}
+                  onSetup={() => setModal({ type: 'add', providerId: provider.id })}
+                />
+              ))}
+            </>
           )}
         </View>
         </ScrollView>
       </Animated.View>
     </View>
+  );
+}
+
+function CatalogSetupRow({
+  provider,
+  canSetup,
+  onSetup,
+}: {
+  provider: ProviderCatalogEntry;
+  canSetup: boolean;
+  onSetup: () => void;
+}) {
+  const { palette } = useWallet();
+  return (
+    <Pressable
+      onPress={canSetup ? onSetup : undefined}
+      disabled={!canSetup}
+      accessibilityRole="button"
+      accessibilityLabel={
+        canSetup ? `Set up ${provider.programName}` : `${provider.programName}, coming soon`
+      }
+      accessibilityState={{ disabled: !canSetup }}
+      style={({ pressed }) => [
+        styles.accountRow,
+        { borderTopColor: palette.rule },
+        pressed && canSetup && { opacity: 0.72 },
+      ]}
+    >
+      <ProviderMark providerId={provider.id} programName={provider.programName} size={36} />
+      <View style={styles.accountCenter}>
+        <Text style={[styles.programName, { color: palette.ink }]} numberOfLines={1}>
+          {provider.programName}
+        </Text>
+        <Text style={[styles.statusText, { color: palette.dim }]} numberOfLines={1}>
+          {canSetup ? 'Not in your wallet' : 'Automatic sync coming soon'}
+        </Text>
+      </View>
+      <View
+        style={[
+          styles.setupPill,
+          canSetup
+            ? { backgroundColor: palette.tint, borderColor: palette.accent }
+            : { backgroundColor: palette.warningTint, borderColor: palette.warning },
+        ]}
+      >
+        <Text style={[styles.setupPillText, { color: canSetup ? palette.accent : palette.warning }]}>
+          {canSetup ? 'Setup' : 'Coming soon'}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -640,29 +708,32 @@ function AccountRow({
       <ProviderMark providerId={account.providerId} programName={account.programName} size={36} />
 
       <View style={[styles.accountCenter, reflow && styles.accountCenterAtLargeType]}>
-        <Text style={[styles.programName, { color: palette.ink }]} numberOfLines={reflow ? undefined : 1}>
+        <Text style={[styles.programName, { color: palette.ink }]}>
           {account.programName}
         </Text>
-        <View style={styles.statusRow}>
-          {account.syncStatus === 'stale' ? (
-            <ClockIcon color={palette.warning} size={13} />
-          ) : account.syncStatus === 'demo' ? (
-            <FlaskIcon color={palette.dim} size={13} />
-          ) : (
-            <CheckCircleIcon color={palette.accent} size={13} />
-          )}
-          <Text
-            style={[
-              styles.statusText,
-              {
-                color: account.syncStatus === 'stale' ? palette.warning : palette.dim,
-              },
-            ]}
-            numberOfLines={reflow ? undefined : 1}
-          >
-            {statusLabel}
-          </Text>
-          <TierBadge providerId={account.providerId} tier={account.membershipTier} size="sm" />
+        <View style={styles.statusTierRow}>
+          <View style={styles.statusRow}>
+            {account.syncStatus === 'stale' ? (
+              <ClockIcon color={palette.warning} size={13} />
+            ) : account.syncStatus === 'demo' ? (
+              <FlaskIcon color={palette.dim} size={13} />
+            ) : (
+              <CheckCircleIcon color={palette.accent} size={13} />
+            )}
+            <Text
+              style={[
+                styles.statusText,
+                {
+                  color: account.syncStatus === 'stale' ? palette.warning : palette.dim,
+                },
+              ]}
+            >
+              {statusLabel}
+            </Text>
+          </View>
+          {account.membershipTier?.trim() ? (
+            <TierBadge providerId={account.providerId} tier={account.membershipTier} size="sm" />
+          ) : null}
         </View>
       </View>
 
@@ -945,17 +1016,24 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: -0.3,
   },
-  statusRow: {
+  statusTierRow: {
+    marginTop: 3,
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
+    columnGap: 8,
+    rowGap: 4,
+  },
+  statusRow: {
+    flexShrink: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 5,
-    marginTop: 3,
   },
   statusText: {
+    flexShrink: 1,
     fontSize: 12,
     fontFamily: FONT_FAMILY.regular,
-    flexShrink: 1,
   },
   balanceCol: {
     alignItems: 'flex-end',
@@ -973,6 +1051,19 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: FONT_FAMILY.regular,
     marginTop: 1,
+  },
+  setupPill: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  setupPillText: {
+    fontSize: 13,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
   },
   emptyFilterRow: {
     borderTopWidth: 1,

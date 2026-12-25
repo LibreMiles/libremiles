@@ -18,7 +18,6 @@ import { AddAccountScreen } from './src/screens/AddAccountScreen';
 import { ExpiriesScreen } from './src/screens/ExpiriesScreen';
 import { FeedEditorScreen } from './src/screens/FeedEditorScreen';
 import { FeedScreen } from './src/screens/FeedScreen';
-import { ManualEntryScreen } from './src/screens/ManualEntryScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { WalletScreen } from './src/screens/WalletScreen';
 import { WelcomeScreen } from './src/screens/WelcomeScreen';
@@ -64,19 +63,8 @@ function AppShell() {
 
   if (sessionKind === 'signed_out') {
     content = <WelcomeScreen />;
-  } else if (sessionKind === 'authenticated' && modal.type === 'manual') {
-    content = (
-      <ManualEntryScreen
-        accountId={modal.accountId}
-        prefillProgram={modal.prefillProgram}
-        prefillProviderId={modal.prefillProviderId}
-        prefillCategory={modal.prefillCategory}
-        prefillUnit={modal.prefillUnit}
-        onClose={closeScreen}
-      />
-    );
   } else if (sessionKind === 'authenticated' && modal.type === 'add') {
-    content = <AddAccountScreen onClose={closeScreen} />;
+    content = <AddAccountScreen onClose={closeScreen} initialProviderId={modal.providerId} />;
   } else if (modal.type === 'details') {
     content = (
       <AccountDetailsScreen

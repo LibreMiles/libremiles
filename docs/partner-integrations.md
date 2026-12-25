@@ -1,12 +1,11 @@
 # Partner integrations
 
-**Implemented.** Catalog programs can be added by hand. Seven registered adapters also declare automatic sync. The member always signs in on the official loyalty site. LibreMiles never collects partner passwords, OTPs, cookies, or session exports.
+**Implemented.** Nine registered adapters declare automatic sync. Catalog programs without a ready setup stay in **Coming soon**. Manual entry and point edits are disabled for now. The member always signs in on the official loyalty site. LibreMiles never collects partner passwords, OTPs, cookies, or session exports.
 
 ```mermaid
 flowchart TD
-    Catalog["Provider catalog"] --> Manual["Manual entry"]
-    Catalog --> Adapter{"Registered adapter?"}
-    Adapter -->|No| Manual
+    Catalog["Provider catalog"] --> Adapter{"Registered adapter?"}
+    Adapter -->|No| Soon["Coming soon"]
     Adapter -->|Yes| Open["Open official HTTPS sign-in"]
     Open --> Challenge{"Sign-in or OTP visible?"}
     Challenge -->|Yes| Continue["Pause until the member presses Continue"]
@@ -19,7 +18,7 @@ flowchart TD
     classDef ok stroke-width:1.5px
     classDef bad stroke-width:1.5px
     classDef public stroke-width:1.5px
-    class Manual public
+    class Soon public
     class Continue warn
     class Save ok
     class Keep bad
@@ -38,15 +37,21 @@ Catalog metadata lives in [`providers.ts`](../apps/mobile/src/data/providers.ts)
 | Singapore Airlines KrisFlyer | [`singapore-airlines/`](../apps/mobile/src/loyalty-accounts/singapore-airlines/) | `true` |
 | Qatar Airways Privilege Club | [`qatar-airways/`](../apps/mobile/src/loyalty-accounts/qatar-airways/) | `true` |
 | Virgin Atlantic Flying Club | [`virgin-atlantic/`](../apps/mobile/src/loyalty-accounts/virgin-atlantic/) | `true` |
-| HDFC, Axis, Amex, Emirates, custom | Catalog only | Manual entry |
+| Emirates Skywards | [`emirates/`](../apps/mobile/src/loyalty-accounts/emirates/) | `true` |
+| British Airways Club | [`british-airways/`](../apps/mobile/src/loyalty-accounts/british-airways/) | Development opt-in only |
+| Cathay Asia Miles, United MileagePlus, Flying Blue, Aeroplan, Etihad Guest, Turkish Miles&Smiles, Vietnam Airlines Lotusmiles, IHG One Rewards, Hilton Honors, Club ITC, Wyndham Rewards, Radisson Rewards, custom | Catalog only | Add account **Coming soon** lists these until setup is ready |
 
 Some adapter instruction strings still say automatic reading is unconfirmed. The registry flag and the browser pilots are the source of truth for whether the app offers sync. Treat live partner pages as unverified until a device check says otherwise.
+
+The Emirates pilot reads the membership number, redeemable Skywards Miles and current tier when present. The signed-in profile layout was checked in Chrome. On iOS, LibreMiles tries the saved Emirates session first. When the official profile redirects to the initial sign-in page, it starts a fresh, private WebView to avoid a blank login observed with stored Emirates website data. It does not clear the stored session. The member stays in the same private WebView for sign-in, verification and **I’ve signed in — continue**; they may need to sign in again on a future sync. The signed-out login form was verified on an iPhone 17 simulator (iOS 26.5). Live credentials, OTP and a live balance update were not tested.
+
+The British Airways Club pilot opens `https://www.britishairways.com/nx/b/customerhub/en/gbr/your-account/`. Signed out, that route redirects to the official pre-login page, then `https://accounts.britishairways.com` for membership, password, hCaptcha, and any MFA. Extraction stays on the GBR Your account route and reads labeled Avios, membership number, and tier when those labels are present. An explicit expiry date is saved only when the page shows one. Automatic sync is disabled by default. For an authorized development build only, set `EXPO_PUBLIC_ENABLE_BRITISH_AIRWAYS_PILOT=true`. The member confirmed that the British Airways flow worked on the iOS simulator. Release sync remains disabled pending provider authorization. A cloud copy has no device-local membership key. To connect again, remove the cloud copy before starting a new connection.
 
 ## Shared pieces
 
 - [`types.ts`](../apps/mobile/src/loyalty-accounts/types.ts) — adapter, login entry, and portal result contracts.
 - [`registry.ts`](../apps/mobile/src/loyalty-accounts/registry.ts) — `getPartnerIntegration` and the **Sync supported** / **Auto-sync coming soon** labels.
-- [`authHandoff.ts`](../apps/mobile/src/loyalty-accounts/authHandoff.ts) — pauses automation on visible sign-in or OTP until **Continue**.
+- [`authHandoff.ts`](../apps/mobile/src/loyalty-accounts/authHandoff.ts) — pauses automation on visible sign-in or OTP until **Continue**. After Continue, the loaded account page is re-stamped so the first capture is kept even if the WebView applies the resumed start script late. The partner window then shows a success or failure result sheet with the captured balance, and with tier and expiry when those fields were saved. Failure keeps the actual error message, **Try again**, and **Close**.
 - [`portalLauncher.ts`](../apps/mobile/src/loyalty-accounts/portalLauncher.ts) — HTTPS and host checks.
 - [`partnerSession.ts`](../apps/mobile/src/loyalty-accounts/partnerSession.ts) — iOS domain-scoped session clearing on account removal. The native module returns only a boolean; it does not expose cookie values to JavaScript.
 
@@ -56,11 +61,13 @@ Summary extraction stays on each partner’s verified account routes. Sign-in ho
 | --- | --- | --- |
 | Air India | `www.airindia.com` Maharaja Club account-summary, points, and tier-status pages | Maharaja Club landing |
 | IndiGo | `www.goindigo.in` `/account/my-profile.html` and `/loyalty/dashboard.html` | `/loyalty` landing |
-| Accor | `https://all.accor.com` account, profile, and loyalty summary routes | `https://login.accor.com` |
+| Accor | `https://all.accor.com` `/account/en/my-information` for membership ID, then `/account/en/my-loyalty-program` for Reward points validity | `https://login.accor.com` |
 | Marriott | `https://www.marriott.com` loyalty account routes | `https://www.marriott.com/sign-in.mi` |
-| KrisFlyer | `https://www.singaporeair.com` KrisFlyer account routes | Login and sign-in paths |
+| KrisFlyer | `https://www.singaporeair.com` KrisFlyer account routes | Login and sign-in paths. On the official login form, Remember Me is selected once before the member signs in; the member can clear it. |
 | Qatar Airways | `https://www.qatarairways.com` post-login dashboard routes | `login.mobile.html` |
 | Virgin Atlantic | `https://www.virginatlantic.com` Flying Club account overview routes | `https://identity.virginatlantic.com` |
+| Emirates | `www.emirates.com/in/english/skywards/account/my-profile/personal-details/` | `https://accounts.emirates.com`, plus first-party `*.emirates.com` and `https://emirates.okta-emea.com` SSO hops. Extraction stays on the personal-details route. |
+| British Airways | `www.britishairways.com/nx/b/customerhub/en/gbr/your-account/` | `https://accounts.britishairways.com`, plus first-party `*.britishairways.com` hops and observed hCaptcha subframes. Extraction stays on the GBR Your account route. |
 
 ## Add or change an adapter
 

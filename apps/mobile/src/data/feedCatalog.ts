@@ -14,10 +14,10 @@ export const FEED_IMAGES: readonly FeedImage[] = [
 ];
 export interface FeedMetadata { category: FeedCategory; tags: readonly string[]; imageId: string }
 export const FEED_METADATA: Readonly<Record<string, FeedMetadata>> = {
-  'feed-hdfc-ai': { category: 'transfers', tags: ['transfer bonus', 'infinia', 'air india', 'maharaja club'], imageId: 'transfer-plane' },
-  'feed-axis-edge': { category: 'transfers', tags: ['edge miles', 'transfer limits', 'axis'], imageId: 'transfer-arrows' },
+  'feed-air-india-bonus': { category: 'transfers', tags: ['transfer bonus', 'air india', 'maharaja club'], imageId: 'transfer-plane' },
+  'feed-qatar-avios': { category: 'guides', tags: ['avios', 'qatar', 'award travel'], imageId: 'guide-route' },
   'feed-marriott-weekend': { category: 'hotels', tags: ['hotel', 'marriott', 'bonvoy', 'weekend'], imageId: 'hotel-building' },
-  'feed-hdfc-lounge': { category: 'cards', tags: ['card benefits', 'lounge', 'infinia'], imageId: 'card-lounge' },
+  'feed-accor-weekend': { category: 'hotels', tags: ['hotel', 'accor', 'weekend'], imageId: 'hotel-stay' },
   'feed-krisflyer-bom-sin': { category: 'guides', tags: ['expiry', 'singapore', 'saver', 'award travel'], imageId: 'guide-route' },
 };
 export function imageChoices(category: FeedCategory): readonly FeedImage[] {
@@ -37,7 +37,7 @@ export function filterFeed<T extends SearchableFeedItem>(items: readonly T[], op
   const terms = normalize(opts.query).split(' ').filter(Boolean);
   return items.filter((item) => {
     const meta = FEED_METADATA[item.id];
-    const matchesView = opts.view === 'latest' || item.category === 'for-you' || item.providerId === 'singapore-airlines' || item.providerId === 'hdfc';
+    const matchesView = opts.view === 'latest' || item.category === 'for-you' || item.providerId === 'singapore-airlines' || item.providerId === 'air-india';
     const matchesCategory = !opts.category || opts.category === 'all' || meta?.category === opts.category;
     const haystack = normalize([item.title, item.summary, item.providerName, item.providerId, item.tag, meta?.category ?? '', ...(meta?.tags ?? [])].join(' '));
     return matchesView && matchesCategory && terms.every((term) => haystack.includes(term));

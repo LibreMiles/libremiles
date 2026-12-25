@@ -12,7 +12,8 @@ import {
   parseCloudSnapshot,
   resolvePartnerBalanceObservation,
 } from './partnerBalanceObservation';
-import { AppSettings, RewardAccount } from '../types/wallet';
+import { AppSettings, PendingWalletRemoval, RewardAccount } from '../types/wallet';
+import { parseCalendarDate } from '../utils/dates';
 
 export const WALLET_CLOUD_NOTICE =
   'LibreMiles can keep a cloud copy of this account’s balances, tiers, expiry dates, balance history, and wallet profile. It does not upload loyalty passwords, OTPs, cookies, member IDs, session tokens, notes, provider matching keys, or Feed data.';
@@ -44,6 +45,7 @@ export interface CloudBalanceJob {
   unit: string;
   tier: string | null;
   balance: number;
+  expiryDate?: string;
   observedAt: string;
   enqueuedAt: string;
   attempts: number;
@@ -176,6 +178,8 @@ export interface CloudWalletRunResult {
   snapshot: CloudSnapshot | null;
   remoteIds: Record<string, string>;
   pendingLocalAccountIds: string[];
+  pendingDeleteRemoteAccountIds?: string[];
+  completedWalletRemovalIds?: string[];
   hasPendingProfile: boolean;
   pendingCount: number;
   lastSyncedAt: string | null;
@@ -185,6 +189,7 @@ export interface CloudWalletRunResult {
 
 export interface RunCloudWalletOptions {
   isCurrentSession?: () => boolean;
+  walletRemovals?: PendingWalletRemoval[];
 }
 
 // Per-owner mutex serializing read-modify-write cycles on persisted cloud state.
@@ -367,14 +372,29 @@ function bindRestoredRemoteIds(state: CloudOwnerState): void {
   }
 }
 
-function getOrCreateRemoteId(
+async function getOrCreateRemoteId(
   state: CloudOwnerState,
   localAccountId: string,
-  randomUuid: () => string
-): { ok: true; remoteAccountId: string } | { ok: false; error: string } {
-  const existing = state.remoteIds[localAccountId];
-  if (existing) return { ok: true, remoteAccountId: existing };
-  const created = randomUuid();
+  randomUuid: () => string,
+  replaceTombstoned = false,
+  successorId?: (predecessor: string) => Promise<string>
+): Promise<{ ok: true; remoteAccountId: string } | { ok: false; error: string }> {
+  const restoredId = localAccountId.startsWith('cloud-') ? localAccountId.slice(6) : '';
+  const existing = state.remoteIds[localAccountId] ?? (UUID_RE.test(restoredId) ? restoredId : undefined);
+  if (existing && !(replaceTombstoned && state.accounts[existing]?.tombstoneAt)) {
+    return { ok: true, remoteAccountId: existing };
+  }
+  let created = existing ?? randomUuid();
+  if (existing && replaceTombstoned) {
+    const visited = new Set<string>();
+    while (state.accounts[created]?.tombstoneAt) {
+      if (!successorId || visited.has(created)) {
+        return { ok: false, error: 'Cloud wallet could not assign a replacement account id.' };
+      }
+      visited.add(created);
+      created = await successorId(created);
+    }
+  }
   if (!UUID_RE.test(created)) {
     return { ok: false, error: 'Cloud wallet could not assign a stable account id.' };
   }
@@ -382,8 +402,9 @@ function getOrCreateRemoteId(
   return { ok: true, remoteAccountId: created };
 }
 
-function pendingSets(jobs: CloudOutboxJob[]): {
+function pendingSets(jobs: CloudOutboxJob[], conflicts: CloudConflict[]): {
   pendingLocalAccountIds: string[];
+  pendingDeleteRemoteAccountIds: string[];
   hasPendingProfile: boolean;
 } {
   const ids = new Set<string>();
@@ -395,7 +416,11 @@ function pendingSets(jobs: CloudOutboxJob[]): {
       ids.add(job.localAccountId);
     }
   }
-  return { pendingLocalAccountIds: Array.from(ids), hasPendingProfile };
+  const pendingDeleteRemoteAccountIds = new Set<string>();
+  for (const item of [...jobs, ...conflicts]) {
+    if (item.kind === 'account_delete') pendingDeleteRemoteAccountIds.add(item.remoteAccountId);
+  }
+  return { pendingLocalAccountIds: Array.from(ids), pendingDeleteRemoteAccountIds: [...pendingDeleteRemoteAccountIds], hasPendingProfile };
 }
 
 export async function getCloudWalletStatus(
@@ -446,7 +471,7 @@ export async function remoteIdForLocalAccount(
     if (!loaded.state.noticeAcceptedAt) {
       return { ok: false, error: 'Cloud wallet notice has not been accepted for this account.' };
     }
-    const resolved = getOrCreateRemoteId(loaded.state, localAccountId, randomUuid);
+    const resolved = await getOrCreateRemoteId(loaded.state, localAccountId, randomUuid);
     if (!resolved.ok) return resolved;
     await saveState(store, ownerId, loaded.state);
     return resolved;
@@ -464,8 +489,11 @@ export async function enqueueCloudBalanceObservation(
     unit: string;
     tier?: string | null;
     balance: number;
+    expiryDate?: string;
     observedAt: string;
     enqueuedAt: string;
+    replaceTombstonedRemoteId?: boolean;
+    successorId?: (predecessor: string) => Promise<string>;
   },
   randomUuid: () => string
 ): Promise<{ ok: true; job: CloudBalanceJob } | { ok: false; error: string }> {
@@ -475,7 +503,13 @@ export async function enqueueCloudBalanceObservation(
     if (!loaded.state.noticeAcceptedAt) {
       return { ok: false, error: 'Cloud wallet notice has not been accepted for this account.' };
     }
-    const remote = getOrCreateRemoteId(loaded.state, input.localAccountId, randomUuid);
+    const remote = await getOrCreateRemoteId(
+      loaded.state,
+      input.localAccountId,
+      randomUuid,
+      Boolean(input.replaceTombstonedRemoteId),
+      input.successorId
+    );
     if (!remote.ok) return remote;
     const jobId = randomUuid();
     if (!UUID_RE.test(jobId)) {
@@ -492,6 +526,7 @@ export async function enqueueCloudBalanceObservation(
       unit: input.unit,
       tier: input.tier ?? null,
       balance: input.balance,
+      expiryDate: input.expiryDate,
       observedAt: input.observedAt,
       enqueuedAt: input.enqueuedAt,
       attempts: 0,
@@ -512,6 +547,8 @@ export async function enqueueCloudAccountUpsert(
     enqueuedAt: string;
     expectedRevision?: number;
     preserveLastPartnerSyncAt?: string | null;
+    replaceTombstonedRemoteId?: boolean;
+    successorId?: (predecessor: string) => Promise<string>;
   },
   randomUuid: () => string
 ): Promise<{ ok: true; job: CloudAccountUpsertJob } | { ok: false; error: string }> {
@@ -521,7 +558,13 @@ export async function enqueueCloudAccountUpsert(
     if (!loaded.state.noticeAcceptedAt) {
       return { ok: false, error: 'Cloud wallet notice has not been accepted for this account.' };
     }
-    const remote = getOrCreateRemoteId(loaded.state, input.localAccountId, randomUuid);
+    const remote = await getOrCreateRemoteId(
+      loaded.state,
+      input.localAccountId,
+      randomUuid,
+      Boolean(input.replaceTombstonedRemoteId),
+      input.successorId
+    );
     if (!remote.ok) return remote;
     const jobId = randomUuid();
     if (!UUID_RE.test(jobId)) {
@@ -563,7 +606,7 @@ export async function enqueueCloudAccountDelete(
     if (!loaded.state.noticeAcceptedAt) {
       return { ok: false, error: 'Cloud wallet notice has not been accepted for this account.' };
     }
-    const remote = getOrCreateRemoteId(loaded.state, input.localAccountId, randomUuid);
+    const remote = await getOrCreateRemoteId(loaded.state, input.localAccountId, randomUuid);
     if (!remote.ok) return remote;
     const jobId = randomUuid();
     if (!UUID_RE.test(jobId)) {
@@ -635,7 +678,9 @@ export async function enqueueMissingLocalAccounts(
   ownerId: string,
   localAccounts: RewardAccount[],
   enqueuedAt: string,
-  randomUuid: () => string
+  randomUuid: () => string,
+  reconnectedAccountIds: ReadonlySet<string> = new Set(),
+  successorId?: (predecessor: string) => Promise<string>
 ): Promise<{ ok: true; enqueuedCount: number } | { ok: false; error: string }> {
   return withOwnerLock(ownerId, async () => {
     const loaded = await loadState(store, ownerId);
@@ -656,7 +701,7 @@ export async function enqueueMissingLocalAccounts(
     for (const account of localAccounts) {
       if (account.source === 'demo') continue;
       if (queuedLocalIds.has(account.id)) continue;
-      if (account.id.startsWith('cloud-')) {
+      if (account.id.startsWith('cloud-') && !reconnectedAccountIds.has(account.id)) {
         const restoredRemoteId = account.id.slice('cloud-'.length);
         if (UUID_RE.test(restoredRemoteId) && loaded.state.accounts[restoredRemoteId]) {
           if (loaded.state.remoteIds[account.id] !== restoredRemoteId) {
@@ -666,7 +711,7 @@ export async function enqueueMissingLocalAccounts(
           continue;
         }
       }
-      const remote = getOrCreateRemoteId(loaded.state, account.id, randomUuid);
+      const remote = await getOrCreateRemoteId(loaded.state, account.id, randomUuid, reconnectedAccountIds.has(account.id), successorId);
       if (!remote.ok) return remote;
       // Skip if already present in cloud (active OR tombstoned).
       if (loaded.state.accounts[remote.remoteAccountId]) continue;
@@ -771,13 +816,14 @@ export async function dismissCloudConflict(
   store: KeyValueStore,
   ownerId: string,
   conflictId: string
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; conflict?: CloudConflict } | { ok: false; error: string }> {
   return withOwnerLock(ownerId, async () => {
     const loaded = await loadState(store, ownerId);
     if (!loaded.ok) return loaded;
+    const conflict = loaded.state.conflicts.find((c) => c.id === conflictId);
     loaded.state.conflicts = loaded.state.conflicts.filter((c) => c.id !== conflictId);
     await saveState(store, ownerId, loaded.state);
-    return { ok: true };
+    return { ok: true, conflict };
   });
 }
 
@@ -789,8 +835,8 @@ function initialAccount(job: CloudBalanceJob): RewardAccount {
     category: job.category,
     balance: job.balance,
     unit: job.unit,
-    expiryDate: null,
-    expiryConfirmed: false,
+    expiryDate: job.expiryDate ?? null,
+    expiryConfirmed: Boolean(job.expiryDate),
     source: 'synced',
     syncStatus: 'synced',
     statusText: 'Synced',
@@ -869,7 +915,7 @@ export async function runCloudWallet(
         restored: false,
         snapshot: null,
         remoteIds: state.remoteIds,
-        ...pendingSets(state.jobs),
+        ...pendingSets(state.jobs, state.conflicts),
         pendingCount: state.jobs.length,
         lastSyncedAt: state.lastSyncedAt,
         conflicts: state.conflicts,
@@ -891,7 +937,7 @@ export async function runCloudWallet(
         restored: false,
         snapshot: null,
         remoteIds: state.remoteIds,
-        ...pendingSets(state.jobs),
+        ...pendingSets(state.jobs, state.conflicts),
         pendingCount: state.jobs.length,
         lastSyncedAt: state.lastSyncedAt,
         conflicts: state.conflicts,
@@ -910,7 +956,7 @@ export async function runCloudWallet(
         restored: false,
         snapshot: null,
         remoteIds: state.remoteIds,
-        ...pendingSets(state.jobs),
+        ...pendingSets(state.jobs, state.conflicts),
         pendingCount: state.jobs.length,
         lastSyncedAt: state.lastSyncedAt,
         conflicts: state.conflicts,
@@ -918,6 +964,28 @@ export async function runCloudWallet(
       };
     }
     applySnapshotToState(state, parsed.snapshot);
+    const removals = (options?.walletRemovals ?? []).filter((removal) => UUID_RE.test(removal.id));
+    for (const removal of removals) {
+      const remoteAccountId = state.remoteIds[removal.accountId];
+      if (!remoteAccountId) continue;
+      // An upload queued before removal must not recreate the deleted account.
+      state.jobs = state.jobs.filter((job) =>
+        job.kind === 'profile_update' || job.kind === 'account_delete' ||
+        job.remoteAccountId !== remoteAccountId || job.enqueuedAt > removal.removedAt);
+      const pending = state.jobs.some((job) => job.kind === 'account_delete' && job.remoteAccountId === remoteAccountId);
+      const conflicted = state.conflicts.some((conflict) => conflict.kind === 'account_delete' && conflict.remoteAccountId === remoteAccountId);
+      if (pending || conflicted || !state.accounts[remoteAccountId] || state.accounts[remoteAccountId].tombstoneAt) continue;
+      state.jobs.push({
+        kind: 'account_delete',
+        id: removal.id,
+        localAccountId: removal.accountId,
+        remoteAccountId,
+        expectedRevision: null,
+        enqueuedAt: removal.removedAt,
+        attempts: 0,
+        lastError: null,
+      });
+    }
     state.restoredAt = new Date(nowMs).toISOString();
     state.restoreError = null;
     state.lastErrorCode = null;
@@ -952,7 +1020,7 @@ export async function runCloudWallet(
         restored: true,
         snapshot: stateToSnapshot(ownerId, state),
         remoteIds: state.remoteIds,
-        ...pendingSets(state.jobs),
+        ...pendingSets(state.jobs, state.conflicts),
         pendingCount: state.jobs.length,
         lastSyncedAt: state.lastSyncedAt,
         conflicts: state.conflicts,
@@ -1027,12 +1095,75 @@ export async function runCloudWallet(
             restored: true,
             snapshot: stateToSnapshot(ownerId, state),
             remoteIds: state.remoteIds,
-            ...pendingSets(state.jobs),
+            ...pendingSets(state.jobs, state.conflicts),
             pendingCount: state.jobs.length,
             lastSyncedAt: state.lastSyncedAt,
             conflicts: state.conflicts,
             outcomes,
           };
+        }
+        const expiry = (balanceJob.provider === 'british-airways' || balanceJob.provider === 'qatar-airways') &&
+          balanceJob.expiryDate &&
+          parseCalendarDate(balanceJob.expiryDate) ? balanceJob.expiryDate : undefined;
+        const sameObservation = (account: CloudAccountRow | undefined): account is CloudAccountRow =>
+          account?.balanceOrigin === 'partner' && !account.tombstoneAt &&
+          account.balance === balanceJob.balance &&
+          Date.parse(account.lastPartnerSyncAt ?? '') === Date.parse(balanceJob.observedAt);
+
+        if (expiry && known && (decision.applied || sameObservation(known))) {
+          if (decision.applied) {
+            const observed = await transport.writeAccount({
+              p_owner_id: ownerId,
+              ...mapPartnerObservationArgs(balanceJob.remoteAccountId, balanceJob.balance, balanceJob.observedAt),
+            });
+            if (!isCurrent()) return fencedResult(true);
+            if (observed.error) return finishWithError(balanceJob, observed.error.message, observed.error.code ?? null);
+            if (!(await refreshAfterConflict())) {
+              if (!isCurrent()) return fencedResult(true);
+              return finishWithError(balanceJob, 'Cloud wallet could not refresh the saved Avios observation.');
+            }
+          }
+          const current = state.accounts[balanceJob.remoteAccountId];
+          const expiryAlreadySaved = state.expiries.some((row) =>
+            row.accountId === balanceJob.remoteAccountId && !row.tombstoneAt &&
+            row.expiresOn === expiry && row.amount === balanceJob.balance && row.confirmed);
+          if (sameObservation(current) && !expiryAlreadySaved) {
+            const history = state.balanceHistory
+              .filter((row) => row.accountId === current.id && !row.tombstoneAt)
+              .sort((a, b) => a.ordinal - b.ordinal);
+            if (history.length > 64) {
+              return finishWithError(balanceJob, 'Cloud wallet has too many balance entries to update expiry safely.');
+            }
+            const expiryArgs = mapFullAccountWriteArgs(
+              { ...initialAccount(balanceJob), expiryDate: expiry, historyEntries: [] },
+              current.id,
+              current.revision
+            );
+            const written = await transport.writeAccount({
+              p_owner_id: ownerId,
+              ...expiryArgs,
+              p_balance_history: history.map((row) => ({
+                id: row.id, balance: row.balance, balance_date: row.balanceDate, observed_at: row.observedAt,
+              })),
+            });
+            if (!isCurrent()) return fencedResult(true);
+            if (written.error) return finishWithError(balanceJob, written.error.message, written.error.code ?? null);
+            if (!(await refreshAfterConflict())) {
+              if (!isCurrent()) return fencedResult(true);
+              return finishWithError(balanceJob, 'Cloud wallet could not refresh the saved Avios expiry.');
+            }
+          }
+          const outcome: CloudJobOutcome = {
+            jobId: balanceJob.id,
+            remoteAccountId: balanceJob.remoteAccountId,
+            applied: sameObservation(state.accounts[balanceJob.remoteAccountId]),
+            reason: sameObservation(state.accounts[balanceJob.remoteAccountId]) ? 'newer' : 'older_or_equal',
+            error: null,
+          };
+          outcomes.push(outcome);
+          state.settled.push(outcome);
+          remaining.delete(balanceJob.id);
+          continue;
         }
         if (!decision.applied) {
           const outcome: CloudJobOutcome = {
@@ -1254,6 +1385,7 @@ export async function runCloudWallet(
         }
         if (deleted.error) {
           if (isMissingAccountError(deleted.error)) {
+            delete state.accounts[deleteJob.remoteAccountId];
             remaining.delete(deleteJob.id);
             outcomes.push({ jobId: deleteJob.id, remoteAccountId: deleteJob.remoteAccountId, applied: false, reason: 'missing', error: null });
             continue;
@@ -1396,7 +1528,11 @@ export async function runCloudWallet(
       restored: true,
       snapshot: stateToSnapshot(ownerId, state),
       remoteIds: state.remoteIds,
-      ...pendingSets(state.jobs),
+      ...pendingSets(state.jobs, state.conflicts),
+      completedWalletRemovalIds: removals.filter((removal) => {
+        const remoteAccountId = state.remoteIds[removal.accountId];
+        return !remoteAccountId || !state.accounts[remoteAccountId] || state.accounts[remoteAccountId].tombstoneAt;
+      }).map((removal) => removal.id),
       pendingCount: state.jobs.length,
       lastSyncedAt: state.lastSyncedAt,
       conflicts: state.conflicts,

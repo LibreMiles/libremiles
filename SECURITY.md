@@ -1,7 +1,7 @@
 # Security Policy
 
 LibreMiles is a free, open-source, privacy-first rewards wallet. Because it
-handles loyalty balances and syncs with airline, hotel and bank programs,
+handles loyalty balances and syncs with airline and hotel programs,
 security reports are taken seriously and are very welcome.
 
 ## Supported versions

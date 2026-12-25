@@ -1,8 +1,10 @@
+import { partnerPilotStyles as styles } from '../partnerPilotStyles';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
+import { PartnerSyncResultModal } from '../../components/PartnerSyncResultModal';
 import type { PartnerSyncAttempt } from '../../observability/syncStatusEmit';
 import { useWallet } from '../../state/WalletContext';
 import {
@@ -11,6 +13,7 @@ import {
   PartnerAuthHandoffState,
   PartnerAuthHandoffStatus,
   PartnerHandoffSignal,
+  partnerContinueLoadScript,
   partnerHandoffDocumentScript,
   partnerMayFinishWithFallback,
   partnerMaySaveSummary,
@@ -20,6 +23,12 @@ import {
   readPartnerPilotSignal,
   reducePartnerAuthHandoff,
 } from '../authHandoff';
+import {
+  partnerSummaryFields,
+  partnerSyncFailureResult,
+  partnerSyncSuccessResult,
+  type PartnerSyncResult,
+} from '../partnerSyncResult';
 import {
   airIndiaAccountSummaryUrl,
   airIndiaDestination,
@@ -61,9 +70,11 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
   const [blockedNavigation, setBlockedNavigation] = useState(false);
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<PartnerSyncResult | null>(null);
   const reportSyncError = (message: string, syncStep: 'sync' | 'save' = 'sync') => {
     syncAttempt?.report({ partner: 'air-india', outcome: 'failure', errorMessage: message, syncStep });
     setError(message);
+    setResult(partnerSyncFailureResult('Air India Maharaja Club', message));
   };
   const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
   const saving = stage === 'saving' && !error;
@@ -107,11 +118,22 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
     webRef.current?.injectJavaScript(partnerHandoffDocumentScript('paused'));
   };
 
+  const presentSuccess = (summary: AirIndiaSummary) => {
+    captured.current = true;
+    setResult(partnerSyncSuccessResult('Air India Maharaja Club', partnerSummaryFields({
+      balance: summary.balance,
+      unit: 'Maharaja Points',
+      tier: summary.tier,
+      pointsExpiry: summary.pointsExpiry,
+    })));
+  };
+
   const finishWithFallback = () => {
     if (!active.current || captured.current) return;
     if (!partnerMayFinishWithFallback(handoffRef.current.status)) return;
-    captured.current = true;
-    onSynced();
+    const summary = baseSummaryRef.current;
+    if (!summary) return;
+    presentSuccess(summary);
   };
 
   useEffect(() => {
@@ -181,6 +203,14 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
     webRef.current?.injectJavaScript(partnerResumeAssignment(url));
   }, [handoffStatus]);
 
+  const resumeContinueCapture = () => {
+    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+    if (handoffRef.current.status !== 'resuming' || !handoffRef.current.resumeDocument) return;
+    webRef.current?.injectJavaScript(
+      partnerContinueLoadScript(handoffRef.current.resumeDocument, buildAirIndiaPilotScript(phase))
+    );
+  };
+
   const retry = () => {
     if (!active.current || authUserIdRef.current !== ownerId) return;
     initialLoad.current = true;
@@ -197,6 +227,7 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
     setBlockedNavigation(false);
     setStage('opening');
     setError(null);
+    setResult(null);
   };
 
   const loadFailed = (code: number) => {
@@ -225,7 +256,10 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
   };
 
   const close = () => {
-    if (captured.current && !error) return;
+    if (captured.current && !error) {
+      onSynced();
+      return;
+    }
     decide('cancel');
     active.current = false;
     onClose();
@@ -345,8 +379,7 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
         setPhase('tier');
         return;
       }
-      captured.current = true;
-      onSynced();
+      presentSuccess(summary);
       return;
     }
 
@@ -371,8 +404,6 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
       merged.pointsExpiry?.month !== base.pointsExpiry?.month ||
       merged.pointsExpiry?.year !== base.pointsExpiry?.year;
 
-    baseSummaryRef.current = merged;
-
     if (updatedOptional) {
       if (partnerUserHasControl(handoffRef.current.status)) return;
       inFlight.current = true;
@@ -392,13 +423,14 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
       }
     }
 
+    baseSummaryRef.current = merged;
+
     if (phase === 'points' && !merged.tier) {
       setPhase('tier');
       return;
     }
 
-    captured.current = true;
-    onSynced();
+    presentSuccess(merged);
   };
 
   const currentUri =
@@ -461,7 +493,7 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
             This link opens outside Air India. Use Email / Mobile to continue here.
           </Text>
         )}
-        {!error && retryDelay === null && (
+        {!error && !result && retryDelay === null && (
           <View style={[styles.webWrap, { borderTopColor: palette.border }]}>
             <WebView
               ref={webRef}
@@ -472,6 +504,7 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
               onLoad={() => {
                 initialLoad.current = false;
                 holdReloadPause();
+                resumeContinueCapture();
               }}
               originWhitelist={['*']}
               injectedJavaScriptBeforeContentLoaded={partnerHandoffDocumentScript(
@@ -502,44 +535,12 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
             />
           </View>
         )}
+        <PartnerSyncResultModal
+          result={result}
+          onDone={result?.ok ? onSynced : close}
+          onRetry={result && !result.ok ? retry : undefined}
+        />
       </SafeAreaView>
     </Modal>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 6,
-  },
-  title: { fontSize: 18, fontWeight: '600' },
-  close: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
-  retry: {
-    marginHorizontal: 16,
-    marginBottom: 12,
-    minHeight: 48,
-    paddingHorizontal: 20,
-    borderRadius: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  hint: { paddingHorizontal: 16, paddingBottom: 12, lineHeight: 20 },
-  status: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginHorizontal: 16,
-    marginBottom: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-  },
-  statusTitle: { fontSize: 15, fontWeight: '600' },
-  statusText: { flex: 1, gap: 3 },
-  webWrap: { flex: 1, borderTopWidth: StyleSheet.hairlineWidth },
-});

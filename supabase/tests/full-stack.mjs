@@ -270,6 +270,30 @@ async function feedContracts() {
   await expectRpcError('feed_approve_draft_v1', { p_id: declined.id, p_expected_revision: rejected.revision }, editor, 'P0001');
   assert.deepEqual(await rpc('feed_list_published_v1', {}), [publicCorrection]);
 
+  // A contribution is shared editorial material, not a Wallet row. Deleting its
+  // submitter must neither publish/destroy the draft nor retain their access.
+  const [privateDraft] = await rpc('feed_submit_reporter_draft_v1', {
+    ...draftBody, p_story_key: 'synthetic-ci-retained-draft',
+  }, reporter);
+  sql(`insert into libremiles_feed.editors(user_id) values ('${reporter.id}');`);
+  assert.ok((await rpc('feed_list_drafts_v1', {}, reporter)).some(row => row.id === privateDraft.id));
+  assert.equal(sql(`select count(*) from libremiles_feed.editorial_events
+    where story_id = '${privateDraft.id}' and actor_id = '${reporter.id}';`), '1');
+  await api('/auth/v1/admin/users/' + reporter.id, { method: 'DELETE', admin: true, expect: [200, 204] });
+  const queue = await rpc('feed_list_drafts_v1', {}, editor);
+  assert.equal(queue.find(row => row.id === privateDraft.id)?.title, draftBody.p_title);
+  assert.deepEqual(await rpc('feed_list_published_v1', {}), [publicCorrection]);
+  assert.equal(sql(`select count(*) from libremiles_feed.editorial_events
+    where story_id = '${privateDraft.id}' and actor_id is null;`), '1');
+  for (const role of ['editors', 'reporters']) {
+    assert.equal(sql(`select count(*) from libremiles_feed.${role} where user_id = '${reporter.id}';`), '0');
+  }
+  // Even an unexpired access token has no editorial rights after account deletion.
+  await rpc('feed_list_drafts_v1', {}, reporter, [401, 403]);
+  await rpc('feed_approve_draft_v1', { p_id: privateDraft.id, p_expected_revision: privateDraft.revision }, reporter, [401, 403]);
+  await rpc('feed_submit_reporter_draft_v1', { ...draftBody, p_story_key: 'synthetic-ci-deleted-author' }, reporter, [401, 403]);
+  assert.deepEqual(await rpc('feed_list_published_v1', {}, reader), [publicCorrection]);
+
   sql(`update libremiles_feed.editors set enabled = false where user_id = '${editor.id}';`);
   await denied('feed_list_drafts_v1', {}, editor);
   assert.equal(sql(`select count(*) from pg_catalog.pg_auth_members m
@@ -277,7 +301,7 @@ async function feedContracts() {
     join pg_catalog.pg_roles member on m.member = member.oid
     where role.rolname in ('libremiles_feed_rpc', 'libremiles_wallet_rpc')
       and member.rolname in ('anon', 'authenticated', 'service_role', 'authenticator');`), '0');
-  console.log('Feed: real Reporter draft, stale approvals, Editor rejection and correction, audit rollback, validation, public projection and revocation passed.');
+  console.log('Feed: real Reporter draft, stale approvals, Editor rejection and correction, audit rollback, validation, public projection, retained private draft and revoked account access passed.');
 }
 
 await walletContracts();
@@ -296,6 +320,9 @@ fixture.p_balance_history.push({
 await rpc('wallet_write_account', fixture, owner);
 await rpc('wallet_write_profile', { p_owner_id: owner.id, p_expected_revision: 0, p_theme: 'dark',
   p_expiry_reminders: true, p_sync_issues: true, p_monthly_summary: false }, owner);
+const legacyBank = makeWallet(owner, 75);
+legacyBank.p_account = { ...legacyBank.p_account, provider: 'hdfc', category: 'card' };
+await rpc('wallet_write_account', legacyBank, owner);
 const beforeUpgrade = await restore(owner);
 // Rehearse the released migration sequence first. Hold later migrations in the
 // disposable workdir so future additions cannot cause an out-of-order push.
@@ -326,6 +353,10 @@ sql(`insert into libremiles_feed.stories
  values ('${oldStory}', 'synthetic-old-audit', 'guides', array['accor'], 'Older fixture', 'No live story', 'Example', 'https://example.test/audit');
  insert into libremiles_feed.editorial_events (story_id, actor_id, action, revision)
  values ('${oldStory}', '${oldActor}', 'draft_created', 1), ('${oldStory}', '${owner.id}', 'draft_edited', 2);`);
+sql(`insert into libremiles_feed.stories
+  (story_key, topic, provider_ids, title, summary, source_name, source_url)
+  values ('synthetic-legacy-bank', 'cards', array['hdfc'], 'Legacy bank guide',
+    'Synthetic draft for the catalog migration.', 'Synthetic source', 'https://example.test/guide');`);
 supabase('db', 'push', '--skip-vault', '--yes');
 assert.equal(applied(walletDeletionFix), '1');
 assert.equal(applied(accountCleanup), '1');
@@ -336,8 +367,18 @@ await waitFor('Feed API after upgrade', () => rpc('feed_list_published_v1', {}))
 assert.equal(sql("select to_regnamespace('libremiles_feed') is not null;"), 't');
 assert.deepEqual(await restore(owner), beforeUpgrade);
 assert.deepEqual(await rpc('feed_list_published_v1', {}), []);
+assert.equal(sql("select provider_ids::text from libremiles_feed.stories where story_key = 'synthetic-legacy-bank';"), '{hdfc}');
+const newCatalog = makeWallet(owner, 42);
+newCatalog.p_account = { ...newCatalog.p_account, provider: 'british-airways' };
+await rpc('wallet_write_account', newCatalog, owner);
+await rpc('wallet_write_account', {
+  ...newCatalog, p_expected_revision: 1,
+  p_account: { ...newCatalog.p_account, provider: 'custom', account_name: 'Edited by older client' },
+}, owner);
+const upgraded = await restore(owner);
+assert.equal(upgraded.accounts.find((row) => row.id === newCatalog.p_account.id)?.provider, 'british-airways');
 await expectDirectWalletDeleteDenied(owner, fixture.p_account.id);
-assert.deepEqual(await restore(owner), beforeUpgrade);
+assert.deepEqual(await restore(owner), upgraded);
 await expectAuthWalletCascade(owner);
 assert.equal(sql(`select count(*) from libremiles_feed.editorial_events where story_id = '${oldStory}' and actor_id is null;`), '2');
 console.log('Upgrade rehearsal: Wallet rows survived the forward fixes, historic deleted-user audit links were cleared, and Auth deletion then removed the Wallet and remaining account link.');

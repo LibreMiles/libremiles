@@ -270,29 +270,56 @@ export function formatRelativeSyncTime(
     return fallbackLabel ?? null;
   }
   if (parsed.kind === 'date-only') {
-    return `Last synced ${formatDisplayDate(parsed.isoDate)}`;
+    return formatRelativeSyncAgeFromDates(parsed.isoDate, getTodayCalendarDate(new Date(nowMs)));
   }
 
   const diffMs = nowMs - parsed.epochMs;
   if (diffMs < -60_000) {
-    return `Last synced ${formatDisplayDate(parsed.isoDate)}`;
+    return `Synced ${formatDisplayDate(parsed.isoDate)}`;
   }
   if (diffMs < 60_000) {
-    return 'Last synced just now';
+    return 'Synced just now';
   }
   const minutes = Math.floor(diffMs / 60_000);
   if (minutes < 60) {
-    return `Last synced ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago`;
+    return `Synced ${minutes} ${minutes === 1 ? 'min' : 'mins'} ago`;
   }
   const hours = Math.floor(diffMs / 3_600_000);
   if (hours < 24) {
-    return `Last synced ${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
+    return `Synced ${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
   }
   const days = Math.floor(diffMs / 86_400_000);
-  if (days < 7) {
-    return `Last synced ${days} ${days === 1 ? 'day' : 'days'} ago`;
+  if (days < 30) {
+    return `Synced ${days} ${days === 1 ? 'day' : 'days'} ago`;
   }
-  return `Last synced ${formatDisplayDate(parsed.isoDate)}`;
+  return formatRelativeSyncAgeFromDates(parsed.isoDate, getTodayCalendarDate(new Date(nowMs)));
+}
+
+function formatRelativeSyncAgeFromDates(fromIsoDate: string, toIsoDate: string): string {
+  const from = parseCalendarDate(fromIsoDate);
+  const to = parseCalendarDate(toIsoDate);
+  if (!from || !to) return `Synced ${formatDisplayDate(fromIsoDate)}`;
+
+  const dayDiff = daysBetweenCalendarDates(fromIsoDate, toIsoDate);
+  if (dayDiff === null || dayDiff < 0) return `Synced ${formatDisplayDate(fromIsoDate)}`;
+  if (dayDiff === 0) return 'Synced today';
+  if (dayDiff < 30) {
+    return `Synced ${dayDiff} ${dayDiff === 1 ? 'day' : 'days'} ago`;
+  }
+
+  const monthDiff = Math.max(
+    0,
+    (to.year - from.year) * 12 + (to.month - from.month) - (to.day < from.day ? 1 : 0)
+  );
+  if (monthDiff < 1) {
+    return `Synced ${dayDiff} ${dayDiff === 1 ? 'day' : 'days'} ago`;
+  }
+  if (monthDiff < 12) {
+    return `Synced ${monthDiff} ${monthDiff === 1 ? 'month' : 'months'} ago`;
+  }
+
+  const years = Math.max(1, Math.floor(monthDiff / 12));
+  return `Synced ${years} ${years === 1 ? 'year' : 'years'} ago`;
 }
 
 export interface CalendarCell {

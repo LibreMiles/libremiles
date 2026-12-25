@@ -22,8 +22,8 @@ const FEATURED_PROVIDERS: Exclude<ProviderId, 'custom'>[] = [
   'indigo',
   'marriott',
   'singapore-airlines',
-  'hdfc',
-  'axis',
+  'emirates',
+  'qatar-airways',
 ];
 
 export function WelcomeScreen() {

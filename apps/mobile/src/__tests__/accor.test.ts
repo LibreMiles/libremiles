@@ -785,21 +785,29 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
         : account
     ),
   };
+  assert.equal(applyAccorSync(
+    seeded, accorKey, { balance: 10500 }, firstSync.account.id,
+    '2026-12-11T09:00:00.000Z', { preserveSyncTimestamp: true }
+  ), null);
+  assert.equal(applyAccorSync(
+    seeded, accorKey, { balance: 10000 }, firstSync.account.id,
+    '2026-12-11T09:00:00.000Z', { preserveSyncTimestamp: true, expectedLastSyncedAt: '2026-12-08T08:00:00.000Z' }
+  ), null);
   const partialSync = applyAccorSync(
     seeded,
     accorKey,
-    { balance: 10500, tier: 'nope' as 'Gold', pointsExpiry: { amount: -5, month: 13, year: 1800 } },
+    { balance: 10000, tier: 'nope' as 'Gold', pointsExpiry: { amount: -5, month: 13, year: 1800 } },
     firstSync.account.id,
     '2026-12-11T09:00:00.000Z',
     { preserveSyncTimestamp: true }
   );
   assert.ok(partialSync);
-  assert.equal(partialSync.account.balance, 10500);
+  assert.equal(partialSync.account.balance, 10000);
   assert.equal(partialSync.account.membershipTier, 'Gold');
   assert.deepEqual(partialSync.account.pointsExpiry, { amount: 500, month: 6, year: 2027 });
   assert.equal(partialSync.account.lastSyncedAt, '2026-12-09T08:00:00.000Z');
   assert.equal(partialSync.account.updatedAt, '2026-12-10T08:00:00.000Z');
-  assert.deepEqual(partialSync.account.history, [10000, 10500]);
+  assert.deepEqual(partialSync.account.history, [10000]);
 
   const informationOnly = applyAccorSync(
     createDefaultUserWalletState(ownerId),
@@ -855,10 +863,10 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
     historyState = step.state;
     latest = step.account;
   }
-  assert.deepEqual(latest.history, [10000, 10500, 11000, 100, 200, 300, 400, 500, 600, 700, 800]);
+  assert.deepEqual(latest.history, [10000, 11000, 100, 200, 300, 400, 500, 600, 700, 800]);
   assert.deepEqual(
     latest.historyEntries?.map((entry) => entry.balance),
-    [10000, 10500, 11000, 100, 200, 300, 400, 500, 600, 700, 800]
+    [10000, 11000, 100, 200, 300, 400, 500, 600, 700, 800]
   );
   const duplicate = applyAccorSync(
     historyState,
@@ -868,10 +876,10 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
     '2026-12-14T00:00:00.000Z'
   );
   assert.ok(duplicate);
-  assert.deepEqual(duplicate.account.history, [10000, 10500, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800]);
+  assert.deepEqual(duplicate.account.history, [10000, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800]);
   assert.deepEqual(
     duplicate.account.historyEntries?.map((entry) => entry.balance),
-    [10000, 10500, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800]
+    [10000, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800]
   );
   assert.equal(duplicate.account.historyEntries?.at(-1)?.date, '2026-12-14');
   assert.equal(duplicate.account.historyEntries?.at(-1)?.syncedAt, '2026-12-14T00:00:00.000Z');

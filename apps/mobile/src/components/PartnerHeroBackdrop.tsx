@@ -147,7 +147,7 @@ export const PARTNER_BACKDROP_THEMES: Record<ProviderId, PartnerTheme> = {
 };
 
 export function getPartnerBackdropBaseColor(providerId: ProviderId): string {
-  return PARTNER_BACKDROP_THEMES[providerId].solidBase;
+  return (PARTNER_BACKDROP_THEMES[providerId] ?? PARTNER_BACKDROP_THEMES.custom).solidBase;
 }
 
 interface PartnerHeroBackdropProps {
@@ -156,7 +156,7 @@ interface PartnerHeroBackdropProps {
 }
 
 export function PartnerHeroBackdrop({ providerId, height }: PartnerHeroBackdropProps) {
-  const theme = PARTNER_BACKDROP_THEMES[providerId];
+  const theme = PARTNER_BACKDROP_THEMES[providerId] ?? PARTNER_BACKDROP_THEMES.custom;
 
   return (
     <View style={[styles.wrap, { height }]} pointerEvents="none">

@@ -103,6 +103,8 @@ export function readAccorSummary(data: string): AccorSummary | null {
 
 export interface ApplyAccorSyncOptions {
   preserveSyncTimestamp?: boolean;
+  observedAt?: string;
+  expectedLastSyncedAt?: string;
 }
 
 export function applyAccorSync(
@@ -129,6 +131,11 @@ export function applyAccorSync(
     return null;
   }
   if (linked && linked.source !== 'synced') return null;
+  if (options?.preserveSyncTimestamp && (
+    !linked || linked.balance !== summary.balance ||
+    (options.expectedLastSyncedAt !== undefined &&
+      Date.parse(linked.lastSyncedAt ?? '') !== Date.parse(options.expectedLastSyncedAt))
+  )) return null;
 
   const prevHistory = linked?.history && linked.history.length > 0 ? linked.history : undefined;
   const validSyncedAt = isValidIsoTimestamp(syncedAt) ? syncedAt : new Date().toISOString();

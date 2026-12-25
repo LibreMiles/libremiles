@@ -99,7 +99,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     isGuestMode,
     exitGuestToSignIn,
     removePersonalAccount,
-    setModal,
     beginPartnerSyncAttempt,
   } = useWallet();
   const [browserBusy, setBrowserBusy] = useState(false);
@@ -293,7 +292,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const canSyncVirginAtlantic = virginAtlanticBrowserPilotEnabled && sessionKind === 'authenticated' &&
     account?.providerId === 'virgin-atlantic' && account.source === 'synced' && authUser;
   const canSyncEmirates = emiratesBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'emirates' && account.source === 'synced' && authUser;
+    account?.providerId === 'emirates' && account.source === 'synced' && Boolean(account.syncMemberKey) && authUser;
   const canSyncBritishAirways = britishAirwaysBrowserPilotEnabled && sessionKind === 'authenticated' &&
     account?.providerId === 'british-airways' && account.source === 'synced' &&
     Boolean(account.syncMemberKey) && authUser;
@@ -738,9 +737,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             {!isGuestMode && (
               <PartnerSyncStatusLine key={account.providerId} providerId={account.providerId} />
             )}
-            {isConnectedBritishAirways && !account.syncMemberKey && (
+            {(isConnectedBritishAirways || isConnectedEmirates) && !account.syncMemberKey && (
               <Text style={[styles.statusBody, { color: palette.dim }]}>
-                This British Airways copy has no verified membership on this device. To reconnect, remove the copy below and connect again from Add account when British Airways sync is available.
+                This cloud copy has no verified membership on this device. To reconnect, remove the copy below and connect again from Add account.
               </Text>
             )}
 
@@ -863,7 +862,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                           ? 'Marriott Bonvoy did not show an expiring Points amount and month/year during your last sync.'
                           : isConnectedAccor
                             ? 'ALL Accor did not show an expiring Reward points amount and month/year during your last sync.'
-                            : 'Air India’s Points page didn’t show an expiring points amount and month/year during your last sync.'}
+                            : isConnectedEmirates
+                              ? 'Emirates Skywards did not show a Miles expiry date during your last sync.'
+                              : 'Air India’s Points page didn’t show an expiring points amount and month/year during your last sync.'}
                     </Text>
                   </View>
                 </View>

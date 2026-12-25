@@ -8,6 +8,7 @@ import {
 } from '../loyalty-accounts/british-airways/BritishAirwaysBrowserPilot';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Platform,
   ActivityIndicator,
   Pressable,
   ScrollView,
@@ -64,7 +65,7 @@ import {
   VirginAtlanticBrowserPilot,
   virginAtlanticBrowserPilotEnabled,
 } from '../loyalty-accounts/virgin-atlantic/VirginAtlanticBrowserPilot';
-import { getPartnerIntegration } from '../loyalty-accounts/registry';
+import { getPartnerIntegration, supportsPartnerSetup } from '../loyalty-accounts/registry';
 import type { PartnerSyncAttempt } from '../observability/syncStatusEmit';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
@@ -73,13 +74,7 @@ import { formatBalance, formatWalletAccountStatus } from '../utils/format';
 
 type PilotProvider = 'air-india' | 'indigo' | 'accor' | 'marriott' | 'singapore-airlines' | 'qatar-airways' | 'virgin-atlantic' | 'emirates' | 'british-airways';
 
-const enabledPilots: Partial<Record<ProviderId, boolean>> = {
-  'air-india': airIndiaBrowserPilotEnabled, indigo: indigoBrowserPilotEnabled, accor: accorBrowserPilotEnabled,
-  marriott: marriottBrowserPilotEnabled, 'singapore-airlines': krisflyerBrowserPilotEnabled,
-  'qatar-airways': qatarBrowserPilotEnabled, 'virgin-atlantic': virginAtlanticBrowserPilotEnabled,
-  emirates: emiratesBrowserPilotEnabled, 'british-airways': britishAirwaysBrowserPilotEnabled,
-};
-const supportsPilot = (providerId: ProviderId) => Boolean(enabledPilots[providerId]);
+const supportsPilot = (providerId: ProviderId) => supportsPartnerSetup(providerId, Platform.OS);
 const setupLabels: Record<SetupFilter, string> = {
   available: 'Available to add', connected: 'Connected', planned: 'Coming soon',
 };
@@ -687,7 +682,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
                             <CheckCircleIcon color={palette.accent} size={13} />
                           )}
                           <Text
-                            style={[styles.rowSub, { color: row.syncStatus === 'stale' ? palette.warning : palette.dim, marginTop: 0 }]}
+                            style={[styles.rowSub, styles.statusText, { color: row.syncStatus === 'stale' ? palette.warning : palette.dim, marginTop: 0 }]}
                           >
                             {row.count > 1
                               ? `Account ${row.position} of ${row.count} · ${formatWalletAccountStatus(row, nowMs)}`
@@ -995,16 +990,18 @@ const styles = StyleSheet.create({
   statusTierRow: {
     marginTop: 3,
     flexDirection: 'row',
-    flexWrap: 'nowrap',
+    flexWrap: 'wrap',
     alignItems: 'center',
     columnGap: 8,
     rowGap: 4,
   },
   statusRow: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
   },
+  statusText: { flexShrink: 1 },
   balanceCol: {
     alignItems: 'flex-end',
     flexShrink: 0,

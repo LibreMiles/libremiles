@@ -404,8 +404,6 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
       merged.pointsExpiry?.month !== base.pointsExpiry?.month ||
       merged.pointsExpiry?.year !== base.pointsExpiry?.year;
 
-    baseSummaryRef.current = merged;
-
     if (updatedOptional) {
       if (partnerUserHasControl(handoffRef.current.status)) return;
       inFlight.current = true;
@@ -424,6 +422,8 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
         return;
       }
     }
+
+    baseSummaryRef.current = merged;
 
     if (phase === 'points' && !merged.tier) {
       setPhase('tier');

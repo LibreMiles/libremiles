@@ -23,7 +23,7 @@ export function buildAccorPilotScript(
 (function () {
   if (location.origin !== ${originLiteral} || window.top !== window) return;
   const PHASE = ${phaseLiteral};
-  if (window.libreMilesAccorPilot && window.libreMilesAccorPilot.phase === PHASE) return;
+  if (window.libreMilesAccorPilot?.active && window.libreMilesAccorPilot.phase === PHASE) return;
   if (window.libreMilesAccorPilot && typeof window.libreMilesAccorPilot.stop === 'function') {
     window.libreMilesAccorPilot.stop();
   }

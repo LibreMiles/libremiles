@@ -1065,6 +1065,7 @@ function runKrisFlyerRememberMeScript(options: {
   rememberLabel?: string;
   settleSteps?: number;
   resetAfterFirstClick?: boolean;
+  memberClearsDuringSettle?: boolean;
 }): {
   checked: boolean;
   clicks: number;
@@ -1129,6 +1130,7 @@ function runKrisFlyerRememberMeScript(options: {
   mockWindow.top = options.isTopFrame === false ? {} : mockWindow;
 
   let tick: (() => void) | null = null;
+  let onChange: ((event: { isTrusted: boolean; target: typeof checkbox }) => void) | undefined;
   const context = vm.createContext({
     Date: { now: () => now },
     location: {
@@ -1138,6 +1140,8 @@ function runKrisFlyerRememberMeScript(options: {
     window: mockWindow,
     document: {
       body: {},
+      addEventListener: (_name: string, listener: typeof onChange) => { onChange = listener; },
+      removeEventListener: () => { onChange = undefined; },
       getElementById: (id: string) => (includeRememberMe && id === rememberId ? checkbox : null),
       querySelector: (selector: string) => {
         if (selector === 'input[type="password"]') return includePassword ? password : null;
@@ -1161,6 +1165,10 @@ function runKrisFlyerRememberMeScript(options: {
   });
 
   vm.runInContext(KRISFLYER_REMEMBER_ME_SCRIPT, context);
+  if (options.memberClearsDuringSettle) {
+    checkbox.checked = false;
+    onChange?.({ isTrusted: true, target: checkbox });
+  }
   const settleSteps = options.settleSteps ?? 10;
   for (let step = 0; step < settleSteps && tick; step += 1) {
     now += 250;
@@ -1168,6 +1176,12 @@ function runKrisFlyerRememberMeScript(options: {
   }
   return { checked, clicks, submits, passwordReads };
 }
+
+test('Remember Me stops retrying when the member clears it during settling', () => {
+  const result = runKrisFlyerRememberMeScript({ memberClearsDuringSettle: true });
+  assert.equal(result.clicks, 1);
+  assert.equal(result.checked, false);
+});
 
 test('KRISFLYER_REMEMBER_ME_SCRIPT selects Remember Me once on the official login form', () => {
   assert.equal(KRISFLYER_REMEMBER_ME_SCRIPT, buildKrisFlyerRememberMeScript());

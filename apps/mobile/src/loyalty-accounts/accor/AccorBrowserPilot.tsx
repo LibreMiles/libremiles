@@ -87,6 +87,7 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
   const active = useRef(true);
   const captured = useRef(false);
   const baseSummaryRef = useRef<AccorSummary | null>(null);
+  const primaryObservedAt = useRef<string | undefined>(undefined);
   const inFlight = useRef(false);
   const webRef = useRef<React.ComponentRef<typeof WebView>>(null);
   const handoffRef = useRef<PartnerAuthHandoffState>(createPartnerAuthHandoff());
@@ -199,6 +200,7 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     initialLoad.current = true;
     captured.current = false;
     baseSummaryRef.current = null;
+    primaryObservedAt.current = undefined;
     inFlight.current = false;
     setPhase('primary');
     resumeUrlRef.current = null;
@@ -247,7 +249,7 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     if (handoffRef.current.status !== 'paused') return;
     documentSerial.current += 1;
     resumeDocumentRef.current = `accor-${handoffRef.current.sessionId}-${documentSerial.current}`;
-    const resumeUrl = accorHandoffResumeUrl(phase);
+    const resumeUrl = accorHandoffResumeUrl('primary');
     const decision = reducePartnerAuthHandoff(handoffRef.current, 'continue', {
       accountUrl: resumeUrl,
       allowAccountUrl: accorDestination(resumeUrl) === 'accor',
@@ -258,6 +260,7 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     commitHandoff(decision.state);
     if (!decision.navigateTo) return;
     resumeUrlRef.current = decision.navigateTo;
+    setPhase('primary');
     setStage('checking');
   };
 
@@ -304,7 +307,9 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     const envelope = readPartnerPilotEnvelope(data);
     const signal = readPartnerPilotSignal(envelope.payload);
     if (!signal || signal === 'continue' || signal === 'cancel') return;
-    const accountPage = phase === 'loyalty' ? isAccorHandoffResumeUrl(url, phase) : isAccorSummaryPath(url);
+    const accountPage = phase === 'loyalty' || baseSummaryRef.current
+      ? isAccorHandoffResumeUrl(url, phase)
+      : isAccorSummaryPath(url);
     const resumeUrl = accorHandoffResumeUrl(phase);
     const decision = reducePartnerAuthHandoff(handoffRef.current, signal, {
       accountUrl: resumeUrl,
@@ -375,7 +380,7 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
       }
       inFlight.current = true;
       setStage('saving');
-      const issue = await persistSummary(merged, { preserveSyncTimestamp: true });
+      const issue = await persistSummary(merged, { preserveSyncTimestamp: true, expectedLastSyncedAt: primaryObservedAt.current });
       inFlight.current = false;
       if (
         !active.current ||
@@ -394,8 +399,8 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
       return;
     }
 
-    // Summary messages are accepted only from exact all.accor.com summary routes.
-    if (!isAccorSummaryPath(url)) {
+    // Reauthentication must revalidate the member on the primary account page.
+    if (!accountPage) {
       return;
     }
 
@@ -412,10 +417,22 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
       return;
     }
 
+    const base = baseSummaryRef.current;
+    if (base) {
+      if (summary.memberId !== base.memberId || summary.balance !== base.balance) {
+        finishWithFallback();
+        return;
+      }
+      setStage('details');
+      setPhase('loyalty');
+      return;
+    }
+
     // Guard synchronously before await so duplicate valid messages cannot race.
     inFlight.current = true;
     setStage('saving');
-    const issue = await persistSummary(summary);
+    const observedAt = new Date().toISOString();
+    const issue = await persistSummary(summary, { observedAt });
     inFlight.current = false;
 
     if (
@@ -434,6 +451,7 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     }
 
     baseSummaryRef.current = summary;
+    primaryObservedAt.current = observedAt;
     if (!summary.pointsExpiry) {
       setStage('details');
       setPhase('loyalty');

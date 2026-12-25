@@ -295,6 +295,9 @@ fixture.p_balance_history.push({
 await rpc('wallet_write_account', fixture, owner);
 await rpc('wallet_write_profile', { p_owner_id: owner.id, p_expected_revision: 0, p_theme: 'dark',
   p_expiry_reminders: true, p_sync_issues: true, p_monthly_summary: false }, owner);
+const legacyBank = makeWallet(owner, 75);
+legacyBank.p_account = { ...legacyBank.p_account, provider: 'hdfc', category: 'card' };
+await rpc('wallet_write_account', legacyBank, owner);
 const beforeUpgrade = await restore(owner);
 // Rehearse the released migration sequence first. Hold later migrations in the
 // disposable workdir so future additions cannot cause an out-of-order push.
@@ -316,6 +319,10 @@ const applied = (version) => sql(`select count(*) from supabase_migrations.schem
 assert.equal(applied(partnerSyncRelease), '1', 'Partner sync release is already in migration history');
 assert.equal(applied(walletDeletionFix), '0', 'PR #50 migration must still be pending');
 assert.deepEqual(await restore(owner), beforeUpgrade);
+sql(`insert into libremiles_feed.stories
+  (story_key, topic, provider_ids, title, summary, source_name, source_url)
+  values ('synthetic-legacy-bank', 'cards', array['hdfc'], 'Legacy bank guide',
+    'Synthetic draft for the catalog migration.', 'Synthetic source', 'https://example.test/guide');`);
 supabase('db', 'push', '--skip-vault', '--yes');
 assert.equal(applied(walletDeletionFix), '1');
 sql("notify pgrst, 'reload schema';");
@@ -323,7 +330,17 @@ await waitFor('Feed API after upgrade', () => rpc('feed_list_published_v1', {}))
 assert.equal(sql("select to_regnamespace('libremiles_feed') is not null;"), 't');
 assert.deepEqual(await restore(owner), beforeUpgrade);
 assert.deepEqual(await rpc('feed_list_published_v1', {}), []);
+assert.equal(sql("select provider_ids::text from libremiles_feed.stories where story_key = 'synthetic-legacy-bank';"), '{hdfc}');
+const newCatalog = makeWallet(owner, 42);
+newCatalog.p_account = { ...newCatalog.p_account, provider: 'british-airways' };
+await rpc('wallet_write_account', newCatalog, owner);
+await rpc('wallet_write_account', {
+  ...newCatalog, p_expected_revision: 1,
+  p_account: { ...newCatalog.p_account, provider: 'custom', account_name: 'Edited by older client' },
+}, owner);
+const upgraded = await restore(owner);
+assert.equal(upgraded.accounts.find((row) => row.id === newCatalog.p_account.id)?.provider, 'british-airways');
 await expectDirectWalletDeleteDenied(owner, fixture.p_account.id);
-assert.deepEqual(await restore(owner), beforeUpgrade);
+assert.deepEqual(await restore(owner), upgraded);
 await expectAuthWalletCascade(owner);
 console.log('Upgrade rehearsal: Wallet rows and expiries survived the partner-sync release and the forward deletion fix; Auth deletion then removed the Wallet.');

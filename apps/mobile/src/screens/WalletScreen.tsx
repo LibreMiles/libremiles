@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Platform,
   Animated,
   Image,
   PanResponder,
@@ -37,7 +38,7 @@ import {
   ProviderCatalogEntry,
   unmatchedCatalogProvidersForSearch,
 } from '../data/providers';
-import { getPartnerIntegration } from '../loyalty-accounts/registry';
+import { supportsPartnerSetup } from '../loyalty-accounts/registry';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { AccountCategory, RewardAccount } from '../types/wallet';
@@ -615,7 +616,7 @@ export function WalletScreen() {
                 <CatalogSetupRow
                   key={provider.id}
                   provider={provider}
-                  canSetup={Boolean(getPartnerIntegration(provider.id))}
+                  canSetup={supportsPartnerSetup(provider.id, Platform.OS)}
                   onSetup={() => setModal({ type: 'add', providerId: provider.id })}
                 />
               ))}
@@ -1018,17 +1019,19 @@ const styles = StyleSheet.create({
   statusTierRow: {
     marginTop: 3,
     flexDirection: 'row',
-    flexWrap: 'nowrap',
+    flexWrap: 'wrap',
     alignItems: 'center',
     columnGap: 8,
     rowGap: 4,
   },
   statusRow: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
   },
   statusText: {
+    flexShrink: 1,
     fontSize: 12,
     fontFamily: FONT_FAMILY.regular,
   },

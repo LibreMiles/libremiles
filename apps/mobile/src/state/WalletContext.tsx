@@ -32,7 +32,7 @@ import {
   reapplyCloudConflict,
   runCloudWallet,
 } from '../data/cloudWallet';
-import { collapseSyncedPartnerAccounts, reconcileCloudWalletIntoLocal } from '../data/partnerBalanceObservation';
+import { collapseSyncedPartnerAccounts, reconcileCloudWalletIntoLocal, uuidFromSha256Hex } from '../data/partnerBalanceObservation';
 import { supabaseCloudWalletTransport } from '../data/walletRemote';
 import { getSupabaseClient } from '../auth/supabase';
 import { installDebugErrorHandler, recordDebugError, recordDebugEvent } from '../utils/debugLog';
@@ -89,6 +89,11 @@ export interface CloudSyncContextValue {
   syncNow: () => Promise<boolean>;
   reapplyConflict: (conflictId: string) => Promise<boolean>;
   dismissConflict: (conflictId: string) => Promise<boolean>;
+}
+
+async function replacementCloudAccountId(predecessor: string): Promise<string> {
+  const digest = await digestStringAsync(CryptoDigestAlgorithm.SHA256, `libremiles:wallet:reconnect:${predecessor.toLowerCase()}`);
+  return uuidFromSha256Hex(digest);
 }
 
 interface WalletContextValue {
@@ -316,7 +321,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
               reconciled.state.personalAccounts.filter((account) => reconnectedIds.has(account.id)),
             new Date().toISOString(),
             randomUUID,
-            reconnectedIds
+            reconnectedIds,
+            replacementCloudAccountId
           );
           if (((imported.ok && imported.enqueuedCount > 0) || queuedProfile) && isCurrent()) {
             recordDebugEvent(
@@ -690,10 +696,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           unit: after.unit,
           tier: after.membershipTier ?? null,
           balance: after.balance,
-          expiryDate: after.providerId === 'british-airways' ? after.expiryDate ?? undefined : undefined,
+          expiryDate: after.providerId === 'british-airways' || after.providerId === 'qatar-airways'
+            ? after.expiryDate ?? undefined
+            : undefined,
           observedAt: after.lastSyncedAt,
           enqueuedAt: new Date().toISOString(),
           replaceTombstonedRemoteId: !before,
+          successorId: replacementCloudAccountId,
         },
         randomUUID
       ).then((res) => {
@@ -899,7 +908,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       (attempt && !attempt.isCurrent()) || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
-    const update = applyAccorSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
+    const update = applyAccorSync(snapshot.state, key, { ...summary, memberId }, accountId, options?.observedAt, options);
     if (!update) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
     const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
     if (!commit.ok) return commit.error;

@@ -55,7 +55,15 @@ export function buildKrisFlyerRememberMeScript(allowedOrigin = 'https://www.sing
     return null;
   }
 
+  function onMemberChange(event) {
+    if (event.isTrusted && event.target === findRememberControl()) {
+      done = true;
+      stop();
+    }
+  }
+
   function stop() {
+    document.removeEventListener?.('change', onMemberChange, true);
     clearInterval(timer);
     if (window.libreMilesKrisFlyerRememberMe) window.libreMilesKrisFlyerRememberMe.active = false;
   }
@@ -92,6 +100,7 @@ export function buildKrisFlyerRememberMeScript(allowedOrigin = 'https://www.sing
     }
   }
 
+  document.addEventListener?.('change', onMemberChange, true);
   const timer = setInterval(selectRememberMe, 250);
   window.libreMilesKrisFlyerRememberMe = {
     active: true,

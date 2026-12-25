@@ -390,7 +390,17 @@ test('reconcileCloudWalletIntoLocal drops tombstoned accounts, keeps savedFeedId
     new Set(),
     false
   );
-  assert.equal(reconnected.personalAccounts.some((account) => account.id === 'l-deleted'), true);
+  assert.equal(reconnected.personalAccounts.some((account) => account.id === 'l-deleted'), false);
+  const explicitReconnect = reconcileCloudWalletIntoLocal({
+    ...localState,
+    pendingWalletRemovals: [{ id: 'removed', accountId: 'l-deleted', removedAt: T2 }],
+    personalAccounts: [{
+      ...baseAcc, id: 'l-deleted', programName: 'Air India Maharaja Club',
+      providerId: 'air-india', balance: 43542, source: 'synced',
+      lastSyncedAt: T3, updatedAt: T3,
+    }],
+  }, parsed.snapshot, { 'l-deleted': rDeleted }, new Set(), false);
+  assert.equal(explicitReconnect.personalAccounts.some((account) => account.id === 'l-deleted'), true);
 
   const writeArgs = mapFullAccountWriteArgs(
     { ...baseAcc, id: 'l-x', programName: 'Test', providerId: 'marriott', balance: 100, membershipId: 'SECRET', syncMemberKey: 'b'.repeat(64) },

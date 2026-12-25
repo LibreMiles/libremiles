@@ -722,10 +722,6 @@ export function reconcileCloudWalletIntoLocal(
 
   const remoteAccountIds = new Set(snapshot.accounts.map((a) => a.id));
   const tombstonedRemoteIds = new Set(snapshot.accounts.filter((a) => a.tombstoneAt).map((a) => a.id));
-  const tombstonedAt = new Map(
-    snapshot.accounts.filter((a) => a.tombstoneAt).map((a) => [a.id, a.tombstoneAt as string])
-  );
-
   const nextAccounts: RewardAccount[] = [];
   for (const remote of snapshot.accounts) {
     if (remote.tombstoneAt || removedRemoteIds.has(remote.id)) continue;
@@ -739,18 +735,17 @@ export function reconcileCloudWalletIntoLocal(
     nextAccounts.push(mergeCloudAccountIntoLocal(remote, local, snapshot.expiries, snapshot.balanceHistory, localId));
   }
 
-  // Keep local accounts that haven't been uploaded yet (and are not tombstoned remotely).
-  // A reconnect after this device removed the account is newer than the tombstone and stays.
+  // A local unlink records explicit intent. Preserve a later reconnect while cloud
+  // cleanup is pending so the caller can queue its replacement after deletion.
+  const localRemovals = new Map((localState.pendingWalletRemovals ?? []).map(
+    (removal) => [removal.accountId, Date.parse(removal.removedAt)]
+  ));
   for (const acc of localState.personalAccounts) {
     const mapped = remoteIds[acc.id];
-    if (mapped && removedRemoteIds.has(mapped)) {
-      nextAccounts.push(acc);
-      continue;
-    }
-    if (mapped && tombstonedRemoteIds.has(mapped)) {
-      const deletedAt = tombstonedAt.get(mapped);
-      const observedAt = acc.lastSyncedAt ?? acc.updatedAt;
-      if (!(deletedAt && observedAt && observedAt > deletedAt)) continue;
+    if (mapped && (removedRemoteIds.has(mapped) || tombstonedRemoteIds.has(mapped))) {
+      const removedAt = localRemovals.get(acc.id);
+      const observedAt = Date.parse(acc.lastSyncedAt ?? acc.updatedAt);
+      if (removedAt === undefined || !(observedAt > removedAt)) continue;
     } else if (mapped && remoteAccountIds.has(mapped)) {
       continue;
     }

@@ -1073,7 +1073,8 @@ test('reconnecting a removed partner account keeps the new local save instead of
     },
   }, OWNER_A, NOW);
 
-  const queued = await enqueueCloudBalanceObservation(store, OWNER_A, {
+  const otherDevice = memoryStoreFrom(store);
+  const reconnect = {
     localAccountId: localId,
     accountName: 'Air India Maharaja Club',
     provider: 'air-india',
@@ -1083,10 +1084,20 @@ test('reconnecting a removed partner account keeps the new local save instead of
     observedAt: T3,
     enqueuedAt: T3,
     replaceTombstonedRemoteId: true,
-  }, randomA);
+    successorId: async (predecessor: string) => {
+      assert.equal(predecessor, firstRemote.remoteAccountId);
+      return '77777777-1111-4111-8111-777777777777';
+    },
+  } as const;
+  const queued = await enqueueCloudBalanceObservation(store, OWNER_A, reconnect, randomA);
+  const second = await enqueueCloudBalanceObservation(otherDevice, OWNER_A, {
+    ...reconnect, localAccountId: `cloud-${firstRemote.remoteAccountId}`,
+  }, ids('eeeeeeee-1111-4111-8111-'));
+  assert.ok(second.ok);
   assert.equal(queued.ok, true);
   if (!queued.ok) return;
   assert.notEqual(queued.job.remoteAccountId, firstRemote.remoteAccountId);
+  assert.equal(second.job.remoteAccountId, queued.job.remoteAccountId);
 
   let writtenId: string | null = null;
   const ran = await runCloudWallet(store, {

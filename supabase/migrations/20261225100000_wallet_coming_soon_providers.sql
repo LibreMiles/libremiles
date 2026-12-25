@@ -28,6 +28,7 @@ alter table public.wallet_accounts
     'radisson',
     'accor',
     'emirates',
+    'hdfc', 'axis', 'amex',
     'custom'
   ));
 
@@ -146,7 +147,7 @@ begin
     'aeroplan', 'etihad', 'turkish-airlines', 'vietnam-airlines',
     'ihg', 'hilton', 'itc', 'wyndham', 'radisson',
     'accor',
-    'emirates', 'custom'
+    'emirates', 'hdfc', 'axis', 'amex', 'custom'
   ) or v_category not in ('airline', 'hotel', 'card', 'other')
     or v_source not in ('manual', 'synced', 'demo') then
     raise exception 'wallet account payload is invalid'
@@ -408,7 +409,15 @@ begin
     end;
     update public.wallet_accounts
     set account_name = v_name,
-        provider = v_provider,
+        -- Older clients restore unfamiliar catalog programs as custom.
+        provider = case
+          when v_provider = 'custom' and v_existing.provider in (
+            'british-airways', 'cathay-pacific', 'united', 'flying-blue',
+            'aeroplan', 'etihad', 'turkish-airlines', 'vietnam-airlines',
+            'ihg', 'hilton', 'itc', 'wyndham', 'radisson'
+          ) then v_existing.provider
+          else v_provider
+        end,
         category = v_category,
         unit = v_unit,
         balance = v_balance,

@@ -114,7 +114,7 @@ function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
     return historyEntries ? { ...acc, historyEntries } : { ...acc, historyEntries: undefined };
   }
   const pointsExpiry = sanitizePointsExpiry(acc.pointsExpiry);
-  const exactExpiry = (acc.providerId === 'qatar-airways' || acc.providerId === 'british-airways') && acc.expiryDate
+  const exactExpiry = (acc.providerId === 'qatar-airways' || acc.providerId === 'british-airways') && typeof acc.expiryDate === 'string'
     ? parseCalendarDate(acc.expiryDate)
     : null;
   const membershipId =

@@ -115,3 +115,8 @@ export function resolveAutoSyncStatus(
 export function getProviderAutoSyncStatus(providerId: ProviderId): AutoSyncStatus {
   return resolveAutoSyncStatus(getPartnerIntegration(providerId));
 }
+
+
+export function supportsPartnerSetup(providerId: ProviderId, platform: string): boolean {
+  return platform === 'ios' && getProviderAutoSyncStatus(providerId).supported;
+}

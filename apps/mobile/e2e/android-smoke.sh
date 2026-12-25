@@ -24,6 +24,28 @@ key="${DISPOSABLE_SUPABASE_PUBLISHABLE_KEY:?Use supabase/tests/with-local-stack.
 [[ "$api" =~ ^http://127\.0\.0\.1:[1-9][0-9]{0,4}$ && "$key" =~ ^sb_publishable_[A-Za-z0-9_-]+$ ]] || {
   echo 'Refusing any backend other than the disposable loopback stack with its publishable key.' >&2; exit 1;
 }
+mark_transport_lost() {
+  if [[ "$phase" == run ]]; then
+    : > "${NATIVE_SMOKE_CI_STATE:?Run CI smoke through android-smoke-ci.sh}/transport-lost"
+  fi
+}
+
+adb_transport_lost() {
+  local state
+  state="$("${device[@]}" get-state 2>&1)" || true
+  case "$state" in
+    offline|'error: device offline'|"error: device '$serial' not found"|'error: no devices/emulators found') return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+probe_device() {
+  if ! "${device[@]}" "$@"; then
+    if adb_transport_lost; then mark_transport_lost; fi
+    return 1
+  fi
+}
+
 if [[ "$phase" == build ]]; then
   abi="$NATIVE_SMOKE_ABI"
 else
@@ -32,9 +54,9 @@ else
   [[ "$out" == /* && ! -e "$out" ]] || { echo 'Use a fresh absolute evidence directory.' >&2; exit 1; }
   [[ "$serial" =~ ^emulator-[0-9]+$ ]] || { echo 'Only a disposable Android emulator is supported.' >&2; exit 1; }
   device=(adb -s "$serial")
-  [[ "$("${device[@]}" shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
-  abi="$("${device[@]}" shell getprop ro.product.cpu.abi | tr -d '\r')"
-  packages="$("${device[@]}" shell pm list packages "$app_id" | tr -d '\r')"
+  [[ "$(probe_device shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+  abi="$(probe_device shell getprop ro.product.cpu.abi | tr -d '\r')"
+  packages="$(probe_device shell pm list packages "$app_id" | tr -d '\r')"
   if grep -Fxq "package:$app_id" <<< "$packages"; then
     echo "Use a fresh emulator: $app_id is already installed." >&2
     exit 1
@@ -143,10 +165,11 @@ esac
 mkdir -p "$out"
 record_host=true
 host_snapshot before-install || true
+android_version="$(probe_device shell getprop ro.build.version.release | tr -d '\r')"
 printf 'commit=%s\nemulator=%s\nandroid=%s\nabi=%s\nbackend=disposable-local-supabase\nscenario=%s\n' \
   "$(git -C "$root" rev-parse HEAD)" "$serial" \
-  "$("${device[@]}" shell getprop ro.build.version.release | tr -d '\r')" "$abi" "$scenario" > "$out/environment.txt"
-"${device[@]}" install "$apk"
+  "$android_version" "$abi" "$scenario" > "$out/environment.txt"
+probe_device install "$apk"
 installed=true
 
 flow_dir="$root/apps/mobile/e2e/maestro"
@@ -164,6 +187,31 @@ wait_for_emulator() {
     sleep 1
   done
   return 1
+}
+
+print_junit_failures() {
+  local report="$1"
+  [[ -s "$report" ]] || return 0
+  # Keep the primary failures visible without dumping the report or any
+  # arbitrary details Maestro logged around them.
+  python3 - "$report" <<'PYTHON'
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+try:
+    failures = ET.parse(sys.argv[1]).iter('failure')
+except (OSError, ET.ParseError):
+    sys.exit(0)
+
+for failure in failures:
+    message = (failure.text or failure.get('message', '')).strip()
+    first_line = message.splitlines()[0] if message else ''
+    if re.match(r'Assertion is false:|Assertion failed:|Device server died during', first_line):
+        clean = re.sub(r'[\x00-\x1f\x7f]', ' ', first_line)
+        if not re.search(r'token|password|secret|key|https?://', clean, re.I):
+            print('JUnit: ' + clean[:500], file=sys.stderr)
+PYTHON
 }
 
 run_flow_attempt() {
@@ -188,6 +236,7 @@ run_flow_attempt() {
   host_snapshot "after-$flow-exit-$rc" || true
   if (( rc != 0 )); then
     echo "Maestro failed in $dir (exit $rc); see the Maestro debug log and logcat." >&2
+    print_junit_failures "$dir/results.xml" || true
     log="$(find "$dir" -type f -name maestro.log -print -quit)"
     if [[ -n "$log" ]]; then
       # Report relevant lines without exposing test-session credentials or
@@ -202,11 +251,16 @@ run_flow_attempt() {
 
 is_driver_disconnect() {
   local dir="$1" log
-  # Maestro reports some transport losses as "Unknown error" in JUnit. Check
-  # its primary command error, not errors while taking failure screenshots.
-  if [[ -s "$dir/results.xml" ]] \
-    && grep -Eq 'Device server died during.*(UNAVAILABLE|DEADLINE_EXCEEDED)' "$dir/results.xml"; then
-    return 0
+  # Inspect the primary test failure, not screenshots captured after an
+  # assertion. A generic timeout does not demonstrate lost transport.
+  if [[ -s "$dir/results.xml" ]]; then
+    if grep -Eqi '<failure[^>]*>.*(Assertion is false|Assertion failed)|(Assertion is false|Assertion failed):' "$dir/results.xml"; then
+      return 1
+    fi
+    if grep -F 'Device server died during ' "$dir/results.xml" \
+      | grep -F "on $serial " | grep -F 'StatusRuntimeException: UNAVAILABLE' >/dev/null; then
+      return 0
+    fi
   fi
   log="$(find "$dir" -type f -name maestro.log -print -quit)"
   [[ -n "$log" ]] || return 1
@@ -219,15 +273,19 @@ run_flow() {
   local flow="$1" name="$2" theme="${3:-light}" rc=0
   run_flow_attempt "$flow" "$out/$name" "$theme" || rc=$?
   if (( rc == 0 )); then return 0; fi
-  # A lost Maestro driver is different from an app assertion. Guest is
-  # read-only and clears local state on launch, so only that flow is retryable.
-  # https://github.com/mobile-dev-inc/maestro/issues/3720
-  if [[ "$flow" == guest ]] && is_driver_disconnect "$out/$name" && wait_for_emulator; then
-    echo "Maestro lost the Android driver in $name. Retrying once in a fresh session." >&2
-    run_flow_attempt "$flow" "$out/$name/retry" "$theme"
-  else
-    return "$rc"
+  if is_driver_disconnect "$out/$name"; then
+    if [[ "$phase" == run ]]; then
+      # The workflow restarts the entire scenario with a new emulator, APK,
+      # and empty backend. No partially completed Wallet writes are replayed.
+      mark_transport_lost
+    elif [[ "$flow" == guest ]] && wait_for_emulator; then
+      # Only local read-only guest sessions retry in place after reconnecting.
+      echo "Maestro lost the Android driver in $name. Retrying once in a fresh session." >&2
+      run_flow_attempt "$flow" "$out/$name/retry" "$theme"
+      return
+    fi
   fi
+  return "$rc"
 }
 
 run_selected_scenario() {

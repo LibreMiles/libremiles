@@ -42,6 +42,8 @@ jobs:
       - run: make mobile-typecheck
       - run: make mobile-test-unit
       - run: make mobile-test-component
+      - name: Test Android smoke retry orchestration without an emulator
+        run: bash apps/mobile/e2e/android-smoke-ci.test.sh
       - name: Bundle iOS, Android and web
         working-directory: apps/mobile
         run: npx --no-install expo export --platform ios --platform android --platform web --output-dir .expo/ci-export --max-workers 2

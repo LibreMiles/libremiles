@@ -21,7 +21,7 @@ Solution: one always-triggering `Required gate` workflow.
 
 ## Required checks
 
-The ruleset uses one aggregate check for the reusable jobs. Do not require the individual path-selected jobs unconditionally or an unrelated PR may wait for checks that did not run. CodeQL reports separately. Android smoke also runs separately on relevant pull requests because it is a path-filtered native evidence check.
+The ruleset uses one aggregate check for the reusable jobs. Do not require the individual path-selected jobs unconditionally or an unrelated PR may wait for checks that did not run. CodeQL reports separately. Android smoke is not a pull-request or merge-queue check. It runs nightly, on demand, and separately on the exact merged release commit before the release workflow creates a tag or draft.
 
 ## Diagram
 

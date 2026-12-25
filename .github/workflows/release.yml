@@ -2,19 +2,16 @@
 #
 # How to cut a release:
 #   Actions -> "Release - manual version bump, tag and draft" -> Run workflow
-#   -> pick patch/minor/major.
+#   -> select main and pick patch/minor/major.
 #
-# First the Android Maestro smoke suite must pass on main (pre-release
-# quality gate, ~15-40 min with one emulator retry per scenario); if it
-# fails, no bump PR/tag/draft is created. Then it opens a `release/vX.Y.Z` bump PR (version in apps/mobile/app.json,
-# mirrored to apps/mobile/package.json) and enables auto-merge, so it goes
-# through the required gate + merge queue like any other PR. When that PR
-# merges, this same workflow tags the merge commit `vX.Y.Z` and creates a
-# DRAFT GitHub Release with generated notes.
+# This opens a `release/vX.Y.Z` bump PR and enables auto-merge through the
+# required gate and merge queue. After that PR merges, Android smoke must
+# pass on the exact merge commit before this workflow tags it and creates a
+# DRAFT GitHub Release. Failure leaves the bump on main but creates no
+# tag/draft; rerun the failed merged-PR workflow after investigating.
 #
-# Publishing the draft is still the deliberate gate: it triggers the
-# Supabase production deploy (deploy-supabase.yml) and the Android APK
-# build (release-apk.yml). Nothing deploys from a draft.
+# Publishing the draft is the deliberate Supabase production deploy gate
+# (deploy-supabase.yml). Nothing deploys from a draft.
 #
 # Token note: the bump PR is created with the PROJECT_TOKEN secret when
 # configured, because PRs opened with the default GITHUB_TOKEN do not
@@ -40,31 +37,38 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+
+defaults:
+  run:
+    shell: bash
 
 concurrency:
   group: manual-release
   cancel-in-progress: false
 
 jobs:
-  pre-release-smoke:
-    name: Pre-release gate - Android Maestro smoke
-    if: github.event_name == 'workflow_dispatch'
-    uses: ./.github/workflows/android-smoke.yml
-    permissions:
-      contents: read
-
   create-bump-pr:
     name: Open version bump PR
-    needs: pre-release-smoke
     if: github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: write
+      pull-requests: write
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - name: Require a dispatch from main
+        env:
+          SOURCE_REF: ${{ github.ref }}
+        run: |
+          if [[ "$SOURCE_REF" != refs/heads/main ]]; then
+            echo 'Select main when dispatching a release.' >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: refs/heads/main
           fetch-depth: 0
           token: ${{ secrets.PROJECT_TOKEN || github.token }}
 
@@ -77,7 +81,9 @@ jobs:
 
       - name: Bump version
         id: bump
-        run: node .github/scripts/bump-version.mjs "${{ inputs.bump }}"
+        env:
+          BUMP_TYPE: ${{ inputs.bump }}
+        run: node .github/scripts/bump-version.mjs "$BUMP_TYPE"
 
       - name: Fail if tag or open release PR already exists
         env:
@@ -99,6 +105,7 @@ jobs:
           GH_TOKEN: ${{ secrets.PROJECT_TOKEN || github.token }}
           VERSION: ${{ steps.bump.outputs.version }}
           PREVIOUS: ${{ steps.bump.outputs.previous }}
+          BUMP_TYPE: ${{ inputs.bump }}
         run: |
           branch="release/v${VERSION}"
           git config user.name "github-actions[bot]"
@@ -110,43 +117,64 @@ jobs:
           pr_url="$(gh pr create \
             --base main --head "$branch" \
             --title "chore(release): v${VERSION}" \
-            --body "Manual ${{ inputs.bump }} release bump: v${PREVIOUS} -> v${VERSION}.
+            --body "Manual $BUMP_TYPE release bump: v${PREVIOUS} -> v${VERSION}.
 
-          Auto-merge is enabled: once the required gate passes and the merge queue merges this PR, the Release workflow tags the merge commit \`v${VERSION}\` and creates a **draft** GitHub Release. Publishing that draft is the gate for the Supabase deploy and Android APK build — nothing deploys from the draft.")"
+          Auto-merge is enabled. After this PR merges, the Release workflow runs Android smoke on the exact merge commit. If it passes, the workflow tags that commit \`v${VERSION}\` and creates a **draft** GitHub Release. Publishing that draft is the gate for the Supabase deploy; nothing deploys from the draft.")"
           echo "Opened $pr_url"
           echo "## Release v${VERSION}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Bump PR: $pr_url (auto-merge enabled; tag + draft release follow automatically after merge)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Bump PR: $pr_url (tag and draft require Android smoke on the merged commit)" >> "$GITHUB_STEP_SUMMARY"
           # Merge through the queue once required checks pass.
           gh pr merge "$pr_url" --auto --merge || \
             echo "::warning::Could not enable auto-merge; merge the PR manually once checks pass."
 
-  tag-and-draft:
-    name: Tag merged release and create draft
+  release-smoke:
+    name: Test the merged release commit (Android Maestro)
     if: >-
       github.event_name == 'pull_request' &&
+      github.event.action == 'closed' &&
       github.event.pull_request.merged == true &&
+      github.event.pull_request.base.ref == 'main' &&
       startsWith(github.event.pull_request.head.ref, 'release/v') &&
       github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/android-smoke.yml
+    with:
+      commit_sha: ${{ github.event.pull_request.merge_commit_sha }}
+    permissions:
+      contents: read
+
+  tag-and-draft:
+    name: Tag tested merge and create draft
+    needs: release-smoke
+    if: needs.release-smoke.result == 'success'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha }}
           fetch-depth: 0
 
-      - name: Verify version matches branch name
+      - name: Verify tested commit and version
         id: version
         env:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
         run: |
-          version="${HEAD_REF#release/v}"
-          app_version="$(node -p "require('./apps/mobile/app.json').expo.version")"
-          if [ "$version" != "$app_version" ]; then
-            echo "Branch version $version != app.json version $app_version; aborting." >&2
+          if [[ ! "$MERGE_SHA" =~ ^[0-9a-f]{40}$ || "$(git rev-parse HEAD)" != "$MERGE_SHA" ]] ||
+            ! git merge-base --is-ancestor "$MERGE_SHA" refs/remotes/origin/main; then
+            echo 'The release checkout is not the tested merge commit on main.' >&2
             exit 1
           fi
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          version="${HEAD_REF#release/v}"
+          app_version="$(node -p "require('./apps/mobile/app.json').expo.version")"
+          package_version="$(node -p "require('./apps/mobile/package.json').version")"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$version" != "$app_version" || "$version" != "$package_version" ]]; then
+            echo "Release branch version ($version) must match app.json ($app_version) and package.json ($package_version)." >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Create tag and draft release
         env:
@@ -156,17 +184,22 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git rev-parse "v${VERSION}" >/dev/null 2>&1; then
-            echo "Tag v${VERSION} already exists; not re-tagging."
+          tag="v$VERSION"
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            if [[ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$MERGE_SHA" ]]; then
+              echo "Tag $tag already points to a different commit; refusing to draft a release." >&2
+              exit 1
+            fi
+            echo "Tag $tag already points to the tested commit."
           else
-            git tag -a "v${VERSION}" -m "v${VERSION}" "$MERGE_SHA"
-            git push origin "v${VERSION}"
+            git tag -a "$tag" -m "$tag" "$MERGE_SHA"
+            git push origin "refs/tags/$tag"
           fi
           if gh release view "v${VERSION}" >/dev/null 2>&1; then
             echo "Release v${VERSION} already exists; leaving it as is."
           else
-            gh release create "v${VERSION}" --draft --title "v${VERSION}" \
+            gh release create "v${VERSION}" --draft --verify-tag --title "v${VERSION}" \
               --target "$MERGE_SHA" --generate-notes
           fi
           echo "## Release v${VERSION}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Tagged \`v${VERSION}\` and created a draft release. Publish it to deploy Supabase and build the Android APK." >> "$GITHUB_STEP_SUMMARY"
+          echo "Tag \`v${VERSION}\` points to tested commit \`$MERGE_SHA\`. Publishing a stable release triggers the Supabase deploy." >> "$GITHUB_STEP_SUMMARY"

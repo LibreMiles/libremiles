@@ -39,7 +39,7 @@ Website and handbook deploys are **implemented**. Production Supabase deploy on 
 | Website | Cloudflare Pages in the separate LibreMiles account, `libremiles.com` + `www`. Local preview and page list: [Website](website.md). Deployed by [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) on pushes to `main` touching `apps/website/**` or the workflow file, or by `workflow_dispatch`, using the GitHub `production` environment (`CLOUDFLARE_API_TOKEN` secret, `CLOUDFLARE_ACCOUNT_ID` variable). |
 | Developer handbook | Cloudflare Pages Direct Upload project `libremiles-docs` in the same LibreMiles account. The [documentation workflow](documentation-site.md#publishing-on-cloudflare-pages) builds pull requests and deploys relevant pushes to `main`. |
 | Backend | Supabase Free, Mumbai `ap-south-1`. See [architecture](architecture.md). |
-| CI | [Database CI](../.github/workflows/database-ci.yml) through the [required gate](required-gate.md) on relevant PRs and merge-queue revisions, and on pushes to `main`; [Mobile](../.github/workflows/mobile.yml), [Design](../.github/workflows/design.yml), and the handbook on relevant changes. [Android Maestro smoke](native-release-testing.md) runs nightly on `main`, on demand, and as the required pre-release gate in the manual Release workflow (must pass before the bump PR/tag/draft) — not on PRs. [Supabase health](../.github/workflows/supabase-health.yml) checks Auth daily. Dependabot checks dependencies weekly, including the database test package. |
+| CI | [Database CI](../.github/workflows/database-ci.yml) through the [required gate](required-gate.md) on relevant PRs and merge-queue revisions, and on pushes to `main`; [Mobile](../.github/workflows/mobile.yml), [Design](../.github/workflows/design.yml), and the handbook on relevant changes. [Android Maestro smoke](native-release-testing.md) runs nightly on `main`, on demand, and on the exact merged release commit before its tag/draft. It is not a PR or merge-queue check. [Supabase health](../.github/workflows/supabase-health.yml) checks Auth daily. Dependabot checks dependencies weekly, including the database test package. |
 | Community | X [@libremiles](https://x.com/libremiles) · Reddit [r/LibreMiles](https://www.reddit.com/r/LibreMiles/) · Slack [libremiles.slack.com](https://libremiles.slack.com). Slack `#developers` gets GitHub issues, pulls, releases and discussions only. |
 
 ## Manual releases (changed 25 Dec 2026)
@@ -50,13 +50,16 @@ required gate + merge queue now correctly block, and tagging every merge
 was noise.) To cut a release:
 
 1. **Actions → Release - manual version bump, tag and draft → Run workflow**,
-   pick patch/minor/major. [`.github/workflows/release.yml`](../.github/workflows/release.yml)
+   select `main` and pick patch/minor/major. [`.github/workflows/release.yml`](../.github/workflows/release.yml)
    bumps `apps/mobile/app.json` (`expo.version`, the source of truth) and
    mirrors it to `apps/mobile/package.json` on a `release/vX.Y.Z` branch,
    opens a bump PR, and enables auto-merge so it passes the required gate
    and merge queue like any other PR.
-2. When that PR merges, the same workflow tags the merge commit `vX.Y.Z`
-   and creates a **draft** GitHub Release with generated notes.
+2. When that PR merges, the workflow runs all three Android smoke scenarios
+   on the exact merge commit. Only after they pass does it tag that commit
+   `vX.Y.Z` and create a **draft** GitHub Release with generated notes.
+   If smoke fails, the bump stays on `main` without a tag or draft. Investigate,
+   then rerun the failed Release workflow on that same commit.
 3. The static website and handbook still deploy independently on merge.
    **Publishing the release is the gate** for the backend and app: Supabase
    deploy now; TestFlight / Play internal later once store accounts exist;
@@ -78,12 +81,10 @@ Production Supabase changes ship **only when a GitHub Release is published**:
 - Supabase's built-in GitHub integration is **intentionally disabled** — it only supports deploy-on-merge, with no release trigger. Leave it unconnected.
 - Credentials live in the GitHub `production` environment: `SUPABASE_ACCESS_TOKEN` (scoped token: this project only, read-only settings/API keys, Edge Functions read-write), `SUPABASE_DB_PASSWORD` (used by `db push` over direct Postgres), and variable `SUPABASE_PROJECT_ID`.
 - After a published release, confirm the applied versions with `supabase migration list`. The first published release applies the pending files in `supabase/migrations/`.
-- Publishing the same release also builds the Android APK and attaches it
-  (plus a SHA-256 checksum) to the release via
-  `.github/workflows/release-apk.yml`. Release signing uses the
-  `ANDROID_KEYSTORE_*` secrets in the `production` environment; without
-  them the APK is debug-signed and labelled as such. See
-  [Android APK releases](android-release.md).
+- Publishing does not currently build or attach an Android APK automatically.
+  The smoke APK uses synthetic data, is not a distribution build, and is
+  never uploaded. See [Android APK releases](android-release.md) for the
+  planned build and signing steps.
 
 ## Observability — locked, implementation started (21 Dec 2026)
 

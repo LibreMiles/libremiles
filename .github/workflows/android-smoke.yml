@@ -1,6 +1,6 @@
 # Maestro emulator smoke is slow/flaky on free runners, so it is NOT a PR check.
 # It runs nightly on main, manually, and can be called (workflow_call) as a
-# pre-release quality gate. Each scenario retries the emulator once.
+# pre-release quality gate. Only a confirmed emulator failure allows one retry.
 name: Android - Maestro nightly smoke
 
 on:
@@ -9,13 +9,19 @@ on:
     - cron: '17 19 * * *'
   workflow_dispatch:
   workflow_call:
+    inputs:
+      commit_sha:
+        description: Exact merged release commit to test
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-smoke-${{ github.ref }}
-  cancel-in-progress: true
+  # A nightly/manual run must not cancel smoke for a release candidate.
+  group: android-smoke-${{ inputs.commit_sha || format('{0}-{1}', github.event_name, github.ref) }}
+  cancel-in-progress: ${{ inputs.commit_sha == '' }}
 
 jobs:
   emulator:
@@ -27,6 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
+      SMOKE_COMMIT: ${{ inputs.commit_sha || github.sha }}
       NATIVE_SMOKE_SERIAL: emulator-5554
       NATIVE_SMOKE_ABI: x86_64
       NATIVE_SMOKE_SCENARIO: ${{ matrix.scenario }}
@@ -34,7 +41,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ env.SMOKE_COMMIT }}
           persist-credentials: false
+      - name: Verify source commit for smoke
+        shell: bash
+        env:
+          RELEASE_COMMIT_SHA: ${{ inputs.commit_sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && -z "$RELEASE_COMMIT_SHA" ]]; then
+            echo 'Release smoke requires an explicit merged commit SHA.' >&2
+            exit 1
+          fi
+          if [[ ! "$SMOKE_COMMIT" =~ ^[0-9a-f]{40}$ || "$(git rev-parse HEAD)" != "$SMOKE_COMMIT" ]]; then
+            echo 'Android smoke checkout does not match the requested commit SHA.' >&2
+            exit 1
+          fi
+          printf 'Testing commit `%s`\n' "$SMOKE_COMMIT" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -64,54 +86,75 @@ jobs:
       - name: Run native flows against disposable Supabase (attempt 1)
         id: smoke-attempt-1
         continue-on-error: true
-        env:
-          NATIVE_SMOKE_OUTPUT: ${{ runner.temp }}/libremiles-native-smoke
         uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
         with:
           api-level: 35
           target: google_apis
           arch: ${{ env.NATIVE_SMOKE_ABI }}
           profile: pixel_6
+          avd-name: libremiles-smoke-attempt-1
           emulator-port: 5554
           ram-size: 3072M
           disk-size: 4096M
           disable-spellchecker: true
           # Smoke uses GLES and avoids the emulator Vulkan path on the Linux runner.
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
-          pre-emulator-launch-script: bash supabase/tests/with-local-stack.sh --ci-prepare bash apps/mobile/e2e/android-smoke.sh build
-          script: bash supabase/tests/with-local-stack.sh --ci-resume bash apps/mobile/e2e/android-smoke.sh run
-      - name: Retry native flows once after emulator failure
+          pre-emulator-launch-script: bash apps/mobile/e2e/android-smoke-ci.sh prepare 1
+          script: bash apps/mobile/e2e/android-smoke-ci.sh run 1
+      - name: Clean up attempt 1 fixture before any retry
+        if: always()
+        run: bash supabase/tests/with-local-stack.sh --ci-cleanup
+      - name: Classify attempt 1 failure
+        id: retry-decision
         if: steps.smoke-attempt-1.outcome == 'failure'
-        env:
-          NATIVE_SMOKE_OUTPUT: ${{ runner.temp }}/libremiles-native-smoke
+        run: bash apps/mobile/e2e/android-smoke-ci.sh classify 1
+      - name: Retry native flows once on a fresh emulator and fixture
+        id: smoke-attempt-2
+        if: steps.retry-decision.outputs.retry == 'true'
         uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
         with:
           api-level: 35
           target: google_apis
           arch: ${{ env.NATIVE_SMOKE_ABI }}
           profile: pixel_6
+          avd-name: libremiles-smoke-attempt-2
           emulator-port: 5554
           ram-size: 3072M
           disk-size: 4096M
           disable-spellchecker: true
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
-          pre-emulator-launch-script: bash supabase/tests/with-local-stack.sh --ci-prepare bash apps/mobile/e2e/android-smoke.sh build
-          script: bash supabase/tests/with-local-stack.sh --ci-resume bash apps/mobile/e2e/android-smoke.sh run
+          pre-emulator-launch-script: bash apps/mobile/e2e/android-smoke-ci.sh prepare 2
+          script: bash apps/mobile/e2e/android-smoke-ci.sh run 2
       - name: Stop any remaining Android test stack
         if: always()
         run: bash supabase/tests/with-local-stack.sh --ci-cleanup
+      - name: Classify attempt 2 failure for evidence
+        if: always() && steps.smoke-attempt-2.outcome == 'failure'
+        run: bash apps/mobile/e2e/android-smoke-ci.sh classify 2
+      - name: Require a successful attempt
+        if: '!cancelled()'
+        shell: bash
+        env:
+          FIRST: ${{ steps.smoke-attempt-1.outcome }}
+          SECOND: ${{ steps.smoke-attempt-2.outcome }}
+        run: |
+          if [[ "$FIRST" != success && "$SECOND" != success ]]; then
+            echo 'No Android smoke attempt passed.' >&2
+            exit 1
+          fi
       - name: Upload synthetic test evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: android-native-smoke-${{ matrix.scenario }}
+          name: android-native-smoke-${{ matrix.scenario }}-run-attempt-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/libremiles-native-smoke/**/results.xml
             ${{ runner.temp }}/libremiles-native-smoke/**/maestro.log
             ${{ runner.temp }}/libremiles-native-smoke/**/logcat.txt
             ${{ runner.temp }}/libremiles-native-smoke/**/crash-logcat.txt
             ${{ runner.temp }}/libremiles-native-smoke/**/*.png
-            ${{ runner.temp }}/libremiles-native-smoke/environment.txt
-            ${{ runner.temp }}/libremiles-native-smoke/host-diagnostics.txt
+            ${{ runner.temp }}/libremiles-native-smoke/**/environment.txt
+            ${{ runner.temp }}/libremiles-native-smoke/**/host-diagnostics.txt
+            ${{ runner.temp }}/libremiles-native-smoke/**/failure-classification.txt
           if-no-files-found: ignore
           retention-days: 7

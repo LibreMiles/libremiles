@@ -29,6 +29,8 @@ import {
   LinkIcon,
   RefreshIcon,
   TrashIcon,
+  TrendingDownIcon,
+  TrendingUpIcon,
 } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
 import { TierBadge } from '../components/TierBadge';
@@ -72,7 +74,7 @@ import {
   getMonthChip,
   parseSyncTimestamp,
 } from '../utils/dates';
-import { formatBalance, NextExpiryItem, sortHistoryEntries } from '../utils/format';
+import { formatBalance, formatHistoryChange, NextExpiryItem, sortHistoryEntries } from '../utils/format';
 
 interface AccountDetailsScreenProps {
   accountId: string;
@@ -1068,23 +1070,20 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           <View style={styles.historyList}>
             {historyRows.map((row, idx) => {
               const chip = row.date ? getMonthChip(row.date) : null;
-              const delta = row.prevBalance !== null ? row.balance - row.prevBalance : null;
-              const deltaLabel =
-                delta === null
-                  ? 'Initial'
-                  : delta > 0
-                    ? `+${formatBalance(delta)}`
-                    : delta < 0
-                      ? `-${formatBalance(Math.abs(delta))}`
-                      : 'No change';
+              const change = formatHistoryChange(row.balance, row.prevBalance);
               const deltaColor =
-                delta === null
-                  ? palette.dim
-                  : delta > 0
-                    ? palette.accent
-                    : delta < 0
-                      ? palette.warning
-                      : palette.dim;
+                change.tone === 'up'
+                  ? palette.accent
+                  : change.tone === 'down'
+                    ? palette.warning
+                    : palette.dim;
+              const pillFill =
+                change.tone === 'up'
+                  ? palette.tint
+                  : change.tone === 'down'
+                    ? palette.warningTint
+                    : palette.surfaceSoft;
+              const stackedLabel = change.tone === 'first' || change.tone === 'flat';
               return (
                 <View
                   key={`${row.syncedAt ?? row.date ?? 'prior'}-${idx}-${row.balance}`}
@@ -1115,14 +1114,52 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     </Text>
                   </View>
 
-                  <View style={styles.historyRight}>
-                    <Text style={[styles.historyDelta, { color: deltaColor }]}>
-                      {deltaLabel}
-                    </Text>
-                    <Text style={[styles.historyRightSub, { color: palette.dim }]}>
-                      {delta === null ? 'Starting' : delta === 0 ? 'Unchanged' : account.unit}
-                    </Text>
-                  </View>
+                  {change.primary ? (
+                    <View
+                      style={[
+                        styles.historyPill,
+                        { backgroundColor: pillFill },
+                      ]}
+                      accessible
+                      accessibilityLabel={
+                        change.tone === 'flat'
+                          ? 'No change'
+                          : change.tone === 'first'
+                            ? 'First record'
+                            : change.secondary
+                              ? `${change.primary}, ${change.secondary}`
+                              : change.primary
+                      }
+                    >
+                      {change.tone === 'up' ? (
+                        <TrendingUpIcon color={deltaColor} size={13} />
+                      ) : change.tone === 'down' ? (
+                        <TrendingDownIcon color={deltaColor} size={13} />
+                      ) : null}
+                      <View style={[styles.historyPillText, stackedLabel && styles.historyPillTextCentered]}>
+                        <Text
+                          style={[
+                            styles.historyDelta,
+                            stackedLabel && styles.historyPillLabelCentered,
+                            { color: deltaColor },
+                          ]}
+                        >
+                          {change.primary}
+                        </Text>
+                        {change.secondary ? (
+                          <Text
+                            style={[
+                              styles.historyRightSub,
+                              stackedLabel && styles.historyPillLabelCentered,
+                              { color: deltaColor },
+                            ]}
+                          >
+                            {change.secondary}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </View>
+                  ) : null}
                 </View>
               );
             })}
@@ -1749,11 +1786,26 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.regular,
     marginTop: 2,
   },
-  historyRight: {
+  historyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    flexShrink: 0,
+  },
+  historyPillText: {
     alignItems: 'flex-end',
   },
+  historyPillTextCentered: {
+    alignItems: 'center',
+  },
+  historyPillLabelCentered: {
+    textAlign: 'center',
+  },
   historyDelta: {
-    fontSize: 12.5,
+    fontSize: 14,
     fontFamily: FONT_FAMILY.semiBold,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
@@ -1761,7 +1813,7 @@ const styles = StyleSheet.create({
   historyRightSub: {
     fontSize: 12,
     fontFamily: FONT_FAMILY.regular,
-    marginTop: 2,
+    marginTop: 1,
   },
   membershipRow: {
     flexDirection: 'row',

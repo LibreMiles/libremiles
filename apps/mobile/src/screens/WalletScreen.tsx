@@ -704,29 +704,32 @@ function AccountRow({
       <ProviderMark providerId={account.providerId} programName={account.programName} size={36} />
 
       <View style={[styles.accountCenter, reflow && styles.accountCenterAtLargeType]}>
-        <Text style={[styles.programName, { color: palette.ink }]} numberOfLines={reflow ? undefined : 1}>
+        <Text style={[styles.programName, { color: palette.ink }]}>
           {account.programName}
         </Text>
-        <View style={styles.statusRow}>
-          {account.syncStatus === 'stale' ? (
-            <ClockIcon color={palette.warning} size={13} />
-          ) : account.syncStatus === 'demo' ? (
-            <FlaskIcon color={palette.dim} size={13} />
-          ) : (
-            <CheckCircleIcon color={palette.accent} size={13} />
-          )}
-          <Text
-            style={[
-              styles.statusText,
-              {
-                color: account.syncStatus === 'stale' ? palette.warning : palette.dim,
-              },
-            ]}
-            numberOfLines={reflow ? undefined : 1}
-          >
-            {statusLabel}
-          </Text>
-          <TierBadge providerId={account.providerId} tier={account.membershipTier} size="sm" />
+        <View style={styles.statusTierRow}>
+          <View style={styles.statusRow}>
+            {account.syncStatus === 'stale' ? (
+              <ClockIcon color={palette.warning} size={13} />
+            ) : account.syncStatus === 'demo' ? (
+              <FlaskIcon color={palette.dim} size={13} />
+            ) : (
+              <CheckCircleIcon color={palette.accent} size={13} />
+            )}
+            <Text
+              style={[
+                styles.statusText,
+                {
+                  color: account.syncStatus === 'stale' ? palette.warning : palette.dim,
+                },
+              ]}
+            >
+              {statusLabel}
+            </Text>
+          </View>
+          {account.membershipTier?.trim() ? (
+            <TierBadge providerId={account.providerId} tier={account.membershipTier} size="sm" />
+          ) : null}
         </View>
       </View>
 
@@ -1009,17 +1012,22 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: -0.3,
   },
+  statusTierRow: {
+    marginTop: 3,
+    flexDirection: 'row',
+    flexWrap: 'nowrap',
+    alignItems: 'center',
+    columnGap: 8,
+    rowGap: 4,
+  },
   statusRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 5,
-    marginTop: 3,
   },
   statusText: {
     fontSize: 12,
     fontFamily: FONT_FAMILY.regular,
-    flexShrink: 1,
   },
   balanceCol: {
     alignItems: 'flex-end',

@@ -160,6 +160,15 @@ export function TrendingUpIcon({ color, size = 16 }: IconProps) {
   );
 }
 
+export function TrendingDownIcon({ color, size = 16 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M16 17h6v-6" />
+      <Path d="m22 17-8.5-8.5-5 5L2 7" />
+    </Svg>
+  );
+}
+
 export function BadgeCheckIcon({ color, size = 15 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round">

@@ -260,6 +260,8 @@ export function partnerObserverResetScript(): string {
     `window.libreMilesAirIndiaPilot=null;` +
     `['Qatar','Marriott','IndiGo','Accor','KrisFlyer','VirginAtlantic'].forEach(function(name){` +
     `var key='libreMiles'+name+'Pilot';if(window[key])window[key].active=false;});` +
+    `if(window.libreMilesKrisFlyerRememberMe&&typeof window.libreMilesKrisFlyerRememberMe.stop==='function'){window.libreMilesKrisFlyerRememberMe.stop();}` +
+    `window.libreMilesKrisFlyerRememberMe=null;` +
     `true;`
   );
 }

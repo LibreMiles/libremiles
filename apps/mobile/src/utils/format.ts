@@ -79,9 +79,43 @@ export function formatBalance(amount: number): string {
   return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(amount);
 }
 
+export type HistoryChangeTone = 'first' | 'up' | 'down' | 'flat';
+
+export interface HistoryChangeDisplay {
+  primary: string;
+  secondary: string | null;
+  tone: HistoryChangeTone;
+}
+
+/** Labels a balance-history row against the previous recorded balance. */
+export function formatHistoryChange(
+  balance: number,
+  prevBalance: number | null
+): HistoryChangeDisplay {
+  if (prevBalance === null) {
+    return { primary: 'First', secondary: 'record', tone: 'first' };
+  }
+
+  const delta = balance - prevBalance;
+  if (delta === 0) {
+    return { primary: 'No', secondary: 'change', tone: 'flat' };
+  }
+
+  const primary = delta > 0 ? `+${formatBalance(delta)}` : `-${formatBalance(Math.abs(delta))}`;
+  const secondary =
+    prevBalance === 0
+      ? null
+      : `${delta > 0 ? '+' : ''}${((delta / prevBalance) * 100).toFixed(1)}%`;
+  return {
+    primary,
+    secondary,
+    tone: delta > 0 ? 'up' : 'down',
+  };
+}
+
 /**
  * Formats the Wallet account row status line.
- * Synced accounts show relative or date-level last-synced timing without fabricating times for date-only records;
+ * Synced accounts show compact relative timing without fabricating times for date-only records;
  * stale, manual, and demo accounts retain their explicit status semantics.
  */
 export function formatWalletAccountStatus(

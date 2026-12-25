@@ -561,6 +561,7 @@ import {
 import {
   extractExpiries,
   formatBalance,
+  formatHistoryChange,
   formatPersonalGreeting,
   formatWalletAccountStatus,
   getNextUpcomingExpiry,
@@ -1230,17 +1231,20 @@ test('relative sync time formats valid timestamps, preserves timestamp across en
   const baseIso = '2026-12-18T14:00:00.000Z';
   const baseMs = Date.parse(baseIso);
 
-  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 25_000), 'Last synced just now');
-  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 60_000), 'Last synced 1 minute ago');
-  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 12 * 60_000), 'Last synced 12 minutes ago');
-  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 60 * 60_000), 'Last synced 1 hour ago');
-  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 5 * 3_600_000), 'Last synced 5 hours ago');
-  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 24 * 3_600_000), 'Last synced 1 day ago');
-  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 4 * 86_400_000), 'Last synced 4 days ago');
-  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 9 * 86_400_000), 'Last synced 18 Dec 2026');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 25_000), 'Synced just now');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 60_000), 'Synced 1 min ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 12 * 60_000), 'Synced 12 mins ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 60 * 60_000), 'Synced 1 hour ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 5 * 3_600_000), 'Synced 5 hours ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 24 * 3_600_000), 'Synced 1 day ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 4 * 86_400_000), 'Synced 4 days ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 9 * 86_400_000), 'Synced 9 days ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 40 * 86_400_000), 'Synced 1 month ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 80 * 86_400_000), 'Synced 2 months ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 400 * 86_400_000), 'Synced 1 year ago');
 
   // Legacy date-only records never fabricate a time of day
-  assert.equal(formatRelativeSyncTime('2026-12-15', baseMs), 'Last synced 15 Dec 2026');
+  assert.equal(formatRelativeSyncTime('2026-12-15', baseMs), 'Synced 3 days ago');
   assert.equal(
     formatRelativeSyncTime('not-a-timestamp', baseMs, 'Synced from Air India'),
     'Synced from Air India'
@@ -1279,7 +1283,7 @@ test('relative sync time formats valid timestamps, preserves timestamp across en
   assert.deepEqual(enriched.account.historyEntries, [{ balance: 42850, date: '2026-12-18', syncedAt: '2026-12-18T14:00:00.000Z' }]);
   assert.equal(
     formatWalletAccountStatus(enriched.account, baseMs + 3_600_000),
-    'Last synced 1 hour ago'
+    'Synced 1 hour ago'
   );
 
   // Storage sanitization preserves valid lastSyncedAt, preserves legacy date-only updatedAt, and drops bogus lastSyncedAt
@@ -1293,7 +1297,7 @@ test('relative sync time formats valid timestamps, preserves timestamp across en
   assert.equal(legacySanitized.personalAccounts[0]?.lastSyncedAt, undefined);
   assert.equal(
     formatWalletAccountStatus(legacySanitized.personalAccounts[0]!, baseMs),
-    'Last synced 15 Dec 2026'
+    'Synced 3 days ago'
   );
 
   const corruptSyncTime = JSON.parse(JSON.stringify(primary.state));
@@ -1641,4 +1645,32 @@ test('coming soon programs stay disabled, and connected accounts cannot add anot
   assert.ok(both[0]?.kind === 'connected' && both[0].canOpenSetup);
   assert.equal(find('connected', 'Air India').rows[0]?.kind === 'connected' &&
     find('connected', 'Air India').rows.some((row) => row.kind === 'connected' && row.canAddAnother), false);
+});
+
+test('formats balance history changes with first record, signed delta, and percent', () => {
+  assert.deepEqual(formatHistoryChange(12000, null), {
+    primary: 'First',
+    secondary: 'record',
+    tone: 'first',
+  });
+  assert.deepEqual(formatHistoryChange(12600, 12000), {
+    primary: '+600',
+    secondary: '+5.0%',
+    tone: 'up',
+  });
+  assert.deepEqual(formatHistoryChange(11400, 12000), {
+    primary: '-600',
+    secondary: '-5.0%',
+    tone: 'down',
+  });
+  assert.deepEqual(formatHistoryChange(12000, 12000), {
+    primary: 'No',
+    secondary: 'change',
+    tone: 'flat',
+  });
+  assert.deepEqual(formatHistoryChange(500, 0), {
+    primary: '+500',
+    secondary: null,
+    tone: 'up',
+  });
 });

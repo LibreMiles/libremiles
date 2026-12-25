@@ -37,6 +37,7 @@ import {
   krisflyerRetryDelay,
   shouldAllowKrisFlyerNavigation,
 } from './index';
+import { buildKrisFlyerRememberMeScript } from './rememberMeScript';
 import { buildKrisFlyerPilotScript } from './summaryScript';
 import { KrisFlyerSummary, readKrisFlyerSummary } from './sync';
 
@@ -117,6 +118,11 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
     webRef.current?.injectJavaScript(partnerHandoffDocumentScript('paused'));
   };
 
+  const selectRememberMe = () => {
+    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+    webRef.current?.injectJavaScript(buildKrisFlyerRememberMeScript());
+  };
+
   const pauseForLogin = (url: string) => {
     if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
     if (!isKrisFlyerLoginUrl(url)) return;
@@ -177,7 +183,10 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
     if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
     if (handoffRef.current.status !== 'resuming' || !handoffRef.current.resumeDocument) return;
     webRef.current?.injectJavaScript(
-      partnerContinueLoadScript(handoffRef.current.resumeDocument, buildKrisFlyerPilotScript())
+      partnerContinueLoadScript(
+        handoffRef.current.resumeDocument,
+        `${buildKrisFlyerRememberMeScript()}${buildKrisFlyerPilotScript()}`
+      )
     );
   };
 
@@ -444,14 +453,18 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
                 initialLoad.current = false;
                 holdReloadPause();
                 resumeContinueCapture();
+                selectRememberMe();
               }}
-              onNavigationStateChange={({ url }) => pauseForLogin(url)}
+              onNavigationStateChange={({ url }) => {
+                pauseForLogin(url);
+                if (krisflyerDestination(url) === 'krisflyer') selectRememberMe();
+              }}
               originWhitelist={['*']}
               injectedJavaScriptBeforeContentLoaded={partnerHandoffDocumentScript(
                 partnerUserHasControl(handoffRef.current.status) ? handoffRef.current.status : handoffStatus,
                 handoffRef.current.resumeDocument
               )}
-              injectedJavaScript={buildKrisFlyerPilotScript()}
+              injectedJavaScript={`${buildKrisFlyerRememberMeScript()}${buildKrisFlyerPilotScript()}`}
               onMessage={({ nativeEvent }) => void receive(nativeEvent.url, nativeEvent.data)}
               onShouldStartLoadWithRequest={({ url, isTopFrame, navigationType }) => {
                 if (navigationType === 'formsubmit' || navigationType === 'formresubmit') {

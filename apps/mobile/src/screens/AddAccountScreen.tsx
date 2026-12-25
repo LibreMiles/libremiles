@@ -643,25 +643,29 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
                   <ProviderMark providerId={row.providerId} programName={row.name} size={38} />
                   <View style={styles.rowCenter}>
                     <Text style={[styles.rowTitle, { color: palette.ink }]}>{row.name}</Text>
-                    {row.kind === 'connected' && (
-                      <View style={styles.statusRow}>
-                        {row.syncStatus === 'stale' ? (
-                          <ClockIcon color={palette.warning} size={13} />
-                        ) : row.syncStatus === 'demo' ? (
-                          <FlaskIcon color={palette.dim} size={13} />
-                        ) : (
-                          <CheckCircleIcon color={palette.accent} size={13} />
-                        )}
-                        <Text
-                          style={[styles.rowSub, { color: row.syncStatus === 'stale' ? palette.warning : palette.dim, marginTop: 0 }]}
-                        >
-                          {row.count > 1
-                            ? `Account ${row.position} of ${row.count} · ${formatWalletAccountStatus(row, nowMs)}`
-                            : formatWalletAccountStatus(row, nowMs)}
-                        </Text>
-                        <TierBadge providerId={row.providerId} tier={row.membershipTier} size="sm" />
+                    {row.kind === 'connected' ? (
+                      <View style={styles.statusTierRow}>
+                        <View style={styles.statusRow}>
+                          {row.syncStatus === 'stale' ? (
+                            <ClockIcon color={palette.warning} size={13} />
+                          ) : row.syncStatus === 'demo' ? (
+                            <FlaskIcon color={palette.dim} size={13} />
+                          ) : (
+                            <CheckCircleIcon color={palette.accent} size={13} />
+                          )}
+                          <Text
+                            style={[styles.rowSub, { color: row.syncStatus === 'stale' ? palette.warning : palette.dim, marginTop: 0 }]}
+                          >
+                            {row.count > 1
+                              ? `Account ${row.position} of ${row.count} · ${formatWalletAccountStatus(row, nowMs)}`
+                              : formatWalletAccountStatus(row, nowMs)}
+                          </Text>
+                        </View>
+                        {row.membershipTier?.trim() ? (
+                          <TierBadge providerId={row.providerId} tier={row.membershipTier} size="sm" />
+                        ) : null}
                       </View>
-                    )}
+                    ) : null}
                   </View>
                   {row.kind === 'connected' ? (
                     <View style={styles.balanceCol}>
@@ -940,14 +944,19 @@ const styles = StyleSheet.create({
   rowSub: {
     fontSize: 12,
     marginTop: 2,
-    flexShrink: 1,
+  },
+  statusTierRow: {
+    marginTop: 3,
+    flexDirection: 'row',
+    flexWrap: 'nowrap',
+    alignItems: 'center',
+    columnGap: 8,
+    rowGap: 4,
   },
   statusRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 5,
-    marginTop: 3,
   },
   balanceCol: {
     alignItems: 'flex-end',

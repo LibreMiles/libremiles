@@ -60,7 +60,7 @@ Summary extraction stays on each partner’s verified account routes. Sign-in ho
 | IndiGo | `www.goindigo.in` `/account/my-profile.html` and `/loyalty/dashboard.html` | `/loyalty` landing |
 | Accor | `https://all.accor.com` account, profile, and loyalty summary routes | `https://login.accor.com` |
 | Marriott | `https://www.marriott.com` loyalty account routes | `https://www.marriott.com/sign-in.mi` |
-| KrisFlyer | `https://www.singaporeair.com` KrisFlyer account routes | Login and sign-in paths |
+| KrisFlyer | `https://www.singaporeair.com` KrisFlyer account routes | Login and sign-in paths. On the official login form, Remember Me is selected once before the member signs in; the member can clear it. |
 | Qatar Airways | `https://www.qatarairways.com` post-login dashboard routes | `login.mobile.html` |
 | Virgin Atlantic | `https://www.virginatlantic.com` Flying Club account overview routes | `https://identity.virginatlantic.com` |
 | Emirates | `www.emirates.com/in/english/skywards/account/my-profile/personal-details/` | `https://accounts.emirates.com` |

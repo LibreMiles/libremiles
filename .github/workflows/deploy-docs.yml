@@ -1,11 +1,7 @@
 name: Build and deploy documentation
 
 on:
-  pull_request:
-    paths:
-      - "docs/**"
-      - "design/brand/icons/web/**"
-      - ".github/workflows/deploy-docs.yml"
+  workflow_call:
   push:
     branches: [main]
     paths:

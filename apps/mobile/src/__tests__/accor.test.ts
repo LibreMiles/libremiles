@@ -13,21 +13,25 @@ import { readPartnerPilotSignal } from '../loyalty-accounts/authHandoff';
 import {
   ACCOR_ACCOUNT_URL,
   ACCOR_LOGIN_ORIGIN,
+  ACCOR_LOYALTY_PROGRAM_URL,
   ACCOR_LOYALTY_URL,
   ACCOR_OFFICIAL_HOST,
   ACCOR_OFFICIAL_ORIGIN,
   accorDestination,
   accorEntries,
+  accorHandoffResumeUrl,
   accorIntegration,
   accorRetryDelay,
+  isAccorHandoffResumeUrl,
   isAccorLoginUrl,
   isAccorSummaryPath,
   shouldAllowAccorNavigation,
 } from '../loyalty-accounts/accor';
-import { ACCOR_SUMMARY_SCRIPT } from '../loyalty-accounts/accor/summaryScript';
+import { ACCOR_SUMMARY_SCRIPT, buildAccorPilotScript } from '../loyalty-accounts/accor/summaryScript';
 import {
   applyAccorSync,
   normalizeAccorTier,
+  readAccorEnrichment,
   readAccorSummary,
 } from '../loyalty-accounts/accor/sync';
 import {
@@ -65,6 +69,7 @@ function runAccorScript(options: {
   isTopFrame?: boolean;
   handoff?: string;
   iframes?: FrameFixture[];
+  phase?: 'primary' | 'loyalty';
 }): { messages: string[]; handoff: unknown } {
   const messages: string[] = [];
   const authInput = options.hasAuthInput
@@ -109,7 +114,7 @@ function runAccorScript(options: {
     clearInterval: () => undefined,
   });
 
-  vm.runInContext(ACCOR_SUMMARY_SCRIPT, context);
+  vm.runInContext(buildAccorPilotScript(options.phase ?? 'primary'), context);
   return { messages, handoff: mockWindow.libreMilesPartnerHandoff };
 }
 
@@ -161,7 +166,15 @@ test('Accor adapter registry, origin gate, and summary route gate fail closed', 
   assert.equal(accorDestination('about:blank'), 'blocked');
 
   assert.equal(ACCOR_ACCOUNT_URL, `${ACCOR_OFFICIAL_ORIGIN}/account/en/my-information`);
+  assert.equal(ACCOR_LOYALTY_PROGRAM_URL, `${ACCOR_OFFICIAL_ORIGIN}/account/en/my-loyalty-program`);
   assert.equal(isAccorSummaryPath(ACCOR_ACCOUNT_URL), true);
+  assert.equal(isAccorSummaryPath(ACCOR_LOYALTY_PROGRAM_URL), true);
+  assert.equal(accorHandoffResumeUrl('primary'), ACCOR_ACCOUNT_URL);
+  assert.equal(accorHandoffResumeUrl('loyalty'), ACCOR_LOYALTY_PROGRAM_URL);
+  assert.equal(isAccorHandoffResumeUrl(ACCOR_ACCOUNT_URL, 'primary'), true);
+  assert.equal(isAccorHandoffResumeUrl(ACCOR_LOYALTY_PROGRAM_URL, 'loyalty'), true);
+  assert.equal(isAccorHandoffResumeUrl(ACCOR_ACCOUNT_URL, 'loyalty'), false);
+  assert.equal(isAccorHandoffResumeUrl(ACCOR_LOYALTY_PROGRAM_URL, 'primary'), false);
   assert.equal(isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/en/account/index.en.shtml`), true);
   assert.equal(isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/fr-fr/my-account/`), true);
   assert.equal(isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/profile.html`), true);
@@ -365,8 +378,49 @@ test('readPartnerPilotSignal recognizes Accor handoff stages and summaries', () 
     ),
     'summary'
   );
+  assert.equal(
+    readPartnerPilotSignal(
+      JSON.stringify({
+        type: 'accor-enrichment',
+        page: 'loyalty',
+        pointsExpiry: { amount: 12450, month: 10, year: 2027 },
+        done: true,
+      })
+    ),
+    'enrichment'
+  );
   assert.equal(readPartnerPilotSignal('indigo-verification'), 'verification');
   assert.equal(readPartnerPilotSignal('not-a-signal'), null);
+});
+
+test('readAccorEnrichment accepts loyalty-page expiry without requiring a second membership id', () => {
+  assert.deepEqual(
+    readAccorEnrichment(
+      JSON.stringify({
+        type: 'accor-enrichment',
+        page: 'loyalty',
+        pointsExpiry: { amount: 12450, month: 10, year: 2027 },
+        done: true,
+      })
+    ),
+    {
+      page: 'loyalty',
+      pointsExpiry: { amount: 12450, month: 10, year: 2027 },
+      done: true,
+    }
+  );
+  assert.equal(
+    readAccorEnrichment(
+      JSON.stringify({
+        type: 'accor-enrichment',
+        page: 'loyalty',
+        memberId: 'not-a-member',
+        pointsExpiry: { amount: 12450, month: 10, year: 2027 },
+        done: true,
+      })
+    ),
+    null
+  );
 });
 
 test('ACCOR_SUMMARY_SCRIPT reads Reward points only and fails closed everywhere else', () => {
@@ -623,6 +677,61 @@ test('ACCOR_SUMMARY_SCRIPT reads Reward points only and fails closed everywhere 
   });
 });
 
+test('Accor primary page keeps membership id and loyalty phase reads Valid until without a card number', () => {
+  const informationPage = runAccorScript({
+    origin: ACCOR_OFFICIAL_ORIGIN,
+    pathname: '/account/en/my-information',
+    innerText: [
+      'My Account',
+      'Card number',
+      '3081030012345678',
+      'Reward points',
+      '12,450',
+      'Status Gold',
+    ].join('\n'),
+  });
+  assert.equal(informationPage.messages[0], 'accor-checking');
+  assert.deepEqual(readAccorSummary(informationPage.messages[1]!), {
+    memberId: '3081030012345678',
+    balance: 12450,
+  });
+
+  const loyaltyWithoutId = runAccorScript({
+    origin: ACCOR_OFFICIAL_ORIGIN,
+    pathname: '/account/en/my-loyalty-program',
+    phase: 'loyalty',
+    innerText: [
+      'Your loyalty account',
+      'Your rewards',
+      'Reward points',
+      '12,450',
+      'Or 1,480€ discount on your next stay',
+      'Valid until 27/10/2027',
+    ].join('\n'),
+  });
+  assert.equal(loyaltyWithoutId.messages[0], 'accor-checking');
+  assert.deepEqual(readAccorEnrichment(loyaltyWithoutId.messages[1]!), {
+    page: 'loyalty',
+    balance: 12450,
+    pointsExpiry: { amount: 12450, month: 10, year: 2027 },
+    done: true,
+  });
+
+  const loyaltyPaused = runAccorScript({
+    origin: ACCOR_OFFICIAL_ORIGIN,
+    pathname: '/account/en/my-loyalty-program',
+    phase: 'loyalty',
+    handoff: 'paused',
+    innerText: [
+      'Your loyalty account',
+      'Reward points',
+      '12,450',
+      'Valid until 27/10/2027',
+    ].join('\n'),
+  });
+  assert.deepEqual(loyaltyPaused.messages, []);
+});
+
 test('applyAccorSync creates, updates, caps history, and rejects mismatches', async () => {
   const ownerId = 'owner-1';
   const memberId = '3081030012345678';
@@ -635,9 +744,9 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
 
   let state = createDefaultUserWalletState(ownerId);
   const manual = upsertPersonalAccount(state.personalAccounts, {
-    programName: 'HDFC Infinia',
-    providerId: 'hdfc',
-    category: 'card',
+    programName: 'Custom Hotel Club',
+    providerId: 'custom',
+    category: 'other',
     balance: 50000,
     unit: 'points',
     expiryDate: null,
@@ -676,21 +785,56 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
         : account
     ),
   };
+  assert.equal(applyAccorSync(
+    seeded, accorKey, { balance: 10500 }, firstSync.account.id,
+    '2026-12-11T09:00:00.000Z', { preserveSyncTimestamp: true }
+  ), null);
+  assert.equal(applyAccorSync(
+    seeded, accorKey, { balance: 10000 }, firstSync.account.id,
+    '2026-12-11T09:00:00.000Z', { preserveSyncTimestamp: true, expectedLastSyncedAt: '2026-12-08T08:00:00.000Z' }
+  ), null);
   const partialSync = applyAccorSync(
     seeded,
     accorKey,
-    { balance: 10500, tier: 'nope' as 'Gold', pointsExpiry: { amount: -5, month: 13, year: 1800 } },
+    { balance: 10000, tier: 'nope' as 'Gold', pointsExpiry: { amount: -5, month: 13, year: 1800 } },
     firstSync.account.id,
     '2026-12-11T09:00:00.000Z',
     { preserveSyncTimestamp: true }
   );
   assert.ok(partialSync);
-  assert.equal(partialSync.account.balance, 10500);
+  assert.equal(partialSync.account.balance, 10000);
   assert.equal(partialSync.account.membershipTier, 'Gold');
   assert.deepEqual(partialSync.account.pointsExpiry, { amount: 500, month: 6, year: 2027 });
   assert.equal(partialSync.account.lastSyncedAt, '2026-12-09T08:00:00.000Z');
   assert.equal(partialSync.account.updatedAt, '2026-12-10T08:00:00.000Z');
-  assert.deepEqual(partialSync.account.history, [10000, 10500]);
+  assert.deepEqual(partialSync.account.history, [10000]);
+
+  const informationOnly = applyAccorSync(
+    createDefaultUserWalletState(ownerId),
+    accorKey,
+    { memberId, balance: 12450, tier: 'Gold' },
+    undefined,
+    '2026-12-13T08:00:00.000Z'
+  );
+  assert.ok(informationOnly);
+  assert.equal(informationOnly.account.pointsExpiry, undefined);
+  const loyaltyExpiry = applyAccorSync(
+    informationOnly.state,
+    accorKey,
+    {
+      memberId,
+      balance: 12450,
+      tier: 'Gold',
+      pointsExpiry: { amount: 12450, month: 10, year: 2027 },
+    },
+    informationOnly.account.id,
+    '2026-12-13T08:00:05.000Z',
+    { preserveSyncTimestamp: true }
+  );
+  assert.ok(loyaltyExpiry);
+  assert.deepEqual(loyaltyExpiry.account.pointsExpiry, { amount: 12450, month: 10, year: 2027 });
+  assert.equal(loyaltyExpiry.account.lastSyncedAt, '2026-12-13T08:00:00.000Z');
+  assert.equal(loyaltyExpiry.account.membershipId, memberId);
 
   const refreshed = applyAccorSync(
     partialSync.state,
@@ -719,10 +863,10 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
     historyState = step.state;
     latest = step.account;
   }
-  assert.deepEqual(latest.history, [10000, 10500, 11000, 100, 200, 300, 400, 500, 600, 700, 800]);
+  assert.deepEqual(latest.history, [10000, 11000, 100, 200, 300, 400, 500, 600, 700, 800]);
   assert.deepEqual(
     latest.historyEntries?.map((entry) => entry.balance),
-    [10000, 10500, 11000, 100, 200, 300, 400, 500, 600, 700, 800]
+    [10000, 11000, 100, 200, 300, 400, 500, 600, 700, 800]
   );
   const duplicate = applyAccorSync(
     historyState,
@@ -732,10 +876,10 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
     '2026-12-14T00:00:00.000Z'
   );
   assert.ok(duplicate);
-  assert.deepEqual(duplicate.account.history, [10000, 10500, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800]);
+  assert.deepEqual(duplicate.account.history, [10000, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800]);
   assert.deepEqual(
     duplicate.account.historyEntries?.map((entry) => entry.balance),
-    [10000, 10500, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800]
+    [10000, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800]
   );
   assert.equal(duplicate.account.historyEntries?.at(-1)?.date, '2026-12-14');
   assert.equal(duplicate.account.historyEntries?.at(-1)?.syncedAt, '2026-12-14T00:00:00.000Z');
@@ -768,7 +912,7 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
       (account) => account.providerId === 'accor' && account.source === 'synced' && account.balance === 800
     )
   );
-  assert.ok(loaded.state.personalAccounts.some((account) => account.providerId === 'hdfc' && account.source === 'manual'));
+  assert.ok(loaded.state.personalAccounts.some((account) => account.providerId === 'custom' && account.source === 'manual'));
 
   const corrupted = {
     ...duplicate.state,
@@ -779,5 +923,5 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
   await store.setItem(`libremiles.wallet.user.v1:${ownerId}`, JSON.stringify(corrupted));
   const reloaded = await loadUserWalletStateWithStore(ownerId, store);
   assert.equal(reloaded.state.personalAccounts.some((account) => account.providerId === 'accor'), false);
-  assert.equal(reloaded.state.personalAccounts.some((account) => account.providerId === 'hdfc'), true);
+  assert.equal(reloaded.state.personalAccounts.some((account) => account.providerId === 'custom'), true);
 });

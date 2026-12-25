@@ -2,6 +2,8 @@ import { ThemeMode } from '../theme/tokens';
 import { ProviderId } from '../types/wallet';
 import { accorIntegration } from './accor';
 import { airIndiaIntegration } from './air-india';
+import { britishAirwaysIntegration } from './british-airways';
+import { emiratesIntegration } from './emirates';
 import { indigoIntegration } from './indigo';
 import { marriottIntegration } from './marriott';
 import { qatarIntegration } from './qatar-airways';
@@ -9,12 +11,15 @@ import { krisflyerIntegration } from './singapore-airlines';
 import { virginAtlanticIntegration } from './virgin-atlantic';
 import {
   PartnerIntegrationAdapter,
+  PartnerTierBadgeMeta,
   PartnerTierIconKind,
   PartnerTierThemeColors,
 } from './types';
 
 const PARTNER_INTEGRATIONS: Partial<Record<ProviderId, PartnerIntegrationAdapter>> = {
   accor: accorIntegration,
+  'british-airways': britishAirwaysIntegration,
+  emirates: emiratesIntegration,
   'air-india': airIndiaIntegration,
   indigo: indigoIntegration,
   marriott: marriottIntegration,
@@ -35,6 +40,22 @@ export interface ResolvedPartnerTierBadge {
   /** Theme-matched colors for known partner tiers, or null to use the neutral fallback palette */
   colors: PartnerTierThemeColors | null;
   known: boolean;
+}
+
+/** Unique display tiers for a partner, keeping catalog order and dropping alias keys. */
+export function listPartnerTiers(providerId: ProviderId): PartnerTierBadgeMeta[] {
+  const tierBadges = getPartnerIntegration(providerId)?.tierBadges;
+  if (!tierBadges) return [];
+
+  const seen = new Set<string>();
+  const tiers: PartnerTierBadgeMeta[] = [];
+  for (const meta of Object.values(tierBadges)) {
+    const key = meta.label.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    tiers.push(meta);
+  }
+  return tiers;
 }
 
 /**
@@ -93,4 +114,9 @@ export function resolveAutoSyncStatus(
 
 export function getProviderAutoSyncStatus(providerId: ProviderId): AutoSyncStatus {
   return resolveAutoSyncStatus(getPartnerIntegration(providerId));
+}
+
+
+export function supportsPartnerSetup(providerId: ProviderId, platform: string): boolean {
+  return platform === 'ios' && getProviderAutoSyncStatus(providerId).supported;
 }

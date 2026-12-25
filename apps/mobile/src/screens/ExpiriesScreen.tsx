@@ -41,7 +41,7 @@ export function ExpiriesScreen() {
         (acc) =>
           !acc.expiryDate &&
           (!acc.batches || acc.batches.length === 0) &&
-          !sanitizePointsExpiry(acc.pointsExpiry)
+          !sanitizePointsExpiry(acc.pointsExpiry, acc.source === 'manual' ? 9_999_999_999 : undefined)
       ),
     [accounts]
   );

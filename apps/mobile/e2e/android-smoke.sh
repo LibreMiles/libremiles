@@ -230,7 +230,7 @@ run_flow_attempt() {
   maestro --device "$serial" test \
     --test-output-dir "$dir" --debug-output "$dir/debug" \
     --format junit --output "$dir/results.xml" --env "EXPIRY_DATE=$expiry_date" \
-    --env "SMOKE_THEME=$theme" "$flow_dir/$flow.yaml" || rc=$?
+    --env "EXPIRY_MONTH=${expiry_date%-*}" --env "SMOKE_THEME=$theme" "$flow_dir/$flow.yaml" || rc=$?
   kill "$logcat_pid" "$crash_pid" 2>/dev/null || true
   wait "$logcat_pid" "$crash_pid" 2>/dev/null || true
   host_snapshot "after-$flow-exit-$rc" || true

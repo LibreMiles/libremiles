@@ -1,5 +1,5 @@
 appId: org.libremiles.smoke
-name: Local sign-in, manual Wallet entry, and exact expiry
+name: Local sign-in, named and custom manual Wallets, and expiry precision
 ---
 - runFlow: start-smoke-app.yaml
 - extendedWaitUntil:
@@ -14,6 +14,9 @@ name: Local sign-in, manual Wallet entry, and exact expiry
     timeout: 35000
 - assertNotVisible:
     id: wallet-guest-preview
+- tapOn:
+    id: wallet-first-add
+- runFlow: named-manual-lifecycle.yaml
 - tapOn:
     id: wallet-first-add
 - tapOn:

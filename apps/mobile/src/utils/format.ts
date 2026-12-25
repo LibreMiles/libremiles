@@ -1,4 +1,4 @@
-import { AccountCategory, BalanceHistoryEntry, ProviderId, RewardAccount } from '../types/wallet';
+import { AccountCategory, PointsExpiryMonthYear, BalanceHistoryEntry, ProviderId, RewardAccount } from '../types/wallet';
 import {
   daysBetweenCalendarDates,
   formatIsoCalendarDate,
@@ -229,6 +229,7 @@ export interface ManualEntryInput {
 }
 
 export interface ValidatedManualEntry {
+  pointsExpiry?: PointsExpiryMonthYear;
   programName: string;
   balance: number;
   unit: string;
@@ -270,13 +271,17 @@ export function validateManualEntry(input: ManualEntryInput): ManualEntryValidat
   }
 
   let expiryDate: string | null = null;
+  let pointsExpiry: PointsExpiryMonthYear | undefined;
   const trimmedExpiry = input.expiryText.trim();
   if (trimmedExpiry) {
     const parsedDate = parseCalendarDate(trimmedExpiry);
-    if (!parsedDate) {
-      errors.expiry = 'Use a valid calendar date (YYYY-MM-DD or DD/MM/YYYY).';
-    } else {
+    const monthOnly = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(trimmedExpiry);
+    if (parsedDate) {
       expiryDate = formatIsoCalendarDate(parsedDate);
+    } else if (monthOnly && Number(monthOnly[1]) >= 2000 && Number(monthOnly[1]) <= 2100) {
+      pointsExpiry = { year: Number(monthOnly[1]), month: Number(monthOnly[2]), amount: Number(normalizedBalance) };
+    } else {
+      errors.expiry = 'Use YYYY-MM, YYYY-MM-DD or DD/MM/YYYY (years 2000–2100).';
     }
   }
 
@@ -292,6 +297,7 @@ export function validateManualEntry(input: ManualEntryInput): ManualEntryValidat
       balance: Number(normalizedBalance),
       unit,
       expiryDate,
+      ...(pointsExpiry ? { pointsExpiry } : {}),
     },
   };
 }
@@ -393,7 +399,7 @@ export function getUpcomingExpiries(
 
   const upcomingMonthYears: NextExpiryItem[] = [];
   for (const account of accounts) {
-    const expiry = sanitizePointsExpiry(account.pointsExpiry);
+    const expiry = sanitizePointsExpiry(account.pointsExpiry, account.source === 'manual' ? 9_999_999_999 : undefined);
     if (!expiry) continue;
     const candidateYearMonth = expiry.year * 12 + expiry.month;
     if (refYearMonth !== null && candidateYearMonth < refYearMonth) {
@@ -409,7 +415,7 @@ export function getUpcomingExpiries(
       unit: account.unit,
       month: expiry.month,
       year: expiry.year,
-      confirmed: account.source === 'synced',
+      confirmed: account.source === 'synced' || account.expiryConfirmed,
       isManual: account.source === 'manual',
       totalAccountBalance: account.balance,
       daysLeft: null,

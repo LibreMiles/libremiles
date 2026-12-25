@@ -12,6 +12,7 @@ import {
   Animated,
   Modal,
   PanResponder,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -99,6 +100,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     isGuestMode,
     exitGuestToSignIn,
     removePersonalAccount,
+    setModal,
     beginPartnerSyncAttempt,
   } = useWallet();
   const [browserBusy, setBrowserBusy] = useState(false);
@@ -299,6 +301,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || canSyncMarriott || canSyncKrisFlyer || canSyncQatar || canSyncVirginAtlantic || canSyncEmirates || canSyncBritishAirways || null;
   const partnerIntegration = account ? getPartnerIntegration(account.providerId) : undefined;
   const canCheckOfficialPortal =
+    Platform.OS !== 'android' &&
     !isGuestMode &&
     sessionKind === 'authenticated' &&
     Boolean(authUser?.id) &&
@@ -584,7 +587,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     ? resolvePartnerTierBadge(account.providerId, account.membershipTier, resolvedTheme)
     : null;
   const providerSyncStatus =
-    !isGuestMode && account.source === 'manual' && !isCustomProgram
+    Platform.OS !== 'android' && !isGuestMode && account.source === 'manual' && !isCustomProgram
       ? getProviderAutoSyncStatus(account.providerId)
       : null;
 
@@ -675,6 +678,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           {...panResponder.panHandlers}
           accessible
           accessibilityRole="button"
+          testID="details-sheet-handle"
           accessibilityLabel="Drag or tap to expand or collapse account details"
           style={styles.grabberWrap}
         >
@@ -1019,17 +1023,23 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     },
                   ]}
                 >
-                  {providerSyncStatus ? providerSyncStatus.label : 'Custom program'}
+                  {Platform.OS === 'android' ? 'Manual tracking' : providerSyncStatus ? providerSyncStatus.label : 'Custom program'}
                 </Text>
               </View>
-              {!providerSyncStatus?.supported ? (
+              {Platform.OS !== 'android' && !providerSyncStatus?.supported ? (
                 <Text style={[styles.statusInlineNote, { color: palette.dim }]}>
                   Saved locally
                 </Text>
               ) : null}
             </View>
 
-            {canCheckOfficialPortal && partnerIntegration ? (
+            {Platform.OS === 'android' ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Edit balance and expiry" testID="account-edit-manual"
+                onPress={() => setModal({ type: 'manual', accountId: account.id })}
+                style={({ pressed }) => [styles.quietEditBtn, { borderColor: palette.rule }, pressed && { opacity: 0.78 }]}>
+                <Text style={[styles.quietEditText, { color: palette.accent }]}>Edit balance and expiry</Text>
+              </Pressable>
+            ) : canCheckOfficialPortal && partnerIntegration ? (
               <>
                 <Text style={[styles.statusBody, { color: palette.dim }]}>
                   {partnerIntegration.loginEntry.accountInstructions}
@@ -1249,7 +1259,14 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
         >
           <Text style={[styles.panelTitle, { color: palette.ink }]}>Expiry batches</Text>
 
-          {batches.length === 0 ? (
+          {batches.length === 0 && account.source === 'manual' && account.pointsExpiry && pointsExpiryMonthYear ? (
+            <ExpirySummaryRow item={{
+              precision: 'month-year', id: `${account.id}:points-expiry`, accountId: account.id,
+              programName: account.programName, providerId: account.providerId, unit: account.unit,
+              ...account.pointsExpiry, confirmed: account.expiryConfirmed,
+              isManual: true, totalAccountBalance: account.balance, daysLeft: null,
+            }} palette={palette} />
+          ) : batches.length === 0 ? (
             <View style={styles.unknownBox}>
               <Text style={[styles.unknownTitle, { color: palette.ink }]}>No expiry date set</Text>
               <Text style={[styles.unknownSub, { color: palette.dim }]}>

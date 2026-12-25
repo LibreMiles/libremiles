@@ -1,6 +1,6 @@
 # Partner integrations
 
-**Implemented.** Nine registered adapters declare automatic sync. Catalog programs without a ready setup stay in **Coming soon**. Manual entry and point edits are disabled for now. The member always signs in on the official loyalty site. LibreMiles never collects partner passwords, OTPs, cookies, or session exports.
+**Implemented.** Nine registered adapters declare automatic sync. Catalog programs without a ready setup stay in **Coming soon**. Signed-in Android users track named or custom programs manually and can edit their own manual balances; partner sync pilots remain iOS-only. The member always signs in on the official loyalty site. LibreMiles never collects partner passwords, OTPs, cookies, or session exports.
 
 ```mermaid
 flowchart TD

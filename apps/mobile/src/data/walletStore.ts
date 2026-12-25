@@ -64,6 +64,7 @@ export interface ManualAccountInput {
   balance: number;
   unit: string;
   expiryDate: string | null;
+  pointsExpiry?: RewardAccount['pointsExpiry'];
   providerId?: RewardAccount['providerId'];
   category?: RewardAccount['category'];
 }
@@ -359,6 +360,7 @@ export function upsertPersonalAccount(
     balance: number;
     unit: string;
     expiryDate: string | null;
+    pointsExpiry?: RewardAccount['pointsExpiry'];
   },
   nowIso: string = new Date().toISOString()
 ): { accounts: RewardAccount[]; saved: RewardAccount } {
@@ -379,7 +381,8 @@ export function upsertPersonalAccount(
         balance: draft.balance,
         unit: draft.unit,
         expiryDate: draft.expiryDate,
-        expiryConfirmed: Boolean(draft.expiryDate),
+        pointsExpiry: draft.pointsExpiry,
+        expiryConfirmed: Boolean(draft.expiryDate || draft.pointsExpiry),
         source: 'manual',
         syncStatus: 'manual',
         statusText: 'Manual · Updated locally',
@@ -402,7 +405,8 @@ export function upsertPersonalAccount(
     balance: draft.balance,
     unit: draft.unit,
     expiryDate: draft.expiryDate,
-    expiryConfirmed: Boolean(draft.expiryDate),
+    pointsExpiry: draft.pointsExpiry,
+    expiryConfirmed: Boolean(draft.expiryDate || draft.pointsExpiry),
     source: 'manual',
     syncStatus: 'manual',
     statusText: 'Manual · Saved locally',
@@ -438,6 +442,7 @@ export function applySaveManualAccount(
       balance: input.balance,
       unit: input.unit,
       expiryDate: input.expiryDate,
+      pointsExpiry: input.pointsExpiry,
     },
     nowIso
   );

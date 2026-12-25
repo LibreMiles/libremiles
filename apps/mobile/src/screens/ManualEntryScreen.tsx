@@ -25,6 +25,7 @@ interface ManualEntryScreenProps {
   prefillCategory?: AccountCategory;
   prefillUnit?: string;
   onClose: () => void;
+  onBack: () => void;
 }
 
 function formatUnitLabel(value: string): string {
@@ -42,6 +43,7 @@ export function ManualEntryScreen({
   prefillCategory,
   prefillUnit,
   onClose,
+  onBack,
 }: ManualEntryScreenProps) {
   const insets = useSafeAreaInsets();
   const {
@@ -69,7 +71,13 @@ export function ManualEntryScreen({
   );
   const [unit, setUnit] = useState(existingAccount?.unit ?? prefillUnit ?? 'points');
   const [unitPickerOpen, setUnitPickerOpen] = useState(false);
-  const [expiryText, setExpiryText] = useState(existingAccount?.expiryDate ?? '');
+  const initialMonth = existingAccount?.pointsExpiry;
+  const [expiryText, setExpiryText] = useState(existingAccount?.expiryDate ??
+    (initialMonth ? `${initialMonth.year}-${String(initialMonth.month).padStart(2, '0')}` : ''));
+  // This editor handles whole-balance expiries, not individual imported batches.
+  const structuredExpiry = Boolean(existingAccount?.batches?.length ||
+    (initialMonth && initialMonth.amount !== existingAccount?.balance));
+  const [saveError, setSaveError] = useState('');
   const [errors, setErrors] = useState<{
     programName?: string;
     balance?: string;
@@ -103,12 +111,13 @@ export function ManualEntryScreen({
       result.data.programName.toLowerCase() === initialProgramName.toLowerCase();
 
     setErrors({});
-    saveManualAccount({
+    const saved = saveManualAccount({
       id: existingAccount?.id,
       programName: result.data.programName,
       balance: result.data.balance,
       unit: result.data.unit,
       expiryDate: result.data.expiryDate,
+      pointsExpiry: structuredExpiry ? existingAccount?.pointsExpiry : result.data.pointsExpiry,
       providerId: keepSeededProvider
         ? (existingAccount?.providerId ?? prefillProviderId)
         : undefined,
@@ -117,6 +126,10 @@ export function ManualEntryScreen({
         : undefined,
     });
 
+    if (!saved) {
+      setSaveError('Could not save to this Wallet. Go back and reopen the account.');
+      return;
+    }
     setActiveTab('wallet');
     onClose();
   };
@@ -131,7 +144,7 @@ export function ManualEntryScreen({
     onClose();
   };
 
-  if (sessionKind !== 'authenticated') {
+  if (sessionKind !== 'authenticated' || (accountId && existingAccount?.source !== 'manual')) {
     return null;
   }
 
@@ -152,7 +165,7 @@ export function ManualEntryScreen({
           title={isEditing ? 'Edit balance' : 'Add manual balance'}
           subtitle="Use the balance shown in your rewards account."
           backLabel="Back"
-          onBack={onClose}
+          onBack={onBack}
           seamlessSheet
         />
 
@@ -313,7 +326,8 @@ export function ManualEntryScreen({
             <View style={styles.field}>
               <Text style={[styles.label, { color: palette.ink }]}>Expiry date (optional)</Text>
               <Text style={[styles.hint, { color: palette.dim }]}>
-                Use when the full balance expires on the same date.
+                {structuredExpiry ? 'Existing partial or batch expiries are preserved.' :
+                  'For the full balance. If you only know the month, enter YYYY-MM.'}
               </Text>
               <View style={styles.dateInputRow}>
                 <TextInput
@@ -322,7 +336,8 @@ export function ManualEntryScreen({
                     setExpiryText(text);
                     if (errors.expiry) setErrors((e) => ({ ...e, expiry: undefined }));
                   }}
-                  placeholder="YYYY-MM-DD or DD/MM/YYYY"
+                  editable={!structuredExpiry}
+                  placeholder="YYYY-MM, YYYY-MM-DD or DD/MM/YYYY"
                   placeholderTextColor={palette.dim}
                   autoCapitalize="none"
                   keyboardType="numbers-and-punctuation"
@@ -338,7 +353,7 @@ export function ManualEntryScreen({
                   testID="manual-expiry-date"
                   accessibilityLabel="Expiry date"
                 />
-                {expiryText.length > 0 && (
+                {!structuredExpiry && expiryText.length > 0 && (
                   <Pressable
                     onPress={() => {
                       setExpiryText('');
@@ -367,6 +382,7 @@ export function ManualEntryScreen({
             </View>
           </View>
 
+          {saveError ? <Text accessibilityRole="alert" style={{ color: palette.warning }}>{saveError}</Text> : null}
           <Pressable
             onPress={handleSave}
             accessibilityRole="button"
@@ -386,6 +402,7 @@ export function ManualEntryScreen({
           {isEditing && (
             <Pressable
               onPress={handleDelete}
+              testID={confirmDelete ? 'manual-confirm-delete' : 'manual-delete'}
               accessibilityRole="button"
               accessibilityLabel={confirmDelete ? 'Confirm delete account' : 'Delete account'}
               style={({ pressed }) => [

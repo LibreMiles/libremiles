@@ -1,4 +1,4 @@
-import type { AccountCategory, ProviderId, RewardAccount } from '../types/wallet';
+import type { AccountCategory, ActiveModalScreen, ProviderId, RewardAccount } from '../types/wallet';
 import type { ProviderCatalogEntry } from './providers';
 
 export type SetupFilter = 'available' | 'connected' | 'planned';
@@ -24,6 +24,13 @@ export type AddDirectoryRow =
       balance: number; unit: string; membershipTier?: string; source: SavedAccount['source'];
       syncStatus: SavedAccount['syncStatus']; statusText: string; updatedAt: string; lastSyncedAt?: string };
 
+export function manualEntryForProvider(provider: ProviderCatalogEntry): Extract<ActiveModalScreen, { type: 'manual' }> {
+  return {
+    type: 'manual', prefillProviderId: provider.id, prefillProgram: provider.programName,
+    prefillCategory: provider.category, prefillUnit: provider.defaultUnit,
+  };
+}
+
 export function addAccountDirectory(
   catalog: readonly ProviderCatalogEntry[],
   accounts: readonly SavedAccount[],
@@ -31,6 +38,7 @@ export function addAccountDirectory(
   category: 'all' | AccountCategory,
   query: string,
   supportsPilot: (id: ProviderId) => boolean,
+  manualSetup = false,
 ) {
   const term = query.trim().toLowerCase();
   const includes = (...values: string[]) => values.some((value) => value.toLowerCase().includes(term));
@@ -49,9 +57,9 @@ export function addAccountDirectory(
   };
   const providers = catalog.filter((p) => (category === 'all' || p.category === category) && matchesProvider(p));
   const available = providers.filter((p) =>
-    !byProvider.has(p.id) && p.setupAvailability !== 'planned' && supportsPilot(p.id));
+    !byProvider.has(p.id) && p.setupAvailability !== 'planned' && (manualSetup || supportsPilot(p.id)));
   const comingSoon = providers.filter((p) =>
-    !byProvider.has(p.id) && (p.setupAvailability === 'planned' || !supportsPilot(p.id)));
+    !byProvider.has(p.id) && (p.setupAvailability === 'planned' || (!manualSetup && !supportsPilot(p.id))));
   const connected: AddDirectoryRow[] = saved.filter((a) =>
     (category === 'all' || a.category === category) && matchesAccount(a)).map((account) => {
     const provider = catalogById.get(account.providerId);
@@ -77,7 +85,7 @@ export function addAccountDirectory(
   return {
     rows, searchFallback,
     otherConnectedMatches: term && availability === 'available' && available.length ? connected.length : 0,
-    hasPlanned: catalog.some((p) => p.setupAvailability === 'planned' || !supportsPilot(p.id)),
+    hasPlanned: catalog.some((p) => p.setupAvailability === 'planned' || (!manualSetup && !supportsPilot(p.id))),
     offerCustom: false,
   };
 }

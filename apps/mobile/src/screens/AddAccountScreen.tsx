@@ -35,7 +35,7 @@ import {
   ProviderCatalogEntry,
   resolveProviderAccountTarget,
 } from '../data/providers';
-import { addAccountDirectory, type SetupFilter } from '../data/addAccountDirectory';
+import { manualEntryForProvider, addAccountDirectory, type SetupFilter } from '../data/addAccountDirectory';
 import { openPartnerPortalInAppBrowser } from '../loyalty-accounts/browserTransport';
 import {
   AirIndiaBrowserPilot,
@@ -136,7 +136,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
   }, [personalAccounts]);
 
   const directory = useMemo(
-    () => addAccountDirectory(POPULAR_PROVIDERS, personalAccounts, availability, 'all', query, supportsPilot),
+    () => addAccountDirectory(POPULAR_PROVIDERS, personalAccounts, availability, 'all', query, supportsPilot, Platform.OS === 'android'),
     [personalAccounts, availability, query]
   );
 
@@ -290,6 +290,10 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
     virginAtlanticBrowserPilotEnabled && selectedPreview?.id === 'virgin-atlantic' && authUser;
 
   const handleSelectProvider = (provider: ProviderCatalogEntry) => {
+    if (Platform.OS === 'android' && provider.setupAvailability !== 'planned') {
+      setModal(manualEntryForProvider(provider));
+      return;
+    }
     if (!supportsPilot(provider.id) || provider.setupAvailability === 'planned') return;
     setSelectedPreview(provider);
     setBrowserNotice(null);
@@ -334,7 +338,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
       <ContinuousHeader
         topInset={insets.top}
         title="Add account"
-        subtitle={selectedPreview ? 'Connect your rewards account.' : 'Choose a rewards program to check availability.'}
+        subtitle={selectedPreview ? 'Connect your rewards account.' : Platform.OS === 'android' ? 'Choose a program to track manually.' : 'Choose a rewards program to check availability.'}
         backLabel="Back"
         onBack={selectedPreview ? () => {
           if (initialProviderId) {
@@ -614,7 +618,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
 
           {showFilters && (
             <View style={styles.filterChipsRow}>
-              {(['available', 'connected', 'planned'] as const).map((option) => {
+              {(['available', 'connected', 'planned'] as const).filter((option) => option !== 'planned' || Platform.OS !== 'android' || directory.hasPlanned).map((option) => {
                 const selected = availability === option;
                 return (
                   <Pressable
@@ -653,7 +657,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
           )}
           {directory.rows.map((row, idx) => {
             const planned = row.kind === 'planned';
-            const action = row.kind === 'connected' ? 'View in Wallet' : planned ? 'Coming soon' : 'Set up';
+            const action = row.kind === 'connected' ? 'View in Wallet' : planned ? 'Coming soon' : Platform.OS === 'android' ? 'Add manually' : 'Set up';
             return (
               <View key={row.key} style={idx > 0 ? { borderTopWidth: 1, borderTopColor: palette.rule } : undefined}>
                 <Pressable
@@ -663,6 +667,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
                       setModal({ type: 'details', accountId: row.accountId });
                     } else if (row.kind === 'available') handleSelectProvider(row.provider);
                   }}
+                  testID={row.kind === 'available' ? `provider-add-${row.providerId}` : undefined}
                   disabled={planned} accessibilityRole="button" accessibilityState={{ disabled: planned }}
                   accessibilityLabel={row.kind === 'connected'
                     ? `${row.name}${row.count > 1 ? `, account ${row.position} of ${row.count}` : ''}, ${formatWalletAccountStatus(row, nowMs)}, ${formatBalance(row.balance)} ${row.unit}`

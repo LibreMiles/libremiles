@@ -38,6 +38,7 @@ import {
   ProviderCatalogEntry,
   unmatchedCatalogProvidersForSearch,
 } from '../data/providers';
+import { manualEntryForProvider } from '../data/addAccountDirectory';
 import { supportsPartnerSetup } from '../loyalty-accounts/registry';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
@@ -616,8 +617,8 @@ export function WalletScreen() {
                 <CatalogSetupRow
                   key={provider.id}
                   provider={provider}
-                  canSetup={supportsPartnerSetup(provider.id, Platform.OS)}
-                  onSetup={() => setModal({ type: 'add', providerId: provider.id })}
+                  canSetup={Platform.OS === 'android' ? provider.setupAvailability !== 'planned' : supportsPartnerSetup(provider.id, Platform.OS)}
+                  onSetup={() => setModal(Platform.OS === 'android' ? manualEntryForProvider(provider) : { type: 'add', providerId: provider.id })}
                 />
               ))}
             </>
@@ -645,7 +646,7 @@ function CatalogSetupRow({
       disabled={!canSetup}
       accessibilityRole="button"
       accessibilityLabel={
-        canSetup ? `Set up ${provider.programName}` : `${provider.programName}, coming soon`
+        canSetup ? `${Platform.OS === 'android' ? 'Add manually:' : 'Set up'} ${provider.programName}` : `${provider.programName}, coming soon`
       }
       accessibilityState={{ disabled: !canSetup }}
       style={({ pressed }) => [
@@ -672,7 +673,7 @@ function CatalogSetupRow({
         ]}
       >
         <Text style={[styles.setupPillText, { color: canSetup ? palette.accent : palette.warning }]}>
-          {canSetup ? 'Setup' : 'Coming soon'}
+          {canSetup ? (Platform.OS === 'android' ? 'Add manually' : 'Setup') : 'Coming soon'}
         </Text>
       </View>
     </Pressable>

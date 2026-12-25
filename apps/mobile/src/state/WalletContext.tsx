@@ -12,7 +12,7 @@ import {
 import { type DeletionReauthGrant, reauthenticateForAccountDeletion } from '../auth/accountDeletionReauth';
 import type { Session } from '@supabase/supabase-js';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, useColorScheme } from 'react-native';
+import { AppState, Platform, useColorScheme } from 'react-native';
 import { DARK_THEME, LIGHT_THEME, ThemeMode, ThemePalette } from '../theme/tokens';
 import {
   ActiveModalScreen,
@@ -653,7 +653,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const setModal = useCallback(
     (nextModal: ActiveModalScreen) => {
-      if (nextModal.type === 'manual') {
+      if (nextModal.type === 'manual' && (Platform.OS !== 'android' || !authUserRef.current)) {
         return;
       }
       if (!authUserRef.current && nextModal.type === 'add') {
@@ -900,6 +900,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     if (!currentUser) {
       return null;
     }
+    if (input.id && !coordinatorRef.current.getSnapshot().state?.personalAccounts.some(
+      (account) => account.id === input.id && account.source === 'manual'
+    )) return null;
     const epoch = sessionEpochRef.current;
     let savedAccount: RewardAccount | null = null;
     const nextState = commitForCurrentUser((prev) => {

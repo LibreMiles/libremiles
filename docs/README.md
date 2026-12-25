@@ -78,4 +78,4 @@ Use these labels throughout:
 | [Android APK releases](android-release.md) | Planned APK build, signing and attachment steps. |
 | [Documentation site](documentation-site.md) | Preview, build, and handbook publishing. |
 
-[Join LibreMiles on Slack](https://app.slack.com/t/libremiles/join/cFGQcsDxMSn) · [Design notes and decisions on the wiki](https://github.com/LibreMiles/libremiles/wiki) · [Security reports](../SECURITY.md)
+[Join LibreMiles on Discord](https://discord.gg/juvyAdwPMd) · [Design notes and decisions on the wiki](https://github.com/LibreMiles/libremiles/wiki) · [Security reports](../SECURITY.md)

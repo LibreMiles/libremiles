@@ -8,7 +8,7 @@ import {
   normalizeBritishAirwaysTier,
 } from './summaryScript';
 
-function parseExpiryDate(value: string | undefined): string | null {
+export function parseBritishAirwaysExpiryDate(value: string | undefined): string | null {
   if (!value) return null;
   const match = /^(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})$/i
     .exec(value.trim());
@@ -33,11 +33,11 @@ export function applyBritishAirwaysSync(
   const linked = state.personalAccounts.find((account) =>
     account.providerId === 'british-airways' && account.source === 'synced'
   );
-  if ((linked && linked.syncMemberKey !== memberKey) || (accountId && linked?.id !== accountId)) {
-    return null;
-  }
+  if ((linked && linked.syncMemberKey !== memberKey) || (accountId && linked?.id !== accountId) ||
+      (!linked && state.personalAccounts.some((account) =>
+        account.providerId === 'british-airways' && account.source === 'manual'))) return null;
 
-  const expiryDate = parseExpiryDate(summary.expiryDate) ?? linked?.expiryDate ?? null;
+  const expiryDate = parseBritishAirwaysExpiryDate(summary.expiryDate) ?? linked?.expiryDate ?? null;
   const account: RewardAccount = {
     ...linked,
     id: linked?.id ?? `british-airways-${memberKey}`,

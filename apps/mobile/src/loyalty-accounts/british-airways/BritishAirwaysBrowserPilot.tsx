@@ -24,12 +24,16 @@ import {
 } from '../partnerSyncResult';
 import {
   BRITISH_AIRWAYS_ACCOUNT_URL,
+  britishAirwaysIntegration,
   britishAirwaysPage,
   shouldAllowBritishAirwaysNavigation,
 } from './index';
 import { buildBritishAirwaysObserver, readBritishAirwaysSummary } from './summaryScript';
+import { parseBritishAirwaysExpiryDate } from './sync';
+import { formatDisplayDate } from '../../utils/dates';
 
-export const britishAirwaysBrowserPilotEnabled = Platform.OS === 'ios';
+export const britishAirwaysBrowserPilotEnabled =
+  Platform.OS === 'ios' && britishAirwaysIntegration.automaticSyncAvailable;
 
 interface BritishAirwaysBrowserPilotProps {
   ownerId: string;
@@ -164,11 +168,14 @@ export function BritishAirwaysBrowserPilot({
     setBusy(false);
     if (issue) fail(issue);
     else {
-      setResult(partnerSyncSuccessResult(PROGRAM_NAME, partnerSummaryFields({
+      const fields = partnerSummaryFields({
         balance: summary.balance,
         unit: 'Avios',
         tier: summary.tier,
-      })));
+      });
+      const expiryDate = parseBritishAirwaysExpiryDate(summary.expiryDate);
+      if (expiryDate) fields.push({ label: 'Expiry', value: formatDisplayDate(expiryDate) });
+      setResult(partnerSyncSuccessResult(PROGRAM_NAME, fields));
     }
   };
 
@@ -250,7 +257,7 @@ export function BritishAirwaysBrowserPilot({
             injectedJavaScript={observerScript}
             onLoadEnd={resumeContinueCapture}
             onShouldStartLoadWithRequest={({ url, isTopFrame }) => {
-              const topFrame = isTopFrame === true;
+              const topFrame = isTopFrame !== false;
               const decision = shouldAllowBritishAirwaysNavigation(url, topFrame);
               if (topFrame) {
                 setBlockedNavigation(decision.blockedTopFrame);
@@ -259,7 +266,7 @@ export function BritishAirwaysBrowserPilot({
                   try {
                     origin = new URL(url).origin;
                   } catch {
-                    origin = url.split('?')[0]?.slice(0, 40) || 'unknown';
+                    origin = 'invalid URL';
                   }
                   setBlockedOrigin(origin);
                   if (__DEV__) console.warn('[BritishAirwaysPilot] blocked top-frame origin:', origin);

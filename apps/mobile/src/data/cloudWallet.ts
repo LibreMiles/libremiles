@@ -13,6 +13,7 @@ import {
   resolvePartnerBalanceObservation,
 } from './partnerBalanceObservation';
 import { AppSettings, PendingWalletRemoval, RewardAccount } from '../types/wallet';
+import { parseCalendarDate } from '../utils/dates';
 
 export const WALLET_CLOUD_NOTICE =
   'LibreMiles can keep a cloud copy of this account’s balances, tiers, expiry dates, balance history, and wallet profile. It does not upload loyalty passwords, OTPs, cookies, member IDs, session tokens, notes, provider matching keys, or Feed data.';
@@ -44,6 +45,7 @@ export interface CloudBalanceJob {
   unit: string;
   tier: string | null;
   balance: number;
+  expiryDate?: string;
   observedAt: string;
   enqueuedAt: string;
   attempts: number;
@@ -457,6 +459,7 @@ export async function enqueueCloudBalanceObservation(
     unit: string;
     tier?: string | null;
     balance: number;
+    expiryDate?: string;
     observedAt: string;
     enqueuedAt: string;
     replaceTombstonedRemoteId?: boolean;
@@ -491,6 +494,7 @@ export async function enqueueCloudBalanceObservation(
       unit: input.unit,
       tier: input.tier ?? null,
       balance: input.balance,
+      expiryDate: input.expiryDate,
       observedAt: input.observedAt,
       enqueuedAt: input.enqueuedAt,
       attempts: 0,
@@ -796,8 +800,8 @@ function initialAccount(job: CloudBalanceJob): RewardAccount {
     category: job.category,
     balance: job.balance,
     unit: job.unit,
-    expiryDate: null,
-    expiryConfirmed: false,
+    expiryDate: job.expiryDate ?? null,
+    expiryConfirmed: Boolean(job.expiryDate),
     source: 'synced',
     syncStatus: 'synced',
     statusText: 'Synced',
@@ -1062,6 +1066,68 @@ export async function runCloudWallet(
             conflicts: state.conflicts,
             outcomes,
           };
+        }
+        const expiry = balanceJob.provider === 'british-airways' && balanceJob.expiryDate &&
+          parseCalendarDate(balanceJob.expiryDate) ? balanceJob.expiryDate : undefined;
+        const sameObservation = (account: CloudAccountRow | undefined): account is CloudAccountRow =>
+          account?.balanceOrigin === 'partner' && !account.tombstoneAt &&
+          account.balance === balanceJob.balance &&
+          Date.parse(account.lastPartnerSyncAt ?? '') === Date.parse(balanceJob.observedAt);
+
+        if (expiry && known && (decision.applied || sameObservation(known))) {
+          if (decision.applied) {
+            const observed = await transport.writeAccount({
+              p_owner_id: ownerId,
+              ...mapPartnerObservationArgs(balanceJob.remoteAccountId, balanceJob.balance, balanceJob.observedAt),
+            });
+            if (!isCurrent()) return fencedResult(true);
+            if (observed.error) return finishWithError(balanceJob, observed.error.message, observed.error.code ?? null);
+            if (!(await refreshAfterConflict())) {
+              if (!isCurrent()) return fencedResult(true);
+              return finishWithError(balanceJob, 'Cloud wallet could not refresh the saved Avios observation.');
+            }
+          }
+          const current = state.accounts[balanceJob.remoteAccountId];
+          const expiryAlreadySaved = state.expiries.some((row) =>
+            row.accountId === balanceJob.remoteAccountId && !row.tombstoneAt &&
+            row.expiresOn === expiry && row.amount === balanceJob.balance && row.confirmed);
+          if (sameObservation(current) && !expiryAlreadySaved) {
+            const history = state.balanceHistory
+              .filter((row) => row.accountId === current.id && !row.tombstoneAt)
+              .sort((a, b) => a.ordinal - b.ordinal);
+            if (history.length > 64) {
+              return finishWithError(balanceJob, 'Cloud wallet has too many balance entries to update expiry safely.');
+            }
+            const expiryArgs = mapFullAccountWriteArgs(
+              { ...initialAccount(balanceJob), expiryDate: expiry, historyEntries: [] },
+              current.id,
+              current.revision
+            );
+            const written = await transport.writeAccount({
+              p_owner_id: ownerId,
+              ...expiryArgs,
+              p_balance_history: history.map((row) => ({
+                id: row.id, balance: row.balance, balance_date: row.balanceDate, observed_at: row.observedAt,
+              })),
+            });
+            if (!isCurrent()) return fencedResult(true);
+            if (written.error) return finishWithError(balanceJob, written.error.message, written.error.code ?? null);
+            if (!(await refreshAfterConflict())) {
+              if (!isCurrent()) return fencedResult(true);
+              return finishWithError(balanceJob, 'Cloud wallet could not refresh the saved Avios expiry.');
+            }
+          }
+          const outcome: CloudJobOutcome = {
+            jobId: balanceJob.id,
+            remoteAccountId: balanceJob.remoteAccountId,
+            applied: sameObservation(state.accounts[balanceJob.remoteAccountId]),
+            reason: sameObservation(state.accounts[balanceJob.remoteAccountId]) ? 'newer' : 'older_or_equal',
+            error: null,
+          };
+          outcomes.push(outcome);
+          state.settled.push(outcome);
+          remaining.delete(balanceJob.id);
+          continue;
         }
         if (!decision.applied) {
           const outcome: CloudJobOutcome = {

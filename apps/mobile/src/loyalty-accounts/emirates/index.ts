@@ -1,4 +1,5 @@
 import type { PartnerIntegrationAdapter } from '../types';
+import { EMIRATES_TIER_BADGES } from './tiers';
 
 export const EMIRATES_ORIGIN = 'https://www.emirates.com';
 export const EMIRATES_SIGN_IN_ORIGIN = 'https://accounts.emirates.com';
@@ -23,6 +24,7 @@ export const emiratesIntegration: PartnerIntegrationAdapter = {
     accountInstructions: 'Sign in on the official Emirates website to view your Skywards account.',
     returnedMessage: 'Browser closed. Your wallet balance is unchanged.',
   },
+  tierBadges: EMIRATES_TIER_BADGES,
 };
 
 function parseHttpsUrl(url: string): URL | null {

@@ -690,6 +690,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           unit: after.unit,
           tier: after.membershipTier ?? null,
           balance: after.balance,
+          expiryDate: after.providerId === 'british-airways' ? after.expiryDate ?? undefined : undefined,
           observedAt: after.lastSyncedAt,
           enqueuedAt: new Date().toISOString(),
           replaceTombstonedRemoteId: !before,

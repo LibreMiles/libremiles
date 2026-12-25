@@ -11,6 +11,7 @@ import { krisflyerIntegration } from './singapore-airlines';
 import { virginAtlanticIntegration } from './virgin-atlantic';
 import {
   PartnerIntegrationAdapter,
+  PartnerTierBadgeMeta,
   PartnerTierIconKind,
   PartnerTierThemeColors,
 } from './types';
@@ -39,6 +40,22 @@ export interface ResolvedPartnerTierBadge {
   /** Theme-matched colors for known partner tiers, or null to use the neutral fallback palette */
   colors: PartnerTierThemeColors | null;
   known: boolean;
+}
+
+/** Unique display tiers for a partner, keeping catalog order and dropping alias keys. */
+export function listPartnerTiers(providerId: ProviderId): PartnerTierBadgeMeta[] {
+  const tierBadges = getPartnerIntegration(providerId)?.tierBadges;
+  if (!tierBadges) return [];
+
+  const seen = new Set<string>();
+  const tiers: PartnerTierBadgeMeta[] = [];
+  for (const meta of Object.values(tierBadges)) {
+    const key = meta.label.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    tiers.push(meta);
+  }
+  return tiers;
 }
 
 /**

@@ -16,7 +16,7 @@ export const PROVIDER_ICONS: Record<Exclude<ProviderId, 'custom'>, ImageSourcePr
   'virgin-atlantic': require('../../assets/providers/virgin-atlantic.png') as ImageSourcePropType,
   'british-airways': require('../../assets/providers/british-airways.png') as ImageSourcePropType,
   'cathay-pacific': require('../../assets/providers/cathay-pacific.png') as ImageSourcePropType,
-  united: require('../../assets/providers/united.png') as ImageSourcePropType,
+  united: require('../../assets/providers/united.jpg') as ImageSourcePropType,
   'flying-blue': require('../../assets/providers/flying-blue.png') as ImageSourcePropType,
   aeroplan: require('../../assets/providers/aeroplan.png') as ImageSourcePropType,
   etihad: require('../../assets/providers/etihad.png') as ImageSourcePropType,

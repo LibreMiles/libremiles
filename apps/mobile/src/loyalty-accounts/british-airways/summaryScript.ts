@@ -37,6 +37,8 @@ export function normalizeBritishAirwaysTier(value: unknown): BritishAirwaysTier 
 const EXTRACT_BRITISH_AIRWAYS_SUMMARY = String.raw`function extractBritishAirwaysSummary(document) {
   const normalize = (value) => String(value || '').replace(/\s+/g, ' ').trim();
   const lines = String(document.body && document.body.innerText || '').split(/\n/).map(normalize).filter(Boolean);
+  // While the signed-in layout is unverified, decline pages which may show a pooled balance.
+  if (lines.some((line) => /\b(?:household|combined|pooled)\b/i.test(line))) return null;
   const MEMBER_LABEL_RE = /^(?:membership(?:\s+number|\s+no\.?)?|club(?:\s+membership)?(?:\s+number|\s+no\.?)?|executive club(?:\s+number|\s+no\.?)?|british airways club(?:\s+number|\s+no\.?)?)\s*:?\s*$/i;
   const MEMBER_INLINE_RE = /^(?:membership(?:\s+number|\s+no\.?)?|club(?:\s+membership)?(?:\s+number|\s+no\.?)?|executive club(?:\s+number|\s+no\.?)?|british airways club(?:\s+number|\s+no\.?)?)\s*:?\s*#?(\d[\d\s-]*\d)$/i;
   const AVIOS_LABEL_RE = /^(?:your\s+)?(?:total\s+)?(?:available\s+)?avios(?:\s+balance)?\s*:?\s*$/i;
@@ -93,16 +95,16 @@ const EXTRACT_BRITISH_AIRWAYS_SUMMARY = String.raw`function extractBritishAirway
     if (REJECT_RE.test(line)) continue;
 
     const inlineAvios = line.match(AVIOS_INLINE_RE);
-    if (inlineAvios && inlineAvios[1] && !parseMemberId(inlineAvios[1])) {
+    if (inlineAvios && inlineAvios[1]) {
       const amount = parseAmount(inlineAvios[1]);
       if (amount !== null) balances.add(amount);
     }
     const suffixAvios = line.match(AVIOS_SUFFIX_RE);
-    if (suffixAvios && suffixAvios[1] && !parseMemberId(suffixAvios[1])) {
+    if (suffixAvios && suffixAvios[1]) {
       const amount = parseAmount(suffixAvios[1]);
       if (amount !== null) balances.add(amount);
     }
-    if (NUMBER_ONLY_RE.test(line) && !parseMemberId(line)) {
+    if (NUMBER_ONLY_RE.test(line) && !MEMBER_LABEL_RE.test(prev)) {
       if (AVIOS_LABEL_RE.test(prev) || AVIOS_LABEL_RE.test(next)) {
         const amount = parseAmount(line);
         if (amount !== null) balances.add(amount);
@@ -158,7 +160,6 @@ export function buildBritishAirwaysObserver(): string {
   const path = location.pathname.replace(/\\/?$/, '/');
   if (window.top !== window || location.origin !== ${JSON.stringify(BRITISH_AIRWAYS_ORIGIN)} ||
     path !== ${JSON.stringify(BRITISH_AIRWAYS_ACCOUNT_PATH)} || window.libreMilesBritishAirwaysObserver) return;
-  window.libreMilesBritishAirwaysObserver = true;
   const extract = ${EXTRACT_BRITISH_AIRWAYS_SUMMARY};
   let previous = '';
   let since = 0;
@@ -180,6 +181,7 @@ export function buildBritishAirwaysObserver(): string {
     clearInterval(poll);
     window.ReactNativeWebView.postMessage(candidate);
   }, 250);
+  window.libreMilesBritishAirwaysObserver = { stop: () => clearInterval(poll) };
 })();
 true;`;
 }

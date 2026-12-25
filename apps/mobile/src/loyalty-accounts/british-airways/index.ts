@@ -1,11 +1,15 @@
 import type { PartnerIntegrationAdapter } from '../types';
 import { BRITISH_AIRWAYS_TIER_BADGES } from './tiers';
 
+declare const __DEV__: boolean;
+
 export const BRITISH_AIRWAYS_ORIGIN = 'https://www.britishairways.com';
 export const BRITISH_AIRWAYS_SIGN_IN_ORIGIN = 'https://accounts.britishairways.com';
 export const BRITISH_AIRWAYS_ROOT_DOMAIN = 'britishairways.com';
 export const BRITISH_AIRWAYS_ACCOUNT_PATH = '/nx/b/customerhub/en/gbr/your-account/';
 export const BRITISH_AIRWAYS_ACCOUNT_URL = BRITISH_AIRWAYS_ORIGIN + BRITISH_AIRWAYS_ACCOUNT_PATH;
+export const britishAirwaysPilotOptIn =
+  typeof __DEV__ !== 'undefined' && __DEV__ && process.env.EXPO_PUBLIC_ENABLE_BRITISH_AIRWAYS_PILOT === 'true';
 
 const BRITISH_AIRWAYS_HCAPTCHA_ORIGINS = new Set([
   'https://newassets.hcaptcha.com',
@@ -17,7 +21,7 @@ const BRITISH_AIRWAYS_LOGIN_PATH_RE =
 
 export const britishAirwaysIntegration: PartnerIntegrationAdapter = {
   providerId: 'british-airways',
-  automaticSyncAvailable: true,
+  automaticSyncAvailable: britishAirwaysPilotOptIn,
   loginEntry: {
     officialUrl: BRITISH_AIRWAYS_ACCOUNT_URL,
     officialHost: 'www.britishairways.com',

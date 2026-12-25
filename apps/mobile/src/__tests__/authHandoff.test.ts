@@ -36,8 +36,11 @@ import { applyVirginAtlanticSync } from '../loyalty-accounts/virgin-atlantic/syn
 import { createDefaultUserWalletState, deletePersonalAccount } from '../data/walletStore';
 import {
   partnerSummaryFields,
+  partnerSyncExtraFields,
   partnerSyncFailureResult,
+  partnerSyncFieldValue,
   partnerSyncSuccessResult,
+  splitPartnerBalanceValue,
 } from '../loyalty-accounts/partnerSyncResult';
 
 const indigoOptions = {
@@ -869,15 +872,35 @@ test('formats captured partner fields for the sync result popup', () => {
   assert.deepEqual(partnerSyncSuccessResult('Emirates Skywards', [{ label: 'Balance', value: '12,345 Skywards Miles' }]), {
     ok: true,
     programName: 'Emirates Skywards',
-    title: 'Account updated',
+    title: 'Balance updated',
     message: 'Emirates Skywards is saved in your wallet.',
     fields: [{ label: 'Balance', value: '12,345 Skywards Miles' }],
   });
   assert.deepEqual(partnerSyncFailureResult('Emirates Skywards', 'Emirates couldn’t load. Try again.'), {
     ok: false,
     programName: 'Emirates Skywards',
-    title: 'Couldn’t update account',
+    title: 'Couldn’t refresh balance',
     message: 'Emirates couldn’t load. Try again.',
     fields: [],
+  });
+  const captured = partnerSummaryFields({
+    balance: 12345,
+    unit: 'Skywards Miles',
+    tier: 'Silver',
+    pointsExpiry: { amount: 1500, month: 8, year: 2028 },
+  });
+  assert.equal(partnerSyncFieldValue(captured, 'Balance'), '12,345 Skywards Miles');
+  assert.equal(partnerSyncFieldValue(captured, 'Tier'), 'Silver');
+  assert.equal(partnerSyncFieldValue(captured, 'Expiry'), '1,500 in Aug 2028');
+  assert.deepEqual(partnerSyncExtraFields([...captured, { label: 'Note', value: 'Kept' }]), [
+    { label: 'Note', value: 'Kept' },
+  ]);
+  assert.deepEqual(splitPartnerBalanceValue('12,345 Skywards Miles'), {
+    amount: '12,345',
+    unit: 'Skywards Miles',
+  });
+  assert.deepEqual(splitPartnerBalanceValue('Unavailable'), {
+    amount: 'Unavailable',
+    unit: null,
   });
 });

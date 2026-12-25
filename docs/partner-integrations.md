@@ -48,7 +48,7 @@ The Emirates pilot reads the membership number, redeemable Skywards Miles and cu
 
 - [`types.ts`](../apps/mobile/src/loyalty-accounts/types.ts) — adapter, login entry, and portal result contracts.
 - [`registry.ts`](../apps/mobile/src/loyalty-accounts/registry.ts) — `getPartnerIntegration` and the **Sync supported** / **Auto-sync coming soon** labels.
-- [`authHandoff.ts`](../apps/mobile/src/loyalty-accounts/authHandoff.ts) — pauses automation on visible sign-in or OTP until **Continue**. After Continue, the loaded account page is re-stamped so the first capture is kept even if the WebView applies the resumed start script late. The partner window then shows a success or failure result with the captured balance, tier, and expiry when those fields were saved.
+- [`authHandoff.ts`](../apps/mobile/src/loyalty-accounts/authHandoff.ts) — pauses automation on visible sign-in or OTP until **Continue**. After Continue, the loaded account page is re-stamped so the first capture is kept even if the WebView applies the resumed start script late. The partner window then shows a success or failure result sheet with the captured balance, and with tier and expiry when those fields were saved. Failure keeps the actual error message, **Try again**, and **Close**.
 - [`portalLauncher.ts`](../apps/mobile/src/loyalty-accounts/portalLauncher.ts) — HTTPS and host checks.
 - [`partnerSession.ts`](../apps/mobile/src/loyalty-accounts/partnerSession.ts) — iOS domain-scoped session clearing on account removal. The native module returns only a boolean; it does not expose cookie values to JavaScript.
 

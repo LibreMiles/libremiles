@@ -33,7 +33,7 @@ export function partnerSyncSuccessResult(
   return {
     ok: true,
     programName,
-    title: 'Account updated',
+    title: 'Balance updated',
     message: `${programName} is saved in your wallet.`,
     fields,
   };
@@ -43,10 +43,27 @@ export function partnerSyncFailureResult(programName: string, message: string): 
   return {
     ok: false,
     programName,
-    title: 'Couldn’t update account',
+    title: 'Couldn’t refresh balance',
     message,
     fields: [],
   };
+}
+
+export function partnerSyncFieldValue(
+  fields: PartnerSyncResultField[],
+  label: string
+): string | undefined {
+  return fields.find((field) => field.label === label)?.value;
+}
+
+export function partnerSyncExtraFields(fields: PartnerSyncResultField[]): PartnerSyncResultField[] {
+  return fields.filter((field) => field.label !== 'Balance' && field.label !== 'Tier' && field.label !== 'Expiry');
+}
+
+export function splitPartnerBalanceValue(value: string): { amount: string; unit: string | null } {
+  const match = value.match(/^([\d,]+)\s+(.+)$/);
+  if (!match) return { amount: value, unit: null };
+  return { amount: match[1]!, unit: match[2]! };
 }
 
 export function partnerSummaryFields(options: {

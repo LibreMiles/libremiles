@@ -29,7 +29,7 @@ Eight registered adapters currently declare automatic sync availability. Program
 1. The user chooses a supported program and opens its official sign-in. The adapter restricts navigation and observation to the partner’s approved origins and routes.
 2. If the WebView displays sign-in or verification, the handoff pauses automated reading. The member completes the challenge and presses **Continue**. A late response from an earlier page cannot complete the new attempt. Continue re-stamps the account document so the first capture is not dropped if the WebView still has the paused start script.
 3. On a verified account page, the adapter reads redeemable points or miles. It captures tier and expiry where supported. The app validates the observation and checks the locally linked membership before updating the Wallet.
-4. A successful read records when the balance was observed. Balance edits, cloud retries, and later enrichment preserve that observation time. After the partner page closes, LibreMiles shows a success or failure result with the captured fields.
+4. A successful read records when the balance was observed. Balance edits, cloud retries, and later enrichment preserve that observation time. After the partner page closes, LibreMiles shows a success or failure result sheet with the captured balance, and with tier and expiry when those fields were saved. Failure keeps the actual error message, **Try again**, and **Close**.
 
 The mobile registry includes Air India Maharaja Club, IndiGo BluChip, Accor ALL, Marriott Bonvoy, Singapore Airlines KrisFlyer, Qatar Airways Privilege Club, Virgin Atlantic Flying Club, and Emirates Skywards. Supported fields vary by partner. Manual entry and point edits are disabled for now.
 

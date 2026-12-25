@@ -61,6 +61,18 @@ async function expectDirectWalletDeleteDenied(actor, accountId) {
     method: 'DELETE', token: actor.token, expect: [403],
   });
   assert.equal(failure.code, '42501');
+  sql(`do $$
+    begin
+      delete from public.wallet_accounts
+      where owner_id = '${actor.id}' and id = '${accountId}';
+      raise exception 'direct wallet delete unexpectedly succeeded'
+        using errcode = 'P0004';
+    exception when insufficient_privilege then
+      if sqlerrm is distinct from 'direct wallet writes are not permitted' then
+        raise;
+      end if;
+    end;
+  $$;`);
 }
 
 async function expectAuthWalletCascade(actor) {

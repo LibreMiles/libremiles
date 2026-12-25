@@ -3,7 +3,7 @@ name: Design
 on:
   push:
     branches: [main, develop]
-    paths: &design_paths
+    paths:
       - design/**
       - .github/workflows/design.yml
   workflow_call:

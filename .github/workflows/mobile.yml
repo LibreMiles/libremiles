@@ -3,7 +3,7 @@ name: Mobile
 on:
   push:
     branches: [main, develop]
-    paths: &mobile_paths
+    paths:
       - apps/mobile/**
       - Makefile
       - .github/workflows/mobile.yml

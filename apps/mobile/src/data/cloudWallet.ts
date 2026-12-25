@@ -632,7 +632,8 @@ export async function enqueueMissingLocalAccounts(
   ownerId: string,
   localAccounts: RewardAccount[],
   enqueuedAt: string,
-  randomUuid: () => string
+  randomUuid: () => string,
+  reconnectedAccountIds: ReadonlySet<string> = new Set()
 ): Promise<{ ok: true; enqueuedCount: number } | { ok: false; error: string }> {
   return withOwnerLock(ownerId, async () => {
     const loaded = await loadState(store, ownerId);
@@ -663,7 +664,7 @@ export async function enqueueMissingLocalAccounts(
           continue;
         }
       }
-      const remote = getOrCreateRemoteId(loaded.state, account.id, randomUuid);
+      const remote = getOrCreateRemoteId(loaded.state, account.id, randomUuid, reconnectedAccountIds.has(account.id));
       if (!remote.ok) return remote;
       // Skip if already present in cloud (active OR tombstoned).
       if (loaded.state.accounts[remote.remoteAccountId]) continue;
@@ -768,13 +769,14 @@ export async function dismissCloudConflict(
   store: KeyValueStore,
   ownerId: string,
   conflictId: string
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; conflict?: CloudConflict } | { ok: false; error: string }> {
   return withOwnerLock(ownerId, async () => {
     const loaded = await loadState(store, ownerId);
     if (!loaded.ok) return loaded;
+    const conflict = loaded.state.conflicts.find((c) => c.id === conflictId);
     loaded.state.conflicts = loaded.state.conflicts.filter((c) => c.id !== conflictId);
     await saveState(store, ownerId, loaded.state);
-    return { ok: true };
+    return { ok: true, conflict };
   });
 }
 

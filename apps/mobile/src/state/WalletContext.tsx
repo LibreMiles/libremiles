@@ -22,7 +22,6 @@ import {
   acceptCloudWalletNotice,
   CloudConflict,
   dismissCloudConflict,
-  enqueueCloudAccountDelete,
   enqueueCloudAccountUpsert,
   enqueueCloudBalanceObservation,
   enqueueCloudProfileUpdate,
@@ -263,8 +262,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     setCloudSyncing(true);
     recordDebugEvent('info', 'CloudSync', importMissingLocal ? 'Starting restore + sync cycle' : 'Starting sync flush');
     try {
+      const walletRemovals = coordinatorRef.current.getSnapshot().state?.pendingWalletRemovals ?? [];
       const result = await runCloudWallet(AsyncStorage, transport, ownerId, Date.now(), {
         isCurrentSession: isCurrent,
+        walletRemovals,
       });
       if (!isCurrent() || result.fenced) return false;
 
@@ -276,15 +277,21 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
             result.snapshot!,
             result.remoteIds,
             pendingSet,
-            result.hasPendingProfile
+            result.hasPendingProfile,
+            result.pendingDeleteRemoteAccountIds,
+            result.completedWalletRemovalIds
           )
         );
         if (reconciled.ok && isCurrent()) {
           setWalletState(reconciled.state);
         }
-        if (importMissingLocal && reconciled.ok) {
+        const reconnectedIds = new Set(walletRemovals
+          .filter((removal) => result.completedWalletRemovalIds?.includes(removal.id))
+          .map((removal) => removal.accountId));
+        if (reconciled.ok && (importMissingLocal ||
+            reconciled.state.personalAccounts.some((account) => reconnectedIds.has(account.id)))) {
           let queuedProfile = false;
-          if (!result.snapshot.profile && !result.hasPendingProfile) {
+          if (importMissingLocal && !result.snapshot.profile && !result.hasPendingProfile) {
             const queued = await enqueueCloudProfileUpdate(
               AsyncStorage,
               ownerId,
@@ -296,9 +303,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           const imported = await enqueueMissingLocalAccounts(
             AsyncStorage,
             ownerId,
-            reconciled.state.personalAccounts,
+            importMissingLocal ? reconciled.state.personalAccounts :
+              reconciled.state.personalAccounts.filter((account) => reconnectedIds.has(account.id)),
             new Date().toISOString(),
-            randomUUID
+            randomUUID,
+            reconnectedIds
           );
           if (((imported.ok && imported.enqueuedCount > 0) || queuedProfile) && isCurrent()) {
             recordDebugEvent(
@@ -504,7 +513,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       if (!currentUser || !cloudNoticeAcceptedRef.current || cloudSyncingRef.current) return;
       const lastSyncMs = cloudLastSyncedAtRef.current ? Date.parse(cloudLastSyncedAtRef.current) : 0;
       const stale = !Number.isFinite(lastSyncMs) || Date.now() - lastSyncMs >= 5 * 60 * 1000;
-      if (cloudPendingCountRef.current > 0 || cloudLastErrorRef.current !== null || stale) {
+      if (cloudPendingCountRef.current > 0 || cloudLastErrorRef.current !== null || stale ||
+          coordinatorRef.current.getSnapshot().state?.pendingWalletRemovals?.length) {
         void runCloudCycle(currentUser.id, sessionEpochRef.current, false);
       }
     }, 60_000);
@@ -1099,21 +1109,19 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     (accountId: string) => {
       const currentUser = authUserRef.current;
       const epoch = sessionEpochRef.current;
-      const next = commitForCurrentUser((prev) => ({
-        ...prev,
-        personalAccounts: deletePersonalAccount(prev.personalAccounts, accountId),
-      }));
-      if (next && currentUser && cloudNoticeAcceptedRef.current) {
-        void enqueueCloudAccountDelete(
-          AsyncStorage,
-          currentUser.id,
-          { localAccountId: accountId, enqueuedAt: new Date().toISOString() },
-          randomUUID
-        ).then((res) => {
-          if (res.ok && authUserRef.current?.id === currentUser.id && sessionEpochRef.current === epoch) {
-            triggerCloudFlush(currentUser.id, epoch);
-          }
-        });
+      const next = commitForCurrentUser((prev) => {
+        if (!prev.personalAccounts.some((account) => account.id === accountId)) return prev;
+        return {
+          ...prev,
+          personalAccounts: deletePersonalAccount(prev.personalAccounts, accountId),
+          pendingWalletRemovals: [
+            ...(prev.pendingWalletRemovals ?? []),
+            { id: randomUUID(), accountId, removedAt: new Date().toISOString() },
+          ],
+        };
+      });
+      if (next && currentUser) {
+        triggerCloudFlush(currentUser.id, epoch);
       }
     },
     [commitForCurrentUser, triggerCloudFlush]
@@ -1122,25 +1130,19 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const clearPersonalWallet = useCallback(() => {
     const currentUser = authUserRef.current;
     const epoch = sessionEpochRef.current;
-    let removedIds: string[] = [];
     const next = commitForCurrentUser((prev) => {
-      removedIds = prev.personalAccounts.map((a) => a.id);
+      const removedAt = new Date().toISOString();
       return {
         ...prev,
         personalAccounts: [],
+        pendingWalletRemovals: [
+          ...(prev.pendingWalletRemovals ?? []),
+          ...prev.personalAccounts.map(({ id: accountId }) => ({ id: randomUUID(), accountId, removedAt })),
+        ],
       };
     });
-    if (next && currentUser && cloudNoticeAcceptedRef.current && removedIds.length > 0) {
-      const enqueuedAt = new Date().toISOString();
-      void Promise.all(
-        removedIds.map((localAccountId) =>
-          enqueueCloudAccountDelete(AsyncStorage, currentUser.id, { localAccountId, enqueuedAt }, randomUUID)
-        )
-      ).then(() => {
-        if (authUserRef.current?.id === currentUser.id && sessionEpochRef.current === epoch) {
-          triggerCloudFlush(currentUser.id, epoch);
-        }
-      });
+    if (next && currentUser) {
+      triggerCloudFlush(currentUser.id, epoch);
     }
   }, [commitForCurrentUser, triggerCloudFlush]);
 
@@ -1314,14 +1316,25 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const dismissConflict = useCallback(async (conflictId: string): Promise<boolean> => {
     const currentUser = authUserRef.current;
     if (!currentUser) return false;
+    const epoch = sessionEpochRef.current;
     const res = await dismissCloudConflict(AsyncStorage, currentUser.id, conflictId);
     if (!res.ok) {
       setCloudLastError(res.error);
       return false;
     }
+    if (authUserRef.current?.id !== currentUser.id || sessionEpochRef.current !== epoch) return false;
+    const conflict = res.conflict;
+    if (conflict?.kind === 'account_delete') {
+      commitForCurrentUser((prev) => ({
+        ...prev,
+        pendingWalletRemovals: prev.pendingWalletRemovals?.filter((removal) =>
+          removal.accountId !== conflict.localAccountId && removal.accountId !== `cloud-${conflict.remoteAccountId}`),
+      }));
+      void runCloudCycle(currentUser.id, epoch, false);
+    }
     setCloudConflicts((prev) => prev.filter((c) => c.id !== conflictId));
     return true;
-  }, []);
+  }, [commitForCurrentUser, runCloudCycle]);
 
   const cloudSync: CloudSyncContextValue = useMemo(() => ({
     noticeAccepted: cloudNoticeAccepted,

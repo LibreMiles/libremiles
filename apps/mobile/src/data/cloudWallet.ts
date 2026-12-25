@@ -212,6 +212,13 @@ function ownerKey(ownerId: string): string {
   return `${CLOUD_KEY_PREFIX}${encodeURIComponent(ownerId)}`;
 }
 
+export function clearLocalOwnerCloudState(
+  store: KeyValueStore & { removeItem(key: string): Promise<void> },
+  ownerId: string,
+): Promise<void> {
+  return withOwnerLock(ownerId, () => store.removeItem(ownerKey(ownerId)));
+}
+
 export async function eraseDeletedOwnerCloudState(
   store: KeyValueStore & { removeItem(key: string): Promise<void> },
   ownerId: string,
@@ -223,7 +230,7 @@ export async function eraseDeletedOwnerCloudState(
   }
   // Fence new writes before waiting for any already-running owner operations.
   erased.add(ownerId);
-  await withOwnerLock(ownerId, () => store.removeItem(ownerKey(ownerId)));
+  await clearLocalOwnerCloudState(store, ownerId);
 }
 
 function emptyState(): CloudOwnerState {

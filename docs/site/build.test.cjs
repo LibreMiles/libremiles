@@ -135,3 +135,9 @@ test('public privacy policy publishes the optional reporting choice', () => {
   assert.match(html, /Community sync reports are off until you enable them/);
   assert.match(html, /pseudonymous/);
 });
+
+test('published privacy policy distinguishes retained drafts from deleted editorial access', () => {
+  const html = readFileSync(join(build, 'privacy', 'index.html'), 'utf8');
+  assert.match(html, /Unpublished drafts and submissions may remain in the private editorial queue/);
+  assert.match(html, /removes your editorial permissions and your account link from audit events/);
+});

@@ -275,22 +275,27 @@ async function feedContracts() {
   const [privateDraft] = await rpc('feed_submit_reporter_draft_v1', {
     ...draftBody, p_story_key: 'synthetic-ci-retained-draft',
   }, reporter);
-  sql(`insert into libremiles_feed.editors(user_id) values ('${reporter.id}');`);
-  assert.ok((await rpc('feed_list_drafts_v1', {}, reporter)).some(row => row.id === privateDraft.id));
+  // Reporters cannot read the queue even with an Editor row. Exercise account
+  // deletion for each independently authorized role, without weakening that split.
+  await denied('feed_list_drafts_v1', {}, reporter);
+  const departingEditor = await signUp('feed-departing-editor');
+  sql(`insert into libremiles_feed.editors(user_id) values ('${departingEditor.id}');`);
+  assert.ok((await rpc('feed_list_drafts_v1', {}, departingEditor)).some(row => row.id === privateDraft.id));
   assert.equal(sql(`select count(*) from libremiles_feed.editorial_events
     where story_id = '${privateDraft.id}' and actor_id = '${reporter.id}';`), '1');
-  await api('/auth/v1/admin/users/' + reporter.id, { method: 'DELETE', admin: true, expect: [200, 204] });
+  for (const actor of [reporter, departingEditor]) {
+    await api('/auth/v1/admin/users/' + actor.id, { method: 'DELETE', admin: true, expect: [200, 204] });
+  }
   const queue = await rpc('feed_list_drafts_v1', {}, editor);
   assert.equal(queue.find(row => row.id === privateDraft.id)?.title, draftBody.p_title);
   assert.deepEqual(await rpc('feed_list_published_v1', {}), [publicCorrection]);
   assert.equal(sql(`select count(*) from libremiles_feed.editorial_events
     where story_id = '${privateDraft.id}' and actor_id is null;`), '1');
-  for (const role of ['editors', 'reporters']) {
-    assert.equal(sql(`select count(*) from libremiles_feed.${role} where user_id = '${reporter.id}';`), '0');
-  }
+  assert.equal(sql(`select count(*) from libremiles_feed.reporters where user_id = '${reporter.id}';`), '0');
+  assert.equal(sql(`select count(*) from libremiles_feed.editors where user_id = '${departingEditor.id}';`), '0');
   // Even an unexpired access token has no editorial rights after account deletion.
-  await rpc('feed_list_drafts_v1', {}, reporter, [401, 403]);
-  await rpc('feed_approve_draft_v1', { p_id: privateDraft.id, p_expected_revision: privateDraft.revision }, reporter, [401, 403]);
+  await rpc('feed_list_drafts_v1', {}, departingEditor, [401, 403]);
+  await rpc('feed_approve_draft_v1', { p_id: privateDraft.id, p_expected_revision: privateDraft.revision }, departingEditor, [401, 403]);
   await rpc('feed_submit_reporter_draft_v1', { ...draftBody, p_story_key: 'synthetic-ci-deleted-author' }, reporter, [401, 403]);
   assert.deepEqual(await rpc('feed_list_published_v1', {}, reader), [publicCorrection]);
 

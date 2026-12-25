@@ -59,13 +59,21 @@ export function createSyncReportingPreference(storage: PreferenceStorage) {
   async function eraseDeletedOwnerReportingPreference(ownerId: string): Promise<void> {
     const state = stateFor(ownerId);
     state.deleted = true;
+    await clearLocalOwnerReportingPreference(ownerId);
+  }
+
+  async function clearLocalOwnerReportingPreference(ownerId: string): Promise<void> {
+    const state = stateFor(ownerId);
     state.enabled = false;
     state.revision++;
     state.revocation.abort();
-    await state.writes;
-    if (!storage.removeItem) throw new Error('Could not clear this device’s reporting preference');
-    await storage.removeItem(keyFor(ownerId));
+    const removal = state.writes.then(() => {
+      if (!storage.removeItem) throw new Error('Could not clear this device’s reporting preference');
+      return storage.removeItem(keyFor(ownerId));
+    });
+    state.writes = removal.catch(() => undefined);
+    await removal;
   }
 
-  return { getSyncReportingEnabled, getSyncReportingRevocationSignal, setSyncReportingEnabled, eraseDeletedOwnerReportingPreference };
+  return { getSyncReportingEnabled, getSyncReportingRevocationSignal, setSyncReportingEnabled, eraseDeletedOwnerReportingPreference, clearLocalOwnerReportingPreference };
 }

@@ -93,6 +93,8 @@ assert.equal(beforeTelemetry, '3');
 await api(endpoint, { method: 'OPTIONS', expect: [204] });
 await api(endpoint, { method: 'GET', expect: [405], code: 'method_not_allowed' });
 await deleteRequest(null, { confirm: true }, [401], 'unauthorized');
+await deleteRequest(null, { prepare: true }, [401], 'unauthorized');
+await deleteRequest(owner.token, { prepare: true, user_id: other.id }, [400], 'invalid_confirmation');
 await deleteRequest(owner.token, { confirm: false }, [400], 'invalid_confirmation');
 await deleteRequest(other.token, { confirm: true, user_id: owner.id }, [400], 'invalid_confirmation');
 await deleteRequest(other.token, { confirm: true, email: owner.email }, [400], 'invalid_confirmation');
@@ -105,6 +107,7 @@ sql(`update auth.mfa_amr_claims set updated_at = now() - interval '10 minutes' w
 const refreshed = await api('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: owner.refresh } });
 assert.equal(claims(refreshed.access_token).session_id, initialSession);
 assert.ok(claims(refreshed.access_token).iat > claims(refreshed.access_token).amr[0].timestamp + 300);
+await deleteRequest(refreshed.access_token, { prepare: true }, [403], 'reauth_required');
 await deleteRequest(refreshed.access_token, { confirm: true }, [403], 'reauth_required');
 
 const cancelled = await signIn(owner);
@@ -115,7 +118,16 @@ assert.equal((await restore(owner)).accounts.length, 1);
 const reauth = await signIn(owner);
 assert.equal(reauth.user.id, owner.id);
 assert.notEqual(claims(reauth.access_token).session_id, initialSession);
-assert.deepEqual(await deleteRequest(reauth.access_token, { confirm: true }, [200]), { deleted: true });
+const { ticket } = await deleteRequest(reauth.access_token, { prepare: true }, [200]);
+assert.ok(typeof ticket === 'string' && ticket.startsWith('v1.' + owner.id + '.'));
+const statusOf = (t) => deleteRequest(null, { status: t }, [200]);
+// A crash after persisting the intent but before sending DELETE is not success.
+assert.deepEqual(await statusOf(ticket), { deleted: false });
+await deleteRequest(null, { status: ticket.replace(owner.id, other.id) }, [403], 'invalid_status_ticket');
+// Deliberately discard the successful delete response, as after a connection loss.
+// Read-only recovery can still prove the result, with no live access token.
+await deleteRequest(reauth.access_token, { confirm: true }, [200]);
+assert.deepEqual(await statusOf(ticket), { deleted: true });
 assert.deepEqual(tables.map((name) => count(name, owner)), [0, 0, 0, 0]);
 assert.equal(sql(`select count(*) from auth.users where id = '${owner.id}';`), '0');
 assert.equal(sql(`select count(*) from auth.sessions where user_id = '${owner.id}';`), '0');
@@ -137,7 +149,10 @@ assert.equal(telemetry(), beforeTelemetry);
 await api('/auth/v1/token?grant_type=password', { body: { email: owner.email, password: owner.password }, expect: [400] });
 const replacement = await signUp(owner.email, owner.password);
 assert.notEqual(replacement.id, owner.id);
+assert.deepEqual(await statusOf(ticket), { deleted: true }, 'Original receipt is not a query by email');
+const next = await deleteRequest(replacement.token, { prepare: true }, [200]);
+assert.deepEqual(await statusOf(next.ticket), { deleted: false });
 const empty = await restore(replacement);
 for (const collection of ['accounts', 'expiries', 'balance_history']) assert.deepEqual(empty[collection], []);
 assert.deepEqual(tables.map((name) => count(name, replacement)), [0, 0, 0, 0]);
-console.log('Delete account: real Edge/Auth authorization, stale refresh, signed-out session, Wallet/identity/vote removal, shared audit and other owner preservation, empty same-email replacement passed.');
+console.log('Delete account: real Edge/Auth authorization, read-only recovery before/after commit and same-email recreation, stale refresh, signed-out session, Wallet/identity/vote removal, shared audit and other owner preservation, empty same-email replacement passed.');

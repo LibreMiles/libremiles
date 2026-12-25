@@ -13,16 +13,17 @@ const token = (overrides = {}) => 'fake.' + Buffer.from(JSON.stringify({
   iat: now, amr: [{ method: 'oauth', timestamp: now - 1 }], ...overrides,
 })).toString('base64url') + '.signature';
 
-async function invoke({ access = token(), remoteUser = owner, expectedSteps = [], body = { confirm: true } } = {}) {
+async function invoke({ access = token(), remoteUser = owner, expectedSteps = [], body = { confirm: true },
+  time = now, secret = 'test-service-key', project = url } = {}) {
   const calls = [];
   const request = new Request(url + '/functions/v1/delete-account', {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + access, 'Content-Type': 'application/json' },
+    headers: { ...(access ? { Authorization: 'Bearer ' + access } : {}), 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   const response = await handleDeleteAccount(request, {
-    env: { SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: 'test-service-key' },
-    now: () => now * 1000,
+    env: { SUPABASE_URL: project, SUPABASE_SERVICE_ROLE_KEY: secret },
+    now: () => time * 1000,
     fetchImpl: async (path, options) => {
       calls.push({ path, options });
       if (path === url + '/auth/v1/user') {
@@ -30,7 +31,7 @@ async function invoke({ access = token(), remoteUser = owner, expectedSteps = []
         return Response.json({ id: remoteUser, is_anonymous: false });
       }
       assert.equal(path, url + '/auth/v1/admin/users/' + owner);
-      assert.equal(options.headers.Authorization, 'Bearer test-service-key');
+      assert.equal(options.headers.Authorization, 'Bearer ' + secret);
       const next = expectedSteps.shift();
       assert.ok(next, 'Unexpected privileged request');
       assert.equal(options.method ?? 'GET', next.method);
@@ -86,5 +87,60 @@ test('only committed deletion or Auth-confirmed absence of the verified user suc
     ] });
     assert.equal(ambiguous.response.status, 502);
     assert.deepEqual(ambiguous.payload, { code: 'delete_unconfirmed' });
+  }
+});
+
+test('status receipt is issued only to a recently verified owner and cannot authorize deletion', async () => {
+  const prepare = { prepare: true };
+  for (const [access, expected] of [[null, 401], [token({ amr: [] }), 403], [token({ sub: session }), 401]]) {
+    const res = await invoke({ body: prepare, access });
+    assert.equal(res.response.status, expected);
+    assert.equal(res.payload.ticket, undefined);
+  }
+  const prepared = await invoke({ body: prepare });
+  assert.equal(prepared.response.status, 200);
+  assert.equal(prepared.calls.length, 1);
+  assert.deepEqual(Object.keys(prepared.payload), ['ticket']);
+  const { ticket } = prepared.payload;
+  assert.ok(ticket.startsWith('v1.' + owner + '.'));
+  for (const body of [{ ...prepare, uid: session }, { status: ticket, confirm: true }]) {
+    const res = await invoke({ body });
+    assert.equal(res.response.status, 400);
+    assert.equal(res.calls.length, 0);
+  }
+  const res = await invoke({ access: ticket, body: { confirm: true } });
+  assert.equal(res.response.status, 401);
+  assert.equal(res.calls.length, 0);
+});
+
+test('status is a read-only exact owner check, independent of the deleted login', async () => {
+  const { ticket } = (await invoke({ body: { prepare: true } })).payload;
+  for (const [step, expected] of [
+    [{ status: 200, body: { id: owner } }, false],
+    [{ status: 404, body: { code: 'user_not_found' } }, true],
+    [{ status: 404, body: { error_code: 'user_not_found' } }, true],
+    [{ status: 404, body: { message: 'unrelated 404' } }, null],
+    [{ status: 200, body: { id: session } }, null],
+    [{ status: 401 }, null], [{ status: 503 }, null], [{ throw: true }, null],
+  ]) {
+    const res = await invoke({ access: null, body: { status: ticket }, expectedSteps: [{ method: 'GET', ...step }] });
+    assert.equal(res.calls.length, 1);
+    assert.equal(res.response.status, expected === null ? 502 : 200);
+    assert.deepEqual(res.payload, expected === null ? { code: 'delete_unconfirmed' } : { deleted: expected });
+    assert.equal(res.response.headers.get('Cache-Control'), 'no-store');
+  }
+});
+
+test('invalid, retired or cross-project receipts do not perform an account lookup', async () => {
+  const { ticket } = (await invoke({ body: { prepare: true } })).payload;
+  for (const params of [
+    { body: { status: owner } }, { body: { status: ticket.replace(owner, session) } },
+    { time: now + 30 * 86400 }, { time: now - 20 },
+    { secret: 'rotated-test-service-key' }, { project: url + '-another' },
+  ]) {
+    const res = await invoke({ access: null, body: { status: ticket }, ...params });
+    assert.equal(res.response.status, 403);
+    assert.deepEqual(res.payload, { code: 'invalid_status_ticket' });
+    assert.equal(res.calls.length, 0);
   }
 });

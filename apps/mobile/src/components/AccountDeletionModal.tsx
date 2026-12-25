@@ -89,10 +89,10 @@ export function AccountDeletionModal({ intent, onClose }: { intent: AccountDelet
                   This permanently deletes your LibreMiles account, wallet balances and expiry dates, balance history, and account settings. You can’t undo it.
                 </Text>
                 <Text style={[styles.copy, { color: palette.dim }]}>
-                  Your Google account, loyalty memberships, and points with providers are not deleted. Published Feed stories, anonymous reports, and limited backup or security records may remain.
+                  Your Google account, loyalty memberships, and points with providers are not deleted. Published Feed stories stay public. Unpublished Feed drafts you submitted can stay in the private editor queue. Your editorial access and account link in the audit history are removed. Anonymous reports and limited backup or security records may remain.
                 </Text>
                 <Text style={[styles.copy, { color: palette.dim }]}>
-                  LibreMiles removes the saved wallet data for this account on this device after the server confirms deletion. It can’t immediately clear another offline device. Shared partner sign-ins may be kept to protect other accounts on this device.
+                  LibreMiles removes the saved wallet data for this account on this device after the server confirms deletion. It can’t immediately clear another offline device. Shared partner sign-ins, including sign-ins you started without linking a loyalty account, may remain. To end one, sign out on the partner’s own page.
                 </Text>
                 <Text style={[styles.copy, { color: palette.dim }]}>
                   If you return, sign in with the same Google account to create a new LibreMiles account and start with an empty Wallet.
@@ -105,7 +105,7 @@ export function AccountDeletionModal({ intent, onClose }: { intent: AccountDelet
                 </Text>
                 <Text style={[styles.email, { color: palette.ink }]}>{intent.email}</Text>
                 <Text style={[styles.copy, { color: palette.dim }]}>
-                  {step === 'reauthenticate' ? 'After verification, you’ll be asked to confirm deletion again.' : 'This permanently deletes your LibreMiles account. You can’t undo it.'}
+                  {step === 'reauthenticate' ? 'Google may let you choose an account without entering a password. After verification, you’ll be asked to confirm deletion again.' : 'This permanently deletes your LibreMiles account. You can’t undo it.'}
                 </Text>
               </>
             )}

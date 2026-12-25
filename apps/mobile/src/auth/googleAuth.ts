@@ -4,7 +4,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { AuthSessionUser } from '../types/wallet';
 import { normalizeSupabaseAuthUser, parseOAuthCallbackUrl } from './callback';
 import { AUTH_REDIRECT_URL, isLocalDevAuthEnabled } from './config';
-import { getSupabaseClient } from './supabase';
+import { createIsolatedSupabaseAuthClient, getOwnerBoundAuthStorage, getSupabaseClient } from './supabase';
 
 try {
   WebBrowser.maybeCompleteAuthSession();
@@ -81,16 +81,14 @@ export async function restoreGoogleSession(): Promise<RestoreSessionResult> {
     // Validation may finish after an account switch. Never sign out the new
     // SDK session just because the captured restore token failed validation.
     const restoredToken = data.session.access_token;
-    const discardRestoredSession = async () => {
-      const current = await client.auth.getSession();
-      if (current.data.session?.access_token === restoredToken) {
-        await client.auth.signOut({ scope: 'local' }).catch(() => {});
-      }
-    };
+    const discardRestoredSession = () => getOwnerBoundAuthStorage()?.discardToken(restoredToken);
 
-    const { data: userData, error: userError } = await client.auth.getUser(
-      data.session.access_token
-    );
+    // Even getUser(explicitJWT) can clear its client's session on
+    // session_not_found. Validate on an isolated, non-persisting SDK client
+    // so A's slow 401 cannot erase B's new login before our scoped discard.
+    const { client: verifier } = createIsolatedSupabaseAuthClient('restore-validation');
+    if (!verifier) return { session: null, user: null, error: 'Could not verify the saved sign-in.' };
+    const { data: userData, error: userError } = await verifier.auth.getUser(restoredToken);
     if (userError) {
       if (isDeletedOrInvalidAuthError(userError)) {
         await discardRestoredSession();
@@ -375,16 +373,7 @@ export async function signOutGoogle(): Promise<{ ok: boolean; error: string | nu
 
 export async function signOutDeletedOwner(ownerId: string, canSignOut: () => boolean): Promise<boolean> {
   try {
-    const { client } = getSupabaseClient();
-    if (!client) return false;
-    const current = await client.auth.getSession();
-    if (current.error) return false;
-    if (current.data.session?.user.id !== ownerId) return true;
-    if (!canSignOut()) return false;
-    const result = await client.auth.signOut({ scope: 'local' });
-    if (result.error) return false;
-    const after = await client.auth.getSession();
-    return !after.error && after.data.session?.user.id !== ownerId;
+    return await getOwnerBoundAuthStorage()?.retireOwner(ownerId, canSignOut) ?? false;
   } catch {
     return false;
   }

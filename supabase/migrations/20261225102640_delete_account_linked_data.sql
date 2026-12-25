@@ -1,5 +1,6 @@
--- Preserve shared editorial history, but remove the user link when an Auth
--- account is deleted. Clean archived references whose users are already gone.
+-- Stories (including private drafts) belong to the shared editorial queue,
+-- not to an individual Wallet. Keep their content and publication state;
+-- remove the Auth user link from audit events, including historic orphans.
 alter table libremiles_feed.editorial_events alter column actor_id drop not null;
 
 update libremiles_feed.editorial_events as event

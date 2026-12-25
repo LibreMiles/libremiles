@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { floatingTabBarClearance } from '../components/BottomTabBar';
 import { WalletPrivacyModal } from '../components/WalletPrivacyModal';
+import { DeletionRecoveryNotice } from '../components/DeletionRecoveryNotice';
 import { AccountDeletionModal } from '../components/AccountDeletionModal';
 import type { AccountDeletionIntent } from '../auth/accountDeletion';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -576,6 +577,7 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
           {!isGuestMode && authUser ? (
             <View style={[styles.panel, { backgroundColor: palette.surface, borderColor: palette.border }]}>
               <Text accessibilityRole="header" style={[styles.panelTitle, { color: palette.warning }]}>Danger Zone</Text>
+              <DeletionRecoveryNotice />
               <Pressable
                 onPress={() => {
                   const intent = beginAccountDeletion();

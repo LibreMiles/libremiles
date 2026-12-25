@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { requestAccountDeletion, type AccountDeletionResult } from '../auth/accountDeletion';
+import { prepareAccountDeletion, checkAccountDeletion, requestAccountDeletion, type AccountDeletionResult } from '../auth/accountDeletion';
 import { acceptCloudWalletNotice, eraseDeletedOwnerCloudState, getCloudWalletStatus } from '../data/cloudWallet';
 import { createDefaultUserWalletState, getUserWalletStorageKey, ScopedWalletSessionCoordinator } from '../data/walletStore';
 import { createSyncReportingPreference } from '../observability/syncReportingPreferenceState';
@@ -85,4 +85,36 @@ test('device erasure fences writes only for the old UID, leaving a different UID
   assert.equal(await reports.getSyncReportingEnabled(oldId), false);
   assert.equal(await reports.getSyncReportingEnabled(otherId), true);
   await assert.rejects(reports.setSyncReportingEnabled(oldId, true));
+});
+
+test('a prepared status ticket is bound to the original UID; checking never resends deletion or sends the new user’s bearer', async () => {
+  const original = '10600000-0000-4000-b000-000000000001';
+  const recreated = '10600000-0000-4000-b000-000000000002';
+  const ticket = 'v1.' + original + '.1798000000.' + 'X'.repeat(43);
+  const prepared = await prepareAccountDeletion(config, 'fresh-original-token', original, async (_, init) => {
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fresh-original-token');
+    assert.deepEqual(JSON.parse(String(init?.body)), { prepare: true });
+    return Response.json({ ticket });
+  });
+  assert.equal(prepared.ticket, ticket);
+  assert.equal((await prepareAccountDeletion(config, 'fresh-token', recreated, async () => Response.json({ ticket }))).error, 'unavailable');
+  const seen: unknown[] = [];
+  let status = 200; let reply: object = { deleted: true };
+  const send: typeof fetch = async (_, init) => {
+    assert.equal(new Headers(init?.headers).has('authorization'), false);
+    seen.push(JSON.parse(String(init?.body)));
+    return Response.json(reply, { status });
+  };
+  assert.equal(await checkAccountDeletion(config, recreated, ticket, send), 'unknown');
+  assert.equal(seen.length, 0);
+  assert.equal(await checkAccountDeletion(config, original, ticket, send), 'deleted');
+  assert.deepEqual(seen, [{ status: ticket }]);
+  reply = { deleted: false };
+  assert.equal(await checkAccountDeletion(config, original, ticket, send), 'exists');
+  for (const code of [401, 403, 404, 500, 503]) {
+    status = code; reply = { deleted: true };
+    assert.equal(await checkAccountDeletion(config, original, ticket, send), 'unknown');
+  }
+  status = 200; reply = { deleted: true, extra: true };
+  assert.equal(await checkAccountDeletion(config, original, ticket, send), 'unknown');
 });

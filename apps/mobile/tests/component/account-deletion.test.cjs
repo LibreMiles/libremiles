@@ -43,6 +43,16 @@ test('disclosure and Cancel do not request permanent deletion', async () => {
   const request = jest.fn();
   const { user, onClose, endAccountDeletion } = await open(request);
   expect(rtl.screen.queryByText(intent.email)).not.toBeOnTheScreen();
+  expect(
+    rtl.screen.getByText(
+      /Unpublished Feed drafts you submitted can stay in the private editor queue/,
+    ),
+  ).toBeVisible();
+  expect(
+    rtl.screen.getByText(
+      /sign-ins you started without linking a loyalty account/,
+    ),
+  ).toBeVisible();
   await user.press(btn('Continue'));
   expect(rtl.screen.getByText(intent.email)).toBeVisible();
   expect(request).not.toHaveBeenCalled();
@@ -65,6 +75,7 @@ test('reauthentication is same-account UX and never submits automatically', asyn
   await user.press(btn('Continue'));
   await user.press(btn('Permanently delete my account'));
   expect(await rtl.screen.findByText('Verify your sign-in')).toBeVisible();
+  expect(rtl.screen.getByText(/without entering a password/)).toBeVisible();
   await user.press(btn('Sign in again'));
   expect(
     await rtl.screen.findByText(

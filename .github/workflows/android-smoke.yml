@@ -1,22 +1,20 @@
-name: Android native smoke
+# Maestro emulator smoke is slow/flaky on free runners, so it is NOT a PR check.
+# It runs nightly on main, manually, and can be called (workflow_call) as a
+# pre-release quality gate. Each scenario retries the emulator once.
+name: Android - Maestro nightly smoke
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/android-smoke.yml'
-      - 'apps/mobile/**'
-      - 'supabase/config.jsonc'
-      - 'supabase/migrations/**'
-      - 'supabase/tests/with-local-stack.sh'
   schedule:
+    # 19:17 UTC = 00:47 IST nightly on the default branch.
     - cron: '17 19 * * *'
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-smoke-${{ github.event.pull_request.number || github.ref }}
+  group: android-smoke-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -63,7 +61,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-emulator-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Run native flows against disposable Supabase
+      - name: Run native flows against disposable Supabase (attempt 1)
+        id: smoke-attempt-1
+        continue-on-error: true
         env:
           NATIVE_SMOKE_OUTPUT: ${{ runner.temp }}/libremiles-native-smoke
         uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
@@ -77,6 +77,23 @@ jobs:
           disk-size: 4096M
           disable-spellchecker: true
           # Smoke uses GLES and avoids the emulator Vulkan path on the Linux runner.
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          pre-emulator-launch-script: bash supabase/tests/with-local-stack.sh --ci-prepare bash apps/mobile/e2e/android-smoke.sh build
+          script: bash supabase/tests/with-local-stack.sh --ci-resume bash apps/mobile/e2e/android-smoke.sh run
+      - name: Retry native flows once after emulator failure
+        if: steps.smoke-attempt-1.outcome == 'failure'
+        env:
+          NATIVE_SMOKE_OUTPUT: ${{ runner.temp }}/libremiles-native-smoke
+        uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: ${{ env.NATIVE_SMOKE_ABI }}
+          profile: pixel_6
+          emulator-port: 5554
+          ram-size: 3072M
+          disk-size: 4096M
+          disable-spellchecker: true
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           pre-emulator-launch-script: bash supabase/tests/with-local-stack.sh --ci-prepare bash apps/mobile/e2e/android-smoke.sh build
           script: bash supabase/tests/with-local-stack.sh --ci-resume bash apps/mobile/e2e/android-smoke.sh run

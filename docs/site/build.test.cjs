@@ -23,7 +23,6 @@ const handbookRoutes = [
   '/operations/',
   '/documentation-site/',
   '/design/',
-  '/lip4-design-improvements/',
   '/design-icons/',
   '/safari-extension-prototype/',
   '/website/',

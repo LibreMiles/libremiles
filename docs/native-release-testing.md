@@ -41,7 +41,19 @@ Use the **actual release candidate** against a **separate staging project** with
 | iPhone | Large text and VoiceOver through Wallet, Expiries, and changed screens | NOT RUN | |
 | Android phone | Confirm expected signing certificate, install APK, upgrade from same-signing build without losing Wallet data | NOT RUN | |
 | Android phone | Large text and TalkBack through Wallet, Expiries, and changed screens | NOT RUN | |
+| Physical iPhone and each other platform offering Google sign-in | Same-account Google verification before deletion (checklist below) | NOT RUN | Use synthetic accounts on separate staging |
 | Each platform being shipped | Guest and signed-in entry, changed Wallet/Feed flows, offline/reconnect | NOT RUN | |
 | Disposable local and separate staging | Migration and API suite for any backend change | NOT RUN | |
 
 Label simulator/emulator, browser, disposable local Supabase, and hosted staging evidence separately. Build and test before public release: publishing a stable GitHub release can trigger the production database workflow.
+
+## Verify Google sign-in before account deletion
+
+Use a disposable staging Google test user, not a personal or production account. Local password auth, a mocked OAuth callback and a browser test do **not** verify this provider interaction.
+
+1. Sign in, add a synthetic Wallet entry, and wait more than five minutes. Open **Profile → Danger Zone**, review the disclosure and tap **Permanently delete my account**. Verify the app requests a new sign-in and the account still exists.
+2. Cancel, then choose a different staging Google user on a second attempt. Neither action may switch the active Wallet, grant deletion, or delete either user.
+3. Choose the original Google user. Verify the app returns to a separate final confirmation; cancelling here must leave the account intact. Repeat and explicitly confirm to delete only this test account.
+4. Record the actual browser prompt (account chooser, password or another challenge), device, OS and app build. Do not record passwords, tokens, or account identifiers. Record failures as blockers before release on that platform.
+
+The safeguard is a new same-user Supabase session and a recent primary sign-in, not proof of password re-entry or MFA. Google’s [account selection prompt](https://developers.google.com/identity/openid-connect/openid-connect#authenticationuriparameters) requests a choice of account; Google decides whether further authentication is necessary.

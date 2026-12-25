@@ -12,6 +12,9 @@ import {
 } from 'react-native';
 import { floatingTabBarClearance } from '../components/BottomTabBar';
 import { WalletPrivacyModal } from '../components/WalletPrivacyModal';
+import { DeletionRecoveryNotice } from '../components/DeletionRecoveryNotice';
+import { AccountDeletionModal } from '../components/AccountDeletionModal';
+import type { AccountDeletionIntent } from '../auth/accountDeletion';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -55,9 +58,12 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
     clearAuthError,
     signInWithGoogle,
     signOutGoogle,
+    beginAccountDeletion,
     cloudSync,
   } = useWallet();
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [deletionIntent, setDeletionIntent] = useState<AccountDeletionIntent | null>(null);
+  const [deletionOpenError, setDeletionOpenError] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const owner = !isGuestMode ? authUser?.id : undefined;
   const [editorOwner, setEditorOwner] = useState<string | null>(null);
@@ -568,6 +574,35 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
               )}
             </Pressable>
           ) : null}
+          {!isGuestMode && authUser ? (
+            <View style={[styles.panel, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <Text accessibilityRole="header" style={[styles.panelTitle, { color: palette.warning }]}>Danger Zone</Text>
+              <DeletionRecoveryNotice />
+              <Pressable
+                onPress={() => {
+                  const intent = beginAccountDeletion();
+                  setDeletionOpenError(!intent);
+                  setDeletionIntent(intent);
+                }}
+                disabled={authBusy}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: authBusy }}
+                accessibilityLabel="Permanently delete LibreMiles account"
+                style={styles.itemRow}
+              >
+                <View style={styles.itemCenter}>
+                  <Text style={[styles.itemTitle, { color: palette.warning }]}>Permanently delete LibreMiles account</Text>
+                  <Text style={[styles.itemSub, { color: palette.dim }]}>Permanently delete your LibreMiles sign-in and wallet</Text>
+                </View>
+                <ChevronRightIcon color={palette.warning} size={16} />
+              </Pressable>
+              {deletionOpenError ? (
+                <Text accessibilityRole="alert" style={[styles.itemSub, { color: palette.warning }]}>
+                  We couldn’t verify this session. Sign in again before deleting your account.
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
           <Text
             style={[styles.versionFooter, { color: palette.dim }]}
             accessibilityLabel={`Version ${APP_VERSION_LABEL}`}
@@ -577,6 +612,9 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
         </ScrollView>
       </Animated.View>
       <WalletPrivacyModal visible={privacyOpen} onClose={() => setPrivacyOpen(false)} />
+      {deletionIntent && authUser?.id === deletionIntent.ownerId ? (
+        <AccountDeletionModal intent={deletionIntent} onClose={() => setDeletionIntent(null)} />
+      ) : null}
     </View>
   );
 }

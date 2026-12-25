@@ -3,6 +3,7 @@ import type { ProviderId } from '../types/wallet';
 
 interface PartnerSessionNativeModule {
   clear(): Promise<boolean>;
+  hasPartnerData?(): Promise<boolean>;
   clearProvider?(providerId: string): Promise<boolean>;
 }
 
@@ -30,5 +31,15 @@ export async function clearPartnerSession(providerId: ProviderId): Promise<Partn
     return 'unavailable';
   } catch {
     return 'failed';
+  }
+}
+
+/** null means the installed native module could not prove that the store is empty. */
+export async function hasPartnerSiteData(): Promise<boolean | null> {
+  try {
+    const result = await partnerSessionModule?.hasPartnerData?.();
+    return typeof result === 'boolean' ? result : null;
+  } catch {
+    return null;
   }
 }

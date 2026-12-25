@@ -98,7 +98,7 @@ Each window needs five distinct reporting accounts of its own. A smaller sample 
 
 ## Retention
 
-Report rows without a direct account identifier stay for 90 days. Pseudonymous votes stop counting after 24 hours. Account deletion does not rewrite historical event rows, and any existing votes age out of the 24-hour reporting window. An hourly cleanup job deletes expired events and votes. Local CLI startup and hosted projects both schedule that job through pg_cron.
+Report rows without a direct account identifier stay for 90 days. Pseudonymous votes stop counting after 24 hours. Permanent account deletion removes that account’s current votes without rewriting anonymous historical event rows. Without account deletion, votes stop counting after 24 hours. An hourly cleanup job deletes expired events and votes. Local CLI startup and hosted projects both schedule that job through pg_cron.
 
 ## Local bootstrap
 

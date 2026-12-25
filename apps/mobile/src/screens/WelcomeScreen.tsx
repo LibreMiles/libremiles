@@ -1,4 +1,5 @@
 import React from 'react';
+import { DeletionRecoveryNotice } from '../components/DeletionRecoveryNotice';
 import {
   ActivityIndicator,
   Image,
@@ -32,14 +33,14 @@ export function WelcomeScreen() {
     palette,
     enterGuestMode,
     authUser,
-    authBusy,
+    authBusy, accountDeletionNotice,
     authError,
     clearAuthError,
     localDevAuthEnabled,
     signInWithGoogle,
     signInWithLocalDevAuth,
   } = useWallet();
-
+  const signInDisabled = authBusy || accountDeletionNotice === 'storage_unavailable';
   const handleExploreAsGuest = () => {
     clearAuthError();
     enterGuestMode();
@@ -112,15 +113,16 @@ export function WelcomeScreen() {
             <Text style={[styles.introText, { color: palette.dim }]}>
               Sign in with Google to see your miles, points and expiry dates together.
             </Text>
+            <DeletionRecoveryNotice />
 
             <Pressable
               onPress={() => {
                 void signInWithGoogle();
               }}
-              disabled={authBusy}
+              disabled={signInDisabled}
               accessibilityRole="button"
               accessibilityLabel="Continue with Google"
-              accessibilityState={{ disabled: authBusy, busy: authBusy }}
+              accessibilityState={{ disabled: signInDisabled, busy: authBusy }}
               style={({ pressed }) => [
                 styles.googleBtn,
                 authBusy && { opacity: 0.72 },
@@ -133,7 +135,7 @@ export function WelcomeScreen() {
                 <Image source={GOOGLE_MARK_ICON} style={styles.googleIcon} resizeMode="contain" />
               )}
               <Text style={styles.googleBtnText}>
-                {authBusy ? 'Signing in with Google…' : 'Continue with Google'}
+                {authBusy && !accountDeletionNotice ? 'Signing in with Google…' : 'Continue with Google'}
               </Text>
             </Pressable>
 
@@ -142,11 +144,11 @@ export function WelcomeScreen() {
                 onPress={() => {
                   void signInWithLocalDevAuth();
                 }}
-                disabled={authBusy}
+                disabled={signInDisabled}
                 accessibilityRole="button"
                 testID="welcome-local-auth"
                 accessibilityLabel="Continue with Local Dev Auth"
-                accessibilityState={{ disabled: authBusy, busy: authBusy }}
+                accessibilityState={{ disabled: signInDisabled, busy: authBusy }}
                 style={({ pressed }) => [
                   styles.devAuthBtn,
                   { backgroundColor: palette.tint, borderColor: palette.accent },

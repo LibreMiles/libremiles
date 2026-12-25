@@ -194,6 +194,7 @@ export interface RunCloudWalletOptions {
 
 // Per-owner mutex serializing read-modify-write cycles on persisted cloud state.
 const ownerLocks = new Map<string, Promise<unknown>>();
+const erasedOwnersByStore = new WeakMap<KeyValueStore, Set<string>>();
 
 function withOwnerLock<T>(ownerId: string, fn: () => Promise<T>): Promise<T> {
   const key = ownerKey(ownerId);
@@ -209,6 +210,27 @@ function withOwnerLock<T>(ownerId: string, fn: () => Promise<T>): Promise<T> {
 
 function ownerKey(ownerId: string): string {
   return `${CLOUD_KEY_PREFIX}${encodeURIComponent(ownerId)}`;
+}
+
+export function clearLocalOwnerCloudState(
+  store: KeyValueStore & { removeItem(key: string): Promise<void> },
+  ownerId: string,
+): Promise<void> {
+  return withOwnerLock(ownerId, () => store.removeItem(ownerKey(ownerId)));
+}
+
+export async function eraseDeletedOwnerCloudState(
+  store: KeyValueStore & { removeItem(key: string): Promise<void> },
+  ownerId: string,
+): Promise<void> {
+  let erased = erasedOwnersByStore.get(store);
+  if (!erased) {
+    erased = new Set<string>();
+    erasedOwnersByStore.set(store, erased);
+  }
+  // Fence new writes before waiting for any already-running owner operations.
+  erased.add(ownerId);
+  await clearLocalOwnerCloudState(store, ownerId);
 }
 
 function emptyState(): CloudOwnerState {
@@ -284,6 +306,9 @@ async function loadState(
   store: KeyValueStore,
   ownerId: string
 ): Promise<{ ok: true; state: CloudOwnerState } | { ok: false; error: string }> {
+  if (erasedOwnersByStore.get(store)?.has(ownerId)) {
+    return { ok: false, error: 'This LibreMiles account has been deleted.' };
+  }
   try {
     const raw = await store.getItem(ownerKey(ownerId));
     if (!raw) return { ok: true, state: emptyState() };

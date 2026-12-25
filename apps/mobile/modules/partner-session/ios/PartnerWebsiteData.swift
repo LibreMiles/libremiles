@@ -34,6 +34,17 @@ enum PartnerWebsiteData {
     return host == emiratesOktaHost || host == "." + emiratesOktaHost
   }
 
+  // Only a bit crosses the bridge. A leftover record can be from a pilot
+  // abandoned before a wallet account was saved, or from another owner.
+  static func hasPartnerData(in store: WKWebsiteDataStore) async -> Bool {
+    func isPartner(_ domain: String) -> Bool {
+      allowedPartnerDomains.contains { matchesProvider(domain, providerId: $0.key, root: $0.value) }
+    }
+    let records = await store.dataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes())
+    if records.contains(where: { isPartner($0.displayName) }) { return true }
+    return await store.httpCookieStore.allCookies().contains(where: { isPartner($0.domain) })
+  }
+
   static func clear(providerId: String, in store: WKWebsiteDataStore) async -> Bool {
     guard let root = allowedPartnerDomains[providerId] else {
       return false

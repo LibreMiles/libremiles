@@ -40,7 +40,7 @@ Website and handbook deploys are **implemented**. Production Supabase deploy on 
 | Developer handbook | Cloudflare Pages Direct Upload project `libremiles-docs` in the same LibreMiles account. The [documentation workflow](documentation-site.md#publishing-on-cloudflare-pages) builds pull requests and deploys relevant pushes to `main`. |
 | Backend | Supabase Free, Mumbai `ap-south-1`. See [architecture](architecture.md). |
 | CI | [Database CI](../.github/workflows/database-ci.yml) through the [required gate](required-gate.md) on relevant PRs and merge-queue revisions, and on pushes to `main`; [Mobile](../.github/workflows/mobile.yml), [Design](../.github/workflows/design.yml), and the handbook on relevant changes. [Android Maestro smoke](native-release-testing.md) runs nightly on `main`, on demand, and on the exact merged release commit before its tag/draft. It is not a PR or merge-queue check. [Supabase health](../.github/workflows/supabase-health.yml) checks Auth daily. Dependabot checks dependencies weekly, including the database test package. |
-| Community | X [@libremiles](https://x.com/libremiles) · Reddit [r/LibreMiles](https://www.reddit.com/r/LibreMiles/) · Slack [libremiles.slack.com](https://libremiles.slack.com). Slack `#developers` gets GitHub issues, pulls, releases and discussions only. |
+| Community | X [@libremiles](https://x.com/libremiles) · Reddit [r/LibreMiles](https://www.reddit.com/r/LibreMiles/) · Discord [discord.gg/juvyAdwPMd](https://discord.gg/juvyAdwPMd). |
 
 ## Manual releases (changed 25 Dec 2026)
 

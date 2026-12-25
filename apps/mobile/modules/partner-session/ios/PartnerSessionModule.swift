@@ -10,6 +10,10 @@ public final class PartnerSessionModule: Module {
       await PartnerWebsiteData.clear(in: .default())
     }
 
+    AsyncFunction("hasPartnerData") { () async -> Bool in
+      await PartnerWebsiteData.hasPartnerData(in: .default())
+    }
+
     // Allowlisted per-provider domain clearing; returns false for unknown providers.
     AsyncFunction("clearProvider") { (providerId: String) async -> Bool in
       await PartnerWebsiteData.clear(providerId: providerId, in: .default())

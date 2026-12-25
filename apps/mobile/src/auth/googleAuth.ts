@@ -1,10 +1,10 @@
 import { Platform } from 'react-native';
-import type { Session } from '@supabase/supabase-js';
+import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import * as WebBrowser from 'expo-web-browser';
 import { AuthSessionUser } from '../types/wallet';
 import { normalizeSupabaseAuthUser, parseOAuthCallbackUrl } from './callback';
 import { AUTH_REDIRECT_URL, isLocalDevAuthEnabled } from './config';
-import { getSupabaseClient } from './supabase';
+import { createIsolatedSupabaseAuthClient, getOwnerBoundAuthStorage, getSupabaseClient } from './supabase';
 
 try {
   WebBrowser.maybeCompleteAuthSession();
@@ -81,16 +81,14 @@ export async function restoreGoogleSession(): Promise<RestoreSessionResult> {
     // Validation may finish after an account switch. Never sign out the new
     // SDK session just because the captured restore token failed validation.
     const restoredToken = data.session.access_token;
-    const discardRestoredSession = async () => {
-      const current = await client.auth.getSession();
-      if (current.data.session?.access_token === restoredToken) {
-        await client.auth.signOut({ scope: 'local' }).catch(() => {});
-      }
-    };
+    const discardRestoredSession = () => getOwnerBoundAuthStorage()?.discardToken(restoredToken);
 
-    const { data: userData, error: userError } = await client.auth.getUser(
-      data.session.access_token
-    );
+    // Even getUser(explicitJWT) can clear its client's session on
+    // session_not_found. Validate on an isolated, non-persisting SDK client
+    // so A's slow 401 cannot erase B's new login before our scoped discard.
+    const { client: verifier } = createIsolatedSupabaseAuthClient('restore-validation');
+    if (!verifier) return { session: null, user: null, error: 'Could not verify the saved sign-in.' };
+    const { data: userData, error: userError } = await verifier.auth.getUser(restoredToken);
     if (userError) {
       if (isDeletedOrInvalidAuthError(userError)) {
         await discardRestoredSession();
@@ -143,7 +141,10 @@ export function subscribeGoogleAuthChanges(
   };
 }
 
-export async function signInWithGoogle(): Promise<GoogleSignInResult> {
+export async function signInWithGoogle(options?: {
+  client: SupabaseClient;
+  reauthenticate: true;
+}): Promise<GoogleSignInResult> {
   if (Platform.OS === 'web') {
     return {
       ok: false,
@@ -152,7 +153,7 @@ export async function signInWithGoogle(): Promise<GoogleSignInResult> {
     };
   }
 
-  const { client, error: configError } = getSupabaseClient();
+  const { client, error: configError } = options ? { client: options.client, error: null } : getSupabaseClient();
   if (!client) {
     return {
       ok: false,
@@ -167,6 +168,7 @@ export async function signInWithGoogle(): Promise<GoogleSignInResult> {
       options: {
         redirectTo: AUTH_REDIRECT_URL,
         skipBrowserRedirect: true,
+        ...(options?.reauthenticate ? { queryParams: { prompt: 'select_account' } } : {}),
       },
     });
 
@@ -186,7 +188,10 @@ export async function signInWithGoogle(): Promise<GoogleSignInResult> {
       };
     }
 
-    const browserResult = await WebBrowser.openAuthSessionAsync(data.url, AUTH_REDIRECT_URL);
+    const browserResult = await WebBrowser.openAuthSessionAsync(
+      data.url, AUTH_REDIRECT_URL,
+      options?.reauthenticate ? { preferEphemeralSession: true } : undefined,
+    );
     if (browserResult.type === 'cancel' || browserResult.type === 'dismiss') {
       return {
         ok: false,
@@ -234,7 +239,7 @@ export async function signInWithGoogle(): Promise<GoogleSignInResult> {
     let user = session?.access_token
       ? normalizeSupabaseAuthUser(session.user ?? sessionData.user)
       : null;
-    if (!user) {
+    if (!user && !options?.reauthenticate) {
       const { data: restored } = await client.auth.getSession();
       session = restored.session;
       user = session?.access_token
@@ -263,7 +268,14 @@ export async function signInWithGoogle(): Promise<GoogleSignInResult> {
 const LOCAL_DEV_AUTH_EMAIL = 'dev@libremiles.local';
 const LOCAL_DEV_AUTH_PASSWORD = 'libremiles-local-dev-only';
 
-export async function signInWithLocalDevAuth(): Promise<GoogleSignInResult> {
+export function isLocalDevAuthUser(email: string): boolean {
+  return isLocalDevAuthEnabled() && email.toLowerCase() === LOCAL_DEV_AUTH_EMAIL;
+}
+
+export async function signInWithLocalDevAuth(options?: {
+  client: SupabaseClient;
+  allowSignup: false;
+}): Promise<GoogleSignInResult> {
   if (!isLocalDevAuthEnabled()) {
     return {
       ok: false,
@@ -273,7 +285,7 @@ export async function signInWithLocalDevAuth(): Promise<GoogleSignInResult> {
     };
   }
 
-  const { client, error: configError } = getSupabaseClient();
+  const { client, error: configError } = options ? { client: options.client, error: null } : getSupabaseClient();
   if (!client) {
     return {
       ok: false,
@@ -292,7 +304,7 @@ export async function signInWithLocalDevAuth(): Promise<GoogleSignInResult> {
     let rawUser = signInResult.data.user;
     let error = signInResult.error;
 
-    if (error) {
+    if (error && options?.allowSignup !== false) {
       const signUpResult = await client.auth.signUp({
         email: LOCAL_DEV_AUTH_EMAIL,
         password: LOCAL_DEV_AUTH_PASSWORD,
@@ -356,5 +368,13 @@ export async function signOutGoogle(): Promise<{ ok: boolean; error: string | nu
       ok: false,
       error: toErrorMessage(err, 'Could not sign out cleanly.'),
     };
+  }
+}
+
+export async function signOutDeletedOwner(ownerId: string, canSignOut: () => boolean): Promise<boolean> {
+  try {
+    return await getOwnerBoundAuthStorage()?.retireOwner(ownerId, canSignOut) ?? false;
+  } catch {
+    return false;
   }
 }

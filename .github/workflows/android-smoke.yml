@@ -76,6 +76,8 @@ jobs:
           ram-size: 3072M
           disk-size: 4096M
           disable-spellchecker: true
+          # Smoke uses GLES and avoids the emulator Vulkan path on the Linux runner.
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           pre-emulator-launch-script: bash supabase/tests/with-local-stack.sh --ci-prepare bash apps/mobile/e2e/android-smoke.sh build
           script: bash supabase/tests/with-local-stack.sh --ci-resume bash apps/mobile/e2e/android-smoke.sh run
       - name: Stop any remaining Android test stack

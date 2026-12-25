@@ -85,6 +85,7 @@ function WalletSyncHarness() {
       sync({ ...summary, memberId: '987654321', balance: 12 }),
     ),
     action('Update balance', () => sync({ ...summary, balance: 4500 })),
+    action('Open partner site', () => wallet.beginPartnerSyncAttempt(owner.id)),
   );
 }
 
@@ -141,4 +142,25 @@ test('a failed save rolls back the visible and persisted balance, and retry upda
     membershipTier: 'Blu 2',
     pointsExpiry: summary.pointsExpiry,
   });
+});
+
+test('opening a partner site records its owner even when no account is saved', async () => {
+  await rtl.render(
+    React.createElement(
+      WalletProvider,
+      null,
+      React.createElement(WalletSyncHarness),
+    ),
+  );
+  const user = rtl.userEvent.setup();
+  const open = await rtl.screen.findByRole('button', {
+    name: 'Open partner site',
+  });
+  const marker = 'libremiles.wallet.partner-site-opened.v1:' + owner.id;
+  expect(await storage.getAllKeys()).not.toContain(marker);
+  await user.press(open);
+  await rtl.waitFor(async () =>
+    expect(await storage.getAllKeys()).toContain(marker),
+  );
+  expect(await storage.getItem(storageKey)).toBeNull();
 });

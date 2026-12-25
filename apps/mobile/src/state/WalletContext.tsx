@@ -43,7 +43,7 @@ import { collapseSyncedPartnerAccounts, reconcileCloudWalletIntoLocal, uuidFromS
 import { supabaseCloudWalletTransport } from '../data/walletRemote';
 import { getSupabaseClient } from '../auth/supabase';
 import {
-  createDeviceErasure, type DeviceErasure, eraseDeviceWallet, forgetDeviceErasure, readDeviceErasures, rememberDeviceErasure,
+  createDeviceErasure, type DeviceErasure, eraseDeviceWallet, forgetDeviceErasure, readDeviceErasures, rememberDeviceErasure, rememberPartnerSiteOpened,
   eraseUnconfirmedDeviceWallet,
 } from '../data/accountDeletionLocal';
 import {
@@ -746,6 +746,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const beginPartnerSyncAttempt = useCallback((ownerId: string): PartnerSyncAttempt | undefined => {
     if (!mountedRef.current || authUserRef.current?.id !== ownerId) return undefined;
+    // Both screens call this just before opening a partner site.
+    void rememberPartnerSiteOpened(ownerId).catch(() => undefined);
     try {
       const { client } = getSupabaseClient();
       if (!client) return undefined;
@@ -1548,7 +1550,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       }
       serverConfirmed = true;
       // Native sessions are shared across LibreMiles users. Only the original
-      // uninterrupted foreground operation may clear linked domains. Publishing
+      // uninterrupted foreground operation may clear partner domains. Publishing
       // A's local sign-out below causes exactly one expected epoch transition.
       const nativeEpoch = getDeletionOperation(intent) === operation && authUserRef.current?.id === ownerId
         ? sessionEpochRef.current + 1 : undefined;

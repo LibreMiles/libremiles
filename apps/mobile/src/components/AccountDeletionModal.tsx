@@ -92,7 +92,7 @@ export function AccountDeletionModal({ intent, onClose }: { intent: AccountDelet
                   Your Google account, loyalty memberships, and points with providers are not deleted. Published Feed stories stay public. Unpublished Feed drafts you submitted can stay in the private editor queue. Your editorial access and account link in the audit history are removed. Anonymous reports and limited backup or security records may remain.
                 </Text>
                 <Text style={[styles.copy, { color: palette.dim }]}>
-                  LibreMiles removes the saved wallet data for this account on this device after the server confirms deletion. It can’t immediately clear another offline device. Shared partner sign-ins, including sign-ins you started without linking a loyalty account, may remain. To end one, sign out on the partner’s own page.
+                  LibreMiles removes the saved wallet data for this account on this device after the server confirms deletion. It can’t immediately clear another offline device. It also clears partner sign-ins opened in the app, including ones you never linked, unless another LibreMiles account has used this device. To end one that remains, sign out on the partner’s own page.
                 </Text>
                 <Text style={[styles.copy, { color: palette.dim }]}>
                   If you return, sign in with the same Google account to create a new LibreMiles account and start with an empty Wallet.

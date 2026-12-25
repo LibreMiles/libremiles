@@ -2,12 +2,24 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import type { ProviderId, RewardAccount } from '../types/wallet';
 import { clearPartnerSession, hasPartnerSiteData } from '../loyalty-accounts/partnerSession';
-import { getPartnerIntegration } from '../loyalty-accounts/registry';
+import { getPartnerIntegration, PARTNER_INTEGRATION_IDS } from '../loyalty-accounts/registry';
 import { clearLocalOwnerReportingPreference, eraseDeletedOwnerReportingPreference } from '../observability/syncReportingPreference';
 import { clearLocalOwnerCloudState, eraseDeletedOwnerCloudState } from './cloudWallet';
 import { getUserWalletStorageKey, LEGACY_UNOWNED_STORAGE_KEY, USER_STORAGE_KEY_PREFIX } from './walletStore';
 
 const RECEIPT_PREFIX = 'libremiles.wallet.erasure.v1:';
+const PARTNER_SITE_OPENED_PREFIX = 'libremiles.wallet.partner-site-opened.v1:';
+const partnerSiteOpenedKey = (ownerId: string) => PARTNER_SITE_OPENED_PREFIX + encodeURIComponent(ownerId);
+
+/**
+ * Records that this owner opened a partner site. An owner who closes it before
+ * an account is saved has no wallet on disk, so without this the shared-device
+ * guard in eraseDeviceWallet could not see them.
+ */
+export function rememberPartnerSiteOpened(ownerId: string): Promise<void> {
+  return AsyncStorage.setItem(partnerSiteOpenedKey(ownerId), '1');
+}
+
 export function isErasablePartner(provider: unknown): provider is ProviderId {
   // Re-use the integration catalog; the native module independently restricts
   // the actual domain scope. Never pass an arbitrary domain to WebKit.
@@ -46,13 +58,14 @@ export async function readDeviceErasures(): Promise<DeviceErasure[]> {
 export async function eraseDeviceWallet(
   receipt: DeviceErasure,
   sameOwnerOrSignedOut: () => boolean,
-  allowLinkedPartnerCleanup = false,
+  allowPartnerCleanup = false,
 ): Promise<'cleared' | 'shared_signins_retained'> {
   const ownerKey = getUserWalletStorageKey(receipt.ownerId);
   const removes = await Promise.allSettled([
     eraseDeletedOwnerCloudState(AsyncStorage, receipt.ownerId),
     eraseDeletedOwnerReportingPreference(receipt.ownerId),
     AsyncStorage.removeItem(ownerKey),
+    AsyncStorage.removeItem(partnerSiteOpenedKey(receipt.ownerId)),
   ]);
   if (removes.some((r) => r.status === 'rejected')) {
     throw new Error('Could not finish clearing this device’s saved wallet');
@@ -62,23 +75,30 @@ export async function eraseDeviceWallet(
 
   // The existing iOS WebView store partitions by partner domain, not by
   // LibreMiles user. Don't clear a shared domain when this device has another
-  // owner's wallet (or an older unowned wallet); no other wallet is read.
+  // owner's wallet (or an older unowned wallet), or another owner has opened a
+  // partner site; no other wallet is read.
   const keys = await AsyncStorage.getAllKeys();
   if (keys.some((key) => key === LEGACY_UNOWNED_STORAGE_KEY ||
-      (key.startsWith(USER_STORAGE_KEY_PREFIX) && key !== ownerKey))) return 'shared_signins_retained';
+      (key.startsWith(USER_STORAGE_KEY_PREFIX) && key !== ownerKey) ||
+      key.startsWith(PARTNER_SITE_OPENED_PREFIX))) return 'shared_signins_retained';
   // An old receipt does not prove who last used a shared WebView store.
-  // Only the uninterrupted, just-confirmed deletion can clear linked providers.
-  if (allowLinkedPartnerCleanup) {
-    for (const provider of receipt.providers) {
+  // Only the uninterrupted, just-confirmed deletion can clear partner sign-ins.
+  // It clears every partner, since one opened but closed before an account was
+  // saved is not in the receipt.
+  if (allowPartnerCleanup) {
+    const linked = new Set(receipt.providers);
+    const unlinked = PARTNER_INTEGRATION_IDS.filter((provider) => !linked.has(provider));
+    for (const provider of [...linked, ...unlinked]) {
       if (!sameOwnerOrSignedOut()) return 'shared_signins_retained';
-      if (await clearPartnerSession(provider) !== 'cleared') {
+      // An unlinked partner that can't be cleared is reported by the check below.
+      if (await clearPartnerSession(provider) !== 'cleared' && linked.has(provider)) {
         throw new Error('Could not clear a saved partner sign-in on this device');
       }
     }
   }
   if (!sameOwnerOrSignedOut()) return 'shared_signins_retained';
-  // Unknown/unlinked site data cannot be attributed to the deleted owner.
-  // Never erase it just because the app has no saved account for that partner.
+  // Report anything still in the store: recovery clears nothing, and an
+  // unlinked partner may have failed to clear.
   return (await hasPartnerSiteData()) === false ? 'cleared' : 'shared_signins_retained';
 }
 
@@ -89,6 +109,7 @@ export async function eraseUnconfirmedDeviceWallet(ownerId: string): Promise<voi
     clearLocalOwnerCloudState(AsyncStorage, ownerId),
     clearLocalOwnerReportingPreference(ownerId),
     AsyncStorage.removeItem(getUserWalletStorageKey(ownerId)),
+    AsyncStorage.removeItem(partnerSiteOpenedKey(ownerId)),
   ]);
   if (results.some((r) => r.status === 'rejected')) throw new Error('Could not clear the saved wallet on this device');
 }

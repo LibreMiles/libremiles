@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import vm from 'node:vm';
 import { createDefaultUserWalletState, sanitizeUserWalletState } from '../data/walletStore';
@@ -53,7 +54,7 @@ function observe(text = accountText, url = BRITISH_AIRWAYS_ACCOUNT_URL, mode = '
   return messages;
 }
 
-test('British Airways automatic sync is off by default', () => {
+test('British Airways registry falls back to unavailable outside React Native development', () => {
   const adapter = getPartnerIntegration('british-airways');
   assert.deepEqual(adapter, britishAirwaysIntegration);
   assert.equal(adapter?.providerId, 'british-airways');
@@ -64,6 +65,28 @@ test('British Airways automatic sync is off by default', () => {
     supported: false,
     label: 'Auto-sync coming soon',
   });
+});
+
+test('BA setup defaults on for iOS development only, with an explicit opt-out', () => {
+  const registryPath = require.resolve('../loyalty-accounts/registry');
+  for (const dev of [true, false]) {
+    for (const flag of [undefined, 'true', 'false', 'invalid']) {
+      const env = { ...process.env };
+      if (flag === undefined) delete env.EXPO_PUBLIC_ENABLE_BRITISH_AIRWAYS_PILOT;
+      else env.EXPO_PUBLIC_ENABLE_BRITISH_AIRWAYS_PILOT = flag;
+      // Load the app's actual directory predicate in a fresh process: the registry
+      // computes capabilities once at module initialization, just like an Expo bundle.
+      const result = execFileSync(process.execPath, ['-e', `
+        global.__DEV__ = process.argv[2] === 'true';
+        const { supportsPartnerSetup } = require(process.argv[1]);
+        console.log(JSON.stringify(['ios', 'android', 'web'].map(platform =>
+          supportsPartnerSetup('british-airways', platform)
+        )));
+      `, registryPath, String(dev)], { env, encoding: 'utf8' });
+      assert.deepEqual(JSON.parse(result), [dev && (flag === undefined || flag === 'true'), false, false],
+        `dev=${dev}, flag=${flag}`);
+    }
+  }
 });
 
 test('captures labeled Avios, membership, and tier, and ignores tier points', () => {

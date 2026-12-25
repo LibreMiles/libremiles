@@ -8,8 +8,9 @@ export const BRITISH_AIRWAYS_SIGN_IN_ORIGIN = 'https://accounts.britishairways.c
 export const BRITISH_AIRWAYS_ROOT_DOMAIN = 'britishairways.com';
 export const BRITISH_AIRWAYS_ACCOUNT_PATH = '/nx/b/customerhub/en/gbr/your-account/';
 export const BRITISH_AIRWAYS_ACCOUNT_URL = BRITISH_AIRWAYS_ORIGIN + BRITISH_AIRWAYS_ACCOUNT_PATH;
-export const britishAirwaysPilotOptIn =
-  typeof __DEV__ !== 'undefined' && __DEV__ && process.env.EXPO_PUBLIC_ENABLE_BRITISH_AIRWAYS_PILOT === 'true';
+const britishAirwaysDevPilotEnabled =
+  typeof __DEV__ !== 'undefined' && __DEV__ &&
+  (process.env.EXPO_PUBLIC_ENABLE_BRITISH_AIRWAYS_PILOT ?? 'true') === 'true';
 
 const BRITISH_AIRWAYS_HCAPTCHA_ORIGINS = new Set([
   'https://newassets.hcaptcha.com',
@@ -21,7 +22,7 @@ const BRITISH_AIRWAYS_LOGIN_PATH_RE =
 
 export const britishAirwaysIntegration: PartnerIntegrationAdapter = {
   providerId: 'british-airways',
-  automaticSyncAvailable: britishAirwaysPilotOptIn,
+  automaticSyncAvailable: britishAirwaysDevPilotEnabled,
   loginEntry: {
     officialUrl: BRITISH_AIRWAYS_ACCOUNT_URL,
     officialHost: 'www.britishairways.com',

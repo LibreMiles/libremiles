@@ -3,8 +3,16 @@ set -euo pipefail
 umask 077
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
-out="${NATIVE_SMOKE_OUTPUT:?Set a fresh absolute evidence directory}"
-serial="${NATIVE_SMOKE_SERIAL:?Select a disposable emulator (for example emulator-5554)}"
+phase="${1:-local}"
+case "$phase" in
+  local) ;;
+  build|run)
+    [[ "${GITHUB_ACTIONS:-}" == true && -n "${DB_TEST_WORKDIR:-}" && -n "${NATIVE_SMOKE_ABI:-}" ]] || {
+      echo 'Separate build/run requires the registered GitHub Actions fixture and an ABI.' >&2; exit 2;
+    }
+    ;;
+  *) echo 'Expected local, build, or run.' >&2; exit 2 ;;
+esac
 scenario="${NATIVE_SMOKE_SCENARIO:-all}"
 case "$scenario" in
   all|guest-light|guest-dark|wallet) ;;
@@ -13,51 +21,86 @@ esac
 app_id=org.libremiles.smoke
 api="${DISPOSABLE_SUPABASE_URL:?Use supabase/tests/with-local-stack.sh}"
 key="${DISPOSABLE_SUPABASE_PUBLISHABLE_KEY:?Use supabase/tests/with-local-stack.sh}"
-[[ "$out" == /* && ! -e "$out" ]] || { echo 'Use a fresh absolute evidence directory.' >&2; exit 1; }
-[[ "$serial" =~ ^emulator-[0-9]+$ ]] || { echo 'Only a disposable Android emulator is supported.' >&2; exit 1; }
 [[ "$api" =~ ^http://127\.0\.0\.1:[1-9][0-9]{0,4}$ && "$key" =~ ^sb_publishable_[A-Za-z0-9_-]+$ ]] || {
   echo 'Refusing any backend other than the disposable loopback stack with its publishable key.' >&2; exit 1;
 }
-device=(adb -s "$serial")
-[[ "$("${device[@]}" shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
-abi="$("${device[@]}" shell getprop ro.product.cpu.abi | tr -d '\r')"
-case "$abi" in x86_64|arm64-v8a) ;; *) echo "Unsupported emulator ABI: $abi" >&2; exit 1;; esac
-packages="$("${device[@]}" shell pm list packages "$app_id" | tr -d '\r')"
-if grep -Fxq "package:$app_id" <<< "$packages"; then
-  echo "Use a fresh emulator: $app_id is already installed." >&2
-  exit 1
+if [[ "$phase" == build ]]; then
+  abi="$NATIVE_SMOKE_ABI"
+else
+  out="${NATIVE_SMOKE_OUTPUT:?Set a fresh absolute evidence directory}"
+  serial="${NATIVE_SMOKE_SERIAL:?Select a disposable emulator (for example emulator-5554)}"
+  [[ "$out" == /* && ! -e "$out" ]] || { echo 'Use a fresh absolute evidence directory.' >&2; exit 1; }
+  [[ "$serial" =~ ^emulator-[0-9]+$ ]] || { echo 'Only a disposable Android emulator is supported.' >&2; exit 1; }
+  device=(adb -s "$serial")
+  [[ "$("${device[@]}" shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+  abi="$("${device[@]}" shell getprop ro.product.cpu.abi | tr -d '\r')"
+  packages="$("${device[@]}" shell pm list packages "$app_id" | tr -d '\r')"
+  if grep -Fxq "package:$app_id" <<< "$packages"; then
+    echo "Use a fresh emulator: $app_id is already installed." >&2
+    exit 1
+  fi
 fi
+case "$abi" in x86_64|arm64-v8a) ;; *) echo "Unsupported emulator ABI: $abi" >&2; exit 1;; esac
 
-build="$(mktemp -d "${TMPDIR:-/tmp}/libremiles-android-smoke.XXXXXX")"
+host_snapshot() {
+  # Linux CI only. Record process names, not command lines or credentials.
+  [[ -r /proc/meminfo && -r /proc/self/cgroup ]] || return 0
+  {
+    printf '\n--- %s %s ---\n' "$(date -u +%FT%TZ)" "$1"
+    grep -E '^(MemAvailable|SwapFree):' /proc/meminfo || true
+    local relative group
+    relative="$(awk -F: '$1 == 0 {print $3}' /proc/self/cgroup)"
+    for group in /sys/fs/cgroup "/sys/fs/cgroup$relative"; do
+      if [[ -r "$group/memory.events" ]]; then
+        printf 'cgroup %s\n' "$group"
+        grep -E '^(oom|oom_kill|oom_group_kill|high|max) ' "$group/memory.events" || true
+      fi
+    done
+    ps -eo pid,ppid,stat,rss,etime,comm | awk 'NR == 1 || $6 ~ /^(qemu|emulator|adb|java)/' || true
+  } >> "$out/host-diagnostics.txt"
+}
+
+build=
 installed=false
+record_host=false
 cleanup() {
+  if [[ "$record_host" == true ]]; then host_snapshot cleanup || true; fi
   if [[ "$installed" == true && "$("${device[@]}" get-state 2>/dev/null)" == device ]]; then
     "${device[@]}" uninstall "$app_id" >/dev/null || true
   fi
-  rm -rf "$build"
+  if [[ -n "$build" ]]; then rm -rf -- "$build"; fi
 }
 trap cleanup EXIT
 
-mkdir -p "$out"
-printf 'commit=%s\nemulator=%s\nandroid=%s\nabi=%s\nbackend=disposable-local-supabase\nscenario=%s\n' \
-  "$(git -C "$root" rev-parse HEAD)" "$serial" \
-  "$("${device[@]}" shell getprop ro.build.version.release | tr -d '\r')" "$abi" "$scenario" > "$out/environment.txt"
+fixture_fingerprint() {
+  node --input-type=module - "$abi" "$1" <<'JS'
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+const { DB_TEST_PROJECT, DISPOSABLE_SUPABASE_URL, DISPOSABLE_SUPABASE_PUBLISHABLE_KEY } = process.env;
+const config = [process.argv[2], DB_TEST_PROJECT, DISPOSABLE_SUPABASE_URL, DISPOSABLE_SUPABASE_PUBLISHABLE_KEY];
+const digest = createHash('sha256').update(JSON.stringify(config));
+for await (const bytes of createReadStream(process.argv[3])) digest.update(bytes);
+process.stdout.write(digest.digest('hex'));
+JS
+}
 
-# Work from a throwaway copy. Do not build from existing native folders or dotenv files.
-rsync -a --exclude='node_modules' --exclude='android' --exclude='ios' --exclude='.expo' \
-  --exclude='.env*' "$root/apps/mobile/" "$build/"
-(
-  cd "$build"
-  unset EXPO_PUBLIC_SENTRY_DSN SENTRY_AUTH_TOKEN
-  export EXPO_NO_DOTENV=1 EXPO_NO_TELEMETRY=1 SENTRY_DISABLE_AUTO_UPLOAD=true CI=true
-  export EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true EXPO_PUBLIC_DEBUG_MODE=false
-  export EXPO_PUBLIC_SUPABASE_URL="${api/127.0.0.1/10.0.2.2}"
-  export EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$key"
-  node -e 'const fs = require("node:fs"); const config = require("./app.json"); config.expo.android.package = "org.libremiles.smoke"; config.expo.scheme = "libremiles-smoke"; fs.writeFileSync("app.json", JSON.stringify(config));'
-  npm ci --no-audit --no-fund
-  ./node_modules/.bin/expo prebuild --platform android --no-install
-  # Only the throwaway APK can send cleartext, and only to the emulator host alias.
-  python3 - <<'PY'
+build_apk() {
+  build="$(mktemp -d "${TMPDIR:-/tmp}/libremiles-android-smoke.XXXXXX")"
+  # Work from a throwaway copy. Do not build from existing native folders or dotenv files.
+  rsync -a --exclude='node_modules' --exclude='android' --exclude='ios' --exclude='.expo' \
+    --exclude='.env*' "$root/apps/mobile/" "$build/"
+  (
+    cd "$build"
+    unset EXPO_PUBLIC_SENTRY_DSN SENTRY_AUTH_TOKEN
+    export EXPO_NO_DOTENV=1 EXPO_NO_TELEMETRY=1 SENTRY_DISABLE_AUTO_UPLOAD=true CI=true
+    export EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true EXPO_PUBLIC_DEBUG_MODE=false
+    export EXPO_PUBLIC_SUPABASE_URL="${api/127.0.0.1/10.0.2.2}"
+    export EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$key"
+    node -e 'const fs = require("node:fs"); const config = require("./app.json"); config.expo.android.package = "org.libremiles.smoke"; config.expo.scheme = "libremiles-smoke"; fs.writeFileSync("app.json", JSON.stringify(config));'
+    npm ci --no-audit --no-fund
+    ./node_modules/.bin/expo prebuild --platform android --no-install
+    # Only the throwaway APK can send cleartext, and only to the emulator host alias.
+    python3 - <<'PY'
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -76,10 +119,34 @@ config.write_text('''<network-security-config>
 </network-security-config>
 ''')
 PY
-  cd android
-  ./gradlew --no-daemon --max-workers=2 ":app:assembleRelease" "-PreactNativeArchitectures=$abi"
-)
-"${device[@]}" install "$build/android/app/build/outputs/apk/release/app-release.apk"
+    cd android
+    ./gradlew --no-daemon --max-workers=2 ":app:assembleRelease" "-PreactNativeArchitectures=$abi"
+  )
+  apk="$build/android/app/build/outputs/apk/release/app-release.apk"
+}
+case "$phase" in
+  build)
+    build_apk
+    cp "$apk" "$DB_TEST_WORKDIR/android-smoke.apk"
+    fixture_fingerprint "$DB_TEST_WORKDIR/android-smoke.apk" > "$DB_TEST_WORKDIR/android-smoke-build-id"
+    exit 0
+    ;;
+  run)
+    apk="$DB_TEST_WORKDIR/android-smoke.apk"
+    [[ "$abi" == "$NATIVE_SMOKE_ABI" && -s "$apk" && -s "$DB_TEST_WORKDIR/android-smoke-build-id" ]] \
+      && [[ "$(cat "$DB_TEST_WORKDIR/android-smoke-build-id")" == "$(fixture_fingerprint "$apk")" ]] || {
+      echo 'The prebuilt smoke APK does not match this emulator ABI and disposable backend.' >&2; exit 2;
+    }
+    ;;
+  local) build_apk ;;
+esac
+mkdir -p "$out"
+record_host=true
+host_snapshot before-install || true
+printf 'commit=%s\nemulator=%s\nandroid=%s\nabi=%s\nbackend=disposable-local-supabase\nscenario=%s\n' \
+  "$(git -C "$root" rev-parse HEAD)" "$serial" \
+  "$("${device[@]}" shell getprop ro.build.version.release | tr -d '\r')" "$abi" "$scenario" > "$out/environment.txt"
+"${device[@]}" install "$apk"
 installed=true
 
 flow_dir="$root/apps/mobile/e2e/maestro"
@@ -102,6 +169,7 @@ wait_for_emulator() {
 run_flow_attempt() {
   local flow="$1" dir="$2" theme="$3" rc=0 logcat_pid crash_pid log
   mkdir -p "$dir" || return
+  host_snapshot "before-$flow" || true
   # Stream before Maestro starts: a vanished emulator cannot answer a later
   # logcat dump and adb can wait indefinitely for that missing device.
   "${device[@]}" logcat -T 1 -b main -b system -v threadtime \
@@ -117,6 +185,7 @@ run_flow_attempt() {
     --env "SMOKE_THEME=$theme" "$flow_dir/$flow.yaml" || rc=$?
   kill "$logcat_pid" "$crash_pid" 2>/dev/null || true
   wait "$logcat_pid" "$crash_pid" 2>/dev/null || true
+  host_snapshot "after-$flow-exit-$rc" || true
   if (( rc != 0 )); then
     echo "Maestro failed in $dir (exit $rc); see the Maestro debug log and logcat." >&2
     log="$(find "$dir" -type f -name maestro.log -print -quit)"

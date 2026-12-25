@@ -30,6 +30,7 @@ jobs:
     timeout-minutes: 55
     env:
       NATIVE_SMOKE_SERIAL: emulator-5554
+      NATIVE_SMOKE_ABI: x86_64
       NATIVE_SMOKE_SCENARIO: ${{ matrix.scenario }}
       MAESTRO_CLI_NO_ANALYTICS: '1'
     steps:
@@ -69,13 +70,17 @@ jobs:
         with:
           api-level: 35
           target: google_apis
-          arch: x86_64
+          arch: ${{ env.NATIVE_SMOKE_ABI }}
           profile: pixel_6
           emulator-port: 5554
           ram-size: 3072M
           disk-size: 4096M
           disable-spellchecker: true
-          script: bash supabase/tests/with-local-stack.sh bash apps/mobile/e2e/android-smoke.sh
+          pre-emulator-launch-script: bash supabase/tests/with-local-stack.sh --ci-prepare bash apps/mobile/e2e/android-smoke.sh build
+          script: bash supabase/tests/with-local-stack.sh --ci-resume bash apps/mobile/e2e/android-smoke.sh run
+      - name: Stop any remaining Android test stack
+        if: always()
+        run: bash supabase/tests/with-local-stack.sh --ci-cleanup
       - name: Upload synthetic test evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -88,5 +93,6 @@ jobs:
             ${{ runner.temp }}/libremiles-native-smoke/**/crash-logcat.txt
             ${{ runner.temp }}/libremiles-native-smoke/**/*.png
             ${{ runner.temp }}/libremiles-native-smoke/environment.txt
+            ${{ runner.temp }}/libremiles-native-smoke/host-diagnostics.txt
           if-no-files-found: ignore
           retention-days: 7

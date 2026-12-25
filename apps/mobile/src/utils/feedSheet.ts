@@ -1,5 +1,11 @@
 export type FeedDetent = 'raised' | 'lowered';
 
+export function feedKeyboardInset(windowHeight: number, screenY: number, keyboardHeight: number): number {
+  // iOS may report a zero-height frame at y=0 when cross-fade is enabled.
+  if (keyboardHeight <= 0 || !Number.isFinite(keyboardHeight) || !Number.isFinite(screenY) || !Number.isFinite(windowHeight)) return 0;
+  return Math.max(0, Math.min(keyboardHeight, windowHeight - screenY));
+}
+
 const MASS = 0.9;
 const STIFFNESS = 360;
 const FREQUENCY = Math.sqrt(STIFFNESS / MASS);

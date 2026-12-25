@@ -1,9 +1,10 @@
-import { feedSheetSpring, nextFeedDetent } from '../utils/feedSheet';
+import { feedKeyboardInset, feedSheetSpring, nextFeedDetent } from '../utils/feedSheet';
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FEED_CATEGORIES, FEED_IMAGES, FEED_METADATA, filterFeed, imageChoices, resolveFeedImage } from '../data/feedCatalog';
 import { FEED_ITEMS } from '../data/fixtures';
+import { needsTextReflow, wrapGroupedNumber } from '../utils/readableText';
 
 test('search matches featured, summary, tag and program regardless of case', () => {
   const find = (query: string) => filterFeed(FEED_ITEMS, { query, view: 'latest' }).map(x => x.id);
@@ -49,4 +50,19 @@ test('sheet snap carries velocity only toward the selected stop and never oversh
   assert.equal(spring.toValue, 104);
   assert.equal(spring.damping ** 2, 4 * spring.mass * spring.stiffness);
   assert.equal(spring.overshootClamping, true);
+});
+
+test('keyboard inset follows overlap but ignores hidden and cross-fade frames', () => {
+  assert.equal(feedKeyboardInset(874, 572, 302), 302);
+  assert.equal(feedKeyboardInset(874, 812, 96), 62);
+  assert.equal(feedKeyboardInset(874, 874, 302), 0);
+  assert.equal(feedKeyboardInset(874, 0, 0), 0);
+  assert.equal(feedKeyboardInset(874, NaN, 302), 0);
+});
+
+test('large-text reflow keeps standard sizes and adds break opportunities without losing grouped digits', () => {
+  assert.equal(needsTextReflow(1), false);
+  assert.equal(needsTextReflow(2.8), true);
+  assert.equal(wrapGroupedNumber('₹2,61,720'), '₹2,\u200B61,\u200B720');
+  assert.equal(wrapGroupedNumber('0'), '0');
 });

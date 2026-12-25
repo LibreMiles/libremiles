@@ -360,6 +360,7 @@ test('reconcileCloudWalletIntoLocal drops tombstoned accounts, keeps savedFeedId
   assert.deepEqual(reconciled.savedFeedIds, ['feed-item-1']);
   assert.equal(reconciled.settings.theme, 'light');
   assert.equal(reconciled.personalAccounts.some((a) => a.id === 'l-deleted'), false);
+  assert.deepEqual(reconciled.personalAccounts.map((a) => a.id), ['l-pending', `cloud-${rActive}`]);
   const pending = reconciled.personalAccounts.find((a) => a.id === 'l-pending');
   assert.equal(pending?.programName, 'Pending Local Edit');
   const active = reconciled.personalAccounts.find((a) => a.id === `cloud-${rActive}`);
@@ -373,6 +374,37 @@ test('reconcileCloudWalletIntoLocal drops tombstoned accounts, keeps savedFeedId
   );
   assert.equal('membershipId' in writeArgs.p_account, false);
   assert.equal('syncMemberKey' in writeArgs.p_account, false);
+});
+
+test('refresh updates the saved rows in place and accepts a confirmed zero without changing the prior snapshot', () => {
+  const ownerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const first = '22222222-2222-4222-8222-222222222222';
+  const second = '11111111-1111-4111-8111-111111111111';
+  const saved = [
+    { id: 'first', remoteId: first, programName: 'HDFC', providerId: 'hdfc' as const, balance: 750 },
+    { id: 'second', remoteId: second, programName: 'Axis', providerId: 'axis' as const, balance: 300 },
+  ];
+  const state: PersistedWalletState = {
+    version: 2, ownerUserId: ownerId, hasCompletedOnboarding: true, savedFeedIds: [],
+    settings: { theme: 'light', expiryReminders: true, syncIssues: true, monthlySummary: false },
+    personalAccounts: saved.map(({ remoteId, ...account }) => ({
+      ...account, category: 'card', unit: 'Points', expiryDate: null, expiryConfirmed: false,
+      source: 'manual', syncStatus: 'manual', statusText: 'Manual', updatedAt: T1,
+    })),
+  };
+  const response = parseCloudSnapshot({
+    owner_id: ownerId,
+    accounts: [...saved].reverse().map((account) => ({
+      id: account.remoteId, owner_id: ownerId, account_name: account.programName, provider: account.providerId,
+      category: 'card', unit: 'Points', balance: account.id === 'second' ? 0 : account.balance,
+      revision: 2, source: 'manual', updated_at: T2,
+    })),
+  }, ownerId);
+  assert.equal(response.ok, true);
+  if (!response.ok) return;
+  const refreshed = reconcileCloudWalletIntoLocal(state, response.snapshot, { first, second }, new Set(), false);
+  assert.deepEqual(refreshed.personalAccounts.map(({ id, balance }) => [id, balance]), [['first', 750], ['second', 0]]);
+  assert.deepEqual(state.personalAccounts.map((a) => a.balance), [750, 300]);
 });
 
 test('reconcileCloudWalletIntoLocal keeps only the latest synced partner account and merges history', () => {

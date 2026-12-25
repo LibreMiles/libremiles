@@ -727,6 +727,13 @@ export function reconcileCloudWalletIntoLocal(
     nextAccounts.push(acc);
   }
 
+  // Restore rows are ordered by remote ID, not by their existing Wallet
+  // positions. Updating an account must not move it under the user's finger.
+  // New cloud rows still follow the snapshot order after the existing rows.
+  const previousPosition = new Map(localState.personalAccounts.map((account, index) => [account.id, index]));
+  const appendedPosition = localState.personalAccounts.length;
+  nextAccounts.sort((a, b) =>
+    (previousPosition.get(a.id) ?? appendedPosition) - (previousPosition.get(b.id) ?? appendedPosition));
   const collapsedAccounts = collapseSyncedPartnerAccounts(nextAccounts);
 
   const nextSettings: AppSettings =

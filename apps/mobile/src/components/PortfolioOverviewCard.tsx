@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
 import { useWallet } from '../state/WalletContext';
 import {
@@ -10,6 +10,7 @@ import {
 import { FONT_FAMILY } from '../theme/tokens';
 import { formatDayMonth } from '../utils/dates';
 import { formatBalance } from '../utils/format';
+import { needsTextReflow, wrapGroupedNumber } from '../utils/readableText';
 import { InfoIcon, TrendingUpIcon } from './Icons';
 
 interface PortfolioOverviewCardProps {
@@ -65,6 +66,7 @@ export function PortfolioOverviewCard({
   unitLabel,
 }: PortfolioOverviewCardProps) {
   const { palette } = useWallet();
+  const reflow = needsTextReflow(useWindowDimensions().fontScale);
   const isDark = palette.mode === 'dark';
   const dotStroke = isDark ? '#06132C' : '#092944';
   const isUnitsMode = displayMode === 'units';
@@ -88,18 +90,19 @@ export function PortfolioOverviewCard({
 
   const firstDateLabel = summary.firstDate ? formatDayMonth(summary.firstDate) : 'Start';
   const lastDateLabel = summary.lastDate ? formatDayMonth(summary.lastDate) : 'Current';
+  const totalLabel = hasValuedAccounts ? formatVal(summary.totalInr) : '—';
 
   return (
     <View style={styles.card}>
       {/* Header Row */}
-      <View style={styles.headerRow}>
+      <View style={[styles.headerRow, reflow && styles.headerRowAtLargeType]}>
         <Pressable
           onPress={onInfoPress}
           accessibilityRole="button"
           accessibilityLabel="Estimated portfolio value info"
           style={styles.eyebrowBtn}
         >
-          <Text style={styles.eyebrow} numberOfLines={1}>
+          <Text style={[styles.eyebrow, reflow && styles.reflowText]} numberOfLines={reflow ? undefined : 1}>
             {eyebrowLabel}
           </Text>
           <InfoIcon color="#8FA9C2" size={14} />
@@ -132,14 +135,17 @@ export function PortfolioOverviewCard({
       </View>
 
       {/* Main Value Row */}
-      <View style={styles.valueRow}>
-        <Text style={styles.bigValue}>
-          {hasValuedAccounts ? formatVal(summary.totalInr) : '—'}
+      <View style={[styles.valueRow, reflow && styles.valueRowAtLargeType]}>
+        <Text
+          style={styles.bigValue}
+          accessibilityLabel={reflow ? `${totalLabel}${isUnitsMode && unitLabel ? ` ${unitLabel}` : ''}` : undefined}
+        >
+          {reflow ? wrapGroupedNumber(totalLabel) : totalLabel}
           {isUnitsMode && unitLabel ? (
             <Text style={styles.bigUnit}> {unitLabel}</Text>
           ) : null}
         </Text>
-        <View style={styles.valueRight}>
+        <View style={[styles.valueRight, reflow && styles.valueRightAtLargeType]}>
           {!hasValuedAccounts ? (
             <>
               <Text style={styles.deltaPeriod}>No rate set</Text>
@@ -234,20 +240,20 @@ export function PortfolioOverviewCard({
       </View>
 
       {/* Bottom Stats Footer */}
-      <View style={styles.statsRow}>
-        <View style={styles.statCol}>
+      <View style={[styles.statsRow, reflow && styles.statsRowAtLargeType]}>
+        <View style={[styles.statCol, reflow && styles.statColAtLargeType]}>
           <Text style={styles.statLabel}>{isGuestMode ? '6M LOW' : 'LOW'}</Text>
           <Text style={styles.statValue}>
-            {hasValuedAccounts ? formatVal(summary.lowInr) : '—'}
+            {hasValuedAccounts ? (reflow ? wrapGroupedNumber(formatVal(summary.lowInr)) : formatVal(summary.lowInr)) : '—'}
           </Text>
         </View>
-        <View style={styles.statCol}>
+        <View style={[styles.statCol, reflow && styles.statColAtLargeType]}>
           <Text style={styles.statLabel}>{isGuestMode ? '6M HIGH' : 'HIGH'}</Text>
           <Text style={styles.statValue}>
-            {hasValuedAccounts ? formatVal(summary.highInr) : '—'}
+            {hasValuedAccounts ? (reflow ? wrapGroupedNumber(formatVal(summary.highInr)) : formatVal(summary.highInr)) : '—'}
           </Text>
         </View>
-        <View style={styles.statCol}>
+        <View style={[styles.statCol, reflow && styles.lastStatAtLargeType]}>
           <Text style={styles.statLabel}>{thirdStat ? thirdStat.label : 'ACCOUNTS'}</Text>
           <Text style={styles.statValue}>
             {thirdStat
@@ -276,6 +282,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
+  headerRowAtLargeType: { flexWrap: 'wrap', justifyContent: 'flex-start' },
+  reflowText: { flexShrink: 1 },
   eyebrowBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -313,6 +321,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
+  valueRowAtLargeType: { flexDirection: 'column', alignItems: 'stretch' },
   bigValue: {
     color: '#FFFFFF',
     fontSize: 30,
@@ -332,6 +341,7 @@ const styles = StyleSheet.create({
   valueRight: {
     alignItems: 'flex-end',
   },
+  valueRightAtLargeType: { alignItems: 'flex-start' },
   deltaValue: {
     color: '#88F5CE',
     fontSize: 12.5,
@@ -367,6 +377,9 @@ const styles = StyleSheet.create({
   statCol: {
     gap: 2,
   },
+  statsRowAtLargeType: { flexWrap: 'wrap', rowGap: 8 },
+  statColAtLargeType: { flexBasis: '45%', maxWidth: '100%' },
+  lastStatAtLargeType: { flexBasis: '100%' },
   statLabel: {
     color: '#BDD5E4',
     fontSize: 10,

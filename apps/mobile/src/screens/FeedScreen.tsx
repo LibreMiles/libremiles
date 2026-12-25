@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AccessibilityInfo,
   Animated,
+  Easing,
   Image,
+  Keyboard,
+  type KeyboardEvent,
   Linking,
   Platform,
   PanResponder,
@@ -11,6 +14,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -35,10 +39,20 @@ import { FeedItem } from '../types/wallet';
 import { matchedStories, ReadStory } from '../data/curatedFeed';
 import { liveConnection } from '../data/feedConnection';
 import { POPULAR_PROVIDERS } from '../data/providers';
-import { FeedDetent, feedSheetSpring, nextFeedDetent } from '../utils/feedSheet';
+import { FeedDetent, feedKeyboardInset, feedSheetSpring, nextFeedDetent } from '../utils/feedSheet';
+import { needsTextReflow } from '../utils/readableText';
 
 const TOPICS = { all: 'All', transfers: 'Transfers', hotels: 'Hotels', cards: 'Cards', guides: 'Guides' };
 type Topic = keyof typeof TOPICS;
+type KeyboardAnimation = { duration: number; easing: (value: number) => number };
+
+const keyboardEasing: Record<KeyboardEvent['easing'], KeyboardAnimation['easing']> = {
+  easeIn: Easing.in(Easing.ease),
+  easeOut: Easing.out(Easing.ease),
+  easeInEaseOut: Easing.inOut(Easing.ease),
+  linear: Easing.linear,
+  keyboard: Easing.bezier(0.25, 0.1, 0.25, 1),
+};
 
 type DisplayStory = Pick<FeedItem, 'id'|'title'|'summary'|'body'|'providerId'|'providerName'|'tag'|'timeLabel'|'transferNote'> & {
   topic: FeedCategory; imageId?: string; curated?: ReadStory;
@@ -65,6 +79,8 @@ function FeedSession({guest}:{guest:boolean}) {
 }
 function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void}) {
   const insets = useSafeAreaInsets();
+  const { height: windowHeight, fontScale } = useWindowDimensions();
+  const reflow = needsTextReflow(fontScale);
   const { palette, personalAccounts } = useWallet();
   const showForYou = demo || !onSwitchGuest;
 
@@ -104,8 +120,12 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
   const raised = insets.top + 104;
   const lowered = Math.max(raised + 52, Math.min(insets.top + (filtering || !featured ? 150 : 373), viewportHeight > 0 ? viewportHeight - 180 : Infinity));
   const bounds = useRef({ raised, lowered });
+  const previousBounds = useRef({ raised, lowered });
   bounds.current = { raised, lowered };
   const position = useRef(new Animated.Value(lowered)).current;
+  const keyboardInset = useRef(new Animated.Value(0)).current;
+  const keyboardTargetInset = useRef(0);
+  const focusRaiseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const current = useRef<FeedDetent>('lowered');
   const reduceMotion = useRef(true);
   const settling = useRef(false);
@@ -115,8 +135,12 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
   const searchInput = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
+    const oldTarget = previousBounds.current[current.current];
+    const newBounds = { raised, lowered };
+    previousBounds.current = newBounds;
+    if (oldTarget === newBounds[current.current]) return;
     position.stopAnimation();
-    position.setValue(current.current === 'raised' ? raised : lowered);
+    position.setValue(newBounds[current.current]);
   }, [lowered, position, raised]);
 
   useEffect(() => {
@@ -144,10 +168,13 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
     };
   }, [position]);
 
-  const snapSheet = useCallback((to: FeedDetent, gestureVelocity = 0) => {
+  const snapSheet = useCallback((to: FeedDetent, gestureVelocity = 0, keyboard?: KeyboardAnimation) => {
     current.current = to;
     setDetent(to);
-    if (to === 'lowered') list.current?.scrollTo({ y: 0, animated: false });
+    if (to === 'lowered') {
+      if (Platform.OS === 'ios') searchInput.current?.blur();
+      list.current?.scrollTo({ y: 0, animated: false });
+    }
     const target = bounds.current[to];
     if (reduceMotion.current) {
       position.setValue(target);
@@ -156,10 +183,57 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
     position.stopAnimation((present) => {
       if (present === target) return;
       settling.current = true;
-      Animated.spring(position, feedSheetSpring(target, present, gestureVelocity))
-        .start(() => { settling.current = false; });
+      const animation = keyboard
+        ? Animated.timing(position, { toValue: target, ...keyboard, useNativeDriver: false, isInteraction: false })
+        : Animated.spring(position, feedSheetSpring(target, present, gestureVelocity));
+      animation.start(() => { settling.current = false; });
     });
   }, [position]);
+  const cancelFocusRaise = useCallback(() => {
+    if (focusRaiseTimer.current !== null) clearTimeout(focusRaiseTimer.current);
+    focusRaiseTimer.current = null;
+  }, []);
+  const onSearchFocus = () => {
+    if (Platform.OS !== 'ios' || current.current === 'raised') return;
+    if (keyboardTargetInset.current > 0) {
+      snapSheet('raised');
+      return;
+    }
+    cancelFocusRaise();
+    // Physical keyboards may never send a software keyboard frame.
+    focusRaiseTimer.current = setTimeout(() => {
+      focusRaiseTimer.current = null;
+      if (searchInput.current?.isFocused() && current.current === 'lowered') snapSheet('raised');
+    }, 160);
+  };
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const willMove = Keyboard.addListener('keyboardWillChangeFrame', (event) => {
+      const nextInset = feedKeyboardInset(windowHeight, event.endCoordinates.screenY, event.endCoordinates.height);
+      const animation = { duration: event.duration, easing: keyboardEasing[event.easing] ?? keyboardEasing.keyboard };
+      if (nextInset !== keyboardTargetInset.current) {
+        keyboardTargetInset.current = nextInset;
+        if (reduceMotion.current || event.duration <= 0) keyboardInset.setValue(nextInset);
+        else Animated.timing(keyboardInset, {
+          toValue: nextInset, ...animation, useNativeDriver: false, isInteraction: false,
+        }).start();
+      }
+      if (nextInset > 0 && searchInput.current?.isFocused() && current.current === 'lowered') {
+        cancelFocusRaise();
+        snapSheet('raised', 0, animation);
+      }
+    });
+    const didHide = Keyboard.addListener('keyboardDidHide', () => {
+      keyboardTargetInset.current = 0;
+      keyboardInset.setValue(0);
+    });
+    return () => {
+      willMove.remove();
+      didHide.remove();
+      cancelFocusRaise();
+      keyboardInset.stopAnimation();
+    };
+  }, [cancelFocusRaise, keyboardInset, snapSheet, windowHeight]);
   const toggleSheet = useCallback(() => snapSheet(current.current === 'lowered' ? 'raised' : 'lowered'), [snapSheet]);
   const panResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
@@ -184,9 +258,10 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
     list.current?.scrollTo({ y: 0, animated: false });
   };
   const openSearch = () => {
-    snapSheet('raised');
+    const input = searchInput.current;
+    if (Platform.OS !== 'ios' || !input || input.isFocused()) snapSheet('raised');
     list.current?.scrollTo({ y: 0, animated: false });
-    searchInput.current?.focus();
+    input?.focus();
   };
   const leadOpacity = position.interpolate({ inputRange: [raised, lowered], outputRange: [0, 1], extrapolate: 'clamp' });
 
@@ -291,7 +366,7 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
         </Pressable></Animated.View>}
       </View>
 
-      <Animated.View style={[styles.feedSheet, { top: position, backgroundColor: palette.surface }]}>
+      <Animated.View style={[styles.feedSheet, { top: position, bottom: Platform.OS === 'ios' ? keyboardInset : 0, backgroundColor: palette.surface }]}>
         {Platform.OS === 'web' ? <Pressable
             accessibilityRole="button"
             accessibilityLabel={detent === 'lowered' ? 'Raise feed sheet' : 'Lower feed sheet'}
@@ -312,16 +387,16 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
             onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'activate') toggleSheet(); }}
             style={styles.grabberTarget}
           ><View style={[styles.grabber, { backgroundColor: palette.dim }]} /></View>}
-        <View style={styles.feedToolbar}>
-          <Text style={[styles.sectionTitle, styles.toolbarTitle, { color: palette.ink }]} accessibilityRole="header">
+        <View style={[styles.feedToolbar, reflow && styles.feedToolbarAtLargeType]}>
+          <Text style={[styles.sectionTitle, styles.toolbarTitle, reflow && styles.toolbarTitleAtLargeType, { color: palette.ink }]} accessibilityRole="header">
             {filtering ? `${listItems.length} ${listItems.length === 1 ? 'result' : 'results'}` : subTab === 'for-you' ? 'For your wallet' : 'Latest stories'}
           </Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={activeCount ? `Filter feed, ${activeCount} active` : 'Filter feed'} onPress={toggleFilters} accessibilityState={{ expanded: showFilters }} style={styles.filterButton}>
+          <Pressable accessibilityRole="button" accessibilityLabel={activeCount ? `Filter feed, ${activeCount} active` : 'Filter feed'} onPress={toggleFilters} accessibilityState={{ expanded: showFilters }} style={[styles.filterButton, reflow && styles.filterButtonAtLargeType]}>
             <FilterIcon color={palette.accent} size={16} />
-            <Text style={[styles.filterLabel, { color: palette.accent }]}>Filter{activeCount ? ` (${activeCount})` : ''}</Text>
+            <Text style={[styles.filterLabel, reflow && styles.filterLabelAtLargeType, { color: palette.accent }]}>Filter{activeCount ? ` (${activeCount})` : ''}</Text>
           </Pressable>
         </View>
-        <ScrollView ref={list} style={styles.container} contentContainerStyle={[styles.feedList, { paddingBottom: floatingTabBarClearance(insets.bottom) }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
+        <ScrollView ref={list} style={styles.container} contentContainerStyle={[styles.feedList, { paddingBottom: floatingTabBarClearance(insets.bottom) }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
 
         <View style={[styles.searchBox, { backgroundColor: palette.surfaceSoft, borderColor: palette.border }]}>
           <SearchIcon color={palette.dim} size={17} />
@@ -329,6 +404,8 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
             ref={searchInput}
             value={query}
             onChangeText={setQuery}
+            onFocus={onSearchFocus}
+            onBlur={cancelFocusRaise}
             accessibilityLabel="Search feed by title, summary, provider or tag"
             placeholder="Search feed"
             placeholderTextColor={palette.dim}
@@ -354,7 +431,7 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
             {(['all', ...FEED_CATEGORIES] as const).map((topic) => {
               const selected = topic === category;
               return (
-                <Pressable key={topic} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setCategory(topic)} style={styles.filterTopic}>
+                <Pressable key={topic} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setCategory(topic)} style={[styles.filterTopic, reflow && styles.filterTopicAtLargeType]}>
                   <View style={[styles.topicPill, { backgroundColor: selected ? palette.tint : palette.surfaceSoft }]}>
                     <Text style={[styles.filterTopicLabel, { color: selected ? palette.accent : palette.dim }]}>{TOPICS[topic]}</Text>
                   </View>
@@ -555,14 +632,19 @@ const styles = StyleSheet.create({
   grabberTarget: { height: 44, alignItems: 'center', justifyContent: 'flex-start', paddingTop: 11 },
   grabber: { width: 38, height: 4.5, borderRadius: 4, opacity: 0.36 },
   feedToolbar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 8 },
+  feedToolbarAtLargeType: { flexDirection: 'column', alignItems: 'stretch', gap: 0 },
   toolbarTitle: { flex: 1, minWidth: 0 },
+  toolbarTitleAtLargeType: { flex: 0 },
   filterButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 5 },
+  filterButtonAtLargeType: { alignSelf: 'flex-end', maxWidth: '100%' },
+  filterLabelAtLargeType: { flexShrink: 1 },
   filterLabel: { fontFamily: FONT_FAMILY.semiBold, fontWeight: '600', fontSize: 14 },
   feedList: { paddingHorizontal: 20, paddingBottom: 24 },
   appliedFilters: { marginTop: 4, marginBottom: 8 },
   draftEntry: { minHeight: 44, justifyContent: 'center' },
   filterTopics: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 7, marginTop: -6, paddingBottom: 4 },
   filterTopic: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+  filterTopicAtLargeType: { maxWidth: '100%' },
   topicPill: { borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6, minHeight: 28, justifyContent: 'center' },
   filterTopicLabel: { fontSize: 12.5, fontFamily: FONT_FAMILY.semiBold, fontWeight: '600' },
   clearSearch: { width: 44, minHeight: 44, marginRight: -10, alignItems: 'center', justifyContent: 'center' },

@@ -1,0 +1,30 @@
+appId: org.libremiles.app
+---
+- launchApp
+- tapOn: "Explore as guest"
+- tapOn:
+    text: "^Feed$"
+- assertVisible: "Latest stories"
+- takeScreenshot: ${STAGE}-ios-direct-rest
+- tapOn:
+    text: "^Search feed by title, summary, provider or tag$"
+- runFlow:
+    when:
+      visible: "Type English and Hindi"
+    commands:
+      - tapOn: "Continue"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${STAGE == "after"}
+    commands:
+      - assertVisible: "Lower feed sheet"
+- takeScreenshot: ${STAGE}-ios-direct-open
+- inputText: "a"
+- assertVisible: "5 results"
+- takeScreenshot: ${STAGE}-ios-direct-results
+- tapOn:
+    text: "(?i)^search$"
+- waitForAnimationToEnd
+- assertVisible: "5 results"
+- takeScreenshot: ${STAGE}-ios-direct-dismissed

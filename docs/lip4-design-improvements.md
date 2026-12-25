@@ -1,13 +1,55 @@
 ---
 title: LIP-4 · Interaction polish
-description: Compare the original LibreMiles Feed with a smoother transition that leaves its design unchanged.
+description: Before and after evidence for Feed interaction, Wallet refresh, and larger text, with the original design preserved.
 ---
 
 # LIP-4 · Interaction polish
 
-**Only the reader Feed sheet transition changed.** If you’re comparing the fully open or closed screenshots, they’re supposed to look the same. This is a motion change, not a redesign or a change to what the handle does.
+**Same design, smoother interactions.** Standard-size layouts and navigation stay in place. The side-by-side comparisons below show the follow-up polish, then the original Feed motion comparison.
 
-## What I actually changed
+## Follow-up: Feed search, Wallet refresh, and larger text
+
+These before/after pairs compare the existing motion-polished app at `7e5864f` with this follow-up. The iPhone captures are from a disposable iPhone 17 simulator (iOS 26.5) using the app’s bundled guest data. The Wallet refresh comparison uses the actual Expo web app with synthetic, loopback-only Auth and wallet responses; no account or live service was used.
+
+### Feed search on iPhone
+
+Tapping the search field in the lowered sheet could put the keyboard over the field. Typing the first letter then changed the sheet height. Now the search sheet starts rising with the iOS keyboard instead of waiting for the query to change its layout. Closing the keyboard lets the sheet expand below the list without resetting the query, snapping the sheet back, or scrolling to the top. In the iPhone capture, the first result stayed at exactly the same screen position when the keyboard closed.
+
+| State | Before | After |
+| --- | --- | --- |
+| Directly tap the lowered search field | ![Before: the iPhone keyboard reaches the search field while the sheet stays low](./images/feed-motion/before-ios-direct-open.png) | ![After: the sheet rises and the entire search field is visible above the iPhone keyboard](./images/feed-motion/after-ios-direct-open.png) |
+| With “a” entered, keyboard still open | ![Before: typing the query moves the lowered sheet after the keyboard has appeared](./images/feed-motion/before-ios-direct-results.png) | ![After: the first result is already in its keyboard-dismissed location](./images/feed-motion/after-ios-direct-results.png) |
+| After entering “a” and dismissing the keyboard | ![Before: the filtered sheet remains at its shorter intermediate position](./images/feed-motion/before-ios-direct-dismissed.png) | ![After: five results and the same query remain in place as the keyboard disappears](./images/feed-motion/after-ios-direct-dismissed.png) |
+
+### Wallet refresh without reordering
+
+The app already kept the last known balance on slow or failed requests. The issue was that a successful cloud refresh could move the rows into server ID order. Now existing rows keep their place and truly new rows append. A confirmed balance of zero is still displayed; it is not treated as a loading value. The same test delays the first restore, returns an error, retries through the existing foreground sync, and returns a successful result in reversed server order.
+
+| State | Before | After |
+| --- | --- | --- |
+| While the response is pending | ![Before: HDFC and Axis retain their saved balances during the refresh](./images/feed-motion/before-wallet-in-flight.png) | ![After: the same saved balances remain visible during the refresh](./images/feed-motion/after-wallet-in-flight.png) |
+| After the server returns Axis at zero | ![Before: Axis jumps above HDFC despite no requested sort](./images/feed-motion/before-wallet-settled.png) | ![After: Axis shows the confirmed zero and stays below HDFC](./images/feed-motion/after-wallet-settled.png) |
+
+### Larger text
+
+At the iPhone’s largest Dynamic Type setting, the existing balance has room to wrap at digit groups, expiry date badges grow rather than clipping their values, and the Feed title and Filter control no longer compete for a narrow row. At large sizes, the Wallet overview can scroll so its chart and stats stay reachable above the existing Wallet sheet. The rest of the mobile shell was not redesigned.
+
+| State | Before | After |
+| --- | --- | --- |
+| Wallet overview | ![Before: the large Wallet balance and its surrounding stat columns compete for width](./images/feed-motion/before-ios-wallet-text.png) | ![After: the same main balance has room and the supporting information wraps below](./images/feed-motion/after-ios-wallet-text.png) |
+| Wallet chart and stats | ![Before: Wallet stats extend past the edge and cannot be read in the overview](./images/feed-motion/before-ios-wallet-text.png) | ![After scrolling the enlarged Wallet overview: the chart and all three stat groups are readable](./images/feed-motion/after-ios-wallet-stats.png) |
+| Expiry date and countdown | ![Before: the fixed date label is cramped at the largest text setting](./images/feed-motion/before-ios-expiry-row.png) | ![After: the date badge and countdown have space without losing text or changing the recorded date](./images/feed-motion/after-ios-expiry-row.png) |
+| Feed filters | ![Before: the Feed title splits mid-word beside Filter at the largest text setting](./images/feed-motion/before-ios-feed-text.png) | ![After: the same title and Filter control wrap without splitting the words](./images/feed-motion/after-ios-feed-text.png) |
+
+**Known unchanged limitation:** at the maximum iOS text size, the shared Wallet header still truncates “LibreMiles” and crowds the notification badge. The before and after screenshots show this existing behavior; this change does not alter the shared header or tab bar.
+
+The iOS smoke and browser fixture verify these specific states. They are not a physical-device, Android runtime, VoiceOver, or app-wide typography sign-off. To reproduce, see `design/feed-motion/README.md`.
+
+## First pass: Feed sheet motion
+
+The original motion pass kept both resting positions and the original Feed design. The comparisons in this section are from that first pass only.
+
+### Transition changes
 
 | Interaction | Before | After |
 | --- | --- | --- |
@@ -16,7 +58,7 @@ description: Compare the original LibreMiles Feed with a smoother transition tha
 | Use Reduce Motion | The sheet still animated. | Tapping or opening search moves the sheet straight to its destination. Turning Reduce Motion on mid-transition also finishes the move immediately. |
 | Release a drag on native | The spring did not use the drag’s release speed. | The spring carries a bounded amount of momentum toward the chosen stop. The drag thresholds and resting positions are unchanged. This last behavior is covered by unit tests, not native touch testing. |
 
-## Start here: compare a frame while it’s moving
+### Compare a frame while it’s moving
 
 **With Reduce Motion enabled, 80 ms after tapping the handle:** on the left, the old sheet is still moving. On the right, the polished sheet is already fully raised. Look at the **top edge and handle**, not the story cards.
 
@@ -32,9 +74,9 @@ description: Compare the original LibreMiles Feed with a smoother transition tha
 | --- | --- |
 | ![Before at 320 ms: the sheet has moved just past its raised stopping position](./images/feed-motion/before-light-320ms.png) | ![After at 320 ms: the sheet approaches the same raised position without going past it](./images/feed-motion/after-light-320ms.png) |
 
-## What did not change
+### Original resting screens
 
-The handle, both resting positions, hero, story order, search and filters, tabs, and layouts are unchanged. No changes were made to Wallet, Expiries, Accounts, Profile, or partner sync.
+The first pass changed only the sheet motion. Neither resting position nor the Feed design changed.
 
 <details>
 <summary>View the unchanged resting screens in light and dark</summary>
@@ -50,7 +92,7 @@ These Expo web screenshots compare the original commit `586a8a6` and the local p
 
 </details>
 
-## Verification and scope
+### Original motion verification
 
 The browser check also reversed the transition before it finished, enabled Reduce Motion mid-transition, and confirmed search still raises the sheet and shows the no-results state. The mobile unit tests cover the original flick and drag thresholds plus momentum direction and bounds. iOS and Android JavaScript bundles exported successfully, but these captures do **not** demonstrate native touch, scroll performance, or screen-reader behavior.
 

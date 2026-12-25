@@ -1,6 +1,6 @@
 # Partner integrations
 
-**Implemented.** Eight registered adapters declare automatic sync. Catalog programs without a ready setup stay in **Coming soon**. Manual entry and point edits are disabled for now. The member always signs in on the official loyalty site. LibreMiles never collects partner passwords, OTPs, cookies, or session exports.
+**Implemented.** Nine registered adapters declare automatic sync. Catalog programs without a ready setup stay in **Coming soon**. Manual entry and point edits are disabled for now. The member always signs in on the official loyalty site. LibreMiles never collects partner passwords, OTPs, cookies, or session exports.
 
 ```mermaid
 flowchart TD
@@ -38,11 +38,14 @@ Catalog metadata lives in [`providers.ts`](../apps/mobile/src/data/providers.ts)
 | Qatar Airways Privilege Club | [`qatar-airways/`](../apps/mobile/src/loyalty-accounts/qatar-airways/) | `true` |
 | Virgin Atlantic Flying Club | [`virgin-atlantic/`](../apps/mobile/src/loyalty-accounts/virgin-atlantic/) | `true` |
 | Emirates Skywards | [`emirates/`](../apps/mobile/src/loyalty-accounts/emirates/) | `true` |
-| British Airways Club, Cathay Asia Miles, United MileagePlus, Flying Blue, Aeroplan, Etihad Guest, Turkish Miles&Smiles, Vietnam Airlines Lotusmiles, IHG One Rewards, Hilton Honors, Club ITC, Wyndham Rewards, Radisson Rewards, custom | Catalog only | Add account **Coming soon** lists these until setup is ready |
+| British Airways Club | [`british-airways/`](../apps/mobile/src/loyalty-accounts/british-airways/) | `true` |
+| Cathay Asia Miles, United MileagePlus, Flying Blue, Aeroplan, Etihad Guest, Turkish Miles&Smiles, Vietnam Airlines Lotusmiles, IHG One Rewards, Hilton Honors, Club ITC, Wyndham Rewards, Radisson Rewards, custom | Catalog only | Add account **Coming soon** lists these until setup is ready |
 
 Some adapter instruction strings still say automatic reading is unconfirmed. The registry flag and the browser pilots are the source of truth for whether the app offers sync. Treat live partner pages as unverified until a device check says otherwise.
 
 The Emirates pilot reads the membership number, redeemable Skywards Miles and current tier when present. The signed-in profile layout was checked in Chrome. On iOS, LibreMiles tries the saved Emirates session first. When the official profile redirects to the initial sign-in page, it starts a fresh, private WebView to avoid a blank login observed with stored Emirates website data. It does not clear the stored session. The member stays in the same private WebView for sign-in, verification and **I’ve signed in — continue**; they may need to sign in again on a future sync. The signed-out login form was verified on an iPhone 17 simulator (iOS 26.5). Live credentials, OTP and a live balance update were not tested.
+
+The British Airways Club pilot opens `https://www.britishairways.com/nx/b/customerhub/en/gbr/your-account/`. Signed out, that route redirects to the official pre-login page, then `https://accounts.britishairways.com` for membership, password, hCaptcha, and any MFA. Extraction stays on the GBR Your account route and reads labeled Avios, membership number, and tier when those labels are present. An explicit expiry date is saved only when the page shows one. Live signed-in Your account labels and a live Avios update remain unverified until a member-controlled device check.
 
 ## Shared pieces
 
@@ -64,6 +67,7 @@ Summary extraction stays on each partner’s verified account routes. Sign-in ho
 | Qatar Airways | `https://www.qatarairways.com` post-login dashboard routes | `login.mobile.html` |
 | Virgin Atlantic | `https://www.virginatlantic.com` Flying Club account overview routes | `https://identity.virginatlantic.com` |
 | Emirates | `www.emirates.com/in/english/skywards/account/my-profile/personal-details/` | `https://accounts.emirates.com`, plus first-party `*.emirates.com` and `https://emirates.okta-emea.com` SSO hops. Extraction stays on the personal-details route. |
+| British Airways | `www.britishairways.com/nx/b/customerhub/en/gbr/your-account/` | `https://accounts.britishairways.com`, plus first-party `*.britishairways.com` hops and observed hCaptcha subframes. Extraction stays on the GBR Your account route. |
 
 ## Add or change an adapter
 

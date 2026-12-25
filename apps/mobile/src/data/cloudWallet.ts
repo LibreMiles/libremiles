@@ -12,7 +12,7 @@ import {
   parseCloudSnapshot,
   resolvePartnerBalanceObservation,
 } from './partnerBalanceObservation';
-import { AppSettings, RewardAccount } from '../types/wallet';
+import { AppSettings, PendingWalletRemoval, RewardAccount } from '../types/wallet';
 
 export const WALLET_CLOUD_NOTICE =
   'LibreMiles can keep a cloud copy of this account’s balances, tiers, expiry dates, balance history, and wallet profile. It does not upload loyalty passwords, OTPs, cookies, member IDs, session tokens, notes, provider matching keys, or Feed data.';
@@ -176,6 +176,8 @@ export interface CloudWalletRunResult {
   snapshot: CloudSnapshot | null;
   remoteIds: Record<string, string>;
   pendingLocalAccountIds: string[];
+  pendingDeleteRemoteAccountIds?: string[];
+  completedWalletRemovalIds?: string[];
   hasPendingProfile: boolean;
   pendingCount: number;
   lastSyncedAt: string | null;
@@ -185,6 +187,7 @@ export interface CloudWalletRunResult {
 
 export interface RunCloudWalletOptions {
   isCurrentSession?: () => boolean;
+  walletRemovals?: PendingWalletRemoval[];
 }
 
 // Per-owner mutex serializing read-modify-write cycles on persisted cloud state.
@@ -367,8 +370,9 @@ function getOrCreateRemoteId(
   return { ok: true, remoteAccountId: created };
 }
 
-function pendingSets(jobs: CloudOutboxJob[]): {
+function pendingSets(jobs: CloudOutboxJob[], conflicts: CloudConflict[]): {
   pendingLocalAccountIds: string[];
+  pendingDeleteRemoteAccountIds: string[];
   hasPendingProfile: boolean;
 } {
   const ids = new Set<string>();
@@ -380,7 +384,11 @@ function pendingSets(jobs: CloudOutboxJob[]): {
       ids.add(job.localAccountId);
     }
   }
-  return { pendingLocalAccountIds: Array.from(ids), hasPendingProfile };
+  const pendingDeleteRemoteAccountIds = new Set<string>();
+  for (const item of [...jobs, ...conflicts]) {
+    if (item.kind === 'account_delete') pendingDeleteRemoteAccountIds.add(item.remoteAccountId);
+  }
+  return { pendingLocalAccountIds: Array.from(ids), pendingDeleteRemoteAccountIds: [...pendingDeleteRemoteAccountIds], hasPendingProfile };
 }
 
 export async function getCloudWalletStatus(
@@ -868,7 +876,7 @@ export async function runCloudWallet(
         restored: false,
         snapshot: null,
         remoteIds: state.remoteIds,
-        ...pendingSets(state.jobs),
+        ...pendingSets(state.jobs, state.conflicts),
         pendingCount: state.jobs.length,
         lastSyncedAt: state.lastSyncedAt,
         conflicts: state.conflicts,
@@ -890,7 +898,7 @@ export async function runCloudWallet(
         restored: false,
         snapshot: null,
         remoteIds: state.remoteIds,
-        ...pendingSets(state.jobs),
+        ...pendingSets(state.jobs, state.conflicts),
         pendingCount: state.jobs.length,
         lastSyncedAt: state.lastSyncedAt,
         conflicts: state.conflicts,
@@ -909,7 +917,7 @@ export async function runCloudWallet(
         restored: false,
         snapshot: null,
         remoteIds: state.remoteIds,
-        ...pendingSets(state.jobs),
+        ...pendingSets(state.jobs, state.conflicts),
         pendingCount: state.jobs.length,
         lastSyncedAt: state.lastSyncedAt,
         conflicts: state.conflicts,
@@ -917,6 +925,28 @@ export async function runCloudWallet(
       };
     }
     applySnapshotToState(state, parsed.snapshot);
+    const removals = (options?.walletRemovals ?? []).filter((removal) => UUID_RE.test(removal.id));
+    for (const removal of removals) {
+      const remoteAccountId = state.remoteIds[removal.accountId];
+      if (!remoteAccountId) continue;
+      // An upload queued before removal must not recreate the deleted account.
+      state.jobs = state.jobs.filter((job) =>
+        job.kind === 'profile_update' || job.kind === 'account_delete' ||
+        job.remoteAccountId !== remoteAccountId || job.enqueuedAt > removal.removedAt);
+      const pending = state.jobs.some((job) => job.kind === 'account_delete' && job.remoteAccountId === remoteAccountId);
+      const conflicted = state.conflicts.some((conflict) => conflict.kind === 'account_delete' && conflict.remoteAccountId === remoteAccountId);
+      if (pending || conflicted || !state.accounts[remoteAccountId] || state.accounts[remoteAccountId].tombstoneAt) continue;
+      state.jobs.push({
+        kind: 'account_delete',
+        id: removal.id,
+        localAccountId: removal.accountId,
+        remoteAccountId,
+        expectedRevision: null,
+        enqueuedAt: removal.removedAt,
+        attempts: 0,
+        lastError: null,
+      });
+    }
     state.restoredAt = new Date(nowMs).toISOString();
     state.restoreError = null;
     state.lastErrorCode = null;
@@ -951,7 +981,7 @@ export async function runCloudWallet(
         restored: true,
         snapshot: stateToSnapshot(ownerId, state),
         remoteIds: state.remoteIds,
-        ...pendingSets(state.jobs),
+        ...pendingSets(state.jobs, state.conflicts),
         pendingCount: state.jobs.length,
         lastSyncedAt: state.lastSyncedAt,
         conflicts: state.conflicts,
@@ -1026,7 +1056,7 @@ export async function runCloudWallet(
             restored: true,
             snapshot: stateToSnapshot(ownerId, state),
             remoteIds: state.remoteIds,
-            ...pendingSets(state.jobs),
+            ...pendingSets(state.jobs, state.conflicts),
             pendingCount: state.jobs.length,
             lastSyncedAt: state.lastSyncedAt,
             conflicts: state.conflicts,
@@ -1253,6 +1283,7 @@ export async function runCloudWallet(
         }
         if (deleted.error) {
           if (isMissingAccountError(deleted.error)) {
+            delete state.accounts[deleteJob.remoteAccountId];
             remaining.delete(deleteJob.id);
             outcomes.push({ jobId: deleteJob.id, remoteAccountId: deleteJob.remoteAccountId, applied: false, reason: 'missing', error: null });
             continue;
@@ -1395,7 +1426,11 @@ export async function runCloudWallet(
       restored: true,
       snapshot: stateToSnapshot(ownerId, state),
       remoteIds: state.remoteIds,
-      ...pendingSets(state.jobs),
+      ...pendingSets(state.jobs, state.conflicts),
+      completedWalletRemovalIds: removals.filter((removal) => {
+        const remoteAccountId = state.remoteIds[removal.accountId];
+        return !remoteAccountId || !state.accounts[remoteAccountId] || state.accounts[remoteAccountId].tombstoneAt;
+      }).map((removal) => removal.id),
       pendingCount: state.jobs.length,
       lastSyncedAt: state.lastSyncedAt,
       conflicts: state.conflicts,

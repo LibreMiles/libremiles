@@ -138,7 +138,10 @@ export function PartnerSyncResultModal({
               {expiryValue ? (
                 <View style={styles.expiryRow}>
                   <ExpiriesTabIcon color={palette.mintBadge} size={14} />
-                  <Text style={[styles.expiryText, { color: palette.mintBadge }]}>{expiryValue}</Text>
+                  <Text style={[styles.expiryText, { color: palette.mode === 'dark' ? palette.ink : palette.surface }]}>
+                    <Text style={styles.expiryLabel}>Points expiry</Text>
+                    {` · ${expiryValue}`}
+                  </Text>
                 </View>
               ) : null}
               {extraFields.map((field) => (
@@ -309,6 +312,10 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.regular,
     fontSize: 13,
     flex: 1,
+  },
+  expiryLabel: {
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
   },
   extraRow: {
     flexDirection: 'row',

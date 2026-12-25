@@ -82,7 +82,8 @@ function isPartnerProvider(providerId: RewardAccount['providerId']): boolean {
     providerId === 'singapore-airlines' ||
     providerId === 'qatar-airways' ||
     providerId === 'virgin-atlantic' ||
-    providerId === 'emirates'
+    providerId === 'emirates' ||
+    providerId === 'british-airways'
   );
 }
 
@@ -187,6 +188,11 @@ export function sanitizeUserWalletState(
       hasCompletedOnboarding:
         typeof obj.hasCompletedOnboarding === 'boolean' ? obj.hasCompletedOnboarding : true,
       personalAccounts,
+      pendingWalletRemovals: Array.isArray(obj.pendingWalletRemovals)
+        ? obj.pendingWalletRemovals.filter((removal) =>
+            removal && typeof removal.id === 'string' && typeof removal.accountId === 'string' &&
+            isValidIsoTimestamp(removal.removedAt))
+        : undefined,
       settings: {
         theme:
           settingsObj.theme === 'dark' ||

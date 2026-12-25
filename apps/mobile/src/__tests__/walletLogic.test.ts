@@ -914,7 +914,8 @@ test('Air India integration adapter, registry, portal launcher, and multi-accoun
       catalogEntry.id === 'singapore-airlines' ||
       catalogEntry.id === 'qatar-airways' ||
       catalogEntry.id === 'virgin-atlantic' ||
-      catalogEntry.id === 'emirates'
+      catalogEntry.id === 'emirates' ||
+      catalogEntry.id === 'british-airways'
     ) {
       assert.ok(getPartnerIntegration(catalogEntry.id));
     } else {
@@ -962,7 +963,7 @@ test('Air India integration adapter, registry, portal launcher, and multi-accoun
 
   // Catalog-only providers without partner adapters stay manual
   const catalogAttempt = await launchPartnerPortal({
-    providerId: 'british-airways',
+    providerId: 'flying-blue',
     sessionKind: 'authenticated',
     openExternalBrowser: mockOpenBrowser,
   });
@@ -1409,7 +1410,6 @@ test('wallet search suggests catalog programs that are not already added', () =>
 
 test('coming soon catalog programs stay manual until an adapter is registered', () => {
   const comingSoon = [
-    'british-airways',
     'cathay-pacific',
     'united',
     'flying-blue',
@@ -1636,7 +1636,7 @@ test('coming soon programs stay disabled, and connected accounts cannot add anot
     addAccountDirectory(plannedCatalog, more, filter, 'all', term, pilotInTest);
   assert.deepEqual(find('planned', 'Hilton').rows.map((row) => [row.kind, row.providerId]), [['planned', 'hilton']]);
   assert.ok(find('planned', '').rows.some((row) => row.kind === 'planned' && row.providerId === 'hilton'));
-  assert.ok(find('planned', '').rows.some((row) => row.kind === 'planned' && row.providerId === 'british-airways'));
+  assert.ok(find('planned', '').rows.some((row) => row.kind === 'planned' && row.providerId === 'flying-blue'));
   assert.equal(find('available', 'Hilton').offerCustom, false);
   assert.equal(find('available', 'Hilton').rows.length, 0);
   const both = find('connected', 'Bonvoy').rows;

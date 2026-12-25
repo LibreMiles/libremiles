@@ -108,11 +108,18 @@ export interface AppSettings {
   monthlySummary: boolean;
 }
 
+export interface PendingWalletRemoval {
+  id: string;
+  accountId: string;
+  removedAt: string;
+}
+
 export interface PersistedWalletState {
   version: 2;
   ownerUserId: string;
   hasCompletedOnboarding: boolean;
   personalAccounts: RewardAccount[];
+  pendingWalletRemovals?: PendingWalletRemoval[];
   settings: AppSettings;
   savedFeedIds: string[];
 }

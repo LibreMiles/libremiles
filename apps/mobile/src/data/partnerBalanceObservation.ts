@@ -701,8 +701,15 @@ export function reconcileCloudWalletIntoLocal(
   snapshot: CloudSnapshot,
   remoteIds: Record<string, string>,
   pendingLocalAccountIds: Set<string>,
-  hasPendingProfile: boolean
+  hasPendingProfile: boolean,
+  pendingDeleteRemoteAccountIds: readonly string[] = [],
+  completedWalletRemovalIds: readonly string[] = []
 ): PersistedWalletState {
+  const removedRemoteIds = new Set(pendingDeleteRemoteAccountIds);
+  for (const removal of localState.pendingWalletRemovals ?? []) {
+    const remoteId = remoteIds[removal.accountId];
+    if (remoteId) removedRemoteIds.add(remoteId);
+  }
   const localByRemoteId = new Map<string, RewardAccount>();
   const localIdByRemoteId = new Map<string, string>();
   for (const acc of localState.personalAccounts) {
@@ -721,7 +728,7 @@ export function reconcileCloudWalletIntoLocal(
 
   const nextAccounts: RewardAccount[] = [];
   for (const remote of snapshot.accounts) {
-    if (remote.tombstoneAt) continue;
+    if (remote.tombstoneAt || removedRemoteIds.has(remote.id)) continue;
     const local = localByRemoteId.get(remote.id);
     if (local && pendingLocalAccountIds.has(local.id)) {
       // Preserve pending local edit until its outbox job finishes or conflicts.
@@ -736,6 +743,10 @@ export function reconcileCloudWalletIntoLocal(
   // A reconnect after this device removed the account is newer than the tombstone and stays.
   for (const acc of localState.personalAccounts) {
     const mapped = remoteIds[acc.id];
+    if (mapped && removedRemoteIds.has(mapped)) {
+      nextAccounts.push(acc);
+      continue;
+    }
     if (mapped && tombstonedRemoteIds.has(mapped)) {
       const deletedAt = tombstonedAt.get(mapped);
       const observedAt = acc.lastSyncedAt ?? acc.updatedAt;
@@ -768,6 +779,9 @@ export function reconcileCloudWalletIntoLocal(
   return {
     ...localState,
     personalAccounts: collapsedAccounts,
+    pendingWalletRemovals: localState.pendingWalletRemovals?.filter(
+      (removal) => !completedWalletRemovalIds.includes(removal.id)
+    ),
     settings: nextSettings,
     // Feed data is strictly local-only.
     savedFeedIds: localState.savedFeedIds,
@@ -783,6 +797,7 @@ const SYNCED_PARTNER_PROVIDERS = new Set<ProviderId>([
   'qatar-airways',
   'virgin-atlantic',
   'emirates',
+  'british-airways',
 ]);
 
 function partnerAccountTimestamp(account: RewardAccount): string {

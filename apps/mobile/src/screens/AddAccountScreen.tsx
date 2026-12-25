@@ -2,6 +2,10 @@ import {
   EmiratesBrowserPilot,
   emiratesBrowserPilotEnabled,
 } from '../loyalty-accounts/emirates/EmiratesBrowserPilot';
+import {
+  BritishAirwaysBrowserPilot,
+  britishAirwaysBrowserPilotEnabled,
+} from '../loyalty-accounts/british-airways/BritishAirwaysBrowserPilot';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -67,13 +71,13 @@ import { FONT_FAMILY } from '../theme/tokens';
 import type { ProviderId } from '../types/wallet';
 import { formatBalance, formatWalletAccountStatus } from '../utils/format';
 
-type PilotProvider = 'air-india' | 'indigo' | 'accor' | 'marriott' | 'singapore-airlines' | 'qatar-airways' | 'virgin-atlantic' | 'emirates';
+type PilotProvider = 'air-india' | 'indigo' | 'accor' | 'marriott' | 'singapore-airlines' | 'qatar-airways' | 'virgin-atlantic' | 'emirates' | 'british-airways';
 
 const enabledPilots: Partial<Record<ProviderId, boolean>> = {
   'air-india': airIndiaBrowserPilotEnabled, indigo: indigoBrowserPilotEnabled, accor: accorBrowserPilotEnabled,
   marriott: marriottBrowserPilotEnabled, 'singapore-airlines': krisflyerBrowserPilotEnabled,
   'qatar-airways': qatarBrowserPilotEnabled, 'virgin-atlantic': virginAtlanticBrowserPilotEnabled,
-  emirates: emiratesBrowserPilotEnabled,
+  emirates: emiratesBrowserPilotEnabled, 'british-airways': britishAirwaysBrowserPilotEnabled,
 };
 const supportsPilot = (providerId: ProviderId) => Boolean(enabledPilots[providerId]);
 const setupLabels: Record<SetupFilter, string> = {
@@ -241,6 +245,19 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
         />
       );
     }
+    if (pilotSession.providerId === 'british-airways') {
+      return (
+        <BritishAirwaysBrowserPilot
+          ownerId={pilotSession.userId}
+          syncAttempt={pilotSession.attempt}
+          onClose={() => setPilotSession(null)}
+          onSynced={() => {
+            setActiveTab('wallet');
+            onClose();
+          }}
+        />
+      );
+    }
     return (
       <AirIndiaBrowserPilot
         ownerId={pilotSession.userId}
@@ -271,6 +288,8 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
     qatarBrowserPilotEnabled && selectedPreview?.id === 'qatar-airways' && authUser;
   const showEmiratesConnect =
     emiratesBrowserPilotEnabled && selectedPreview?.id === 'emirates' && authUser;
+  const showBritishAirwaysConnect =
+    britishAirwaysBrowserPilotEnabled && selectedPreview?.id === 'british-airways' && authUser;
   const showVirginAtlanticConnect =
     virginAtlanticBrowserPilotEnabled && selectedPreview?.id === 'virgin-atlantic' && authUser;
 
@@ -524,6 +543,16 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
               >
                 <Text style={[styles.primaryBtnText, { color: palette.accentButtonText }]}>
                   Connect Emirates Skywards
+                </Text>
+              </Pressable>
+            ) : showBritishAirwaysConnect ? (
+              <Pressable
+                onPress={() => openPilot('british-airways', showBritishAirwaysConnect.id)}
+                accessibilityRole="button"
+                style={[styles.primaryBtn, { backgroundColor: palette.accentButton }]}
+              >
+                <Text style={[styles.primaryBtnText, { color: palette.accentButtonText }]}>
+                  Connect British Airways Club
                 </Text>
               </Pressable>
             ) : selectedIntegration ? (

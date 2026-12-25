@@ -2,6 +2,10 @@ import {
   EmiratesBrowserPilot,
   emiratesBrowserPilotEnabled,
 } from '../loyalty-accounts/emirates/EmiratesBrowserPilot';
+import {
+  BritishAirwaysBrowserPilot,
+  britishAirwaysBrowserPilotEnabled,
+} from '../loyalty-accounts/british-airways/BritishAirwaysBrowserPilot';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -287,7 +291,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     account?.providerId === 'virgin-atlantic' && account.source === 'synced' && authUser;
   const canSyncEmirates = emiratesBrowserPilotEnabled && sessionKind === 'authenticated' &&
     account?.providerId === 'emirates' && account.source === 'synced' && authUser;
-  const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || canSyncMarriott || canSyncKrisFlyer || canSyncQatar || canSyncVirginAtlantic || canSyncEmirates || null;
+  const canSyncBritishAirways = britishAirwaysBrowserPilotEnabled && sessionKind === 'authenticated' &&
+    account?.providerId === 'british-airways' && account.source === 'synced' && authUser;
+  const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || canSyncMarriott || canSyncKrisFlyer || canSyncQatar || canSyncVirginAtlantic || canSyncEmirates || canSyncBritishAirways || null;
   const partnerIntegration = account ? getPartnerIntegration(account.providerId) : undefined;
   const canCheckOfficialPortal =
     !isGuestMode &&
@@ -408,6 +414,17 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       />
     );
   }
+  if (canSyncBritishAirways && pilotSession && pilotSession.userId === canSyncBritishAirways.id) {
+    return (
+      <BritishAirwaysBrowserPilot
+        accountId={accountId}
+        ownerId={pilotSession.userId}
+        syncAttempt={pilotSession.attempt}
+        onClose={() => setPilotSession(null)}
+        onSynced={() => setPilotSession(null)}
+      />
+    );
+  }
 
   if (!account) {
     return (
@@ -450,12 +467,16 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       prevBalance: idx > 0 ? arr[idx - 1]!.balance : null,
     }))
     .reverse();
-  const removeSyncedAccount = async () => {
-    if (removing || account.source !== 'synced' || !authUser) return;
+  const canRemoveAccount =
+    sessionKind === 'authenticated' && Boolean(authUser) &&
+    (account.source === 'manual' || account.source === 'synced');
+  const unlinksOnRemoval = account.source === 'synced' && Boolean(partnerIntegration);
+  const removeAccount = async () => {
+    if (removing || !canRemoveAccount || !authUser) return;
     setRemoving(true);
     setRemovalError(null);
     try {
-      if (
+      if (account.source === 'synced' && (
         account.providerId === 'air-india' ||
         account.providerId === 'indigo' ||
         account.providerId === 'accor' ||
@@ -463,8 +484,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
         account.providerId === 'singapore-airlines' ||
         account.providerId === 'qatar-airways' ||
         account.providerId === 'virgin-atlantic' ||
-        account.providerId === 'emirates'
-      ) {
+        account.providerId === 'emirates' ||
+        account.providerId === 'british-airways'
+      )) {
         const providerLabel =
           account.providerId === 'indigo'
             ? 'IndiGo'
@@ -478,7 +500,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     ? 'Qatar Privilege Club'
                     : account.providerId === 'virgin-atlantic'
                       ? 'Virgin Atlantic Flying Club'
-                      : account.providerId === 'emirates' ? 'Emirates Skywards' : 'Air India';
+                      : account.providerId === 'emirates'
+                        ? 'Emirates Skywards'
+                        : account.providerId === 'british-airways' ? 'British Airways Club' : 'Air India';
         const clearResult = await clearPartnerSession(account.providerId);
         if (clearResult === 'unavailable') {
           setRemovalError(`Open the latest installed LibreMiles app to clear your ${providerLabel} session.`);
@@ -487,12 +511,14 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
         if (clearResult !== 'cleared') throw new Error('Session still active');
       }
       const current = sessionSnapshotRef.current;
-      if (!mountedRef.current || current.userId !== authUser.id ||
-          !current.accounts.some(entry => entry.id === account.id && entry.source === 'synced')) return;
+      if (!mountedRef.current || current.sessionKind !== 'authenticated' || current.userId !== authUser.id ||
+          !current.accounts.some(entry => entry.id === account.id && entry.source === account.source)) return;
       removePersonalAccount(account.id);
       onClose();
     } catch {
-      setRemovalError('Couldn’t clear the browser session. Your account is still in the wallet. Please retry.');
+      setRemovalError(account.source === 'synced'
+        ? 'Couldn’t clear the browser session. Your account is still in the wallet. Please retry.'
+        : 'Couldn’t remove the account. Please retry.');
     } finally {
       if (mountedRef.current) setRemoving(false);
     }
@@ -539,8 +565,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     account.providerId === 'virgin-atlantic' &&
     (account.source === 'synced' || account.source === 'demo');
   const isConnectedEmirates = account.providerId === 'emirates' && account.source === 'synced';
+  const isConnectedBritishAirways = account.providerId === 'british-airways' && account.source === 'synced';
   const isConnectedPartner =
-    isConnectedAirIndia || isConnectedIndiGo || isConnectedAccor || isConnectedMarriott || isConnectedKrisFlyer || isConnectedQatar || isConnectedVirginAtlantic || isConnectedEmirates;
+    isConnectedAirIndia || isConnectedIndiGo || isConnectedAccor || isConnectedMarriott || isConnectedKrisFlyer || isConnectedQatar || isConnectedVirginAtlantic || isConnectedEmirates || isConnectedBritishAirways;
   const pointsExpiryMonthYear =
     account.pointsExpiry
       ? formatMonthYearExpiry(account.pointsExpiry.month, account.pointsExpiry.year)
@@ -864,7 +891,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                           ? 'IndiGo BluChip ID'
                           : isConnectedAccor
                             ? 'ALL Accor member number'
-                            : isConnectedEmirates ? 'Skywards membership number' : 'Maharaja Club member number'}
+                            : isConnectedEmirates
+                              ? 'Skywards membership number'
+                              : isConnectedBritishAirways ? 'British Airways Club membership number' : 'Maharaja Club member number'}
                   </Text>
                 </View>
                 {account.membershipId ? (
@@ -922,7 +951,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                             ? 'Current IndiGo BluChip tier'
                             : isConnectedAccor
                               ? 'Current ALL Accor tier'
-                              : isConnectedEmirates ? 'Current Skywards tier' : 'Current Maharaja Club tier'
+                              : isConnectedEmirates
+                                ? 'Current Skywards tier'
+                                : isConnectedBritishAirways ? 'Current British Airways Club tier' : 'Current Maharaja Club tier'
                       : 'Not shown on last sync'}
                   </Text>
                 </View>
@@ -1235,7 +1266,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           )}
         </View>
         )}
-        {sessionKind === 'authenticated' && authUser && account.source === 'synced' && (
+        {canRemoveAccount && (
           <View style={[styles.statusCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
             <Pressable
               accessibilityRole="button"
@@ -1251,7 +1282,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             >
               <TrashIcon color={palette.warning} size={16} />
               <Text style={[styles.quietEditText, { color: palette.warning }]}>
-                {partnerIntegration ? 'Unlink and remove account' : 'Remove account'}
+                {unlinksOnRemoval ? 'Unlink and remove account' : 'Remove account'}
               </Text>
             </Pressable>
           </View>
@@ -1279,10 +1310,12 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           ]}
         >
           <Text accessibilityRole="header" style={[styles.panelTitle, { color: palette.ink }]}>
-            {partnerIntegration ? 'Unlink and remove' : 'Remove'} {account.programName}?
+            {unlinksOnRemoval ? 'Unlink and remove' : 'Remove'} {account.programName}?
           </Text>
           <Text style={[styles.statusBody, { color: palette.dim }]}>
-            {account.providerId === 'air-india'
+            {account.source === 'manual'
+              ? 'This removes the saved balance and history from your LibreMiles wallet.'
+              : account.providerId === 'air-india'
               ? 'This clears your Air India sign-in, balance and history from LibreMiles on this device. Your membership and points stay with Air India.'
               : account.providerId === 'indigo'
                 ? 'This clears your IndiGo sign-in, balance and history from LibreMiles on this device. Your membership and BluChips stay with IndiGo.'
@@ -1298,6 +1331,8 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       ? 'This clears your Virgin Atlantic sign-in, balance and history from LibreMiles on this device. Your Flying Club membership and Virgin Points stay with Virgin Atlantic.'
                       : account.providerId === 'emirates'
                         ? 'This clears your Emirates sign-in, balance and history from LibreMiles on this device. Your Skywards membership and miles stay with Emirates.'
+                      : account.providerId === 'british-airways'
+                        ? 'This clears your British Airways sign-in, balance and history from LibreMiles on this device. Your Club membership and Avios stay with British Airways.'
                         : 'This removes the balance and history from LibreMiles on this device. Your membership and points stay with the provider.'}
           </Text>
           {removalError ? (
@@ -1324,7 +1359,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             <Pressable
               accessibilityRole="button"
               disabled={removing}
-              onPress={removeSyncedAccount}
+              onPress={removeAccount}
               style={({ pressed }) => [
                 styles.confirmBtn,
                 { borderColor: palette.warning, backgroundColor: palette.warningTint },
@@ -1333,7 +1368,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               ]}
             >
               <Text style={[styles.quietEditText, { color: palette.warning }]}>
-                {removing ? 'Removing…' : partnerIntegration ? 'Unlink and remove' : 'Remove'}
+                {removing ? 'Removing…' : unlinksOnRemoval ? 'Unlink and remove' : 'Remove'}
               </Text>
             </Pressable>
           </View>

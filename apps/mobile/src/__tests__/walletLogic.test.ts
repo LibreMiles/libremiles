@@ -32,6 +32,7 @@ import {
 import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
+  listPartnerTiers,
   resolveAutoSyncStatus,
   resolvePartnerTierBadge,
 } from '../loyalty-accounts/registry';
@@ -1226,6 +1227,27 @@ test('resolvePartnerTierBadge returns Air India light/dark badges, neutral fallb
     colors: null,
     known: false,
   });
+});
+
+test('listPartnerTiers returns unique catalog tiers and includes Emirates Skywards', () => {
+  assert.deepEqual(
+    listPartnerTiers('accor').map((tier) => tier.label),
+    ['Classic', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Limitless']
+  );
+  assert.deepEqual(
+    listPartnerTiers('indigo').map((tier) => tier.label),
+    ['Blu 3', 'Blu 2', 'Blu 1']
+  );
+  assert.deepEqual(
+    listPartnerTiers('emirates').map((tier) => tier.label),
+    ['Blue', 'Silver', 'Gold', 'Platinum']
+  );
+  assert.deepEqual(
+    listPartnerTiers('british-airways').map((tier) => tier.label),
+    ['Blue', 'Bronze', 'Silver', 'Gold', 'Gold Guest List']
+  );
+  assert.deepEqual(listPartnerTiers('custom'), []);
+  assert.equal(resolvePartnerTierBadge('emirates', 'Gold', 'light')?.known, true);
 });
 
 test('relative sync time formats valid timestamps, preserves timestamp across enrichment, and respects date-only/stale/manual boundaries', () => {

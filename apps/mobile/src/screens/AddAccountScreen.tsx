@@ -289,7 +289,8 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
   const showEmiratesConnect =
     emiratesBrowserPilotEnabled && selectedPreview?.id === 'emirates' && authUser;
   const showBritishAirwaysConnect =
-    britishAirwaysBrowserPilotEnabled && selectedPreview?.id === 'british-airways' && authUser;
+    britishAirwaysBrowserPilotEnabled && selectedPreview?.id === 'british-airways' &&
+    target?.status === 'none' && authUser;
   const showVirginAtlanticConnect =
     virginAtlanticBrowserPilotEnabled && selectedPreview?.id === 'virgin-atlantic' && authUser;
 
@@ -440,7 +441,9 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
 
             {target.status === 'single' && (
               <Text style={[styles.existingHint, { color: palette.accent }]}>
-                Already in your Wallet. Updating keeps this entry without duplicating it.
+                {selectedPreview.id === 'british-airways'
+                  ? 'Remove the manual British Airways entry before connecting an account.'
+                  : 'Already in your Wallet. Updating keeps this entry without duplicating it.'}
               </Text>
             )}
 

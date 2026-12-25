@@ -30,12 +30,14 @@ import {
   BadgeCheckIcon,
   ChevronLeftIcon,
   ExpiriesTabIcon,
+  InfoIcon,
   LinkIcon,
   RefreshIcon,
   TrashIcon,
   TrendingDownIcon,
   TrendingUpIcon,
 } from '../components/Icons';
+import { PartnerTierInfoModal } from '../components/PartnerTierInfoModal';
 import { ProviderMark } from '../components/ProviderMark';
 import { TierBadge } from '../components/TierBadge';
 import { PartnerSyncStatusLine } from '../components/PartnerSyncStatusLine';
@@ -106,6 +108,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const [removalError, setRemovalError] = useState<string | null>(null);
   const [pilotSession, setPilotSession] = useState<{ userId: string; attempt?: PartnerSyncAttempt } | null>(null);
   const [showValuationNote, setShowValuationNote] = useState(false);
+  const [showTierInfo, setShowTierInfo] = useState(false);
   const [containerHeight, setContainerHeight] = useState(0);
   const [overviewHeight, setOverviewHeight] = useState(208);
   const [sheetDetent, setSheetDetent] = useState<'overview' | 'expanded'>('overview');
@@ -292,7 +295,8 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const canSyncEmirates = emiratesBrowserPilotEnabled && sessionKind === 'authenticated' &&
     account?.providerId === 'emirates' && account.source === 'synced' && authUser;
   const canSyncBritishAirways = britishAirwaysBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'british-airways' && account.source === 'synced' && authUser;
+    account?.providerId === 'british-airways' && account.source === 'synced' &&
+    Boolean(account.syncMemberKey) && authUser;
   const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || canSyncMarriott || canSyncKrisFlyer || canSyncQatar || canSyncVirginAtlantic || canSyncEmirates || canSyncBritishAirways || null;
   const partnerIntegration = account ? getPartnerIntegration(account.providerId) : undefined;
   const canCheckOfficialPortal =
@@ -523,10 +527,12 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       if (mountedRef.current) setRemoving(false);
     }
   };
+  const partnerExactExpiryDate = account.source === 'synced' &&
+    (account.providerId === 'qatar-airways' || account.providerId === 'british-airways') ? account.expiryDate : null;
   const batches =
     account.batches && account.batches.length > 0
       ? account.batches
-      : account.expiryDate && !(account.providerId === 'qatar-airways' && account.source === 'synced')
+      : account.expiryDate && !partnerExactExpiryDate
         ? [
             {
               id: 'manual-whole',
@@ -560,7 +566,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const isConnectedQatar =
     account.providerId === 'qatar-airways' &&
     (account.source === 'synced' || account.source === 'demo');
-  const qatarExpiryDate = isConnectedQatar && account.source === 'synced' ? account.expiryDate : null;
   const isConnectedVirginAtlantic =
     account.providerId === 'virgin-atlantic' &&
     (account.source === 'synced' || account.source === 'demo');
@@ -733,6 +738,11 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             {!isGuestMode && (
               <PartnerSyncStatusLine key={account.providerId} providerId={account.providerId} />
             )}
+            {isConnectedBritishAirways && !account.syncMemberKey && (
+              <Text style={[styles.statusBody, { color: palette.dim }]}>
+                This British Airways copy has no verified membership on this device. To reconnect, remove the copy below and connect again from Add account when British Airways sync is available.
+              </Text>
+            )}
 
         {isConnectedPartner && (
           <>
@@ -747,7 +757,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                 <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
                   Points expiry
                 </Text>
-                {!qatarExpiryDate && !(account.pointsExpiry && pointsExpiryMonthYear) && (
+                {!partnerExactExpiryDate && !(account.pointsExpiry && pointsExpiryMonthYear) && (
                   <View
                     style={[
                       styles.statusPill,
@@ -772,7 +782,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                 )}
               </View>
 
-              {qatarExpiryDate ? (
+              {partnerExactExpiryDate ? (
                 <ExpirySummaryRow
                   item={{
                     precision: 'day',
@@ -782,11 +792,11 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     providerId: account.providerId,
                     amount: account.balance,
                     unit: account.unit,
-                    date: qatarExpiryDate,
+                    date: partnerExactExpiryDate,
                     confirmed: account.expiryConfirmed,
                     isManual: false,
                     totalAccountBalance: account.balance,
-                    daysLeft: daysBetweenCalendarDates(referenceToday, qatarExpiryDate),
+                    daysLeft: daysBetweenCalendarDates(referenceToday, partnerExactExpiryDate),
                   }}
                   palette={palette}
                 />
@@ -847,6 +857,8 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                         ? 'Singapore KrisFlyer did not show an expiring miles amount and month/year during your last sync.'
                         : isConnectedQatar
                           ? 'Qatar Privilege Club did not show an expiring Avios amount and month/year during your last sync.'
+                        : isConnectedBritishAirways
+                          ? 'British Airways Club did not show an Avios expiry date during your last sync.'
                         : isConnectedMarriott
                           ? 'Marriott Bonvoy did not show an expiring Points amount and month/year during your last sync.'
                           : isConnectedAccor
@@ -929,14 +941,24 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               <View style={[styles.membershipDivider, { backgroundColor: palette.border }]} />
 
               {/* Row 2: Membership tier */}
-              <View style={styles.membershipRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Show ${account.programName} tiers and partner info`}
+                onPress={() => setShowTierInfo(true)}
+                style={({ pressed }) => [styles.membershipRow, pressed && { opacity: 0.78 }]}
+              >
                 <View style={[styles.membershipIconTile, { backgroundColor: palette.surfaceSoft }]}>
                   <BadgeCheckIcon color={tierBadge ? palette.ink : palette.dim} size={17} />
                 </View>
                 <View style={styles.detailTextCol}>
-                  <Text style={[styles.membershipLabel, { color: palette.ink }]}>
-                    Membership tier
-                  </Text>
+                  <View style={styles.membershipLabelRow}>
+                    <Text style={[styles.membershipLabel, { color: palette.ink }]}>
+                      Membership tier
+                    </Text>
+                    <View style={styles.tierInfoBtn}>
+                      <InfoIcon color={palette.dim} size={16} />
+                    </View>
+                  </View>
                   <Text style={[styles.membershipSub, { color: palette.dim }]}>
                     {tierBadge
                       ? isConnectedKrisFlyer
@@ -964,7 +986,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     <Text style={[styles.statusPillText, { color: palette.dim }]}>Unavailable</Text>
                   </View>
                 )}
-              </View>
+              </Pressable>
             </View>
           </>
         )}
@@ -1291,6 +1313,14 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
         </ScrollView>
       </Animated.View>
     </View>
+
+    <PartnerTierInfoModal
+      visible={showTierInfo}
+      providerId={account.providerId}
+      programName={account.programName}
+      currentTier={account.membershipTier}
+      onClose={() => setShowTierInfo(false)}
+    />
 
     <Modal
       visible={Boolean(removingId)}
@@ -1882,11 +1912,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  membershipLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   membershipLabel: {
     fontSize: 15,
     fontFamily: FONT_FAMILY.semiBold,
     fontWeight: '600',
     letterSpacing: -0.2,
+  },
+  tierInfoBtn: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   membershipSub: {
     fontSize: 12.5,

@@ -256,6 +256,7 @@ export function partnerResumeAssignment(url: string): string {
 export function partnerObserverResetScript(): string {
   return (
     `window.libreMilesEmiratesObserver=false;` +
+    `window.libreMilesBritishAirwaysObserver?.stop?.();window.libreMilesBritishAirwaysObserver=null;` +
     `if(window.libreMilesAirIndiaPilot&&typeof window.libreMilesAirIndiaPilot.stop==='function'){window.libreMilesAirIndiaPilot.stop();}` +
     `window.libreMilesAirIndiaPilot=null;` +
     `['Qatar','Marriott','IndiGo','Accor','KrisFlyer','VirginAtlantic'].forEach(function(name){` +

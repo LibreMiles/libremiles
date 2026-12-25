@@ -16,7 +16,8 @@ import {
   WALLET_CLOUD_NOTICE,
 } from '../data/cloudWallet';
 import { RewardAccount } from '../types/wallet';
-import { KeyValueStore } from '../data/walletStore';
+import { createDefaultUserWalletState, KeyValueStore, sanitizeUserWalletState } from '../data/walletStore';
+import { reconcileCloudWalletIntoLocal } from '../data/partnerBalanceObservation';
 
 const OWNER_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const OWNER_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -570,6 +571,120 @@ test('account delete tombstones safely', async () => {
   }, OWNER_A, NOW);
   assert.equal(ranDel.ok, true);
   assert.equal(ranDel.outcomes[0]?.reason, 'missing');
+});
+
+test('British Airways expiry retries preserve the accepted observation and remote history ids', async () => {
+  const store = memoryStore();
+  await acceptCloudWalletNotice(store, OWNER_A, T1);
+  const randomA = ids('aaaaaaaa-1111-4111-8111-');
+  const queued = await enqueueCloudBalanceObservation(store, OWNER_A, {
+    localAccountId: 'ba', accountName: 'British Airways Club', provider: 'british-airways',
+    category: 'airline', unit: 'Avios', balance: 750, observedAt: T3, enqueuedAt: T3,
+    expiryDate: '2029-11-12',
+  }, randomA);
+  assert.ok(queued.ok);
+  const remoteId = queued.job.remoteAccountId;
+  const historyId = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb';
+  let observed = false;
+  let expirySaved = false;
+  let observationWrites = 0;
+  let expiryWrites = 0;
+  const transport: CloudWalletTransport = {
+    async restore() {
+      return {
+        data: {
+          owner_id: OWNER_A,
+          accounts: [restoredAccount(remoteId, observed ? 750 : 500, observed ? T3 : T2, {
+            provider: 'british-airways', account_name: 'British Airways Club', unit: 'Avios',
+            revision: expirySaved ? 3 : observed ? 2 : 1,
+          })],
+          balance_history: observed ? [{
+            id: historyId, owner_id: OWNER_A, account_id: remoteId, balance: 750,
+            balance_date: T3.slice(0, 10), observed_at: T3, ordinal: 0, revision: 1, tombstone_at: null,
+          }] : [],
+        },
+        error: null,
+      };
+    },
+    async writeAccount(args) {
+      const account = args.p_account as Record<string, unknown>;
+      if (account.partner_balance_observation) {
+        observationWrites += 1;
+        observed = true;
+      } else {
+        expiryWrites += 1;
+        assert.equal(args.p_expected_revision, 2);
+        assert.equal(account.balance, 750);
+        assert.equal(account.last_partner_sync_at, T3);
+        assert.equal((args.p_expiries as Record<string, unknown>[])[0]?.expires_on, '2029-11-12');
+        assert.equal((args.p_balance_history as Record<string, unknown>[])[0]?.id, historyId);
+        if (expiryWrites === 1) return { data: null, error: { message: 'Connection lost' } };
+        expirySaved = true;
+      }
+      return { data: {}, error: null };
+    },
+  };
+  assert.equal((await runCloudWallet(store, transport, OWNER_A, NOW)).pendingCount, 1);
+  assert.equal((await runCloudWallet(store, transport, OWNER_A, NOW)).pendingCount, 0);
+  assert.equal(observationWrites, 1);
+  assert.equal(expiryWrites, 2);
+});
+
+test('a locally removed account stays hidden through cloud restore and retries deletion', async () => {
+  const store = memoryStore();
+  await acceptCloudWalletNotice(store, OWNER_A, T1);
+  const remoteId = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+  const removal = {
+    id: 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb',
+    accountId: `cloud-${remoteId}`,
+    removedAt: T3,
+  };
+  const local = sanitizeUserWalletState(
+    { ...createDefaultUserWalletState(OWNER_A), pendingWalletRemovals: [removal] }, OWNER_A
+  ).state;
+  const transport: CloudWalletTransport = {
+    async restore() {
+      return { data: { owner_id: OWNER_A, accounts: [restoredAccount(remoteId, 1610, T2)] }, error: null };
+    },
+    async writeAccount() {
+      throw new Error('A removed account must not be uploaded');
+    },
+    async deleteAccount() {
+      return { data: null, error: { message: 'Connection lost' } };
+    },
+  };
+  const failed = await runCloudWallet(store, transport, OWNER_A, NOW, { walletRemovals: [removal] });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.pendingCount, 1);
+  assert.deepEqual(failed.pendingDeleteRemoteAccountIds, [remoteId]);
+  assert.ok(failed.snapshot);
+  const restored = reconcileCloudWalletIntoLocal(local, failed.snapshot, failed.remoteIds, new Set(), false);
+  assert.equal(restored.personalAccounts.length, 0);
+  assert.deepEqual(restored.pendingWalletRemovals, [removal]);
+  // Existing queued removals from before the local-removal change stay hidden as well.
+  assert.equal(reconcileCloudWalletIntoLocal(
+    createDefaultUserWalletState(OWNER_A), failed.snapshot, failed.remoteIds, new Set(),
+    false, failed.pendingDeleteRemoteAccountIds
+  ).personalAccounts.length, 0);
+
+  let deleteCount = 0;
+  const retried = await runCloudWallet(store, {
+    ...transport,
+    async deleteAccount(args) {
+      deleteCount += 1;
+      assert.equal(args.p_account_id, remoteId);
+      return { data: {}, error: null };
+    },
+  }, OWNER_A, NOW, { walletRemovals: [removal] });
+  assert.equal(deleteCount, 1);
+  assert.deepEqual(retried.completedWalletRemovalIds, [removal.id]);
+  assert.ok(retried.snapshot);
+  const settled = reconcileCloudWalletIntoLocal(
+    restored, retried.snapshot, retried.remoteIds, new Set(), false,
+    retried.pendingDeleteRemoteAccountIds, retried.completedWalletRemovalIds
+  );
+  assert.deepEqual(settled.personalAccounts, []);
+  assert.deepEqual(settled.pendingWalletRemovals, []);
 });
 
 test('restore binds cloud copies so a later import does not upload duplicate partner accounts', async () => {

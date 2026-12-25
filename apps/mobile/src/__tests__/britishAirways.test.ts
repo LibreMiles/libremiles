@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
-import { createDefaultUserWalletState } from '../data/walletStore';
-import { createPartnerAuthHandoff, reducePartnerAuthHandoff } from '../loyalty-accounts/authHandoff';
+import { createDefaultUserWalletState, sanitizeUserWalletState } from '../data/walletStore';
+import { mapFullAccountWriteArgs } from '../data/partnerBalanceObservation';
+import { createPartnerAuthHandoff, partnerContinueLoadScript, readPartnerPilotEnvelope, reducePartnerAuthHandoff } from '../loyalty-accounts/authHandoff';
 import {
   BRITISH_AIRWAYS_ACCOUNT_URL,
   britishAirwaysIntegration,
@@ -24,7 +25,7 @@ const accountText = [
   'Gold Guest List',
 ].join('\n');
 
-function observe(text = accountText, url = BRITISH_AIRWAYS_ACCOUNT_URL, mode = 'active', topFrame = true): string[] {
+function observe(text = accountText, url = BRITISH_AIRWAYS_ACCOUNT_URL, mode = 'active', topFrame = true, continueAfterTimeout = false): string[] {
   const messages: string[] = [];
   let tick: (() => void) | undefined;
   let now = 0;
@@ -34,7 +35,7 @@ function observe(text = accountText, url = BRITISH_AIRWAYS_ACCOUNT_URL, mode = '
     ReactNativeWebView: { postMessage: (value: string) => messages.push(value) },
   };
   if (topFrame) window.top = window;
-  vm.runInNewContext(buildBritishAirwaysObserver(), {
+  const context = vm.createContext({
     window,
     location: new URL(url),
     document: { body: { innerText: text } },
@@ -42,20 +43,26 @@ function observe(text = accountText, url = BRITISH_AIRWAYS_ACCOUNT_URL, mode = '
     setInterval: (callback: () => void) => { tick = callback; },
     clearInterval: () => { tick = undefined; },
   });
+  const observer = buildBritishAirwaysObserver();
+  vm.runInContext(observer, context);
   for (now = 250; now <= 15000; now += 250) tick?.();
+  if (continueAfterTimeout) {
+    vm.runInContext(partnerContinueLoadScript('resumed', observer), context);
+    for (; now <= 20000; now += 250) tick?.();
+  }
   return messages;
 }
 
-test('British Airways adapter declares iOS automatic sync without an env opt-in', () => {
+test('British Airways automatic sync is off by default', () => {
   const adapter = getPartnerIntegration('british-airways');
   assert.deepEqual(adapter, britishAirwaysIntegration);
   assert.equal(adapter?.providerId, 'british-airways');
   assert.equal(adapter?.loginEntry.officialUrl, BRITISH_AIRWAYS_ACCOUNT_URL);
   assert.equal(adapter?.loginEntry.officialHost, 'www.britishairways.com');
-  assert.equal(adapter?.automaticSyncAvailable, true);
+  assert.equal(adapter?.automaticSyncAvailable, false);
   assert.deepEqual(getProviderAutoSyncStatus('british-airways'), {
-    supported: true,
-    label: 'Sync supported',
+    supported: false,
+    label: 'Auto-sync coming soon',
   });
 });
 
@@ -69,6 +76,8 @@ test('captures labeled Avios, membership, and tier, and ignores tier points', ()
     tier: 'Gold Guest List',
   });
   assert.equal(readBritishAirwaysSummary(observe(accountText.replace('12,345', '0'))[0]!)?.balance, 0);
+  assert.equal(readBritishAirwaysSummary(observe(accountText.replace('12,345', '10000000'))[0]!)?.balance, 10000000);
+  assert.deepEqual(observe(accountText.replace('Avios\n12,345', 'Household account\nTotal Avios: 2300')), []);
   assert.deepEqual(observe(accountText.replace('Avios\n12,345', 'Avios')), []);
   assert.deepEqual(observe(accountText.replace('12345678', '1234567')), []);
 });
@@ -135,6 +144,14 @@ test('continue rejects stale account callbacks and cancellation allows a fresh r
   assert.equal(reducePartnerAuthHandoff(createPartnerAuthHandoff(2), 'summary', options).apply, true);
 });
 
+test('Continue restarts an expired observer on the same account document', () => {
+  const messages = observe(accountText, BRITISH_AIRWAYS_ACCOUNT_URL, 'paused', true, true);
+  assert.equal(messages.length, 1);
+  const envelope = readPartnerPilotEnvelope(messages[0]!);
+  assert.equal(envelope.document, 'resumed');
+  assert.equal(readBritishAirwaysSummary(envelope.payload)?.balance, 12345);
+});
+
 test('sync preserves a known tier and expiry, records observation time, and rejects a different member', () => {
   const summary = readBritishAirwaysSummary(observe([
     accountText,
@@ -146,6 +163,21 @@ test('sync preserves a known tier and expiry, records observation time, and reje
   const memberKey = 'a'.repeat(64);
   const first = applyBritishAirwaysSync(createDefaultUserWalletState('test-owner'), memberKey, summary, undefined, firstTime)!;
   assert.equal(first.account.expiryDate, '2028-04-01');
+  const reloaded = sanitizeUserWalletState(first.state, 'test-owner').state;
+  assert.equal(reloaded.personalAccounts[0]?.expiryDate, '2028-04-01');
+  const cloudWrite = mapFullAccountWriteArgs(
+    first.account, '11111111-1111-4111-8111-111111111111', 0, { lastPartnerSyncAt: firstTime }
+  );
+  assert.equal(cloudWrite.p_expiries[0]?.expires_on, '2028-04-01');
+  assert.equal(cloudWrite.p_account.last_partner_sync_at, firstTime);
+  const cloudCopy = { ...first.account, id: 'cloud-ba', syncMemberKey: undefined, membershipId: undefined };
+  assert.equal(applyBritishAirwaysSync(
+    { ...first.state, personalAccounts: [cloudCopy] }, memberKey, summary, cloudCopy.id, secondTime
+  ), null);
+  const manual = { ...cloudCopy, id: 'manual-ba', source: 'manual' as const };
+  const manualState = { ...first.state, personalAccounts: [manual] };
+  assert.equal(applyBritishAirwaysSync(manualState, memberKey, summary, undefined, secondTime), null);
+  assert.equal(applyBritishAirwaysSync(manualState, memberKey, summary, manual.id, secondTime), null);
   const second = applyBritishAirwaysSync(
     first.state,
     memberKey,

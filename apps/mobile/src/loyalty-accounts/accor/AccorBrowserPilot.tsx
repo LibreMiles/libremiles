@@ -14,6 +14,7 @@ import {
   PartnerHandoffSignal,
   partnerContinueLoadScript,
   partnerHandoffDocumentScript,
+  partnerMayFinishWithFallback,
   partnerMaySaveSummary,
   partnerResumeAssignment,
   partnerUserHasControl,
@@ -31,13 +32,16 @@ import {
   ACCOR_ACCOUNT_URL,
   accorDestination,
   accorEntries,
+  accorHandoffResumeUrl,
   accorRetryDelay,
+  isAccorHandoffResumeUrl,
   isAccorLoginUrl,
   isAccorSummaryPath,
   shouldAllowAccorNavigation,
+  type AccorPilotPhase,
 } from './index';
 import { buildAccorPilotScript } from './summaryScript';
-import { AccorSummary, readAccorSummary } from './sync';
+import { AccorSummary, ApplyAccorSyncOptions, readAccorEnrichment, readAccorSummary } from './sync';
 
 export const accorBrowserPilotEnabled = Platform.OS === 'ios';
 
@@ -53,6 +57,7 @@ const progressText = {
   opening: 'Opening ALL Accor…',
   verification: 'Sign in on ALL Accor using your email/member number and password (Google sign-in isn’t supported in this window), then tap continue.',
   checking: 'Syncing your ALL Accor account information…',
+  details: 'Syncing Reward points validity…',
   unavailable:
     'We couldn’t read your ALL Accor Reward points balance. Open your account or try again.',
   saving: 'Saving your balance…',
@@ -62,6 +67,7 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
   const { palette, resolvedTheme, authUser, saveAccorSync } = useWallet();
   const [attempt, setAttempt] = useState(0);
   const [retryKey, setRetryKey] = useState(0);
+  const [phase, setPhase] = useState<AccorPilotPhase>('primary');
   const [retryDelay, setRetryDelay] = useState<number | null>(null);
   const initialLoad = useRef(true);
   const [accountRequested, setAccountRequested] = useState(false);
@@ -80,6 +86,7 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
   const saving = stage === 'saving' && !error;
   const active = useRef(true);
   const captured = useRef(false);
+  const baseSummaryRef = useRef<AccorSummary | null>(null);
   const inFlight = useRef(false);
   const webRef = useRef<any>(null);
   const handoffRef = useRef<PartnerAuthHandoffState>(createPartnerAuthHandoff());
@@ -95,11 +102,12 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
   };
 
   const decide = (signal: PartnerHandoffSignal, url?: string) => {
+    const resumeUrl = accorHandoffResumeUrl(phase);
     const decision = reducePartnerAuthHandoff(handoffRef.current, signal, {
-      accountUrl: ACCOR_ACCOUNT_URL,
-      allowAccountUrl: accorDestination(ACCOR_ACCOUNT_URL) === 'accor',
+      accountUrl: resumeUrl,
+      allowAccountUrl: accorDestination(resumeUrl) === 'accor',
       ownerMatches: authUserIdRef.current === ownerId,
-      accountPage: url ? isAccorSummaryPath(url) : false,
+      accountPage: url ? (phase === 'loyalty' ? isAccorHandoffResumeUrl(url, phase) : isAccorSummaryPath(url)) : false,
       resumeDocument: resumeDocumentRef.current,
     });
     if (decision.state.status === 'paused') {
@@ -151,7 +159,7 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     ) {
       return;
     }
-    const timeoutMs = handoffStatus === 'resuming' ? 15000 : 60000;
+    const timeoutMs = handoffStatus === 'resuming' ? 15000 : phase === 'loyalty' ? 12000 : 60000;
     const timeout = setTimeout(() => {
       if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
       if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
@@ -159,10 +167,14 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
         reportSyncError('We couldn’t find your signed-in ALL Accor account yet. Tap Retry to sign in again.');
         return;
       }
+      if (phase === 'loyalty' && baseSummaryRef.current) {
+        finishWithFallback();
+        return;
+      }
       reportSyncError('ALL Accor is taking too long to respond. Your balance hasn’t changed.');
     }, timeoutMs);
     return () => clearTimeout(timeout);
-  }, [stage, error, retryDelay, handoffStatus, ownerId]);
+  }, [stage, error, retryDelay, handoffStatus, ownerId, phase]);
 
   useEffect(() => {
     if (handoffStatus !== 'resuming') return;
@@ -176,7 +188,7 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
     if (handoffRef.current.status !== 'resuming' || !handoffRef.current.resumeDocument) return;
     webRef.current?.injectJavaScript(
-      partnerContinueLoadScript(handoffRef.current.resumeDocument, buildAccorPilotScript())
+      partnerContinueLoadScript(handoffRef.current.resumeDocument, buildAccorPilotScript(phase))
     );
   };
 
@@ -186,7 +198,9 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     if (!active.current || authUserIdRef.current !== ownerId) return;
     initialLoad.current = true;
     captured.current = false;
+    baseSummaryRef.current = null;
     inFlight.current = false;
+    setPhase('primary');
     resumeUrlRef.current = null;
     resumeDocumentRef.current = null;
     commitHandoff(createPartnerAuthHandoff(handoffRef.current.sessionId));
@@ -202,6 +216,10 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
   const loadFailed = (code: number) => {
     if (!active.current || captured.current || inFlight.current) return;
     if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
+    if (phase === 'loyalty' && baseSummaryRef.current) {
+      finishWithFallback();
+      return;
+    }
     const delay = accorRetryDelay(code, attempt, initialLoad.current && stage === 'opening');
     if (delay !== null) {
       setRetryDelay(delay);
@@ -229,9 +247,10 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     if (handoffRef.current.status !== 'paused') return;
     documentSerial.current += 1;
     resumeDocumentRef.current = `accor-${handoffRef.current.sessionId}-${documentSerial.current}`;
+    const resumeUrl = accorHandoffResumeUrl(phase);
     const decision = reducePartnerAuthHandoff(handoffRef.current, 'continue', {
-      accountUrl: ACCOR_ACCOUNT_URL,
-      allowAccountUrl: accorDestination(ACCOR_ACCOUNT_URL) === 'accor',
+      accountUrl: resumeUrl,
+      allowAccountUrl: accorDestination(resumeUrl) === 'accor',
       ownerMatches: authUserIdRef.current === ownerId,
       accountPage: false,
       resumeDocument: resumeDocumentRef.current,
@@ -242,12 +261,33 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     setStage('checking');
   };
 
-  const persistSummary = async (summary: AccorSummary): Promise<string | null> => {
+  const persistSummary = async (
+    summary: AccorSummary,
+    options?: ApplyAccorSyncOptions
+  ): Promise<string | null> => {
     try {
-      return await saveAccorSync(ownerId, summary, accountId, undefined, syncAttempt);
+      return await saveAccorSync(ownerId, summary, accountId, options, syncAttempt);
     } catch {
       return 'LibreMiles couldn’t save the balance. Close this window and try again.';
     }
+  };
+
+  const presentSuccess = (summary: AccorSummary) => {
+    captured.current = true;
+    setResult(partnerSyncSuccessResult('ALL Accor', partnerSummaryFields({
+      balance: summary.balance,
+      unit: 'Reward points',
+      tier: summary.tier,
+      pointsExpiry: summary.pointsExpiry,
+    })));
+  };
+
+  const finishWithFallback = () => {
+    if (!active.current || captured.current) return;
+    if (!partnerMayFinishWithFallback(handoffRef.current.status)) return;
+    const summary = baseSummaryRef.current;
+    if (!summary) return;
+    presentSuccess(summary);
   };
 
   const receive = async (url: string, data: string) => {
@@ -264,10 +304,11 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     const envelope = readPartnerPilotEnvelope(data);
     const signal = readPartnerPilotSignal(envelope.payload);
     if (!signal || signal === 'continue' || signal === 'cancel') return;
-    const accountPage = isAccorSummaryPath(url);
+    const accountPage = phase === 'loyalty' ? isAccorHandoffResumeUrl(url, phase) : isAccorSummaryPath(url);
+    const resumeUrl = accorHandoffResumeUrl(phase);
     const decision = reducePartnerAuthHandoff(handoffRef.current, signal, {
-      accountUrl: ACCOR_ACCOUNT_URL,
-      allowAccountUrl: accorDestination(ACCOR_ACCOUNT_URL) === 'accor',
+      accountUrl: resumeUrl,
+      allowAccountUrl: accorDestination(resumeUrl) === 'accor',
       ownerMatches: authUserIdRef.current === ownerId,
       accountPage,
       messageDocument: envelope.document,
@@ -292,11 +333,64 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
       return;
     }
     if (envelope.payload === 'accor-checking') {
-      setStage('checking');
+      setStage(phase === 'loyalty' ? 'details' : 'checking');
       return;
     }
     if (envelope.payload === 'accor-summary-unavailable') {
       setStage('unavailable');
+      return;
+    }
+
+    if (phase === 'loyalty') {
+      if (!isAccorHandoffResumeUrl(url, 'loyalty')) return;
+      const enrichment = readAccorEnrichment(envelope.payload);
+      const base = baseSummaryRef.current;
+      if (!enrichment || !base || enrichment.page !== 'loyalty') return;
+      if (
+        !partnerMaySaveSummary(
+          handoffRef.current.status,
+          accountPage,
+          handoffRef.current.resumeDocument,
+          envelope.document
+        )
+      ) {
+        return;
+      }
+      if (enrichment.memberId && enrichment.memberId !== base.memberId) {
+        finishWithFallback();
+        return;
+      }
+      if (enrichment.balance !== undefined && enrichment.balance !== base.balance) {
+        finishWithFallback();
+        return;
+      }
+      const merged: AccorSummary = {
+        ...base,
+        tier: enrichment.tier ?? base.tier,
+        pointsExpiry: enrichment.pointsExpiry ?? base.pointsExpiry,
+      };
+      if (!merged.pointsExpiry) {
+        finishWithFallback();
+        return;
+      }
+      inFlight.current = true;
+      setStage('saving');
+      const issue = await persistSummary(merged, { preserveSyncTimestamp: true });
+      inFlight.current = false;
+      if (
+        !active.current ||
+        captured.current ||
+        authUserIdRef.current !== ownerId ||
+        partnerUserHasControl(handoffRef.current.status)
+      ) {
+        return;
+      }
+      if (issue) {
+        finishWithFallback();
+        return;
+      }
+      baseSummaryRef.current = merged;
+      presentSuccess(merged);
       return;
     }
 
@@ -339,16 +433,22 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
       return;
     }
 
-    captured.current = true;
-    setResult(partnerSyncSuccessResult('ALL Accor', partnerSummaryFields({
-      balance: summary.balance,
-      unit: 'Reward points',
-      tier: summary.tier,
-      pointsExpiry: summary.pointsExpiry,
-    })));
+    baseSummaryRef.current = summary;
+    if (!summary.pointsExpiry) {
+      setStage('details');
+      setPhase('loyalty');
+      return;
+    }
+
+    presentSuccess(summary);
   };
 
-  const currentUri = accountRequested ? ACCOR_ACCOUNT_URL : accorEntries[attempt]!;
+  const currentUri =
+    phase === 'loyalty'
+      ? accorHandoffResumeUrl('loyalty')
+      : accountRequested
+        ? ACCOR_ACCOUNT_URL
+        : accorEntries[attempt]!;
 
   return (
     <Modal animationType="slide" onRequestClose={close}>
@@ -450,7 +550,7 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
                 partnerUserHasControl(handoffRef.current.status) ? handoffRef.current.status : handoffStatus,
                 handoffRef.current.resumeDocument
               )}
-              injectedJavaScript={buildAccorPilotScript()}
+              injectedJavaScript={buildAccorPilotScript(phase)}
               onMessage={({ nativeEvent }) => void receive(nativeEvent.url, nativeEvent.data)}
               onShouldStartLoadWithRequest={({ url, isTopFrame, navigationType }) => {
                 if (navigationType === 'formsubmit' || navigationType === 'formresubmit') {

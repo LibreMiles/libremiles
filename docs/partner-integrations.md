@@ -58,12 +58,12 @@ Summary extraction stays on each partner’s verified account routes. Sign-in ho
 | --- | --- | --- |
 | Air India | `www.airindia.com` Maharaja Club account-summary, points, and tier-status pages | Maharaja Club landing |
 | IndiGo | `www.goindigo.in` `/account/my-profile.html` and `/loyalty/dashboard.html` | `/loyalty` landing |
-| Accor | `https://all.accor.com` account, profile, and loyalty summary routes | `https://login.accor.com` |
+| Accor | `https://all.accor.com` `/account/en/my-information` for membership ID, then `/account/en/my-loyalty-program` for Reward points validity | `https://login.accor.com` |
 | Marriott | `https://www.marriott.com` loyalty account routes | `https://www.marriott.com/sign-in.mi` |
 | KrisFlyer | `https://www.singaporeair.com` KrisFlyer account routes | Login and sign-in paths. On the official login form, Remember Me is selected once before the member signs in; the member can clear it. |
 | Qatar Airways | `https://www.qatarairways.com` post-login dashboard routes | `login.mobile.html` |
 | Virgin Atlantic | `https://www.virginatlantic.com` Flying Club account overview routes | `https://identity.virginatlantic.com` |
-| Emirates | `www.emirates.com/in/english/skywards/account/my-profile/personal-details/` | `https://accounts.emirates.com` |
+| Emirates | `www.emirates.com/in/english/skywards/account/my-profile/personal-details/` | `https://accounts.emirates.com`, plus first-party `*.emirates.com` and `https://emirates.okta-emea.com` SSO hops. Extraction stays on the personal-details route. |
 
 ## Add or change an adapter
 

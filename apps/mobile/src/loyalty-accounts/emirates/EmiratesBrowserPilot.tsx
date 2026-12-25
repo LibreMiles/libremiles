@@ -22,7 +22,7 @@ import {
   partnerSyncSuccessResult,
   type PartnerSyncResult,
 } from '../partnerSyncResult';
-import { emiratesPage, EMIRATES_PROFILE_URL } from './index';
+import { emiratesPage, EMIRATES_PROFILE_URL, shouldAllowEmiratesNavigation } from './index';
 import { shouldStartPrivateEmiratesSignIn } from './signInRecovery';
 import { buildEmiratesObserver, readEmiratesSummary } from './summaryScript';
 
@@ -47,6 +47,8 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PartnerSyncResult | null>(null);
   const [privateSignIn, setPrivateSignIn] = useState(false);
+  const [blockedNavigation, setBlockedNavigation] = useState(false);
+  const [blockedOrigin, setBlockedOrigin] = useState<string | null>(null);
   const memberInteracted = useRef(false);
   const webView = useRef<WebView<unknown>>(null);
   const handoff = useRef(status);
@@ -172,6 +174,8 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
     setGeneration(currentGeneration.current);
     setError(null);
     setResult(null);
+    setBlockedNavigation(false);
+    setBlockedOrigin(null);
   };
 
   const handleLogin = (url: string) => {
@@ -236,6 +240,12 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
             </Text>
           </Pressable>
         )}
+        {!error && blockedNavigation && (
+          <Text accessibilityRole="alert" style={[styles.hint, { color: palette.warning }]}>
+            This link opens outside Emirates. Stay on the Emirates website to continue here.
+            {__DEV__ && blockedOrigin ? ` (Blocked: ${blockedOrigin})` : ''}
+          </Text>
+        )}
         {!error && !result && (
           <WebView<unknown>
             key={generation}
@@ -250,13 +260,29 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
             onTouchStart={() => { memberInteracted.current = true; }}
             onLoadEnd={resumeContinueCapture}
             onShouldStartLoadWithRequest={({ url, isTopFrame, navigationType }) => {
-              if (!isCurrent(generation)) return false;
-              if (isTopFrame && (navigationType === 'formsubmit' || navigationType === 'formresubmit' ||
+              const topFrame = isTopFrame === true;
+              if (topFrame && (navigationType === 'formsubmit' || navigationType === 'formresubmit' ||
                 navigationType === 'click')) memberInteracted.current = true;
-              if (!isTopFrame && url === 'about:blank') return true;
-              const page = emiratesPage(url);
-              if (isTopFrame && page === 'login') return handleLogin(url);
-              return page !== 'blocked';
+              const decision = shouldAllowEmiratesNavigation(url, topFrame);
+              if (topFrame) {
+                setBlockedNavigation(decision.blockedTopFrame);
+                if (decision.blockedTopFrame) {
+                  let origin = 'non-URL';
+                  try {
+                    origin = new URL(url).origin;
+                  } catch {
+                    origin = url.split('?')[0]?.slice(0, 40) || 'unknown';
+                  }
+                  setBlockedOrigin(origin);
+                  if (__DEV__) console.warn('[EmiratesPilot] blocked top-frame origin:', origin);
+                } else {
+                  setBlockedOrigin(null);
+                }
+              }
+              if (!decision.allow) return false;
+              if (!isCurrent(generation) || saving.current || failed.current) return true;
+              if (topFrame && emiratesPage(url) === 'login') return handleLogin(url);
+              return true;
             }}
             onNavigationStateChange={({ url }) => { if (emiratesPage(url) === 'login') handleLogin(url); }}
             onMessage={({ nativeEvent }) => void receive(nativeEvent.url, nativeEvent.data)}

@@ -219,7 +219,7 @@ export function readPartnerPilotSignal(data: string): PartnerHandoffSignal | nul
     ) {
       return 'summary';
     }
-    if (value?.type === 'air-india-enrichment') return 'enrichment';
+    if (value?.type === 'air-india-enrichment' || value?.type === 'accor-enrichment') return 'enrichment';
   } catch {
     return null;
   }

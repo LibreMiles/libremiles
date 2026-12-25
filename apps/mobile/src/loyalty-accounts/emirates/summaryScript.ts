@@ -83,6 +83,18 @@ export function buildEmiratesObserver(): string {
     }
     if (window.libreMilesPartnerHandoff === 'paused') return;
     const summary = extract(document);
+    // The collapsed mobile card omits the membership number. Expand it using
+    // Emirates' own control, then let the existing summary checks read the card.
+    if (!summary && !window.libreMilesEmiratesCardExpanded) {
+      const mobileCard = document.querySelector('.skywards-info-mobile');
+      if (mobileCard?.getClientRects().length) {
+        const toggle = mobileCard.parentElement?.querySelector('.skywards-info__nav');
+        if (typeof toggle?.click === 'function') {
+          window.libreMilesEmiratesCardExpanded = true;
+          toggle.click();
+        }
+      }
+    }
     const candidate = summary ? JSON.stringify({ type: 'emirates-summary', ...summary }) : '';
     if (candidate !== previous) {
       previous = candidate;

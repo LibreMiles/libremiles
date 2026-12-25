@@ -2,8 +2,17 @@ import type { PartnerIntegrationAdapter } from '../types';
 
 export const EMIRATES_ORIGIN = 'https://www.emirates.com';
 export const EMIRATES_SIGN_IN_ORIGIN = 'https://accounts.emirates.com';
+export const EMIRATES_AUTH_ORIGIN = 'https://auth.emirates.com';
+export const EMIRATES_OKTA_ORIGIN = 'https://emirates.okta-emea.com';
+export const EMIRATES_ROOT_DOMAIN = 'emirates.com';
 export const EMIRATES_PROFILE_PATH = '/in/english/skywards/account/my-profile/personal-details/';
 export const EMIRATES_PROFILE_URL = EMIRATES_ORIGIN + EMIRATES_PROFILE_PATH;
+
+const EMIRATES_LOGIN_ORIGINS = new Set([
+  EMIRATES_SIGN_IN_ORIGIN,
+  EMIRATES_AUTH_ORIGIN,
+  EMIRATES_OKTA_ORIGIN,
+]);
 
 export const emiratesIntegration: PartnerIntegrationAdapter = {
   providerId: 'emirates',
@@ -16,15 +25,65 @@ export const emiratesIntegration: PartnerIntegrationAdapter = {
   },
 };
 
-export function emiratesPage(url: string): 'profile' | 'login' | 'website' | 'blocked' {
+function parseHttpsUrl(url: string): URL | null {
   try {
     const target = new URL(url);
-    if (target.protocol !== 'https:' || target.username || target.password) return 'blocked';
-    if (target.origin === EMIRATES_SIGN_IN_ORIGIN) return 'login';
-    if (target.origin !== EMIRATES_ORIGIN) return 'blocked';
-    const path = target.pathname.endsWith('/') ? target.pathname : target.pathname + '/';
-    return path === EMIRATES_PROFILE_PATH ? 'profile' : 'website';
+    if (target.protocol !== 'https:' || target.username || target.password) return null;
+    if (target.port && target.port !== '443') return null;
+    return target;
   } catch {
-    return 'blocked';
+    return null;
   }
+}
+
+export function isEmiratesDomainUrl(url: string): boolean {
+  const target = parseHttpsUrl(url);
+  if (!target) return false;
+  const host = target.hostname.toLowerCase();
+  return host === EMIRATES_ROOT_DOMAIN || host.endsWith(`.${EMIRATES_ROOT_DOMAIN}`);
+}
+
+export function isEmiratesLoginUrl(url: string): boolean {
+  const target = parseHttpsUrl(url);
+  return Boolean(target && EMIRATES_LOGIN_ORIGINS.has(target.origin));
+}
+
+export interface EmiratesNavigationDecision {
+  allow: boolean;
+  blockedTopFrame: boolean;
+}
+
+/**
+ * Navigation policy for the Emirates Skywards WebView pilot:
+ * - Allows HTTPS emirates.com, *.emirates.com, and the official Okta SSO host
+ * - Allows benign about:blank subframes without granting first-party origin access
+ * - Blocks lookalike domains
+ *
+ * Summary extraction stays locked to the personal-details profile route.
+ */
+export function shouldAllowEmiratesNavigation(
+  url: string,
+  isTopFrame: boolean
+): EmiratesNavigationDecision {
+  if (!isTopFrame && url === 'about:blank') {
+    return { allow: true, blockedTopFrame: false };
+  }
+  if (isTopFrame && url === 'about:blank') {
+    return { allow: false, blockedTopFrame: false };
+  }
+  const allowed = isEmiratesDomainUrl(url) || isEmiratesLoginUrl(url);
+  return {
+    allow: allowed,
+    blockedTopFrame: isTopFrame && !allowed,
+  };
+}
+
+export function emiratesPage(url: string): 'profile' | 'login' | 'website' | 'blocked' {
+  const target = parseHttpsUrl(url);
+  if (!target) return 'blocked';
+  if (EMIRATES_LOGIN_ORIGINS.has(target.origin)) return 'login';
+  if (!isEmiratesDomainUrl(url)) return 'blocked';
+  if (target.origin !== EMIRATES_ORIGIN) return 'website';
+  const path = target.pathname.endsWith('/') ? target.pathname : target.pathname + '/';
+  return path === EMIRATES_PROFILE_PATH ? 'profile' : 'website';
 }

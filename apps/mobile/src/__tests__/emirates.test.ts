@@ -7,6 +7,7 @@ import {
   EMIRATES_PROFILE_URL,
   emiratesIntegration,
   emiratesPage,
+  shouldAllowEmiratesNavigation,
 } from '../loyalty-accounts/emirates';
 import { shouldStartPrivateEmiratesSignIn } from '../loyalty-accounts/emirates/signInRecovery';
 import { buildEmiratesObserver, readEmiratesSummary } from '../loyalty-accounts/emirates/summaryScript';
@@ -37,7 +38,7 @@ function observe(fixture: typeof profile, url = EMIRATES_PROFILE_URL, mode = 'ac
   vm.runInNewContext(buildEmiratesObserver(), {
     window,
     location: new URL(url),
-    document: { querySelector: () => card },
+    document: { querySelector: (selector: string) => selector === '.skywards-info' ? card : null },
     Date: { now: () => now },
     setInterval: (callback: () => void) => { tick = callback; },
     clearInterval: () => { tick = undefined; },
@@ -101,7 +102,39 @@ test('limits extraction to the profile top frame and leaves sign-in under member
   assert.deepEqual(observe(profile, EMIRATES_PROFILE_URL + 'extra'), []);
 });
 
-test('keeps polling a paused Emirates profile until Continue reactivates the page', () => {
+test('shouldAllowEmiratesNavigation lets official SSO hops continue and rejects lookalikes', () => {
+  const callback = 'https://www.emirates.com/service/ekl/auth/callback';
+  assert.equal(emiratesPage(callback), 'website');
+  assert.equal(emiratesPage('https://auth.emirates.com/oauth2/default/v1/authorize'), 'login');
+  assert.equal(emiratesPage('https://fly2.emirates.com/MAB/'), 'website');
+  assert.equal(emiratesPage('https://emirates.okta-emea.com/oauth2/v1/authorize'), 'login');
+  assert.deepEqual(shouldAllowEmiratesNavigation(callback, true), { allow: true, blockedTopFrame: false });
+  assert.deepEqual(shouldAllowEmiratesNavigation('https://accounts.emirates.com/in/english/sso/v2/login', true), {
+    allow: true,
+    blockedTopFrame: false,
+  });
+  assert.deepEqual(shouldAllowEmiratesNavigation('https://auth.emirates.com/oauth2/default/v1/authorize', true), {
+    allow: true,
+    blockedTopFrame: false,
+  });
+  assert.deepEqual(shouldAllowEmiratesNavigation('https://emirates.okta-emea.com/login/login.htm', true), {
+    allow: true,
+    blockedTopFrame: false,
+  });
+  assert.deepEqual(shouldAllowEmiratesNavigation('about:blank', false), { allow: true, blockedTopFrame: false });
+  assert.deepEqual(shouldAllowEmiratesNavigation('https://www.emirates.com.example.test/', true), {
+    allow: false,
+    blockedTopFrame: true,
+  });
+  assert.deepEqual(shouldAllowEmiratesNavigation('https://emirates.okta-emea.com.evil.example/', true), {
+    allow: false,
+    blockedTopFrame: true,
+  });
+  assert.deepEqual(observe(profile, callback), []);
+  assert.deepEqual(observe(profile, 'https://auth.emirates.com/oauth2/default/v1/authorize'), []);
+});
+
+test('waits for Continue, then falls back to expanding the mobile card when the full card is incomplete', () => {
   const amountCard = (label: string, amount: string) => ({
     querySelector: (selector: string) => ({ innerText: selector === '.mile-detail__header' ? label : amount }),
   });
@@ -112,6 +145,15 @@ test('keeps polling a paused Emirates profile until Continue reactivates the pag
     querySelectorAll: () => [amountCard(profile.balanceLabel, profile.amount), amountCard('Tier Miles', '654')],
   };
   const messages: string[] = [];
+  let expansionClicks = 0;
+  const mobileCard = {
+    getClientRects: () => [{}],
+    parentElement: {
+      querySelector: (selector: string) => selector === '.skywards-info__nav'
+        ? { click: () => { expansionClicks += 1; } }
+        : null,
+    },
+  };
   let tick: (() => void) | undefined;
   let now = 0;
   const window = {
@@ -123,15 +165,25 @@ test('keeps polling a paused Emirates profile until Continue reactivates the pag
   vm.runInNewContext(buildEmiratesObserver(), {
     window,
     location: new URL(EMIRATES_PROFILE_URL),
-    document: { querySelector: () => card },
+    document: {
+      querySelector: (selector: string) => {
+        if (selector === '.skywards-info') {
+          if (expansionClicks && now >= 3000) return card;
+          return { querySelector: () => null };
+        }
+        return selector === '.skywards-info-mobile' ? mobileCard : null;
+      },
+    },
     Date: { now: () => now },
     setInterval: (callback: () => void) => { tick = callback; },
     clearInterval: () => { tick = undefined; },
   });
   for (now = 250; now <= 2000; now += 250) tick?.();
+  assert.equal(expansionClicks, 0);
   assert.deepEqual(messages, []);
   window.libreMilesPartnerHandoff = 'active';
   for (now = 2250; now <= 5000; now += 250) tick?.();
+  assert.equal(expansionClicks, 1);
   assert.equal(messages.length, 1);
   assert.equal(JSON.parse(messages[0]!).balance, 12345);
 });

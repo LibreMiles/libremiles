@@ -1,6 +1,7 @@
 import { AccountCategory, PointsExpiryMonthYear, BalanceHistoryEntry, ProviderId, RewardAccount } from '../types/wallet';
 import {
   daysBetweenCalendarDates,
+  daysUntilMonthYearExpiry,
   formatIsoCalendarDate,
   formatRelativeSyncTime,
   getTodayCalendarDate,
@@ -381,6 +382,12 @@ function getCandidateYearMonth(item: NextExpiryItem): number | null {
   }
   const parts = parseCalendarDate(item.date);
   return parts ? parts.year * 12 + parts.month : null;
+}
+
+/** A manually supplied month has no known day to count down to. */
+export function expiryCountdownDays(item: NextExpiryItem, referenceToday: string): number | null {
+  if (item.precision === 'day') return item.daysLeft;
+  return item.isManual ? null : daysUntilMonthYearExpiry(item.month, item.year, referenceToday);
 }
 
 export function getUpcomingExpiries(

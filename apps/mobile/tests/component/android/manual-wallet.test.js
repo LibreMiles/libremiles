@@ -114,6 +114,8 @@ test('fresh Android Wallet: add a named program, relaunch, edit expiry precision
       pointsExpiry: { year: 2030, month: 11, amount: 1200 },
     }),
   );
+  expect(rtl.screen.queryByText('DAYS LEFT')).toBeNull();
+  expect(rtl.screen.getByText('SCHEDULED')).toBeOnTheScreen();
   await app.unmount();
   await mount();
   await press('wallet-account-row');

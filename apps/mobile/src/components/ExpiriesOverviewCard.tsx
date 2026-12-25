@@ -5,12 +5,11 @@ import { formatInrValue, getPartnerInrRate } from '../data/valuations';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import {
-  daysUntilMonthYearExpiry,
   formatMonthYear,
   formatRelativeDays,
   parseCalendarDate,
 } from '../utils/dates';
-import { NextExpiryItem } from '../utils/format';
+import { expiryCountdownDays, NextExpiryItem } from '../utils/format';
 import { InfoIcon } from './Icons';
 
 interface ExpiriesOverviewCardProps {
@@ -97,11 +96,7 @@ export function ExpiriesOverviewCard({
   );
 
   const nextItem = upcomingExpiries[0] ?? null;
-  const nextDaysLeft = !nextItem
-    ? null
-    : nextItem.precision === 'month-year'
-      ? daysUntilMonthYearExpiry(nextItem.month, nextItem.year, referenceToday)
-      : nextItem.daysLeft;
+  const nextDaysLeft = nextItem ? expiryCountdownDays(nextItem, referenceToday) : null;
   const nextStatText = !nextItem
     ? '—'
     : nextItem.precision === 'month-year'

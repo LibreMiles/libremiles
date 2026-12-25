@@ -3,12 +3,11 @@ import { StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-na
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY, ThemePalette } from '../theme/tokens';
 import {
-  daysUntilMonthYearExpiry,
   formatDisplayDate,
   getMonthChip,
   getMonthYearChip,
 } from '../utils/dates';
-import { formatBalance, NextExpiryItem } from '../utils/format';
+import { expiryCountdownDays, formatBalance, NextExpiryItem } from '../utils/format';
 import { needsTextReflow, wrapGroupedNumber } from '../utils/readableText';
 
 interface ExpirySummaryRowProps {
@@ -64,10 +63,7 @@ export function ExpirySummaryRow({
   const monthYearChip =
     item.precision === 'month-year' ? getMonthYearChip(item.month, item.year) : null;
   const dayChip = item.precision === 'day' ? getMonthChip(item.date) : null;
-  const daysLeft =
-    item.precision === 'month-year'
-      ? daysUntilMonthYearExpiry(item.month, item.year, referenceToday)
-      : item.daysLeft;
+  const daysLeft = expiryCountdownDays(item, referenceToday);
 
   return (
     <View style={[styles.dueRow, reflow && styles.dueRowAtLargeType, style]}>

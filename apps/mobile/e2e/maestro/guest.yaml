@@ -1,0 +1,42 @@
+appId: org.libremiles.smoke
+name: Guest Wallet and Expiries
+---
+- runFlow: start-smoke-app.yaml
+- extendedWaitUntil:
+    visible:
+      id: welcome-guest
+    timeout: 30000
+- tapOn:
+    id: welcome-guest
+- tapOn:
+    id: navigation-profile
+- tapOn:
+    id: profile-sheet-handle
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: 'profile-theme-${SMOKE_THEME}'
+- tapOn:
+    id: 'profile-theme-${SMOKE_THEME}'
+- assertVisible:
+    id: profile-resolved-theme
+    text: 'Currently using ${SMOKE_THEME} theme'
+- tapOn:
+    id: navigation-wallet
+- tapOn:
+    id: wallet-sheet-handle
+- assertVisible:
+    id: wallet-guest-preview
+    text: 'Guest preview · Read-only'
+- assertNotVisible:
+    text: 'Add account'
+- takeScreenshot: guest-wallet
+- tapOn:
+    id: navigation-expiries
+- tapOn:
+    id: expiries-sheet-handle
+- assertVisible:
+    id: expiries-upcoming-heading
+- assertVisible:
+    id: expiries-upcoming-row
+- takeScreenshot: guest-expiries

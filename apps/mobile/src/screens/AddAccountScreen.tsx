@@ -365,6 +365,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
             placeholder="Search providers"
             placeholderTextColor={palette.dim}
             style={[styles.searchInput, { color: palette.ink }]}
+            testID="provider-search"
             accessibilityLabel="Search providers"
           />
           {query.length > 0 && (
@@ -732,6 +733,20 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
           </Pressable>}
         </View>}
 
+        {!selectedPreview && <Pressable
+          onPress={() => setModal({ type: 'manual' })}
+          accessibilityRole="button"
+          testID="provider-custom-manual"
+          accessibilityLabel="Add custom program manually"
+          style={({ pressed }) => [styles.footerFallback, pressed && { opacity: 0.72 }]}
+        >
+          <Text style={[styles.footerFallbackText, { color: palette.dim }]}>
+            Program not listed?{' '}
+            <Text style={[styles.footerFallbackLink, { color: palette.accent }]}>
+              Add custom program manually
+            </Text>
+          </Text>
+        </Pressable>}
       </View>
     </ScrollView>
   );

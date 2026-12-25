@@ -1,0 +1,66 @@
+appId: org.libremiles.smoke
+name: Local sign-in, manual Wallet entry, and exact expiry
+---
+- runFlow: start-smoke-app.yaml
+- extendedWaitUntil:
+    visible:
+      id: welcome-local-auth
+    timeout: 30000
+- tapOn:
+    id: welcome-local-auth
+- extendedWaitUntil:
+    visible:
+      id: wallet-first-add
+    timeout: 35000
+- assertNotVisible:
+    id: wallet-guest-preview
+- tapOn:
+    id: wallet-first-add
+- tapOn:
+    id: provider-search
+- inputText: Native Smoke Rewards
+- hideKeyboard
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: provider-custom-manual
+- tapOn:
+    id: provider-custom-manual
+- tapOn:
+    id: manual-program-name
+- inputText: Native Smoke Rewards
+- hideKeyboard
+- tapOn:
+    id: manual-balance
+- inputText: '1234'
+- hideKeyboard
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: manual-expiry-date
+- tapOn:
+    id: manual-expiry-date
+- inputText: '${EXPIRY_DATE}'
+- hideKeyboard
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: manual-save
+- tapOn:
+    id: manual-save
+- tapOn:
+    id: wallet-sheet-handle
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: wallet-account-row
+      text: 'Native Smoke Rewards, .*, 1,234 points'
+- takeScreenshot: local-wallet-added
+- tapOn:
+    id: navigation-expiries
+- tapOn:
+    id: expiries-sheet-handle
+- assertVisible:
+    id: expiries-upcoming-row
+    text: 'Native Smoke Rewards, 1,234 points, open account details'
+- takeScreenshot: local-expiry-added

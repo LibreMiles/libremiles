@@ -1,0 +1,47 @@
+# Native smoke and release evidence
+
+The [Android native smoke workflow](https://github.com/LibreMiles/libremiles/actions/workflows/android-smoke.yml) runs nightly on the default branch (00:47 IST) and on demand from the Actions tab. It is not a pull-request or merge-queue check. After a same-repository `release/vX.Y.Z` PR merges, the Release workflow calls it with the **exact merge commit**. All three scenarios must pass on that commit before the workflow can tag it and create a draft. A smoke failure leaves the merged bump in place without creating a tag or draft. Investigate the failure, then rerun the failed Release workflow on that same commit; a nightly pass on a different commit does not count.
+
+The three independent jobs (guest light, guest dark, and signed-in Wallet) each start a disposable Supabase stack and build a throwaway APK (`org.libremiles.smoke`) before booting an emulator. The test verifies that the APK matches that fixture and emulator ABI. No deploy, hosted key, or APK upload is involved.
+
+## What the Android emulator checks
+
+- Guest Wallet is read-only and has example expiries. The guest flow runs in both in-app appearances and records screenshots.
+- The synthetic local-dev user signs in. A manual Wallet account and its exact-day expiry appear in the app.
+- The harness waits for the balance and date through the real local Auth/PostgREST API. It then clears app data, signs in again, and checks that the restored account appears in Wallet and its expiry appears in Expiries.
+
+These checks do not cover Google OAuth, physical-device behavior, release signing, accessibility services, or live partner login. The current partner browser pilots are iOS-only. Android smoke does not claim fixture-based airline sync; use the parser and Wallet regression tests for that contract until a native iOS fixture path is available. Screenshots are comparison evidence, not automated pixel matching. Each job keeps separate evidence for each attempt, including JUnit results, Maestro debug logs, filtered launch logcat, crash logcat, and Linux process and memory snapshots. CI retries once only if the build completed but emulator launch/boot never reached the test, or ADB/Maestro explicitly lost the device. It cleans up the first stack before any retry. The retry starts from a fresh emulator and a freshly built APK matched to a new empty fixture, even in the signed-in Wallet scenario. Assertion failures, build failures, and unclassified failures are not retried. The local harness can separately retry a read-only guest flow after its disposable emulator reconnects. Startup dismisses only the Android system ANR titled “Pixel Launcher isn’t responding”; it leaves LibreMiles ANRs and the app’s normal assertions untouched.
+
+## Run on a disposable local Android emulator
+
+Install Node 24, JDK 17, Android build tools/platform tools, a Docker-compatible runtime, and [Maestro CLI 2.14.0](https://github.com/mobile-dev-inc/Maestro/releases/tag/cli-2.14.0). Boot a **fresh emulator**, not an active emulator or real phone. Find its serial using `adb devices`, then run from the repo root:
+
+```sh
+export NATIVE_SMOKE_SERIAL=emulator-5554  # replace with the disposable serial
+export NATIVE_SMOKE_OUTPUT="$(mktemp -d)/results"
+# Optional: NATIVE_SMOKE_SCENARIO=guest-light, guest-dark, or wallet (default: all).
+bash supabase/tests/with-local-stack.sh bash apps/mobile/e2e/android-smoke.sh
+```
+
+The command copies the app without dotenv files, prebuilds a release-mode APK signed for testing, and restricts local cleartext access to the emulator's host alias. It switches the smoke app appearance and clears the smoke app's data as part of the tests. It does not target the normal installed app. Do not distribute this APK or use the synthetic local login on hosted environments.
+
+## Release evidence template
+
+Use the **actual release candidate** against a **separate staging project** with synthetic accounts and Google test sign-in enabled as needed. Do not use production as staging. Fill in one row per platform and flow. Mark unrun items `NOT RUN` or `BLOCKED` with the reason, not `PASS`.
+
+- Commit/tag:
+- Artifact/version and checksum:
+- Staging project label (no tokens or keys):
+- Date/tester:
+- Previous build/version for upgrade test:
+
+| Platform and device/OS | Test | Result | Evidence or blocker |
+| --- | --- | --- | --- |
+| iPhone | Install release-mode app, Google sign-in, Wallet restore after relaunch | NOT RUN | |
+| iPhone | Large text and VoiceOver through Wallet, Expiries, and changed screens | NOT RUN | |
+| Android phone | Confirm expected signing certificate, install APK, upgrade from same-signing build without losing Wallet data | NOT RUN | |
+| Android phone | Large text and TalkBack through Wallet, Expiries, and changed screens | NOT RUN | |
+| Each platform being shipped | Guest and signed-in entry, changed Wallet/Feed flows, offline/reconnect | NOT RUN | |
+| Disposable local and separate staging | Migration and API suite for any backend change | NOT RUN | |
+
+Label simulator/emulator, browser, disposable local Supabase, and hosted staging evidence separately. Build and test before public release: publishing a stable GitHub release can trigger the production database workflow.

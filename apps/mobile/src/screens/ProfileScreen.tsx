@@ -281,6 +281,7 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
           {...panResponder.panHandlers}
           accessible
           accessibilityRole="button"
+          testID="profile-sheet-handle"
           accessibilityLabel="Drag or tap to expand or collapse profile sheet"
           style={styles.grabberWrap}
         >
@@ -395,7 +396,7 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
               </View>
               <View style={styles.itemCenter}>
                 <Text style={[styles.itemTitle, { color: palette.ink }]}>Theme</Text>
-                <Text style={[styles.itemSub, { color: palette.dim }]}>
+                <Text testID="profile-resolved-theme" style={[styles.itemSub, { color: palette.dim }]}>
                   Currently using {resolvedTheme} theme
                 </Text>
               </View>
@@ -408,6 +409,7 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
                   <Pressable
                     key={pref}
                     onPress={() => setThemePreference(pref)}
+                    testID={`profile-theme-${pref}`}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: active }}
                     style={[

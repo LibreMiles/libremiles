@@ -10,6 +10,7 @@ const handbookRoutes = [
   '/local-testing/',
   '/environment/',
   '/mobile/',
+  '/native-release-testing/',
   '/architecture/',
   '/identity-and-settings/',
   '/wallet-sync/',

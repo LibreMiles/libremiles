@@ -54,7 +54,7 @@ From the repository root, run:
 make db-test
 ```
 
-[Database CI](../.github/workflows/database-ci.yml) runs the same command on every PR as the `Feed SQL fixture` check. The command installs the locked test-only dependency and requires no Supabase CLI, Docker, or hosted configuration.
+[Database CI](../.github/workflows/database-ci.yml) runs the same command as the `Feed SQL fixture` check on relevant pull requests and merge-queue revisions through the [required gate](required-gate.md), and on pushes to `main`. The command installs the locked test-only dependency and requires no Supabase CLI, Docker, or hosted configuration.
 
 The runner applies the exact Feed baseline to a fresh in-memory PostgreSQL via PGlite, with a minimal model of Supabase roles and the verified request claims PostgREST supplies. It verifies draft isolation, Reporter submission, Editor revise/reject/correct, two distinct authenticated readers and the anonymous reader before and after publication, role revocation, input validation, stale/repeated approvals, future-publication filtering, and rollback if audit insertion fails. It does **not** test a running Auth or PostgREST service, a device login, or concurrent sessions.
 

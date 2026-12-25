@@ -1,10 +1,8 @@
 name: Database CI
 
-# Keep a stable status check on every PR, including when only migrations change.
-# PRs, including migration-only and merge-queue revisions, must run the same checks.
+# PR and merge-queue coverage is routed through CI - Required checks.
 on:
-  pull_request:
-  merge_group:
+  workflow_call:
   push:
     branches: [main]
   workflow_dispatch:

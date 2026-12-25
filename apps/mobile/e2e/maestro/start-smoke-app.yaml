@@ -2,8 +2,6 @@ appId: org.libremiles.smoke
 ---
 - launchApp:
     clearState: true
-- waitForAnimationToEnd:
-    timeout: 3000
 # Android's launcher can leave its ANR dialog in front of the running app.
 # Only close that exact system dialog, never a LibreMiles or generic app ANR.
 - runFlow:

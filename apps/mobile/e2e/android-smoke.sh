@@ -5,6 +5,11 @@ umask 077
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 out="${NATIVE_SMOKE_OUTPUT:?Set a fresh absolute evidence directory}"
 serial="${NATIVE_SMOKE_SERIAL:?Select a disposable emulator (for example emulator-5554)}"
+scenario="${NATIVE_SMOKE_SCENARIO:-all}"
+case "$scenario" in
+  all|guest-light|guest-dark|wallet) ;;
+  *) echo 'NATIVE_SMOKE_SCENARIO must be guest-light, guest-dark, wallet, or all.' >&2; exit 2 ;;
+esac
 app_id=org.libremiles.smoke
 api="${DISPOSABLE_SUPABASE_URL:?Use supabase/tests/with-local-stack.sh}"
 key="${DISPOSABLE_SUPABASE_PUBLISHABLE_KEY:?Use supabase/tests/with-local-stack.sh}"
@@ -26,7 +31,7 @@ fi
 build="$(mktemp -d "${TMPDIR:-/tmp}/libremiles-android-smoke.XXXXXX")"
 installed=false
 cleanup() {
-  if [[ "$installed" == true ]]; then
+  if [[ "$installed" == true && "$("${device[@]}" get-state 2>/dev/null)" == device ]]; then
     "${device[@]}" uninstall "$app_id" >/dev/null || true
   fi
   rm -rf "$build"
@@ -34,9 +39,9 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$out"
-printf 'commit=%s\nemulator=%s\nandroid=%s\nabi=%s\nbackend=disposable-local-supabase\n' \
+printf 'commit=%s\nemulator=%s\nandroid=%s\nabi=%s\nbackend=disposable-local-supabase\nscenario=%s\n' \
   "$(git -C "$root" rev-parse HEAD)" "$serial" \
-  "$("${device[@]}" shell getprop ro.build.version.release | tr -d '\r')" "$abi" > "$out/environment.txt"
+  "$("${device[@]}" shell getprop ro.build.version.release | tr -d '\r')" "$abi" "$scenario" > "$out/environment.txt"
 
 # Work from a throwaway copy. Do not build from existing native folders or dotenv files.
 rsync -a --exclude='node_modules' --exclude='android' --exclude='ios' --exclude='.expo' \
@@ -95,22 +100,33 @@ wait_for_emulator() {
 }
 
 run_flow_attempt() {
-  local flow="$1" dir="$2" theme="$3" rc=0 logcat_pid
+  local flow="$1" dir="$2" theme="$3" rc=0 logcat_pid crash_pid log
   mkdir -p "$dir" || return
   # Stream before Maestro starts: a vanished emulator cannot answer a later
   # logcat dump and adb can wait indefinitely for that missing device.
-  "${device[@]}" logcat -T 1 -b main -b system -b crash -v threadtime \
+  "${device[@]}" logcat -T 1 -b main -b system -v threadtime \
     AndroidRuntime:E ActivityManager:I ActivityTaskManager:I ReactNativeJS:W '*:S' \
     > "$dir/logcat.txt" 2>&1 &
   logcat_pid=$!
+  "${device[@]}" logcat -T 1 -b crash -v threadtime '*:V' \
+    > "$dir/crash-logcat.txt" 2>&1 &
+  crash_pid=$!
   maestro --device "$serial" test \
     --test-output-dir "$dir" --debug-output "$dir/debug" \
     --format junit --output "$dir/results.xml" --env "EXPIRY_DATE=$expiry_date" \
     --env "SMOKE_THEME=$theme" "$flow_dir/$flow.yaml" || rc=$?
-  kill "$logcat_pid" 2>/dev/null || true
-  wait "$logcat_pid" 2>/dev/null || true
+  kill "$logcat_pid" "$crash_pid" 2>/dev/null || true
+  wait "$logcat_pid" "$crash_pid" 2>/dev/null || true
   if (( rc != 0 )); then
     echo "Maestro failed in $dir (exit $rc); see the Maestro debug log and logcat." >&2
+    log="$(find "$dir" -type f -name maestro.log -print -quit)"
+    if [[ -n "$log" ]]; then
+      # Report relevant lines without exposing test-session credentials or
+      # printing raw workflow commands. The raw synthetic log is an artifact.
+      LC_ALL=C grep -E 'Command execution|Device server died|device offline|device .* not found' "$log" \
+        | LC_ALL=C grep -Eiv 'token|password|secret|key|https?://' \
+        | tail -20 | tr -d '\000-\011\013-\037\177' | sed 's/^/Maestro: /' >&2 || true
+    fi
     return "$rc"
   fi
 }
@@ -145,8 +161,23 @@ run_flow() {
   fi
 }
 
-run_flow guest guest-light light
-run_flow guest guest-dark dark
-run_flow wallet-add wallet-add
-node "$root/apps/mobile/e2e/wait-wallet-upload.mjs" "$expiry_date"
-run_flow wallet-restore wallet-restore
+run_selected_scenario() {
+  case "$scenario" in
+    guest-light) run_flow guest guest-light light ;;
+    guest-dark) run_flow guest guest-dark dark ;;
+    wallet)
+      run_flow wallet-add wallet-add
+      node "$root/apps/mobile/e2e/wait-wallet-upload.mjs" "$expiry_date"
+      run_flow wallet-restore wallet-restore
+      ;;
+    all)
+      run_flow guest guest-light light
+      run_flow guest guest-dark dark
+      run_flow wallet-add wallet-add
+      node "$root/apps/mobile/e2e/wait-wallet-upload.mjs" "$expiry_date"
+      run_flow wallet-restore wallet-restore
+      ;;
+  esac
+}
+
+run_selected_scenario

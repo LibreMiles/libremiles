@@ -120,7 +120,7 @@ These do not need a running Supabase stack or an `.env.local` file.
 
 `make db-test-integration` additionally requires Docker on PATH. It pins Supabase CLI 3.8.0, starts a temporary project on unused loopback API/DB ports, and destroys only that project on exit. It uses synthetic identities with real local Auth/PostgREST to check two-owner Wallet isolation, balance ordering, tombstones and account deletion, plus Feed draft revision and rejection, published corrections and rollback, and Reporter/Editor/reader permissions against the full history. It upgrades a synthetic Wallet-only database through the partner-sync release, then applies the forward Auth-deletion migration separately and verifies the existing Wallet data survives both steps. This is not a claim that an existing hosted migration ledger has been tested.
 
-After the [Database CI workflow](../.github/workflows/database-ci.yml) lands on the default branch and both jobs have passed there, configure the branch rules to require the exact GitHub Actions check names `Feed SQL fixture` and `Wallet and Feed on local Supabase`. Adding the workflow alone does not make the checks required.
+On relevant pull requests and merge-queue revisions, the [required gate](required-gate.md) invokes Database CI. The `All required checks passed` result requires both the `Feed SQL fixture` and `Wallet and Feed on local Supabase` jobs to pass when database coverage is selected.
 
 [Native smoke and release evidence](native-release-testing.md) describes emulator automation and which physical-device, staging, and accessibility checks must still be recorded separately.
 

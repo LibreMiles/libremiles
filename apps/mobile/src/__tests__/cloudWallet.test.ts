@@ -471,8 +471,8 @@ test('manual upsert conflict keeps cloud value, strips private fields, and suppo
   const account: RewardAccount = {
     id: 'manual-1',
     programName: 'My Renamed Program',
-    providerId: 'hdfc',
-    category: 'card',
+    providerId: 'custom',
+    category: 'other',
     balance: 5000,
     unit: 'Points',
     expiryDate: '2027-03-31',

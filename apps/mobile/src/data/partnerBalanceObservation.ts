@@ -311,10 +311,20 @@ const VALID_PROVIDERS = new Set<ProviderId>([
   'singapore-airlines',
   'qatar-airways',
   'virgin-atlantic',
-  'hdfc',
-  'axis',
+  'british-airways',
+  'cathay-pacific',
+  'united',
+  'flying-blue',
+  'aeroplan',
+  'etihad',
+  'turkish-airlines',
+  'vietnam-airlines',
+  'ihg',
+  'hilton',
+  'itc',
+  'wyndham',
+  'radisson',
   'accor',
-  'amex',
   'emirates',
   'custom',
 ]);
@@ -763,6 +773,7 @@ const SYNCED_PARTNER_PROVIDERS = new Set<ProviderId>([
   'singapore-airlines',
   'qatar-airways',
   'virgin-atlantic',
+  'emirates',
 ]);
 
 function partnerAccountTimestamp(account: RewardAccount): string {

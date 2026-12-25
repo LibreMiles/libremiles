@@ -2,6 +2,7 @@ import { ThemeMode } from '../theme/tokens';
 import { ProviderId } from '../types/wallet';
 import { accorIntegration } from './accor';
 import { airIndiaIntegration } from './air-india';
+import { emiratesIntegration } from './emirates';
 import { indigoIntegration } from './indigo';
 import { marriottIntegration } from './marriott';
 import { qatarIntegration } from './qatar-airways';
@@ -15,6 +16,7 @@ import {
 
 const PARTNER_INTEGRATIONS: Partial<Record<ProviderId, PartnerIntegrationAdapter>> = {
   accor: accorIntegration,
+  emirates: emiratesIntegration,
   'air-india': airIndiaIntegration,
   indigo: indigoIntegration,
   marriott: marriottIntegration,

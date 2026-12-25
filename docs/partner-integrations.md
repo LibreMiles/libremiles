@@ -38,9 +38,12 @@ Catalog metadata lives in [`providers.ts`](../apps/mobile/src/data/providers.ts)
 | Singapore Airlines KrisFlyer | [`singapore-airlines/`](../apps/mobile/src/loyalty-accounts/singapore-airlines/) | `true` |
 | Qatar Airways Privilege Club | [`qatar-airways/`](../apps/mobile/src/loyalty-accounts/qatar-airways/) | `true` |
 | Virgin Atlantic Flying Club | [`virgin-atlantic/`](../apps/mobile/src/loyalty-accounts/virgin-atlantic/) | `true` |
-| HDFC, Axis, Amex, Emirates, custom | Catalog only | Manual entry |
+| Emirates Skywards | [`emirates/`](../apps/mobile/src/loyalty-accounts/emirates/) | Opt-in iOS test build via `EXPO_PUBLIC_EMIRATES_PILOT=true` |
+| British Airways Club, Cathay Asia Miles, United MileagePlus, Flying Blue, Aeroplan, Etihad Guest, Turkish Miles&Smiles, Vietnam Airlines Lotusmiles, IHG One Rewards, Hilton Honors, Club ITC, Wyndham Rewards, Radisson Rewards, custom | Catalog only | Manual entry; Add account shows **Coming soon** until an adapter is registered |
 
 Some adapter instruction strings still say automatic reading is unconfirmed. The registry flag and the browser pilots are the source of truth for whether the app offers sync. Treat live partner pages as unverified until a device check says otherwise.
+
+The Emirates pilot reads the membership number, redeemable Skywards Miles and current tier when present. The signed-in profile layout was checked in Chrome. The native sign-in flow still needs an iOS WebView check.
 
 ## Shared pieces
 
@@ -61,6 +64,7 @@ Summary extraction stays on each partner’s verified account routes. Sign-in ho
 | KrisFlyer | `https://www.singaporeair.com` KrisFlyer account routes | Login and sign-in paths |
 | Qatar Airways | `https://www.qatarairways.com` post-login dashboard routes | `login.mobile.html` |
 | Virgin Atlantic | `https://www.virginatlantic.com` Flying Club account overview routes | `https://identity.virginatlantic.com` |
+| Emirates | `www.emirates.com/in/english/skywards/account/my-profile/personal-details/` | `https://accounts.emirates.com` |
 
 ## Add or change an adapter
 

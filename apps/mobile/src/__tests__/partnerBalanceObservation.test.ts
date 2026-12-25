@@ -314,9 +314,9 @@ test('reconcileCloudWalletIntoLocal drops tombstoned accounts, keeps savedFeedId
     {
       owner_id: ownerId,
       accounts: [
-        { id: rActive, owner_id: ownerId, account_name: 'Cloud Active', provider: 'hdfc', category: 'card', unit: 'Points', balance: 500, source: 'manual', balance_origin: 'manual', revision: 1, tombstone_at: null },
-        { id: rDeleted, owner_id: ownerId, account_name: 'Deleted', provider: 'axis', category: 'card', unit: 'Points', balance: 99, source: 'manual', balance_origin: 'manual', revision: 2, tombstone_at: T2 },
-        { id: rPending, owner_id: ownerId, account_name: 'Old Cloud', provider: 'amex', category: 'card', unit: 'Points', balance: 100, source: 'manual', balance_origin: 'manual', revision: 1, tombstone_at: null },
+        { id: rActive, owner_id: ownerId, account_name: 'Cloud Active', provider: 'marriott', category: 'hotel', unit: 'Points', balance: 500, source: 'manual', balance_origin: 'manual', revision: 1, tombstone_at: null },
+        { id: rDeleted, owner_id: ownerId, account_name: 'Deleted', provider: 'accor', category: 'hotel', unit: 'Points', balance: 99, source: 'manual', balance_origin: 'manual', revision: 2, tombstone_at: T2 },
+        { id: rPending, owner_id: ownerId, account_name: 'Old Cloud', provider: 'qatar-airways', category: 'airline', unit: 'Avios', balance: 100, source: 'manual', balance_origin: 'manual', revision: 1, tombstone_at: null },
       ],
       expiries: [],
       balance_history: [
@@ -329,7 +329,7 @@ test('reconcileCloudWalletIntoLocal drops tombstoned accounts, keeps savedFeedId
   if (!parsed.ok) return;
 
   const baseAcc: Omit<RewardAccount, 'id' | 'programName' | 'providerId' | 'balance'> = {
-    category: 'card',
+    category: 'hotel',
     unit: 'Points',
     expiryDate: null,
     expiryConfirmed: false,
@@ -343,8 +343,8 @@ test('reconcileCloudWalletIntoLocal drops tombstoned accounts, keeps savedFeedId
     ownerUserId: ownerId,
     hasCompletedOnboarding: true,
     personalAccounts: [
-      { ...baseAcc, id: 'l-deleted', programName: 'Should Disappear', providerId: 'axis', balance: 99 },
-      { ...baseAcc, id: 'l-pending', programName: 'Pending Local Edit', providerId: 'amex', balance: 250 },
+      { ...baseAcc, id: 'l-deleted', programName: 'Should Disappear', providerId: 'accor', balance: 99 },
+      { ...baseAcc, id: 'l-pending', programName: 'Pending Local Edit', providerId: 'qatar-airways', category: 'airline', unit: 'Avios', balance: 250 },
     ],
     settings: { theme: 'light', expiryReminders: true, syncIssues: true, monthlySummary: false },
     savedFeedIds: ['feed-item-1'],
@@ -368,7 +368,7 @@ test('reconcileCloudWalletIntoLocal drops tombstoned accounts, keeps savedFeedId
   assert.deepEqual(active?.historyEntries, [{ balance: 500, date: '2026-12-10' }]);
 
   const writeArgs = mapFullAccountWriteArgs(
-    { ...baseAcc, id: 'l-x', programName: 'Test', providerId: 'hdfc', balance: 100, membershipId: 'SECRET', syncMemberKey: 'b'.repeat(64) },
+    { ...baseAcc, id: 'l-x', programName: 'Test', providerId: 'marriott', balance: 100, membershipId: 'SECRET', syncMemberKey: 'b'.repeat(64) },
     rActive,
     1
   );
@@ -381,14 +381,14 @@ test('refresh updates the saved rows in place and accepts a confirmed zero witho
   const first = '22222222-2222-4222-8222-222222222222';
   const second = '11111111-1111-4111-8111-111111111111';
   const saved = [
-    { id: 'first', remoteId: first, programName: 'HDFC', providerId: 'hdfc' as const, balance: 750 },
-    { id: 'second', remoteId: second, programName: 'Axis', providerId: 'axis' as const, balance: 300 },
+    { id: 'first', remoteId: first, programName: 'Marriott', providerId: 'marriott' as const, balance: 750 },
+    { id: 'second', remoteId: second, programName: 'Accor', providerId: 'accor' as const, balance: 300 },
   ];
   const state: PersistedWalletState = {
     version: 2, ownerUserId: ownerId, hasCompletedOnboarding: true, savedFeedIds: [],
     settings: { theme: 'light', expiryReminders: true, syncIssues: true, monthlySummary: false },
     personalAccounts: saved.map(({ remoteId, ...account }) => ({
-      ...account, category: 'card', unit: 'Points', expiryDate: null, expiryConfirmed: false,
+      ...account, category: 'hotel', unit: 'Points', expiryDate: null, expiryConfirmed: false,
       source: 'manual', syncStatus: 'manual', statusText: 'Manual', updatedAt: T1,
     })),
   };
@@ -396,7 +396,7 @@ test('refresh updates the saved rows in place and accepts a confirmed zero witho
     owner_id: ownerId,
     accounts: [...saved].reverse().map((account) => ({
       id: account.remoteId, owner_id: ownerId, account_name: account.programName, provider: account.providerId,
-      category: 'card', unit: 'Points', balance: account.id === 'second' ? 0 : account.balance,
+      category: 'hotel', unit: 'Points', balance: account.id === 'second' ? 0 : account.balance,
       revision: 2, source: 'manual', updated_at: T2,
     })),
   }, ownerId);

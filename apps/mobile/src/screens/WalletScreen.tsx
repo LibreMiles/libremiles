@@ -551,16 +551,14 @@ export function WalletScreen() {
 
           {showFilters && (
             <View style={styles.filterChipsRow}>
-              {(['all', 'airline', 'hotel', 'card'] as FilterOption[]).map((option) => {
+              {(['all', 'airline', 'hotel'] as FilterOption[]).map((option) => {
                 const active = filter === option;
                 const label =
                   option === 'all'
                     ? 'All'
                     : option === 'airline'
                       ? 'Airlines'
-                      : option === 'hotel'
-                        ? 'Hotels'
-                        : 'Cards';
+                      : 'Hotels';
                 return (
                   <Pressable
                     key={option}

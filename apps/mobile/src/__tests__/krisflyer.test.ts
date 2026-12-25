@@ -841,9 +841,9 @@ test('applyKrisFlyerSync creates, updates, caps history, persists membershipId, 
 
   let state = createDefaultUserWalletState(ownerId);
   const manual = upsertPersonalAccount(state.personalAccounts, {
-    programName: 'HDFC Infinia',
-    providerId: 'hdfc',
-    category: 'card',
+    programName: 'Custom Hotel Club',
+    providerId: 'custom',
+    category: 'other',
     balance: 50000,
     unit: 'points',
     expiryDate: null,
@@ -996,7 +996,7 @@ test('applyKrisFlyerSync creates, updates, caps history, persists membershipId, 
         account.membershipId === memberId
     )
   );
-  assert.ok(loaded.state.personalAccounts.some((account) => account.providerId === 'hdfc' && account.source === 'manual'));
+  assert.ok(loaded.state.personalAccounts.some((account) => account.providerId === 'custom' && account.source === 'manual'));
 
   const corrupted = {
     ...duplicate.state,
@@ -1007,7 +1007,7 @@ test('applyKrisFlyerSync creates, updates, caps history, persists membershipId, 
   await store.setItem(`libremiles.wallet.user.v1:${ownerId}`, JSON.stringify(corrupted));
   const reloaded = await loadUserWalletStateWithStore(ownerId, store);
   assert.equal(reloaded.state.personalAccounts.some((account) => account.providerId === 'singapore-airlines'), false);
-  assert.equal(reloaded.state.personalAccounts.some((account) => account.providerId === 'hdfc'), true);
+  assert.equal(reloaded.state.personalAccounts.some((account) => account.providerId === 'custom'), true);
 });
 
 test('KrisFlyer script parses compact KRISFLYER member header and ignores Qualify for target tier', () => {

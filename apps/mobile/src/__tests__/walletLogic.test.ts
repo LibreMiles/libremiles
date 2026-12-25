@@ -855,7 +855,7 @@ test('scoped persistence handles read errors, corrupted JSON, write errors, and 
   const queue = createScopedPersistenceQueue(flakyStore, (err) => errors.push(err));
   const baseState = createDefaultUserWalletState('user-1');
   const state1 = applySaveManualAccount(baseState, {
-    programName: 'HDFC Infinia',
+    programName: 'Custom Hotel Club',
     balance: 1000,
     unit: 'points',
     expiryDate: null,
@@ -910,7 +910,8 @@ test('Air India integration adapter, registry, portal launcher, and multi-accoun
       catalogEntry.id === 'marriott' ||
       catalogEntry.id === 'singapore-airlines' ||
       catalogEntry.id === 'qatar-airways' ||
-      catalogEntry.id === 'virgin-atlantic'
+      catalogEntry.id === 'virgin-atlantic' ||
+      catalogEntry.id === 'emirates'
     ) {
       assert.ok(getPartnerIntegration(catalogEntry.id));
     } else {
@@ -957,13 +958,13 @@ test('Air India integration adapter, registry, portal launcher, and multi-accoun
   assert.equal(openedUrl, null);
 
   // Catalog-only providers without partner adapters stay manual
-  const emiratesAttempt = await launchPartnerPortal({
-    providerId: 'emirates',
+  const catalogAttempt = await launchPartnerPortal({
+    providerId: 'british-airways',
     sessionKind: 'authenticated',
     openExternalBrowser: mockOpenBrowser,
   });
-  assert.equal(emiratesAttempt.ok, false);
-  assert.equal(emiratesAttempt.status, 'unavailable');
+  assert.equal(catalogAttempt.ok, false);
+  assert.equal(catalogAttempt.status, 'unavailable');
   assert.equal(openedUrl, null);
 
   // Authenticated Air India launch opens official Maharaja Club and only confirms balance unchanged on return
@@ -1045,9 +1046,9 @@ test('auto-sync status mapping resolves true, false, and absent capability witho
 
 test('extractExpiries and summarizeByUnit keep units separate and sort dates chronologically', () => {
   const { accounts } = upsertPersonalAccount([], {
-    programName: 'HDFC Infinia',
-    providerId: 'hdfc',
-    category: 'card',
+    programName: 'Custom Hotel Club',
+    providerId: 'custom',
+    category: 'other',
     balance: 50000,
     unit: 'points',
     expiryDate: null,
@@ -1129,9 +1130,9 @@ test('getNextUpcomingExpiry handles synced Air India month/year alongside exact-
 
   // Mixed precision: earlier exact-day beats later month/year; earlier month/year beats later exact-day
   const withLaterExactDay = upsertPersonalAccount(syncedOnly.state.personalAccounts, {
-    programName: 'HDFC Infinia',
-    providerId: 'hdfc',
-    category: 'card',
+    programName: 'Custom Hotel Club',
+    providerId: 'custom',
+    category: 'other',
     balance: 25000,
     unit: 'points',
     expiryDate: '2029-01-15',
@@ -1142,7 +1143,7 @@ test('getNextUpcomingExpiry handles synced Air India month/year alongside exact-
   const mixedUpcoming = getUpcomingExpiries(withLaterExactDay, '2026-12-18');
   assert.equal(mixedUpcoming.length, 2);
   assert.equal(mixedUpcoming[0]?.programName, 'Air India Maharaja Club');
-  assert.equal(mixedUpcoming[1]?.programName, 'HDFC Infinia');
+  assert.equal(mixedUpcoming[1]?.programName, 'Custom Hotel Club');
 
   const withEarlierExactDay = upsertPersonalAccount(syncedOnly.state.personalAccounts, {
     programName: 'Singapore KrisFlyer',
@@ -1349,10 +1350,60 @@ test('inferProviderAndCategory resolves known providers and custom fallback', ()
     providerId: 'custom',
     category: 'other',
   });
+  assert.deepEqual(inferProviderAndCategory('British Airways Club'), {
+    providerId: 'british-airways',
+    category: 'airline',
+  });
+  assert.deepEqual(inferProviderAndCategory('Air France-KLM Flying Blue'), {
+    providerId: 'flying-blue',
+    category: 'airline',
+  });
+  assert.deepEqual(inferProviderAndCategory('Hilton Honors'), {
+    providerId: 'hilton',
+    category: 'hotel',
+  });
+  assert.deepEqual(inferProviderAndCategory('Club ITC'), {
+    providerId: 'itc',
+    category: 'hotel',
+  });
+  assert.deepEqual(inferProviderAndCategory('SBI Card Rewards'), {
+    providerId: 'custom',
+    category: 'other',
+  });
   assert.deepEqual(inferProviderAndCategory('Local Coffee Club'), {
     providerId: 'custom',
     category: 'other',
   });
+});
+
+test('coming soon catalog programs stay manual until an adapter is registered', () => {
+  const comingSoon = [
+    'british-airways',
+    'cathay-pacific',
+    'united',
+    'flying-blue',
+    'aeroplan',
+    'etihad',
+    'turkish-airlines',
+    'vietnam-airlines',
+    'ihg',
+    'hilton',
+    'itc',
+    'wyndham',
+    'radisson',
+  ] as const;
+  assert.equal(
+    POPULAR_PROVIDERS.some((entry) => entry.category === 'card'),
+    false
+  );
+  for (const providerId of comingSoon) {
+    assert.ok(POPULAR_PROVIDERS.some((entry) => entry.id === providerId));
+    assert.equal(getPartnerIntegration(providerId), undefined);
+    assert.deepEqual(getProviderAutoSyncStatus(providerId), {
+      supported: false,
+      label: 'Auto-sync coming soon',
+    });
+  }
 });
 
 test('formatPersonalGreeting greets by first name and falls back without exposing email', () => {
@@ -1478,7 +1529,7 @@ test('partner INR valuations cover catalog providers and summarize mixed units a
   const demoSummary = summarizePortfolioInr(DEMO_ACCOUNTS);
   assert.equal(demoSummary.valuedAccountCount, 6);
   assert.equal(demoSummary.unvaluedAccountCount, 0);
-  assert.equal(demoSummary.totalInr, 261720);
+  assert.equal(demoSummary.totalInr, 312100);
   assert.ok(demoSummary.historyPoints.length >= 2);
   assert.ok(demoSummary.deltaPercent !== null && demoSummary.deltaPercent > 0);
 

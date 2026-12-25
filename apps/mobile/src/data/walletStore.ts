@@ -81,7 +81,8 @@ function isPartnerProvider(providerId: RewardAccount['providerId']): boolean {
     providerId === 'marriott' ||
     providerId === 'singapore-airlines' ||
     providerId === 'qatar-airways' ||
-    providerId === 'virgin-atlantic'
+    providerId === 'virgin-atlantic' ||
+    providerId === 'emirates'
   );
 }
 

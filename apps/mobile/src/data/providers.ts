@@ -45,20 +45,56 @@ export const POPULAR_PROVIDERS: ProviderCatalogEntry[] = [
     defaultUnit: 'points',
   },
   {
-    id: 'hdfc',
-    programName: 'HDFC Infinia',
-    category: 'card',
+    id: 'emirates',
+    programName: 'Emirates Skywards',
+    category: 'airline',
+    defaultUnit: 'miles',
+  },
+  {
+    id: 'british-airways',
+    programName: 'British Airways Club',
+    category: 'airline',
+    defaultUnit: 'Avios',
+  },
+  {
+    id: 'cathay-pacific',
+    programName: 'Cathay Asia Miles',
+    category: 'airline',
+    defaultUnit: 'Asia Miles',
+  },
+  {
+    id: 'united',
+    programName: 'United MileagePlus',
+    category: 'airline',
+    defaultUnit: 'miles',
+  },
+  {
+    id: 'flying-blue',
+    programName: 'Air France-KLM Flying Blue',
+    category: 'airline',
+    defaultUnit: 'miles',
+  },
+  {
+    id: 'aeroplan',
+    programName: 'Air Canada Aeroplan',
+    category: 'airline',
     defaultUnit: 'points',
   },
   {
-    id: 'axis',
-    programName: 'Axis EDGE Miles',
-    category: 'card',
-    defaultUnit: 'EDGE Miles',
+    id: 'etihad',
+    programName: 'Etihad Guest',
+    category: 'airline',
+    defaultUnit: 'Guest Miles',
   },
   {
-    id: 'emirates',
-    programName: 'Emirates Skywards',
+    id: 'turkish-airlines',
+    programName: 'Turkish Miles&Smiles',
+    category: 'airline',
+    defaultUnit: 'miles',
+  },
+  {
+    id: 'vietnam-airlines',
+    programName: 'Vietnam Airlines Lotusmiles',
     category: 'airline',
     defaultUnit: 'miles',
   },
@@ -69,14 +105,46 @@ export const POPULAR_PROVIDERS: ProviderCatalogEntry[] = [
     defaultUnit: 'points',
   },
   {
-    id: 'amex',
-    programName: 'Amex Membership Rewards',
-    category: 'card',
+    id: 'ihg',
+    programName: 'IHG One Rewards',
+    category: 'hotel',
+    defaultUnit: 'points',
+  },
+  {
+    id: 'hilton',
+    programName: 'Hilton Honors',
+    category: 'hotel',
+    defaultUnit: 'points',
+  },
+  {
+    id: 'itc',
+    programName: 'Club ITC',
+    category: 'hotel',
+    defaultUnit: 'Green Points',
+  },
+  {
+    id: 'wyndham',
+    programName: 'Wyndham Rewards',
+    category: 'hotel',
+    defaultUnit: 'points',
+  },
+  {
+    id: 'radisson',
+    programName: 'Radisson Rewards',
+    category: 'hotel',
     defaultUnit: 'points',
   },
 ];
 
-export const UNIT_OPTIONS = ['points', 'miles', 'BluChips', 'EDGE Miles', 'Avios'] as const;
+export const UNIT_OPTIONS = [
+  'points',
+  'miles',
+  'BluChips',
+  'Avios',
+  'Asia Miles',
+  'Guest Miles',
+  'Green Points',
+] as const;
 
 export type ProviderAccountTarget =
   | { status: 'none' }

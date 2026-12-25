@@ -635,9 +635,9 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
 
   let state = createDefaultUserWalletState(ownerId);
   const manual = upsertPersonalAccount(state.personalAccounts, {
-    programName: 'HDFC Infinia',
-    providerId: 'hdfc',
-    category: 'card',
+    programName: 'Custom Hotel Club',
+    providerId: 'custom',
+    category: 'other',
     balance: 50000,
     unit: 'points',
     expiryDate: null,
@@ -768,7 +768,7 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
       (account) => account.providerId === 'accor' && account.source === 'synced' && account.balance === 800
     )
   );
-  assert.ok(loaded.state.personalAccounts.some((account) => account.providerId === 'hdfc' && account.source === 'manual'));
+  assert.ok(loaded.state.personalAccounts.some((account) => account.providerId === 'custom' && account.source === 'manual'));
 
   const corrupted = {
     ...duplicate.state,
@@ -779,5 +779,5 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
   await store.setItem(`libremiles.wallet.user.v1:${ownerId}`, JSON.stringify(corrupted));
   const reloaded = await loadUserWalletStateWithStore(ownerId, store);
   assert.equal(reloaded.state.personalAccounts.some((account) => account.providerId === 'accor'), false);
-  assert.equal(reloaded.state.personalAccounts.some((account) => account.providerId === 'hdfc'), true);
+  assert.equal(reloaded.state.personalAccounts.some((account) => account.providerId === 'custom'), true);
 });

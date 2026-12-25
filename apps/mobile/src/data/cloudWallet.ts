@@ -372,6 +372,25 @@ function applySnapshotToState(state: CloudOwnerState, snapshot: CloudSnapshot): 
   bindRestoredRemoteIds(state);
 }
 
+// wallet_write_account returns the committed row and *all* its expiry/history rows.
+// Never reconcile a just-written account against children from the pre-write restore.
+function applyAccountWriteSnapshot(
+  state: CloudOwnerState, ownerId: string, accountId: string, response: Record<string, unknown> | null
+): void {
+  if (!response || !Array.isArray(response.expiries) || !Array.isArray(response.balance_history)) return;
+  const parsed = parseCloudSnapshot({
+    owner_id: ownerId, accounts: [response.account],
+    expiries: response.expiries, balance_history: response.balance_history,
+  }, ownerId);
+  if (!parsed.ok) return;
+  const { accounts: [account], expiries, balanceHistory } = parsed.snapshot;
+  if (!account || account.id !== accountId || account.ownerId !== ownerId ||
+    [...expiries, ...balanceHistory].some(row => row.accountId !== accountId || row.ownerId !== ownerId)) return;
+  state.accounts[accountId] = account;
+  state.expiries = [...state.expiries.filter(row => row.accountId !== accountId), ...expiries];
+  state.balanceHistory = [...state.balanceHistory.filter(row => row.accountId !== accountId), ...balanceHistory];
+}
+
 function bindRestoredRemoteIds(state: CloudOwnerState): void {
   for (const account of Object.values(state.accounts)) {
     if (account.tombstoneAt) continue;
@@ -1334,6 +1353,7 @@ export async function runCloudWallet(
           updatedAt: nowIso,
           history: upsertJob.account.historyEntries ?? [],
         };
+        applyAccountWriteSnapshot(state, ownerId, upsertJob.remoteAccountId, resp);
         const outcome: CloudJobOutcome = {
           jobId: upsertJob.id,
           remoteAccountId: upsertJob.remoteAccountId,

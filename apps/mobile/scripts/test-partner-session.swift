@@ -6,6 +6,8 @@ struct PartnerSessionTest {
   @MainActor
   static func main() async {
     let store = WKWebsiteDataStore.nonPersistent()
+    let empty = await PartnerWebsiteData.hasPartnerData(in: store)
+    precondition(!empty)
     let cookies = store.httpCookieStore
     let domains = [
       ".airindia.com",
@@ -63,6 +65,8 @@ struct PartnerSessionTest {
       await cookies.setCookie(cookie)
     }
 
+    let detected = await PartnerWebsiteData.hasPartnerData(in: store)
+    precondition(detected)
     let before = await cookies.allCookies()
     precondition(before.count == domains.count)
 
@@ -235,6 +239,18 @@ struct PartnerSessionTest {
     precondition(afterBritishAirways.contains("test44"))
     precondition(afterBritishAirways.contains("test45"))
     precondition(afterBritishAirways.contains("test46"))
+
+    let lookalikesOnly = await PartnerWebsiteData.hasPartnerData(in: store)
+    precondition(!lookalikesOnly)
+    // Simulate abandoning setup before saving any account; inspecting the store
+    // must detect the residual partner domain without removing even one cookie.
+    let abandoned = HTTPCookie(properties: [
+      .name: "abandoned-signin", .value: "synthetic", .domain: "www.marriott.com", .path: "/",
+    ])!
+    await cookies.setCookie(abandoned)
+    let hasAbandoned = await PartnerWebsiteData.hasPartnerData(in: store)
+    let afterInspect = Set((await cookies.allCookies()).map(\.name))
+    precondition(hasAbandoned && afterInspect == afterBritishAirways.union(["abandoned-signin"]))
 
     print("Air India, IndiGo, ALL Accor, Marriott Bonvoy, Singapore KrisFlyer, Qatar Privilege Club, Virgin Atlantic, Emirates, and British Airways cookies cleared cleanly. Emirates Okta tenant cookies cleared. Unknown provider rejected. Unrelated, other-tenant, and lookalike domains preserved.")
   }

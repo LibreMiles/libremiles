@@ -5,4 +5,6 @@ export const {
   getSyncReportingEnabled,
   getSyncReportingRevocationSignal,
   setSyncReportingEnabled,
+  eraseDeletedOwnerReportingPreference,
+  clearLocalOwnerReportingPreference,
 } = createSyncReportingPreference(AsyncStorage);

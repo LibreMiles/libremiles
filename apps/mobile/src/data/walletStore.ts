@@ -471,6 +471,7 @@ export class ScopedWalletSessionCoordinator {
   private hydratedUserId: string | null = null;
   private hydrationSeq = 0;
   private state: PersistedWalletState | null = null;
+  private readonly pausedOwners = new Set<string>();
   private readonly store: KeyValueStore;
   private readonly queue: ReturnType<typeof createScopedPersistenceQueue>;
 
@@ -485,6 +486,14 @@ export class ScopedWalletSessionCoordinator {
       hydratedUserId: this.hydratedUserId,
       state: this.state,
     };
+  }
+
+  pauseWritesForDeletion(ownerId: string): void {
+    this.pausedOwners.add(ownerId);
+  }
+
+  resumeWritesAfterDeletionAttempt(ownerId: string): void {
+    this.pausedOwners.delete(ownerId);
   }
 
   setAuthenticatedUser(userId: string | null): { changed: boolean; snapshot: ScopedWalletSnapshot } {
@@ -551,6 +560,7 @@ export class ScopedWalletSessionCoordinator {
       !this.activeUserId ||
       !normalizedExpected ||
       this.activeUserId !== normalizedExpected ||
+      this.pausedOwners.has(normalizedExpected) ||
       this.hydratedUserId !== this.activeUserId ||
       !this.state ||
       this.state.ownerUserId !== this.activeUserId

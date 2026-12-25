@@ -75,6 +75,14 @@ if [[ "$phase" == resume || "$phase" == cleanup ]]; then
 else
   mkdir "$scratch/supabase"
   cp -R "$repo/supabase/migrations" "$scratch/supabase/"
+  excluded=realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,logflare,vector,supavisor
+  if [[ "${DB_TEST_INCLUDE_EDGE:-0}" == 1 && "$phase" == local ]]; then
+    # Opt in only for a dedicated disposable Edge integration test; Android
+    # and the ordinary database suite keep the existing lightweight fixture.
+    cp -R "$repo/supabase/functions" "$scratch/supabase/"
+  else
+    excluded+=",edge-runtime"
+  fi
   node --input-type=module - "$repo" "$scratch" "$fixture" <<'JS'
 import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -100,7 +108,7 @@ try {
 }
 JS
   started=true
-  if ! sb start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >"$scratch/start.log" 2>&1; then
+  if ! sb start -x "$excluded" >"$scratch/start.log" 2>&1; then
     # CLI success output includes local keys. Only show migration and error diagnostics.
     grep -Ei 'error|failed|migration|unhealthy|address already in use' "$scratch/start.log" \
       | grep -Eiv 'key|token|password|postgres(ql)?://' | tail -30 >&2 || true

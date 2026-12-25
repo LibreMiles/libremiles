@@ -323,8 +323,14 @@ begin
   ) then
     raise exception 'Anonymous telemetry disappeared with the Auth account';
   end if;
-  if (select count(*) from libremiles_private.sync_account_votes where partner = 'accor') <> 5 then
-    raise exception 'Account deletion rewrote the current vote window';
+  if (select count(*) from libremiles_private.sync_account_votes where partner = 'accor') <> 4 then
+    raise exception 'Account deletion did not erase exactly one linked vote';
+  end if;
+  if exists (
+    select 1 from libremiles_private.sync_account_votes where partner = 'accor'
+      and scope_key = libremiles_private.sync_scope_key('83400000-0000-4000-8000-000000000001', 'accor')
+  ) then
+    raise exception 'The deleted account retained its linked vote';
   end if;
 end;
 $$;

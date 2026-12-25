@@ -219,7 +219,7 @@ export function readPartnerPilotSignal(data: string): PartnerHandoffSignal | nul
     ) {
       return 'summary';
     }
-    if (value?.type === 'air-india-enrichment') return 'enrichment';
+    if (value?.type === 'air-india-enrichment' || value?.type === 'accor-enrichment') return 'enrichment';
   } catch {
     return null;
   }
@@ -250,4 +250,31 @@ export function partnerHandoffDocumentScript(
  */
 export function partnerResumeAssignment(url: string): string {
   return `window.libreMilesPartnerHandoff='paused';window.location.assign(${JSON.stringify(url)});true;`;
+}
+
+/** Lets a Continue navigation restart observers that already ran on a paused document. */
+export function partnerObserverResetScript(): string {
+  return (
+    `window.libreMilesEmiratesObserver=false;` +
+    `window.libreMilesBritishAirwaysObserver?.stop?.();window.libreMilesBritishAirwaysObserver=null;` +
+    `if(window.libreMilesAirIndiaPilot&&typeof window.libreMilesAirIndiaPilot.stop==='function'){window.libreMilesAirIndiaPilot.stop();}` +
+    `window.libreMilesAirIndiaPilot=null;` +
+    `['Qatar','Marriott','IndiGo','Accor','KrisFlyer','VirginAtlantic'].forEach(function(name){` +
+    `var key='libreMiles'+name+'Pilot';if(window[key])window[key].active=false;});` +
+    `if(window.libreMilesKrisFlyerRememberMe&&typeof window.libreMilesKrisFlyerRememberMe.stop==='function'){window.libreMilesKrisFlyerRememberMe.stop();}` +
+    `window.libreMilesKrisFlyerRememberMe=null;` +
+    `true;`
+  );
+}
+
+/**
+ * Continue can navigate before the WebView applies the resumed start script.
+ * Re-stamp the loaded document and restart the observer so the first capture is kept.
+ */
+export function partnerContinueLoadScript(resumeDocument: string, observerScript: string): string {
+  return (
+    partnerHandoffDocumentScript('resuming', resumeDocument) +
+    partnerObserverResetScript() +
+    observerScript
+  );
 }

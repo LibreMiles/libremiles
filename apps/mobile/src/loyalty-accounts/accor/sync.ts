@@ -32,6 +32,43 @@ export function normalizeAccorTier(raw: unknown): AccorTier | undefined {
   return undefined;
 }
 
+export interface AccorEnrichment {
+  page?: 'loyalty';
+  memberId?: string;
+  balance?: number;
+  tier?: AccorTier;
+  pointsExpiry?: PointsExpiryMonthYear;
+  done?: boolean;
+}
+
+export function readAccorEnrichment(data: string): AccorEnrichment | null {
+  if (data.length > 512) return null;
+  try {
+    const value = JSON.parse(data);
+    if (value?.type !== 'accor-enrichment') return null;
+    const enrichment: AccorEnrichment = {};
+    if (value.page === 'loyalty') enrichment.page = 'loyalty';
+    if (value.memberId !== undefined) {
+      if (typeof value.memberId !== 'string' || !MEMBER_ID_RE.test(value.memberId)) return null;
+      enrichment.memberId = value.memberId;
+    }
+    if (value.balance !== undefined) {
+      if (!Number.isSafeInteger(value.balance) || value.balance < 0 || value.balance > MAX_BALANCE) {
+        return null;
+      }
+      enrichment.balance = value.balance;
+    }
+    const tier = normalizeAccorTier(value.tier);
+    if (tier) enrichment.tier = tier;
+    const pointsExpiry = sanitizePointsExpiry(value.pointsExpiry);
+    if (pointsExpiry) enrichment.pointsExpiry = pointsExpiry;
+    if (typeof value.done === 'boolean') enrichment.done = value.done;
+    return enrichment;
+  } catch {
+    return null;
+  }
+}
+
 export function readAccorSummary(data: string): AccorSummary | null {
   if (data.length > 512) return null;
   try {
@@ -66,6 +103,8 @@ export function readAccorSummary(data: string): AccorSummary | null {
 
 export interface ApplyAccorSyncOptions {
   preserveSyncTimestamp?: boolean;
+  observedAt?: string;
+  expectedLastSyncedAt?: string;
 }
 
 export function applyAccorSync(
@@ -92,6 +131,11 @@ export function applyAccorSync(
     return null;
   }
   if (linked && linked.source !== 'synced') return null;
+  if (options?.preserveSyncTimestamp && (
+    !linked || linked.balance !== summary.balance ||
+    (options.expectedLastSyncedAt !== undefined &&
+      Date.parse(linked.lastSyncedAt ?? '') !== Date.parse(options.expectedLastSyncedAt))
+  )) return null;
 
   const prevHistory = linked?.history && linked.history.length > 0 ? linked.history : undefined;
   const validSyncedAt = isValidIsoTimestamp(syncedAt) ? syncedAt : new Date().toISOString();

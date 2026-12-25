@@ -130,9 +130,9 @@ Illustrative fixture, for local testing only:
 
 ```json
 {
-  "story_key": "air-india-hdfc-2026-12-example-transfer-offer",
+  "story_key": "air-india-2026-12-example-transfer-offer",
   "topic": "transfers",
-  "provider_ids": ["air-india", "hdfc"],
+  "provider_ids": ["air-india", "marriott"],
   "title": "Example transfer update",
   "summary": "Describe what changes, who qualifies and what to do.",
   "source_name": "Official partner announcement",

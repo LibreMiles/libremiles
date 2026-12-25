@@ -454,9 +454,9 @@ test('applyVirginAtlanticSync creates, updates, persists membershipId, and rejec
 
   let state = createDefaultUserWalletState(ownerId);
   const manual = upsertPersonalAccount(state.personalAccounts, {
-    programName: 'HDFC Infinia',
-    providerId: 'hdfc',
-    category: 'card',
+    programName: 'Custom Hotel Club',
+    providerId: 'custom',
+    category: 'other',
     balance: 50000,
     unit: 'points',
     expiryDate: null,

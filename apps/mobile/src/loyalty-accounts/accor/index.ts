@@ -41,6 +41,24 @@ export const accorIntegration: PartnerIntegrationAdapter = {
 
 export const accorEntries = [ACCOR_ACCOUNT_URL, `${ACCOR_OFFICIAL_ORIGIN}/`] as const;
 
+export type AccorPilotPhase = 'primary' | 'loyalty';
+
+export function accorHandoffResumeUrl(phase: AccorPilotPhase): string {
+  return phase === 'loyalty' ? ACCOR_LOYALTY_PROGRAM_URL : ACCOR_ACCOUNT_URL;
+}
+
+export function isAccorHandoffResumeUrl(url: string, phase: AccorPilotPhase): boolean {
+  try {
+    const target = new URL(url);
+    const expected = new URL(accorHandoffResumeUrl(phase));
+    if (target.username || target.password || target.protocol !== 'https:') return false;
+    if (target.port && target.port !== '443') return false;
+    return target.origin === expected.origin && target.pathname === expected.pathname;
+  } catch {
+    return false;
+  }
+}
+
 export function accorRetryDelay(code: number, attempt: number, initialLoad: boolean): number | null {
   if (!initialLoad || code !== -1005 || attempt >= accorEntries.length - 1) return null;
   return attempt === 0 ? 1000 : 2500;

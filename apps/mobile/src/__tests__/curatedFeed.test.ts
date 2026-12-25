@@ -7,7 +7,7 @@ const cfg = { url: 'http://localhost:54321', publishableKey: 'local-public-test'
 const row = {
   id: '29a8f234-e447-40ea-a69e-36eabc384cbe',
   topic: 'transfers',
-  provider_ids: ['air-india', 'hdfc'],
+  provider_ids: ['air-india', 'marriott'],
   title: 'Synthetic change',
   summary: 'Test brief',
   details: null,

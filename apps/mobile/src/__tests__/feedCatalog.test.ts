@@ -8,16 +8,16 @@ import { needsTextReflow, wrapGroupedNumber } from '../utils/readableText';
 
 test('search matches featured, summary, tag and program regardless of case', () => {
   const find = (query: string) => filterFeed(FEED_ITEMS, { query, view: 'latest' }).map(x => x.id);
-  assert.ok(find('maharaja club').includes('feed-hdfc-ai')); // featured and tag
+  assert.ok(find('maharaja club').includes('feed-air-india-bonus')); // featured and tag
   assert.ok(find('participating properties').includes('feed-marriott-weekend')); // summary
   assert.ok(find('SINGAPORE').includes('feed-krisflyer-bom-sin')); // provider
-  assert.ok(find('  EDGE   MILES ').includes('feed-axis-edge'));
+  assert.ok(find('  AVIOS ').includes('feed-qatar-avios'));
   assert.deepEqual(find('unlikely no results'), []);
 });
 test('view, query and category are combined, not short-circuited', () => {
-  assert.deepEqual(filterFeed(FEED_ITEMS, { query:'edge', view:'for-you' }), []);
-  assert.deepEqual(filterFeed(FEED_ITEMS, { query:'infinia', category:'hotels', view:'latest' }), []);
-  assert.deepEqual(filterFeed(FEED_ITEMS, { query:'infinia', category:'transfers', view:'for-you' }).map(x => x.id), ['feed-hdfc-ai']);
+  assert.deepEqual(filterFeed(FEED_ITEMS, { query:'avios', view:'for-you' }), []);
+  assert.deepEqual(filterFeed(FEED_ITEMS, { query:'maharaja', category:'hotels', view:'latest' }), []);
+  assert.deepEqual(filterFeed(FEED_ITEMS, { query:'maharaja', category:'transfers', view:'for-you' }).map(x => x.id), ['feed-air-india-bonus']);
 });
 test('each story has a curated image, at least two per category, and deterministic fallback', () => {
   assert.equal(new Set(FEED_IMAGES.map(x => x.id)).size, FEED_IMAGES.length);
@@ -63,6 +63,6 @@ test('keyboard inset follows overlap but ignores hidden and cross-fade frames', 
 test('large-text reflow keeps standard sizes and adds break opportunities without losing grouped digits', () => {
   assert.equal(needsTextReflow(1), false);
   assert.equal(needsTextReflow(2.8), true);
-  assert.equal(wrapGroupedNumber('₹2,61,720'), '₹2,\u200B61,\u200B720');
+  assert.equal(wrapGroupedNumber('₹3,12,100'), '₹3,\u200B12,\u200B100');
   assert.equal(wrapGroupedNumber('0'), '0');
 });

@@ -13,10 +13,20 @@ export type ProviderId =
   | 'singapore-airlines'
   | 'qatar-airways'
   | 'virgin-atlantic'
-  | 'hdfc'
-  | 'axis'
+  | 'british-airways'
+  | 'cathay-pacific'
+  | 'united'
+  | 'flying-blue'
+  | 'aeroplan'
+  | 'etihad'
+  | 'turkish-airlines'
+  | 'vietnam-airlines'
+  | 'ihg'
+  | 'hilton'
+  | 'itc'
+  | 'wyndham'
+  | 'radisson'
   | 'accor'
-  | 'amex'
   | 'emirates'
   | 'custom';
 
@@ -98,11 +108,18 @@ export interface AppSettings {
   monthlySummary: boolean;
 }
 
+export interface PendingWalletRemoval {
+  id: string;
+  accountId: string;
+  removedAt: string;
+}
+
 export interface PersistedWalletState {
   version: 2;
   ownerUserId: string;
   hasCompletedOnboarding: boolean;
   personalAccounts: RewardAccount[];
+  pendingWalletRemovals?: PendingWalletRemoval[];
   settings: AppSettings;
   savedFeedIds: string[];
 }
@@ -117,7 +134,7 @@ export interface AuthSessionUser {
 
 export type ActiveModalScreen =
   | { type: 'none' }
-  | { type: 'add' }
+  | { type: 'add'; providerId?: Exclude<ProviderId, 'custom'> }
   | {
       type: 'manual';
       accountId?: string;

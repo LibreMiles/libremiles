@@ -30,6 +30,10 @@ import {
   KRISFLYER_SUMMARY_SCRIPT,
 } from '../loyalty-accounts/singapore-airlines/summaryScript';
 import {
+  buildKrisFlyerRememberMeScript,
+  KRISFLYER_REMEMBER_ME_SCRIPT,
+} from '../loyalty-accounts/singapore-airlines/rememberMeScript';
+import {
   applyKrisFlyerSync,
   normalizeKrisFlyerTier,
   readKrisFlyerSummary,
@@ -841,9 +845,9 @@ test('applyKrisFlyerSync creates, updates, caps history, persists membershipId, 
 
   let state = createDefaultUserWalletState(ownerId);
   const manual = upsertPersonalAccount(state.personalAccounts, {
-    programName: 'HDFC Infinia',
-    providerId: 'hdfc',
-    category: 'card',
+    programName: 'Custom Hotel Club',
+    providerId: 'custom',
+    category: 'other',
     balance: 50000,
     unit: 'points',
     expiryDate: null,
@@ -996,7 +1000,7 @@ test('applyKrisFlyerSync creates, updates, caps history, persists membershipId, 
         account.membershipId === memberId
     )
   );
-  assert.ok(loaded.state.personalAccounts.some((account) => account.providerId === 'hdfc' && account.source === 'manual'));
+  assert.ok(loaded.state.personalAccounts.some((account) => account.providerId === 'custom' && account.source === 'manual'));
 
   const corrupted = {
     ...duplicate.state,
@@ -1007,7 +1011,7 @@ test('applyKrisFlyerSync creates, updates, caps history, persists membershipId, 
   await store.setItem(`libremiles.wallet.user.v1:${ownerId}`, JSON.stringify(corrupted));
   const reloaded = await loadUserWalletStateWithStore(ownerId, store);
   assert.equal(reloaded.state.personalAccounts.some((account) => account.providerId === 'singapore-airlines'), false);
-  assert.equal(reloaded.state.personalAccounts.some((account) => account.providerId === 'hdfc'), true);
+  assert.equal(reloaded.state.personalAccounts.some((account) => account.providerId === 'custom'), true);
 });
 
 test('KrisFlyer script parses compact KRISFLYER member header and ignores Qualify for target tier', () => {
@@ -1047,4 +1051,233 @@ test('KrisFlyer script parses compact KRISFLYER member header and ignores Qualif
     balance: 0,
     tier: 'KrisFlyer',
   });
+});
+
+function runKrisFlyerRememberMeScript(options: {
+  origin?: string;
+  pathname?: string;
+  isTopFrame?: boolean;
+  handoff?: string;
+  checked?: boolean;
+  includePassword?: boolean;
+  includeRememberMe?: boolean;
+  rememberId?: string;
+  rememberLabel?: string;
+  settleSteps?: number;
+  resetAfterFirstClick?: boolean;
+  memberClearsDuringSettle?: boolean;
+}): {
+  checked: boolean;
+  clicks: number;
+  submits: number;
+  passwordReads: number;
+} {
+  let checked = options.checked ?? false;
+  let clicks = 0;
+  let submits = 0;
+  let passwordReads = 0;
+  let now = 1_700_000_000_000;
+  const rememberId = options.rememberId ?? 'rememberme';
+  const rememberLabel = options.rememberLabel ?? 'Remember Me';
+  const includeRememberMe = options.includeRememberMe ?? true;
+  const includePassword = options.includePassword ?? true;
+
+  const password = {
+    type: 'password',
+    closest: () => null,
+    getClientRects: () => [{}],
+    get value() {
+      passwordReads += 1;
+      return 'secret';
+    },
+  };
+  const checkbox = {
+    id: rememberId,
+    type: 'checkbox',
+    name: 'rememberme',
+    closest: () => null,
+    getClientRects: () => [{}],
+    matches: (selector: string) => selector === 'input[type="checkbox"]',
+    get checked() {
+      return checked;
+    },
+    set checked(next: boolean) {
+      checked = next;
+    },
+    click() {
+      clicks += 1;
+      checked = !checked;
+      if (options.resetAfterFirstClick && clicks === 1) checked = false;
+    },
+  };
+  const label = {
+    textContent: rememberLabel,
+    getAttribute: (name: string) => (name === 'for' ? rememberId : null),
+    querySelector: () => null,
+    closest: () => null,
+    getClientRects: () => [{}],
+  };
+  const form = {
+    submit() {
+      submits += 1;
+    },
+  };
+
+  const mockWindow: Record<string, unknown> = {
+    addEventListener: () => undefined,
+    libreMilesPartnerHandoff: options.handoff ?? 'paused',
+  };
+  mockWindow.top = options.isTopFrame === false ? {} : mockWindow;
+
+  let tick: (() => void) | null = null;
+  let onChange: ((event: { isTrusted: boolean; target: typeof checkbox }) => void) | undefined;
+  const context = vm.createContext({
+    Date: { now: () => now },
+    location: {
+      origin: options.origin ?? KRISFLYER_OFFICIAL_ORIGIN,
+      pathname: options.pathname ?? '/customer-login',
+    },
+    window: mockWindow,
+    document: {
+      body: {},
+      addEventListener: (_name: string, listener: typeof onChange) => { onChange = listener; },
+      removeEventListener: () => { onChange = undefined; },
+      getElementById: (id: string) => (includeRememberMe && id === rememberId ? checkbox : null),
+      querySelector: (selector: string) => {
+        if (selector === 'input[type="password"]') return includePassword ? password : null;
+        if (selector === 'form') return form;
+        return null;
+      },
+      querySelectorAll: (selector: string) => {
+        if (selector === 'label') return includeRememberMe ? [label] : [];
+        if (selector === 'input[type="checkbox"]') return includeRememberMe ? [checkbox] : [];
+        return [];
+      },
+    },
+    getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
+    setInterval: (fn: () => void) => {
+      tick = fn;
+      return 1;
+    },
+    clearInterval: () => {
+      tick = null;
+    },
+  });
+
+  vm.runInContext(KRISFLYER_REMEMBER_ME_SCRIPT, context);
+  if (options.memberClearsDuringSettle) {
+    checkbox.checked = false;
+    onChange?.({ isTrusted: true, target: checkbox });
+  }
+  const settleSteps = options.settleSteps ?? 10;
+  for (let step = 0; step < settleSteps && tick; step += 1) {
+    now += 250;
+    (tick as () => void)();
+  }
+  return { checked, clicks, submits, passwordReads };
+}
+
+test('Remember Me stops retrying when the member clears it during settling', () => {
+  const result = runKrisFlyerRememberMeScript({ memberClearsDuringSettle: true });
+  assert.equal(result.clicks, 1);
+  assert.equal(result.checked, false);
+});
+
+test('KRISFLYER_REMEMBER_ME_SCRIPT selects Remember Me once on the official login form', () => {
+  assert.equal(KRISFLYER_REMEMBER_ME_SCRIPT, buildKrisFlyerRememberMeScript());
+  assert.match(buildKrisFlyerRememberMeScript('https://example.test'), /location\.origin !== "https:\/\/example\.test"/);
+  assert.equal(KRISFLYER_REMEMBER_ME_SCRIPT.includes('.submit('), false);
+  assert.equal(KRISFLYER_REMEMBER_ME_SCRIPT.includes('document.cookie'), false);
+  assert.equal(KRISFLYER_REMEMBER_ME_SCRIPT.includes('localStorage'), false);
+  assert.equal(KRISFLYER_REMEMBER_ME_SCRIPT.includes('sessionStorage'), false);
+  assert.equal(KRISFLYER_REMEMBER_ME_SCRIPT.includes('fetch('), false);
+  assert.equal(KRISFLYER_REMEMBER_ME_SCRIPT.includes('XMLHttpRequest'), false);
+  assert.match(KRISFLYER_REMEMBER_ME_SCRIPT, /input\[type="password"]/);
+  assert.match(KRISFLYER_REMEMBER_ME_SCRIPT, /rememberme/);
+
+  const selected = runKrisFlyerRememberMeScript({});
+  assert.equal(selected.checked, true);
+  assert.equal(selected.clicks, 1);
+  assert.equal(selected.submits, 0);
+  assert.equal(selected.passwordReads, 0);
+
+  const alreadyChecked = runKrisFlyerRememberMeScript({ checked: true });
+  assert.equal(alreadyChecked.checked, true);
+  assert.equal(alreadyChecked.clicks, 0);
+
+  const labeled = runKrisFlyerRememberMeScript({ rememberId: 'kf-remember' });
+  assert.equal(labeled.checked, true);
+  assert.equal(labeled.clicks, 1);
+
+  const hydrated = runKrisFlyerRememberMeScript({ resetAfterFirstClick: true });
+  assert.equal(hydrated.checked, true);
+  assert.equal(hydrated.clicks, 2);
+
+  assert.equal(runKrisFlyerRememberMeScript({ origin: 'https://evil-singaporeair.com' }).clicks, 0);
+  assert.equal(runKrisFlyerRememberMeScript({ isTopFrame: false }).clicks, 0);
+  assert.equal(runKrisFlyerRememberMeScript({ includePassword: false }).clicks, 0);
+  assert.equal(runKrisFlyerRememberMeScript({ includeRememberMe: false }).clicks, 0);
+});
+
+test('KRISFLYER_REMEMBER_ME_SCRIPT does not re-check Remember Me after the member clears it', () => {
+  let checked = false;
+  let clicks = 0;
+  const checkbox = {
+    id: 'rememberme',
+    type: 'checkbox',
+    closest: () => null,
+    getClientRects: () => [{}],
+    matches: (selector: string) => selector === 'input[type="checkbox"]',
+    get checked() {
+      return checked;
+    },
+    set checked(next: boolean) {
+      checked = next;
+    },
+    click() {
+      clicks += 1;
+      checked = !checked;
+    },
+  };
+  const mockWindow: Record<string, unknown> = {
+    addEventListener: () => undefined,
+    libreMilesPartnerHandoff: 'paused',
+  };
+  mockWindow.top = mockWindow;
+  let tick: (() => void) | null = null;
+  let now = 1_700_000_000_000;
+  const context = vm.createContext({
+    Date: { now: () => now },
+    location: { origin: KRISFLYER_OFFICIAL_ORIGIN, pathname: '/customer-login' },
+    window: mockWindow,
+    document: {
+      body: {},
+      getElementById: (id: string) => (id === 'rememberme' ? checkbox : null),
+      querySelector: (selector: string) =>
+        selector === 'input[type="password"]'
+          ? { type: 'password', closest: () => null, getClientRects: () => [{}] }
+          : null,
+      querySelectorAll: (selector: string) => (selector === 'label' ? [] : selector === 'input[type="checkbox"]' ? [checkbox] : []),
+    },
+    getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
+    setInterval: (fn: () => void) => {
+      tick = fn;
+      return 1;
+    },
+    clearInterval: () => {
+      tick = null;
+    },
+  });
+
+  vm.runInContext(KRISFLYER_REMEMBER_ME_SCRIPT, context);
+  assert.equal(checked, true);
+  assert.equal(clicks, 1);
+  for (let step = 0; step < 8 && tick; step += 1) {
+    now += 250;
+    (tick as () => void)();
+  }
+  assert.equal(tick, null);
+  checked = false;
+  assert.equal(checked, false);
+  assert.equal(clicks, 1);
 });

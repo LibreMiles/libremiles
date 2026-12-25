@@ -60,23 +60,83 @@ export const PARTNER_BACKDROP_THEMES: Record<ProviderId, PartnerTheme> = {
     stroke: '#EBD3A3',
     solidBase: '#110E1C',
   },
-  hdfc: {
-    gradient: ['#0C2855', '#091C3C', '#061124'],
-    glow: '#6EC2E6',
-    stroke: '#A8DDF2',
-    solidBase: '#061124',
+  'british-airways': {
+    gradient: ['#1B2A4A', '#121C33', '#0A101C'],
+    glow: '#E31C3D',
+    stroke: '#F2A0AE',
+    solidBase: '#0A101C',
   },
-  axis: {
-    gradient: ['#531234', '#2E0B20', '#180713'],
-    glow: '#E373A5',
-    stroke: '#F0A8C8',
-    solidBase: '#180713',
+  'cathay-pacific': {
+    gradient: ['#0B3B32', '#082820', '#051612'],
+    glow: '#C4A46A',
+    stroke: '#E4D0A4',
+    solidBase: '#051612',
   },
-  amex: {
-    gradient: ['#0F434C', '#0B2B34', '#071921'],
-    glow: '#90E0EF',
-    stroke: '#C0EFF7',
-    solidBase: '#071921',
+  united: {
+    gradient: ['#0A2F6B', '#081F48', '#051228'],
+    glow: '#5BA4E6',
+    stroke: '#A8D0F4',
+    solidBase: '#051228',
+  },
+  'flying-blue': {
+    gradient: ['#05164D', '#041033', '#02081C'],
+    glow: '#F0A0B8',
+    stroke: '#F7C5D4',
+    solidBase: '#02081C',
+  },
+  aeroplan: {
+    gradient: ['#4A0C12', '#2C080C', '#160406'],
+    glow: '#F07178',
+    stroke: '#F7B0B4',
+    solidBase: '#160406',
+  },
+  etihad: {
+    gradient: ['#3D2E14', '#261D0D', '#140F07'],
+    glow: '#D4B06A',
+    stroke: '#EBD3A3',
+    solidBase: '#140F07',
+  },
+  'turkish-airlines': {
+    gradient: ['#5A1014', '#360A0C', '#1C0506'],
+    glow: '#F07178',
+    stroke: '#F7B0B4',
+    solidBase: '#1C0506',
+  },
+  'vietnam-airlines': {
+    gradient: ['#0B3A5C', '#08263C', '#05141F'],
+    glow: '#E0B84A',
+    stroke: '#F0D48A',
+    solidBase: '#05141F',
+  },
+  ihg: {
+    gradient: ['#3A2418', '#24160F', '#140C08'],
+    glow: '#E0A070',
+    stroke: '#F0C8A8',
+    solidBase: '#140C08',
+  },
+  hilton: {
+    gradient: ['#0C2340', '#08182C', '#050E18'],
+    glow: '#7EB6E0',
+    stroke: '#B7D7F0',
+    solidBase: '#050E18',
+  },
+  itc: {
+    gradient: ['#1F3A24', '#142618', '#0B140D'],
+    glow: '#C4A46A',
+    stroke: '#E4D0A4',
+    solidBase: '#0B140D',
+  },
+  wyndham: {
+    gradient: ['#0C2F4A', '#081F32', '#05111C'],
+    glow: '#5BA4C8',
+    stroke: '#A8D0E4',
+    solidBase: '#05111C',
+  },
+  radisson: {
+    gradient: ['#1C2430', '#121820', '#0A0D12'],
+    glow: '#C5CDD6',
+    stroke: '#E2E7EC',
+    solidBase: '#0A0D12',
   },
   custom: {
     gradient: ['#183448', '#102330', '#09151E'],
@@ -87,7 +147,7 @@ export const PARTNER_BACKDROP_THEMES: Record<ProviderId, PartnerTheme> = {
 };
 
 export function getPartnerBackdropBaseColor(providerId: ProviderId): string {
-  return PARTNER_BACKDROP_THEMES[providerId].solidBase;
+  return (PARTNER_BACKDROP_THEMES[providerId] ?? PARTNER_BACKDROP_THEMES.custom).solidBase;
 }
 
 interface PartnerHeroBackdropProps {
@@ -96,7 +156,7 @@ interface PartnerHeroBackdropProps {
 }
 
 export function PartnerHeroBackdrop({ providerId, height }: PartnerHeroBackdropProps) {
-  const theme = PARTNER_BACKDROP_THEMES[providerId];
+  const theme = PARTNER_BACKDROP_THEMES[providerId] ?? PARTNER_BACKDROP_THEMES.custom;
 
   return (
     <View style={[styles.wrap, { height }]} pointerEvents="none">
@@ -169,29 +229,6 @@ export function PartnerHeroBackdrop({ providerId, height }: PartnerHeroBackdropP
             <Path d="M310 10 L395 95 L310 180 L225 95 Z" fill="none" stroke={theme.stroke} strokeOpacity={0.15} strokeWidth={1.3} />
             <Path d="M310 38 L367 95 L310 152 L253 95 Z" fill="none" stroke={theme.stroke} strokeOpacity={0.10} strokeWidth={1} />
             <Path d="M65 180 L145 260 L65 340 L-15 260 Z" fill="none" stroke={theme.stroke} strokeOpacity={0.09} strokeWidth={1.1} />
-          </>
-        )}
-        {providerId === 'hdfc' && (
-          <>
-            <Line x1={200} y1={330} x2={410} y2={-10} stroke={theme.stroke} strokeOpacity={0.12} strokeWidth={24} />
-            <Line x1={130} y1={330} x2={340} y2={-10} stroke={theme.stroke} strokeOpacity={0.06} strokeWidth={14} />
-            <Line x1={0} y1={140} x2={390} y2={140} stroke={theme.stroke} strokeOpacity={0.08} strokeWidth={1} strokeDasharray="4 6" />
-          </>
-        )}
-        {providerId === 'axis' && (
-          <>
-            <Circle cx={350} cy={50} r={90} fill="none" stroke={theme.stroke} strokeOpacity={0.14} strokeWidth={1.2} />
-            <Circle cx={350} cy={50} r={145} fill="none" stroke={theme.stroke} strokeOpacity={0.10} strokeWidth={1.2} />
-            <Circle cx={350} cy={50} r={200} fill="none" stroke={theme.stroke} strokeOpacity={0.07} strokeWidth={1} />
-          </>
-        )}
-        {providerId === 'amex' && (
-          <>
-            <Path d="M-10 40 L400 220" stroke={theme.stroke} strokeOpacity={0.09} strokeWidth={1} />
-            <Path d="M-10 90 L400 270" stroke={theme.stroke} strokeOpacity={0.09} strokeWidth={1} />
-            <Path d="M400 40 L-10 220" stroke={theme.stroke} strokeOpacity={0.09} strokeWidth={1} />
-            <Path d="M400 90 L-10 270" stroke={theme.stroke} strokeOpacity={0.09} strokeWidth={1} />
-            <Circle cx={320} cy={78} r={72} fill="none" stroke={theme.stroke} strokeOpacity={0.12} strokeWidth={1.2} />
           </>
         )}
         {providerId === 'custom' && (

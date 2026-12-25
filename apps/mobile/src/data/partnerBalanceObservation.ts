@@ -311,10 +311,20 @@ const VALID_PROVIDERS = new Set<ProviderId>([
   'singapore-airlines',
   'qatar-airways',
   'virgin-atlantic',
-  'hdfc',
-  'axis',
+  'british-airways',
+  'cathay-pacific',
+  'united',
+  'flying-blue',
+  'aeroplan',
+  'etihad',
+  'turkish-airlines',
+  'vietnam-airlines',
+  'ihg',
+  'hilton',
+  'itc',
+  'wyndham',
+  'radisson',
   'accor',
-  'amex',
   'emirates',
   'custom',
 ]);
@@ -691,8 +701,15 @@ export function reconcileCloudWalletIntoLocal(
   snapshot: CloudSnapshot,
   remoteIds: Record<string, string>,
   pendingLocalAccountIds: Set<string>,
-  hasPendingProfile: boolean
+  hasPendingProfile: boolean,
+  pendingDeleteRemoteAccountIds: readonly string[] = [],
+  completedWalletRemovalIds: readonly string[] = []
 ): PersistedWalletState {
+  const removedRemoteIds = new Set(pendingDeleteRemoteAccountIds);
+  for (const removal of localState.pendingWalletRemovals ?? []) {
+    const remoteId = remoteIds[removal.accountId];
+    if (remoteId) removedRemoteIds.add(remoteId);
+  }
   const localByRemoteId = new Map<string, RewardAccount>();
   const localIdByRemoteId = new Map<string, string>();
   for (const acc of localState.personalAccounts) {
@@ -705,10 +722,9 @@ export function reconcileCloudWalletIntoLocal(
 
   const remoteAccountIds = new Set(snapshot.accounts.map((a) => a.id));
   const tombstonedRemoteIds = new Set(snapshot.accounts.filter((a) => a.tombstoneAt).map((a) => a.id));
-
   const nextAccounts: RewardAccount[] = [];
   for (const remote of snapshot.accounts) {
-    if (remote.tombstoneAt) continue;
+    if (remote.tombstoneAt || removedRemoteIds.has(remote.id)) continue;
     const local = localByRemoteId.get(remote.id);
     if (local && pendingLocalAccountIds.has(local.id)) {
       // Preserve pending local edit until its outbox job finishes or conflicts.
@@ -719,11 +735,20 @@ export function reconcileCloudWalletIntoLocal(
     nextAccounts.push(mergeCloudAccountIntoLocal(remote, local, snapshot.expiries, snapshot.balanceHistory, localId));
   }
 
-  // Keep local accounts that haven't been uploaded yet (and are not tombstoned remotely).
+  // A local unlink records explicit intent. Preserve a later reconnect while cloud
+  // cleanup is pending so the caller can queue its replacement after deletion.
+  const localRemovals = new Map((localState.pendingWalletRemovals ?? []).map(
+    (removal) => [removal.accountId, Date.parse(removal.removedAt)]
+  ));
   for (const acc of localState.personalAccounts) {
     const mapped = remoteIds[acc.id];
-    if (mapped && tombstonedRemoteIds.has(mapped)) continue;
-    if (mapped && remoteAccountIds.has(mapped)) continue;
+    if (mapped && (removedRemoteIds.has(mapped) || tombstonedRemoteIds.has(mapped))) {
+      const removedAt = localRemovals.get(acc.id);
+      const observedAt = Date.parse(acc.lastSyncedAt ?? acc.updatedAt);
+      if (removedAt === undefined || !(observedAt > removedAt)) continue;
+    } else if (mapped && remoteAccountIds.has(mapped)) {
+      continue;
+    }
     nextAccounts.push(acc);
   }
 
@@ -749,6 +774,9 @@ export function reconcileCloudWalletIntoLocal(
   return {
     ...localState,
     personalAccounts: collapsedAccounts,
+    pendingWalletRemovals: localState.pendingWalletRemovals?.filter(
+      (removal) => !completedWalletRemovalIds.includes(removal.id)
+    ),
     settings: nextSettings,
     // Feed data is strictly local-only.
     savedFeedIds: localState.savedFeedIds,
@@ -763,6 +791,8 @@ const SYNCED_PARTNER_PROVIDERS = new Set<ProviderId>([
   'singapore-airlines',
   'qatar-airways',
   'virgin-atlantic',
+  'emirates',
+  'british-airways',
 ]);
 
 function partnerAccountTimestamp(account: RewardAccount): string {

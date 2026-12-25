@@ -11,12 +11,22 @@
  *   frame is visible, or when member ID / Reward points balance is ambiguous
  * - Reward points are kept separate from Status points and Status nights
  */
-export function buildAccorPilotScript(allowedOrigin = 'https://all.accor.com'): string {
+export type AccorPilotPhase = 'primary' | 'loyalty';
+
+export function buildAccorPilotScript(
+  phase: AccorPilotPhase = 'primary',
+  allowedOrigin = 'https://all.accor.com'
+): string {
+  const phaseLiteral = JSON.stringify(phase);
   const originLiteral = JSON.stringify(allowedOrigin);
   return String.raw`
 (function () {
   if (location.origin !== ${originLiteral} || window.top !== window) return;
-  if (window.libreMilesAccorPilot && window.libreMilesAccorPilot.active) return;
+  const PHASE = ${phaseLiteral};
+  if (window.libreMilesAccorPilot?.active && window.libreMilesAccorPilot.phase === PHASE) return;
+  if (window.libreMilesAccorPilot && typeof window.libreMilesAccorPilot.stop === 'function') {
+    window.libreMilesAccorPilot.stop();
+  }
 
   let sent = false;
   let lastStage;
@@ -165,6 +175,20 @@ export function buildAccorPilotScript(allowedOrigin = 'https://all.accor.com'): 
       balance,
       tier,
       pointsExpiry,
+    }));
+  }
+
+  function publishEnrichment(memberId, balance, tier, pointsExpiry) {
+    sent = true;
+    clearInterval(timer);
+    window.ReactNativeWebView.postMessage(JSON.stringify({
+      type: 'accor-enrichment',
+      page: 'loyalty',
+      memberId,
+      balance,
+      tier,
+      pointsExpiry,
+      done: true,
     }));
   }
 
@@ -406,12 +430,27 @@ export function buildAccorPilotScript(allowedOrigin = 'https://all.accor.com'): 
       }
     }
 
+    const uniqueExpiries = [...new Map(expiries.map((entry) => [entry.amount + '-' + entry.year + '-' + entry.month, entry])).values()];
+
+    if (PHASE === 'loyalty') {
+      if (memberIds.size > 1 || balances.size > 1 || uniqueExpiries.length !== 1) {
+        progress('accor-checking');
+        return;
+      }
+      publishEnrichment(
+        memberIds.size === 1 ? [...memberIds][0] : undefined,
+        balances.size === 1 ? [...balances][0] : undefined,
+        tiers.size === 1 ? [...tiers][0] : undefined,
+        uniqueExpiries[0]
+      );
+      return;
+    }
+
     if (memberIds.size !== 1 || balances.size !== 1) {
       progress('accor-checking');
       return;
     }
 
-    const uniqueExpiries = [...new Map(expiries.map((entry) => [entry.amount + '-' + entry.year + '-' + entry.month, entry])).values()];
     publish(
       [...memberIds][0],
       [...balances][0],
@@ -423,6 +462,7 @@ export function buildAccorPilotScript(allowedOrigin = 'https://all.accor.com'): 
   const timer = setInterval(inspect, 250);
   window.libreMilesAccorPilot = {
     active: true,
+    phase: PHASE,
     stop: () => clearInterval(timer),
   };
   window.addEventListener('pagehide', () => clearInterval(timer), { once: true });

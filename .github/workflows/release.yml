@@ -4,7 +4,9 @@
 #   Actions -> "Release - manual version bump, tag and draft" -> Run workflow
 #   -> pick patch/minor/major.
 #
-# That opens a `release/vX.Y.Z` bump PR (version in apps/mobile/app.json,
+# First the Android Maestro smoke suite must pass on main (pre-release
+# quality gate, ~15-40 min with one emulator retry per scenario); if it
+# fails, no bump PR/tag/draft is created. Then it opens a `release/vX.Y.Z` bump PR (version in apps/mobile/app.json,
 # mirrored to apps/mobile/package.json) and enables auto-merge, so it goes
 # through the required gate + merge queue like any other PR. When that PR
 # merges, this same workflow tags the merge commit `vX.Y.Z` and creates a
@@ -46,8 +48,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  pre-release-smoke:
+    name: Pre-release gate - Android Maestro smoke
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/android-smoke.yml
+    permissions:
+      contents: read
+
   create-bump-pr:
     name: Open version bump PR
+    needs: pre-release-smoke
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10

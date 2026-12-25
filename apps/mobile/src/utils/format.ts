@@ -79,9 +79,43 @@ export function formatBalance(amount: number): string {
   return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(amount);
 }
 
+export type HistoryChangeTone = 'first' | 'up' | 'down' | 'flat';
+
+export interface HistoryChangeDisplay {
+  primary: string;
+  secondary: string | null;
+  tone: HistoryChangeTone;
+}
+
+/** Labels a balance-history row against the previous recorded balance. */
+export function formatHistoryChange(
+  balance: number,
+  prevBalance: number | null
+): HistoryChangeDisplay {
+  if (prevBalance === null) {
+    return { primary: 'First', secondary: 'record', tone: 'first' };
+  }
+
+  const delta = balance - prevBalance;
+  if (delta === 0) {
+    return { primary: 'No', secondary: 'change', tone: 'flat' };
+  }
+
+  const primary = delta > 0 ? `+${formatBalance(delta)}` : `-${formatBalance(Math.abs(delta))}`;
+  const secondary =
+    prevBalance === 0
+      ? null
+      : `${delta > 0 ? '+' : ''}${((delta / prevBalance) * 100).toFixed(1)}%`;
+  return {
+    primary,
+    secondary,
+    tone: delta > 0 ? 'up' : 'down',
+  };
+}
+
 /**
  * Formats the Wallet account row status line.
- * Synced accounts show relative or date-level last-synced timing without fabricating times for date-only records;
+ * Synced accounts show compact relative timing without fabricating times for date-only records;
  * stale, manual, and demo accounts retain their explicit status semantics.
  */
 export function formatWalletAccountStatus(
@@ -124,6 +158,39 @@ export function inferProviderAndCategory(programName: string): {
   if (lower.includes('emirates') || lower.includes('skywards')) {
     return { providerId: 'emirates', category: 'airline' };
   }
+  if (lower.includes('british airways') || lower.includes('british airway')) {
+    return { providerId: 'british-airways', category: 'airline' };
+  }
+  if (lower.includes('cathay') || lower.includes('asia miles')) {
+    return { providerId: 'cathay-pacific', category: 'airline' };
+  }
+  if (lower.includes('united') || lower.includes('mileageplus') || lower.includes('mileage plus')) {
+    return { providerId: 'united', category: 'airline' };
+  }
+  if (
+    lower.includes('flying blue') ||
+    lower.includes('air france') ||
+    lower.includes('airfrance') ||
+    lower.includes('klm')
+  ) {
+    return { providerId: 'flying-blue', category: 'airline' };
+  }
+  if (lower.includes('aeroplan') || lower.includes('air canada')) {
+    return { providerId: 'aeroplan', category: 'airline' };
+  }
+  if (lower.includes('etihad')) {
+    return { providerId: 'etihad', category: 'airline' };
+  }
+  if (
+    lower.includes('turkish') ||
+    lower.includes('miles&smiles') ||
+    lower.includes('miles and smiles')
+  ) {
+    return { providerId: 'turkish-airlines', category: 'airline' };
+  }
+  if (lower.includes('vietnam airlines') || lower.includes('lotusmiles') || lower.includes('lotus miles')) {
+    return { providerId: 'vietnam-airlines', category: 'airline' };
+  }
   if (lower.includes('qatar') || lower.includes('privilege club')) {
     return { providerId: 'qatar-airways', category: 'airline' };
   }
@@ -133,17 +200,23 @@ export function inferProviderAndCategory(programName: string): {
   if (lower.includes('marriott') || lower.includes('bonvoy')) {
     return { providerId: 'marriott', category: 'hotel' };
   }
+  if (lower.includes('ihg')) {
+    return { providerId: 'ihg', category: 'hotel' };
+  }
+  if (lower.includes('hilton')) {
+    return { providerId: 'hilton', category: 'hotel' };
+  }
+  if (lower.includes('club itc') || lower.includes('itc hotel') || lower.includes('itc green')) {
+    return { providerId: 'itc', category: 'hotel' };
+  }
+  if (lower.includes('wyndham')) {
+    return { providerId: 'wyndham', category: 'hotel' };
+  }
+  if (lower.includes('radisson')) {
+    return { providerId: 'radisson', category: 'hotel' };
+  }
   if (lower.includes('accor') || lower.includes('all')) {
     return { providerId: 'accor', category: 'hotel' };
-  }
-  if (lower.includes('hdfc') || lower.includes('infinia') || lower.includes('diners')) {
-    return { providerId: 'hdfc', category: 'card' };
-  }
-  if (lower.includes('axis') || lower.includes('edge') || lower.includes('magnus')) {
-    return { providerId: 'axis', category: 'card' };
-  }
-  if (lower.includes('amex') || lower.includes('american express') || lower.includes('membership rewards')) {
-    return { providerId: 'amex', category: 'card' };
   }
   return { providerId: 'custom', category: 'other' };
 }

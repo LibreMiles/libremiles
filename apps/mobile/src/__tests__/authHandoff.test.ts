@@ -4,6 +4,7 @@ import { runInNewContext } from 'node:vm';
 import {
   createPartnerAuthHandoff,
   PARTNER_SIGN_IN_CONTINUE_LABEL,
+  partnerContinueLoadScript,
   partnerHandoffDocumentScript,
   partnerMayFinishWithFallback,
   partnerMaySaveSummary,
@@ -33,6 +34,14 @@ import { applyQatarSync } from '../loyalty-accounts/qatar-airways/sync';
 import { applyKrisFlyerSync } from '../loyalty-accounts/singapore-airlines/sync';
 import { applyVirginAtlanticSync } from '../loyalty-accounts/virgin-atlantic/sync';
 import { createDefaultUserWalletState, deletePersonalAccount } from '../data/walletStore';
+import {
+  partnerSummaryFields,
+  partnerSyncExtraFields,
+  partnerSyncFailureResult,
+  partnerSyncFieldValue,
+  partnerSyncSuccessResult,
+  splitPartnerBalanceValue,
+} from '../loyalty-accounts/partnerSyncResult';
 
 const indigoOptions = {
   accountUrl: INDIGO_DASHBOARD_URL,
@@ -96,6 +105,11 @@ test('partner handoff pauses automation and ignores later page events', () => {
 
   assert.equal(partnerHandoffDocumentScript('paused').includes('"paused"'), true);
   assert.equal(partnerHandoffDocumentScript('resuming').includes('"active"'), true);
+  const continueLoad = partnerContinueLoadScript('resume-1', 'window.libreMilesObserverRestarted=true;');
+  assert.equal(continueLoad.includes('"active"'), true);
+  assert.equal(continueLoad.includes('resume-1'), true);
+  assert.equal(continueLoad.includes('libreMilesEmiratesObserver=false'), true);
+  assert.equal(continueLoad.includes('libreMilesObserverRestarted=true'), true);
 });
 
 test('already signed-in partner sessions proceed without a handoff pause', () => {
@@ -842,4 +856,51 @@ test('failed or mismatched sync preserves prior balance, tier, expiry precision,
   assert.equal(airPartial.account.membershipTier, 'Gold');
   assert.deepEqual(airPartial.account.pointsExpiry, { amount: 4500, month: 11, year: 2028 });
   assert.equal(airPartial.account.lastSyncedAt, priorTime);
+});
+
+test('formats captured partner fields for the sync result popup', () => {
+  assert.deepEqual(partnerSummaryFields({
+    balance: 12345,
+    unit: 'Skywards Miles',
+    tier: 'Silver',
+    pointsExpiry: { amount: 1500, month: 8, year: 2028 },
+  }), [
+    { label: 'Balance', value: '12,345 Skywards Miles' },
+    { label: 'Tier', value: 'Silver' },
+    { label: 'Expiry', value: '1,500 in Aug 2028' },
+  ]);
+  assert.deepEqual(partnerSyncSuccessResult('Emirates Skywards', [{ label: 'Balance', value: '12,345 Skywards Miles' }]), {
+    ok: true,
+    programName: 'Emirates Skywards',
+    title: 'Balance updated',
+    message: 'Emirates Skywards is saved in your wallet.',
+    fields: [{ label: 'Balance', value: '12,345 Skywards Miles' }],
+  });
+  assert.deepEqual(partnerSyncFailureResult('Emirates Skywards', 'Emirates couldn’t load. Try again.'), {
+    ok: false,
+    programName: 'Emirates Skywards',
+    title: 'Couldn’t refresh balance',
+    message: 'Emirates couldn’t load. Try again.',
+    fields: [],
+  });
+  const captured = partnerSummaryFields({
+    balance: 12345,
+    unit: 'Skywards Miles',
+    tier: 'Silver',
+    pointsExpiry: { amount: 1500, month: 8, year: 2028 },
+  });
+  assert.equal(partnerSyncFieldValue(captured, 'Balance'), '12,345 Skywards Miles');
+  assert.equal(partnerSyncFieldValue(captured, 'Tier'), 'Silver');
+  assert.equal(partnerSyncFieldValue(captured, 'Expiry'), '1,500 in Aug 2028');
+  assert.deepEqual(partnerSyncExtraFields([...captured, { label: 'Note', value: 'Kept' }]), [
+    { label: 'Note', value: 'Kept' },
+  ]);
+  assert.deepEqual(splitPartnerBalanceValue('12,345 Skywards Miles'), {
+    amount: '12,345',
+    unit: 'Skywards Miles',
+  });
+  assert.deepEqual(splitPartnerBalanceValue('Unavailable'), {
+    amount: 'Unavailable',
+    unit: null,
+  });
 });

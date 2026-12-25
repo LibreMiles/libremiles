@@ -97,12 +97,22 @@ Provider icons in [providers](../design/providers/) are snapshots of website fav
 | IndiGo | www.goindigo.in |
 | Marriott | www.marriott.com |
 | Singapore Airlines | www.singaporeair.com |
-| HDFC Bank | www.hdfcbank.com |
-| Axis Bank | www.axisbank.com |
-| American Express | www.americanexpress.com |
 | Accor | all.accor.com |
 | Emirates | www.emirates.com |
 | Qatar Airways | www.qatarairways.com |
 | Virgin Atlantic | www.virginatlantic.com |
+| British Airways | www.britishairways.com |
+| Cathay Pacific | www.cathaypacific.com |
+| United | www.united.com |
+| Flying Blue | www.flyingblue.com |
+| Aeroplan | www.aircanada.com |
+| Etihad | www.etihad.com |
+| Turkish Airlines | www.turkishairlines.com |
+| Vietnam Airlines | www.vietnamairlines.com |
+| IHG | www.ihg.com |
+| Hilton | www.hilton.com |
+| ITC Hotels | www.itchotels.com |
+| Wyndham | www.wyndhamhotels.com |
+| Radisson | www.radissonhotels.com |
 
 Map outlines use [Natural Earth](https://www.naturalearthdata.com/). The HTML exports using Lucide icons include the icon license.

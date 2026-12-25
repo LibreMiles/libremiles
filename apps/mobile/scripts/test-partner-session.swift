@@ -39,6 +39,22 @@ struct PartnerSessionTest {
       "identity.virginatlantic.com",
       "evil-virginatlantic.com",
       "virginatlantic.com.evil.com",
+      ".emirates.com",
+      "www.emirates.com",
+      "accounts.emirates.com",
+      "evil-emirates.com",
+      "emirates.com.evil.com",
+      ".britishairways.com",
+      "www.britishairways.com",
+      "accounts.britishairways.com",
+      "evil-britishairways.com",
+      "britishairways.com.evil.com",
+      "emirates.com",
+      "emirates.okta-emea.com",
+      ".emirates.okta-emea.com",
+      "other-tenant.okta-emea.com",
+      "okta-emea.com",
+      "emirates.okta-emea.com.example.org",
     ]
     for (index, domain) in domains.enumerated() {
       let cookie = HTTPCookie(properties: [
@@ -67,6 +83,9 @@ struct PartnerSessionTest {
       "test18", "test19", "test20", "test21",
       "test22", "test23", "test24", "test25",
       "test26", "test27", "test28", "test29", "test30",
+      "test31", "test32", "test33", "test34", "test35",
+      "test36", "test37", "test38", "test39", "test40",
+      "test41", "test42", "test43", "test44", "test45", "test46",
     ])
 
     // Clear Air India via legacy helper twice; unrelated, Accor, Marriott, KrisFlyer, and lookalike domains remain.
@@ -81,6 +100,9 @@ struct PartnerSessionTest {
         "test18", "test19", "test20", "test21",
         "test22", "test23", "test24", "test25",
         "test26", "test27", "test28", "test29", "test30",
+        "test31", "test32", "test33", "test34", "test35",
+        "test36", "test37", "test38", "test39", "test40",
+        "test41", "test42", "test43", "test44", "test45", "test46",
       ])
     }
 
@@ -94,6 +116,9 @@ struct PartnerSessionTest {
       "test18", "test19", "test20", "test21",
       "test22", "test23", "test24", "test25",
       "test26", "test27", "test28", "test29", "test30",
+      "test31", "test32", "test33", "test34", "test35",
+      "test36", "test37", "test38", "test39", "test40",
+      "test41", "test42", "test43", "test44", "test45", "test46",
     ])
     precondition(!afterAccor.contains("test9"))
     precondition(!afterAccor.contains("test10"))
@@ -108,6 +133,9 @@ struct PartnerSessionTest {
       "test18", "test19", "test20", "test21",
       "test22", "test23", "test24", "test25",
       "test26", "test27", "test28", "test29", "test30",
+      "test31", "test32", "test33", "test34", "test35",
+      "test36", "test37", "test38", "test39", "test40",
+      "test41", "test42", "test43", "test44", "test45", "test46",
     ])
     precondition(!afterMarriott.contains("test14"))
     precondition(!afterMarriott.contains("test15"))
@@ -123,6 +151,9 @@ struct PartnerSessionTest {
       "test20", "test21",
       "test22", "test23", "test24", "test25",
       "test26", "test27", "test28", "test29", "test30",
+      "test31", "test32", "test33", "test34", "test35",
+      "test36", "test37", "test38", "test39", "test40",
+      "test41", "test42", "test43", "test44", "test45", "test46",
     ])
     precondition(!afterKrisFlyer.contains("test18"))
     precondition(!afterKrisFlyer.contains("test19"))
@@ -137,6 +168,9 @@ struct PartnerSessionTest {
       "test4", "test5", "test6", "test7", "test8", "test12", "test13", "test16", "test17",
       "test20", "test21", "test24", "test25",
       "test26", "test27", "test28", "test29", "test30",
+      "test31", "test32", "test33", "test34", "test35",
+      "test36", "test37", "test38", "test39", "test40",
+      "test41", "test42", "test43", "test44", "test45", "test46",
     ])
     precondition(!afterQatar.contains("test22"))
     precondition(!afterQatar.contains("test23"))
@@ -150,6 +184,9 @@ struct PartnerSessionTest {
     precondition(afterVirgin == [
       "test4", "test5", "test6", "test7", "test8", "test12", "test13", "test16", "test17",
       "test20", "test21", "test24", "test25", "test29", "test30",
+      "test31", "test32", "test33", "test34", "test35",
+      "test36", "test37", "test38", "test39", "test40",
+      "test41", "test42", "test43", "test44", "test45", "test46",
     ])
     precondition(!afterVirgin.contains("test26"))
     precondition(!afterVirgin.contains("test27"))
@@ -157,6 +194,48 @@ struct PartnerSessionTest {
     precondition(afterVirgin.contains("test29"))
     precondition(afterVirgin.contains("test30"))
 
-    print("Air India, IndiGo, ALL Accor, Marriott Bonvoy, Singapore KrisFlyer, Qatar Privilege Club, and Virgin Atlantic cookies cleared cleanly. Unknown provider rejected. Unrelated and lookalike domains preserved.")
+    // Clear Emirates Skywards, including emirates.com, accounts.emirates.com, and exact emirates.okta-emea.com.
+    // Other Okta tenants, the shared Okta parent, and lookalikes stay.
+    let emiratesCleared = await PartnerWebsiteData.clear(providerId: "emirates", in: store)
+    precondition(emiratesCleared)
+    let afterEmirates = Set((await cookies.allCookies()).map(\.name))
+    precondition(afterEmirates == [
+      "test4", "test5", "test6", "test7", "test8", "test12", "test13", "test16", "test17",
+      "test20", "test21", "test24", "test25", "test29", "test30", "test34", "test35",
+      "test36", "test37", "test38", "test39", "test40",
+      "test44", "test45", "test46",
+    ])
+    precondition(!afterEmirates.contains("test31"))
+    precondition(!afterEmirates.contains("test32"))
+    precondition(!afterEmirates.contains("test33"))
+    precondition(!afterEmirates.contains("test41"))
+    precondition(!afterEmirates.contains("test42"))
+    precondition(!afterEmirates.contains("test43"))
+    precondition(afterEmirates.contains("test34"))
+    precondition(afterEmirates.contains("test35"))
+    precondition(afterEmirates.contains("test44"))
+    precondition(afterEmirates.contains("test45"))
+    precondition(afterEmirates.contains("test46"))
+
+    // Clear British Airways Club, including accounts.britishairways.com. Lookalikes stay.
+    let britishAirwaysCleared = await PartnerWebsiteData.clear(providerId: "british-airways", in: store)
+    precondition(britishAirwaysCleared)
+    let afterBritishAirways = Set((await cookies.allCookies()).map(\.name))
+    precondition(afterBritishAirways == [
+      "test4", "test5", "test6", "test7", "test8", "test12", "test13", "test16", "test17",
+      "test20", "test21", "test24", "test25", "test29", "test30", "test34", "test35",
+      "test39", "test40",
+      "test44", "test45", "test46",
+    ])
+    precondition(!afterBritishAirways.contains("test36"))
+    precondition(!afterBritishAirways.contains("test37"))
+    precondition(!afterBritishAirways.contains("test38"))
+    precondition(afterBritishAirways.contains("test39"))
+    precondition(afterBritishAirways.contains("test40"))
+    precondition(afterBritishAirways.contains("test44"))
+    precondition(afterBritishAirways.contains("test45"))
+    precondition(afterBritishAirways.contains("test46"))
+
+    print("Air India, IndiGo, ALL Accor, Marriott Bonvoy, Singapore KrisFlyer, Qatar Privilege Club, Virgin Atlantic, Emirates, and British Airways cookies cleared cleanly. Emirates Okta tenant cookies cleared. Unknown provider rejected. Unrelated, other-tenant, and lookalike domains preserved.")
   }
 }

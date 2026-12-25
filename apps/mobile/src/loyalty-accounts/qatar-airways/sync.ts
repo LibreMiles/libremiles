@@ -1,5 +1,5 @@
 import type { PersistedWalletState, PointsExpiryMonthYear, RewardAccount } from '../../types/wallet';
-import { isValidIsoTimestamp, sanitizePointsExpiry } from '../../utils/dates';
+import { formatIsoCalendarDate, isValidIsoTimestamp, parseCalendarDate, sanitizePointsExpiry } from '../../utils/dates';
 import { appendBalanceHistoryEntry, MAX_BALANCE_HISTORY_ENTRIES } from '../../utils/format';
 
 const MAX_BALANCE = 50_000_000;
@@ -13,6 +13,21 @@ export interface QatarSummary {
   balance: number;
   tier?: QatarTier;
   pointsExpiry?: PointsExpiryMonthYear;
+  expiryDate?: string;
+}
+
+export type QatarBalanceIdentity = Pick<QatarSummary, 'memberId' | 'tier'>;
+
+export function readQatarBalanceIdentity(data: string): QatarBalanceIdentity | null {
+  if (data.length > 512) return null;
+  try {
+    const value = JSON.parse(data);
+    if (value?.type !== 'qatar-balance-identity' || typeof value.memberId !== 'string' ||
+        !MEMBER_ID_RE.test(value.memberId)) return null;
+    return { memberId: value.memberId, tier: normalizeQatarTier(value.tier) };
+  } catch {
+    return null;
+  }
 }
 
 const QATAR_TIERS: Record<string, QatarTier> = {
@@ -72,7 +87,15 @@ export function readQatarSummary(data: string): QatarSummary | null {
 
     const pointsExpiry = sanitizePointsExpiry(value.pointsExpiry);
     if (pointsExpiry) summary.pointsExpiry = pointsExpiry;
-
+    const validUntil = typeof value.validUntil === 'string'
+      ? /^(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})$/i.exec(value.validUntil)
+      : null;
+    if (validUntil?.[2]) {
+      const month = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+        .indexOf(validUntil[2].slice(0, 3).toLowerCase()) + 1;
+      const date = parseCalendarDate(`${validUntil[1]}/${month}/${validUntil[3]}`);
+      if (date) summary.expiryDate = formatIsoCalendarDate(date);
+    }
     return summary;
   } catch {
     return null;
@@ -86,7 +109,7 @@ export interface ApplyQatarSyncOptions {
 export function applyQatarSync(
   state: PersistedWalletState,
   memberKey: string,
-  summary: Pick<QatarSummary, 'balance' | 'tier' | 'pointsExpiry'> & { memberId?: string },
+  summary: Pick<QatarSummary, 'balance' | 'tier' | 'pointsExpiry' | 'expiryDate'> & { memberId?: string },
   accountId?: string,
   syncedAt = new Date().toISOString(),
   options?: ApplyQatarSyncOptions
@@ -134,6 +157,9 @@ export function applyQatarSync(
     typeof summary.memberId === 'string' && MEMBER_ID_RE.test(summary.memberId.trim())
       ? summary.memberId.trim()
       : linked?.membershipId;
+  const exactExpiry = summary.expiryDate ? parseCalendarDate(summary.expiryDate) : null;
+  const pointsExpiry = sanitizePointsExpiry(summary.pointsExpiry);
+  const expiryDate = exactExpiry ? formatIsoCalendarDate(exactExpiry) : pointsExpiry ? null : linked?.expiryDate ?? null;
 
   const account: RewardAccount = {
     ...linked,
@@ -143,9 +169,9 @@ export function applyQatarSync(
     category: 'airline',
     balance: summary.balance,
     unit: 'Avios',
-    expiryDate: null,
-    expiryConfirmed: false,
-    pointsExpiry: sanitizePointsExpiry(summary.pointsExpiry) ?? linked?.pointsExpiry,
+    expiryDate,
+    expiryConfirmed: Boolean(expiryDate),
+    pointsExpiry: expiryDate ? undefined : pointsExpiry ?? linked?.pointsExpiry,
     source: 'synced',
     syncStatus: 'synced',
     statusText: 'Synced from Qatar Airways',

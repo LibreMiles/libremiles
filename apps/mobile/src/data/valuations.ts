@@ -29,17 +29,41 @@ export const PARTNER_INR_VALUATIONS: Record<Exclude<ProviderId, 'custom'>, Partn
     inrPerUnit: 1.5,
     basis: 'KrisFlyer award baseline (₹1.20–₹2.00/mile)',
   },
-  hdfc: {
-    inrPerUnit: 1.0,
-    basis: 'SmartBuy flights & hotels fixed value',
-  },
-  axis: {
-    inrPerUnit: 1.0,
-    basis: 'Travel EDGE portal baseline',
-  },
   emirates: {
     inrPerUnit: 1.1,
     basis: 'Skywards baseline after typical surcharges',
+  },
+  'british-airways': {
+    inrPerUnit: 1.0,
+    basis: 'British Airways Club Avios baseline',
+  },
+  'cathay-pacific': {
+    inrPerUnit: 1.0,
+    basis: 'Asia Miles award baseline',
+  },
+  united: {
+    inrPerUnit: 1.1,
+    basis: 'MileagePlus award baseline',
+  },
+  'flying-blue': {
+    inrPerUnit: 1.0,
+    basis: 'Flying Blue award baseline',
+  },
+  aeroplan: {
+    inrPerUnit: 1.3,
+    basis: 'Aeroplan award baseline',
+  },
+  etihad: {
+    inrPerUnit: 0.9,
+    basis: 'Etihad Guest award baseline',
+  },
+  'turkish-airlines': {
+    inrPerUnit: 0.88,
+    basis: 'Miles&Smiles award baseline',
+  },
+  'vietnam-airlines': {
+    inrPerUnit: 1.15,
+    basis: 'Lotusmiles award baseline',
   },
   'qatar-airways': {
     inrPerUnit: 1.3,
@@ -53,9 +77,25 @@ export const PARTNER_INR_VALUATIONS: Record<Exclude<ProviderId, 'custom'>, Partn
     inrPerUnit: 2.0,
     basis: 'ALL hotel bill reference rate (₹2.00/pt)',
   },
-  amex: {
-    inrPerUnit: 0.7,
-    basis: 'Transfer partner baseline (₹0.60–₹1.20/pt)',
+  ihg: {
+    inrPerUnit: 0.53,
+    basis: 'IHG One Rewards hotel baseline',
+  },
+  hilton: {
+    inrPerUnit: 0.4,
+    basis: 'Hilton Honors hotel baseline',
+  },
+  itc: {
+    inrPerUnit: 0.9,
+    basis: 'Club ITC hotel baseline',
+  },
+  wyndham: {
+    inrPerUnit: 0.6,
+    basis: 'Wyndham Rewards hotel baseline',
+  },
+  radisson: {
+    inrPerUnit: 0.25,
+    basis: 'Radisson Rewards hotel baseline',
   },
 };
 

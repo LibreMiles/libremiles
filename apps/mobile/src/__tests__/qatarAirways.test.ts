@@ -20,6 +20,7 @@ import {
   QATAR_OFFICIAL_ORIGIN,
   QATAR_ROOT_DOMAIN,
   QATAR_SUMMARY_PATH_RE,
+  qatarBalanceUrl,
   qatarDestination,
   qatarEntries,
   qatarIntegration,
@@ -33,6 +34,7 @@ import {
 import {
   applyQatarSync,
   normalizeQatarTier,
+  readQatarBalanceIdentity,
   readQatarSummary,
   type QatarTier,
 } from '../loyalty-accounts/qatar-airways/sync';
@@ -66,13 +68,17 @@ function runQatarScript(options: {
   innerText: string;
   frames?: string[];
   hasAuthInput?: boolean;
+  hasContactInput?: boolean;
+  balancePage?: Parameters<typeof buildQatarPilotScript>[1];
+  qatarBalanceText?: string;
+  qatarValidUntil?: string;
   isTopFrame?: boolean;
   handoff?: string;
   elapsedMs?: number;
   settleSteps?: number;
 }): { messages: string[]; handoff: unknown } {
   const messages: string[] = [];
-  const authInput = options.hasAuthInput
+  const visibleInput = options.hasAuthInput || options.hasContactInput
     ? {
         closest: () => null,
         getClientRects: () => [{}],
@@ -116,7 +122,19 @@ function runQatarScript(options: {
     window: mockWindow,
     document: {
       body,
-      querySelectorAll: () => (authInput ? [authInput] : []),
+      querySelector: (selector: string) => selector === '.privilege_details .privilege-valid-date-field' &&
+        options.qatarValidUntil !== undefined
+        ? { innerText: options.qatarValidUntil, getClientRects: () => [{}] }
+        : null,
+      querySelectorAll: (selector: string) => {
+        if (selector === '.privilege_details > .balance') {
+          return options.qatarBalanceText === undefined
+            ? []
+            : [{ innerText: options.qatarBalanceText, getClientRects: () => [{}] }];
+        }
+        const present = selector.includes('type="password"') ? options.hasAuthInput : options.hasContactInput;
+        return present && visibleInput ? [visibleInput] : [];
+      },
     },
     getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
     setInterval: (fn: () => void) => {
@@ -133,7 +151,7 @@ function runQatarScript(options: {
   });
 
   now = startedAt + elapsedMs;
-  vm.runInContext(QATAR_SUMMARY_SCRIPT, context);
+  vm.runInContext(buildQatarPilotScript(undefined, options.balancePage), context);
   const settleSteps = options.settleSteps ?? 6;
   const shouldSettle = options.settleSteps != null || elapsedMs === 0 || elapsedMs > 6000;
   if ((tick && shouldSettle) || (tick && elapsedMs > 6000)) {
@@ -147,6 +165,42 @@ function runQatarScript(options: {
 
 const DASHBOARD_PATH = '/en/Privilege-Club/postLogin/dashboardqrpcuser.html';
 const LOGIN_PATH = '/en/Privilege-Club/login.mobile.html';
+
+test('reads the Qatar-only balance on the official balance page for the same dashboard identity', () => {
+  const dashboard = QATAR_OFFICIAL_ORIGIN + DASHBOARD_PATH.replace('/en/', '/en-in/');
+  const url = qatarBalanceUrl(dashboard);
+  const pathname = '/en-in/Privilege-Club/postLogin/dashboardqrpcuser/avios-balance.html';
+  assert.equal(url, QATAR_OFFICIAL_ORIGIN + pathname);
+  assert.equal(qatarBalanceUrl(QATAR_ACCOUNT_URL), url);
+  assert.equal(qatarBalanceUrl(QATAR_OFFICIAL_ORIGIN + LOGIN_PATH), null);
+
+  const fixture = {
+    origin: QATAR_OFFICIAL_ORIGIN,
+    pathname,
+    innerText: 'British Airways\n600 Avios\nCombined\n1,800 Avios',
+    balancePage: { path: pathname, memberId: '100004953', tier: 'Burgundy' as const },
+    qatarBalanceText: '1,200',
+    qatarValidUntil: '12 November 2029',
+    settleSteps: 12,
+  };
+  const result = runQatarScript(fixture);
+  const summary = readQatarSummary(result.messages.at(-1)!);
+  assert.deepEqual(summary, {
+    memberId: '100004953', balance: 1200, tier: 'Burgundy',
+    expiryDate: '2029-11-12',
+  });
+  const wallet = createDefaultUserWalletState('qatar-expiry-test');
+  const saved = applyQatarSync(wallet, 'a'.repeat(64), summary!);
+  assert.equal(saved?.account.expiryDate, '2029-11-12');
+  assert.equal(saved?.account.expiryConfirmed, true);
+  assert.equal(saved?.state.personalAccounts.length, wallet.personalAccounts.length + 1);
+  const invalid = runQatarScript({ ...fixture, qatarValidUntil: '31 February 2029' });
+  assert.deepEqual(readQatarSummary(invalid.messages.at(-1)!), {
+    memberId: '100004953', balance: 1200, tier: 'Burgundy',
+  });
+  const missing = runQatarScript({ ...fixture, qatarBalanceText: '', elapsedMs: 10001 });
+  assert.deepEqual(missing.messages, ['qatar-summary-unavailable']);
+});
 
 const FULL_ACCOUNT = [
   'My dashboard',
@@ -289,6 +343,13 @@ test('shouldAllowQatarNavigation allows Qatar Airways domains and rejects lookal
   assert.equal(shouldAllowQatarNavigation('https://evil-qatarairways.com/', true).blockedTopFrame, true);
   assert.equal(shouldAllowQatarNavigation('https://qatarairways.com.evil.com/', true).blockedTopFrame, true);
   assert.equal(shouldAllowQatarNavigation('https://www.avios.com/', true).blockedTopFrame, true);
+  const recaptcha = 'https://www.recaptcha.net/recaptcha/api2/anchor';
+  assert.equal(shouldAllowQatarNavigation(recaptcha, false).allow, true);
+  assert.equal(shouldAllowQatarNavigation(recaptcha, true).blockedTopFrame, true);
+  assert.equal(shouldAllowQatarNavigation('https://www.recaptcha.net:8443/', false).allow, false);
+  assert.equal(shouldAllowQatarNavigation('https://user:pass@www.recaptcha.net/', false).allow, false);
+  assert.equal(shouldAllowQatarNavigation('https://www.recaptcha.net.example.com/', false).allow, false);
+  assert.equal(shouldAllowQatarNavigation('https://5035110.fls.doubleclick.net/', false).allow, false);
   assert.deepEqual(shouldAllowQatarNavigation('about:blank', false), {
     allow: true,
     blockedTopFrame: false,
@@ -411,7 +472,6 @@ test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhe
   assert.match(QATAR_SUMMARY_SCRIPT, /libreMilesPartnerHandoff === 'paused'/);
   assert.match(QATAR_SUMMARY_SCRIPT, /login\(\?:page\)\?\(\?:\\\.mobile\)\?/);
   assert.match(QATAR_SUMMARY_SCRIPT, /MEMBER_ID_RE = \/\^\\d\{9,11\}\$\//);
-  assert.match(QATAR_SUMMARY_SCRIPT, /> 6000/);
   assert.match(QATAR_SUMMARY_SCRIPT, /1250/);
   assert.match(QATAR_SUMMARY_SCRIPT, /3000/);
   assert.match(QATAR_SUMMARY_SCRIPT, /qpoints/);
@@ -453,6 +513,19 @@ test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhe
   assert.deepEqual(auth.messages, ['qatar-verification']);
   assert.equal(auth.handoff, 'paused');
 
+  const signedInWithContactInput = runQatarScript({
+    origin: QATAR_OFFICIAL_ORIGIN,
+    pathname: DASHBOARD_PATH,
+    innerText: FULL_ACCOUNT,
+    hasContactInput: true,
+    settleSteps: 6,
+  });
+  assert.equal(signedInWithContactInput.messages.includes('qatar-verification'), false);
+  assert.deepEqual(readQatarBalanceIdentity(signedInWithContactInput.messages[0]!), {
+    memberId: '100004953',
+    tier: 'Burgundy',
+  });
+
   const signIn = runQatarScript({
     origin: QATAR_OFFICIAL_ORIGIN,
     pathname: LOGIN_PATH,
@@ -473,7 +546,8 @@ test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhe
     origin: QATAR_OFFICIAL_ORIGIN,
     pathname: DASHBOARD_PATH,
     innerText: 'Loading your account',
-    elapsedMs: 6000,
+    elapsedMs: 10000,
+    settleSteps: 0,
   });
   assert.deepEqual(graceBoundary.messages, ['qatar-checking']);
 
@@ -481,10 +555,21 @@ test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhe
     origin: QATAR_OFFICIAL_ORIGIN,
     pathname: DASHBOARD_PATH,
     innerText: 'Loading your account',
-    elapsedMs: 6001,
+    elapsedMs: 10001,
   });
-  assert.deepEqual(timedOut.messages, ['qatar-verification']);
-  assert.equal(timedOut.handoff, 'paused');
+  assert.deepEqual(timedOut.messages, ['qatar-summary-unavailable']);
+  assert.notEqual(timedOut.handoff, 'paused');
+
+  const noAmount = runQatarScript({
+    origin: QATAR_OFFICIAL_ORIGIN,
+    pathname: DASHBOARD_PATH,
+    innerText: FULL_ACCOUNT.replace('Total Avios balance\n45,200', 'Last updated 24/11/2021 10:00AM'),
+    elapsedMs: 10001,
+  });
+  assert.deepEqual(readQatarBalanceIdentity(noAmount.messages[0]!), {
+    memberId: '100004953',
+    tier: 'Burgundy',
+  });
 
   assert.deepEqual(
     runQatarScript({
@@ -509,11 +594,14 @@ test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhe
     innerText: STATUS_ONLY,
     elapsedMs: 9000,
   });
-  assert.deepEqual(statusOnly.messages, ['qatar-checking']);
+  assert.deepEqual(readQatarBalanceIdentity(statusOnly.messages[0]!), {
+    memberId: '100004953',
+    tier: 'Burgundy',
+  });
 
   const early = runQatarScript({
     origin: QATAR_OFFICIAL_ORIGIN,
-    pathname: DASHBOARD_PATH,
+    pathname: '/en/Privilege-Club/postLogin/account-summary.html',
     innerText: FULL_ACCOUNT,
     elapsedMs: 9000,
     settleSteps: 4,
@@ -522,7 +610,7 @@ test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhe
 
   const captured = runQatarScript({
     origin: QATAR_OFFICIAL_ORIGIN,
-    pathname: DASHBOARD_PATH,
+    pathname: '/en/Privilege-Club/postLogin/account-summary.html',
     innerText: FULL_ACCOUNT,
     elapsedMs: 9000,
     settleSteps: 5,
@@ -536,7 +624,7 @@ test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhe
 
   const zeroEarly = runQatarScript({
     origin: QATAR_OFFICIAL_ORIGIN,
-    pathname: DASHBOARD_PATH,
+    pathname: '/en/Privilege-Club/postLogin/account-summary.html',
     innerText: FULL_ACCOUNT.replace('45,200', '0'),
     elapsedMs: 9000,
     settleSteps: 11,
@@ -545,7 +633,7 @@ test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhe
 
   const zeroReady = runQatarScript({
     origin: QATAR_OFFICIAL_ORIGIN,
-    pathname: DASHBOARD_PATH,
+    pathname: '/en/Privilege-Club/postLogin/account-summary.html',
     innerText: FULL_ACCOUNT.replace('45,200', '0'),
     elapsedMs: 9000,
     settleSteps: 12,
@@ -554,7 +642,7 @@ test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhe
 
   const availableAvios = runQatarScript({
     origin: QATAR_OFFICIAL_ORIGIN,
-    pathname: '/en-us/Privilege-Club/postLogin/dashboardqrpcuser.html',
+    pathname: '/en-us/Privilege-Club/postLogin/account-summary.html',
     innerText: [
       'My dashboard',
       'Privilege Club number',
@@ -584,9 +672,9 @@ test('applyQatarSync creates, updates, caps history, persists membershipId, and 
 
   let state = createDefaultUserWalletState(ownerId);
   const manual = upsertPersonalAccount(state.personalAccounts, {
-    programName: 'HDFC Infinia',
-    providerId: 'hdfc',
-    category: 'card',
+    programName: 'Custom Hotel Club',
+    providerId: 'custom',
+    category: 'other',
     balance: 50000,
     unit: 'points',
     expiryDate: null,

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
+import { addAccountDirectory } from '../data/addAccountDirectory';
 import { DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY, FEED_ITEMS } from '../data/fixtures';
 import {
   POPULAR_PROVIDERS,
   resolveProviderAccountTarget,
+  unmatchedCatalogProvidersForSearch,
 } from '../data/providers';
 import {
   formatInrValue,
@@ -30,6 +32,7 @@ import {
 import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
+  listPartnerTiers,
   resolveAutoSyncStatus,
   resolvePartnerTierBadge,
 } from '../loyalty-accounts/registry';
@@ -559,6 +562,7 @@ import {
 import {
   extractExpiries,
   formatBalance,
+  formatHistoryChange,
   formatPersonalGreeting,
   formatWalletAccountStatus,
   getNextUpcomingExpiry,
@@ -855,7 +859,7 @@ test('scoped persistence handles read errors, corrupted JSON, write errors, and 
   const queue = createScopedPersistenceQueue(flakyStore, (err) => errors.push(err));
   const baseState = createDefaultUserWalletState('user-1');
   const state1 = applySaveManualAccount(baseState, {
-    programName: 'HDFC Infinia',
+    programName: 'Custom Hotel Club',
     balance: 1000,
     unit: 'points',
     expiryDate: null,
@@ -910,7 +914,9 @@ test('Air India integration adapter, registry, portal launcher, and multi-accoun
       catalogEntry.id === 'marriott' ||
       catalogEntry.id === 'singapore-airlines' ||
       catalogEntry.id === 'qatar-airways' ||
-      catalogEntry.id === 'virgin-atlantic'
+      catalogEntry.id === 'virgin-atlantic' ||
+      catalogEntry.id === 'emirates' ||
+      catalogEntry.id === 'british-airways'
     ) {
       assert.ok(getPartnerIntegration(catalogEntry.id));
     } else {
@@ -957,13 +963,13 @@ test('Air India integration adapter, registry, portal launcher, and multi-accoun
   assert.equal(openedUrl, null);
 
   // Catalog-only providers without partner adapters stay manual
-  const emiratesAttempt = await launchPartnerPortal({
-    providerId: 'emirates',
+  const catalogAttempt = await launchPartnerPortal({
+    providerId: 'flying-blue',
     sessionKind: 'authenticated',
     openExternalBrowser: mockOpenBrowser,
   });
-  assert.equal(emiratesAttempt.ok, false);
-  assert.equal(emiratesAttempt.status, 'unavailable');
+  assert.equal(catalogAttempt.ok, false);
+  assert.equal(catalogAttempt.status, 'unavailable');
   assert.equal(openedUrl, null);
 
   // Authenticated Air India launch opens official Maharaja Club and only confirms balance unchanged on return
@@ -1045,9 +1051,9 @@ test('auto-sync status mapping resolves true, false, and absent capability witho
 
 test('extractExpiries and summarizeByUnit keep units separate and sort dates chronologically', () => {
   const { accounts } = upsertPersonalAccount([], {
-    programName: 'HDFC Infinia',
-    providerId: 'hdfc',
-    category: 'card',
+    programName: 'Custom Hotel Club',
+    providerId: 'custom',
+    category: 'other',
     balance: 50000,
     unit: 'points',
     expiryDate: null,
@@ -1129,9 +1135,9 @@ test('getNextUpcomingExpiry handles synced Air India month/year alongside exact-
 
   // Mixed precision: earlier exact-day beats later month/year; earlier month/year beats later exact-day
   const withLaterExactDay = upsertPersonalAccount(syncedOnly.state.personalAccounts, {
-    programName: 'HDFC Infinia',
-    providerId: 'hdfc',
-    category: 'card',
+    programName: 'Custom Hotel Club',
+    providerId: 'custom',
+    category: 'other',
     balance: 25000,
     unit: 'points',
     expiryDate: '2029-01-15',
@@ -1142,7 +1148,7 @@ test('getNextUpcomingExpiry handles synced Air India month/year alongside exact-
   const mixedUpcoming = getUpcomingExpiries(withLaterExactDay, '2026-12-18');
   assert.equal(mixedUpcoming.length, 2);
   assert.equal(mixedUpcoming[0]?.programName, 'Air India Maharaja Club');
-  assert.equal(mixedUpcoming[1]?.programName, 'HDFC Infinia');
+  assert.equal(mixedUpcoming[1]?.programName, 'Custom Hotel Club');
 
   const withEarlierExactDay = upsertPersonalAccount(syncedOnly.state.personalAccounts, {
     programName: 'Singapore KrisFlyer',
@@ -1223,21 +1229,45 @@ test('resolvePartnerTierBadge returns Air India light/dark badges, neutral fallb
   });
 });
 
+test('listPartnerTiers returns unique catalog tiers and includes Emirates Skywards', () => {
+  assert.deepEqual(
+    listPartnerTiers('accor').map((tier) => tier.label),
+    ['Classic', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Limitless']
+  );
+  assert.deepEqual(
+    listPartnerTiers('indigo').map((tier) => tier.label),
+    ['Blu 3', 'Blu 2', 'Blu 1']
+  );
+  assert.deepEqual(
+    listPartnerTiers('emirates').map((tier) => tier.label),
+    ['Blue', 'Silver', 'Gold', 'Platinum']
+  );
+  assert.deepEqual(
+    listPartnerTiers('british-airways').map((tier) => tier.label),
+    ['Blue', 'Bronze', 'Silver', 'Gold', 'Gold Guest List']
+  );
+  assert.deepEqual(listPartnerTiers('custom'), []);
+  assert.equal(resolvePartnerTierBadge('emirates', 'Gold', 'light')?.known, true);
+});
+
 test('relative sync time formats valid timestamps, preserves timestamp across enrichment, and respects date-only/stale/manual boundaries', () => {
   const baseIso = '2026-12-18T14:00:00.000Z';
   const baseMs = Date.parse(baseIso);
 
-  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 25_000), 'Last synced just now');
-  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 60_000), 'Last synced 1 minute ago');
-  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 12 * 60_000), 'Last synced 12 minutes ago');
-  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 60 * 60_000), 'Last synced 1 hour ago');
-  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 5 * 3_600_000), 'Last synced 5 hours ago');
-  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 24 * 3_600_000), 'Last synced 1 day ago');
-  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 4 * 86_400_000), 'Last synced 4 days ago');
-  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 9 * 86_400_000), 'Last synced 18 Dec 2026');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 25_000), 'Synced just now');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 60_000), 'Synced 1 min ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 12 * 60_000), 'Synced 12 mins ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 60 * 60_000), 'Synced 1 hour ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 5 * 3_600_000), 'Synced 5 hours ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 24 * 3_600_000), 'Synced 1 day ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 4 * 86_400_000), 'Synced 4 days ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 9 * 86_400_000), 'Synced 9 days ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 40 * 86_400_000), 'Synced 1 month ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 80 * 86_400_000), 'Synced 2 months ago');
+  assert.equal(formatRelativeSyncTime(baseIso, baseMs + 400 * 86_400_000), 'Synced 1 year ago');
 
   // Legacy date-only records never fabricate a time of day
-  assert.equal(formatRelativeSyncTime('2026-12-15', baseMs), 'Last synced 15 Dec 2026');
+  assert.equal(formatRelativeSyncTime('2026-12-15', baseMs), 'Synced 3 days ago');
   assert.equal(
     formatRelativeSyncTime('not-a-timestamp', baseMs, 'Synced from Air India'),
     'Synced from Air India'
@@ -1276,7 +1306,7 @@ test('relative sync time formats valid timestamps, preserves timestamp across en
   assert.deepEqual(enriched.account.historyEntries, [{ balance: 42850, date: '2026-12-18', syncedAt: '2026-12-18T14:00:00.000Z' }]);
   assert.equal(
     formatWalletAccountStatus(enriched.account, baseMs + 3_600_000),
-    'Last synced 1 hour ago'
+    'Synced 1 hour ago'
   );
 
   // Storage sanitization preserves valid lastSyncedAt, preserves legacy date-only updatedAt, and drops bogus lastSyncedAt
@@ -1290,7 +1320,7 @@ test('relative sync time formats valid timestamps, preserves timestamp across en
   assert.equal(legacySanitized.personalAccounts[0]?.lastSyncedAt, undefined);
   assert.equal(
     formatWalletAccountStatus(legacySanitized.personalAccounts[0]!, baseMs),
-    'Last synced 15 Dec 2026'
+    'Synced 3 days ago'
   );
 
   const corruptSyncTime = JSON.parse(JSON.stringify(primary.state));
@@ -1349,10 +1379,84 @@ test('inferProviderAndCategory resolves known providers and custom fallback', ()
     providerId: 'custom',
     category: 'other',
   });
+  assert.deepEqual(inferProviderAndCategory('British Airways Club'), {
+    providerId: 'british-airways',
+    category: 'airline',
+  });
+  assert.deepEqual(inferProviderAndCategory('Air France-KLM Flying Blue'), {
+    providerId: 'flying-blue',
+    category: 'airline',
+  });
+  assert.deepEqual(inferProviderAndCategory('Hilton Honors'), {
+    providerId: 'hilton',
+    category: 'hotel',
+  });
+  assert.deepEqual(inferProviderAndCategory('Club ITC'), {
+    providerId: 'itc',
+    category: 'hotel',
+  });
+  assert.deepEqual(inferProviderAndCategory('SBI Card Rewards'), {
+    providerId: 'custom',
+    category: 'other',
+  });
   assert.deepEqual(inferProviderAndCategory('Local Coffee Club'), {
     providerId: 'custom',
     category: 'other',
   });
+});
+
+test('wallet search suggests catalog programs that are not already added', () => {
+  assert.deepEqual(
+    unmatchedCatalogProvidersForSearch('Emira', 'all', DEMO_ACCOUNTS).map((entry) => entry.id),
+    ['emirates']
+  );
+  assert.deepEqual(
+    unmatchedCatalogProvidersForSearch('skywards', 'all', [{ providerId: 'emirates' }]),
+    []
+  );
+  assert.deepEqual(
+    unmatchedCatalogProvidersForSearch('Emira', 'hotel', DEMO_ACCOUNTS),
+    []
+  );
+  assert.deepEqual(unmatchedCatalogProvidersForSearch('   ', 'all', DEMO_ACCOUNTS), []);
+  assert.ok(
+    unmatchedCatalogProvidersForSearch('british', 'all', DEMO_ACCOUNTS).some(
+      (entry) => entry.id === 'british-airways'
+    )
+  );
+  assert.deepEqual(
+    unmatchedCatalogProvidersForSearch('air', 'all', DEMO_ACCOUNTS).map((entry) => entry.id),
+    ['british-airways', 'flying-blue', 'aeroplan', 'vietnam-airlines']
+  );
+});
+
+test('coming soon catalog programs stay manual until an adapter is registered', () => {
+  const comingSoon = [
+    'cathay-pacific',
+    'united',
+    'flying-blue',
+    'aeroplan',
+    'etihad',
+    'turkish-airlines',
+    'vietnam-airlines',
+    'ihg',
+    'hilton',
+    'itc',
+    'wyndham',
+    'radisson',
+  ] as const;
+  assert.equal(
+    POPULAR_PROVIDERS.some((entry) => entry.category === 'card'),
+    false
+  );
+  for (const providerId of comingSoon) {
+    assert.ok(POPULAR_PROVIDERS.some((entry) => entry.id === providerId));
+    assert.equal(getPartnerIntegration(providerId), undefined);
+    assert.deepEqual(getProviderAutoSyncStatus(providerId), {
+      supported: false,
+      label: 'Auto-sync coming soon',
+    });
+  }
 });
 
 test('formatPersonalGreeting greets by first name and falls back without exposing email', () => {
@@ -1478,7 +1582,7 @@ test('partner INR valuations cover catalog providers and summarize mixed units a
   const demoSummary = summarizePortfolioInr(DEMO_ACCOUNTS);
   assert.equal(demoSummary.valuedAccountCount, 6);
   assert.equal(demoSummary.unvaluedAccountCount, 0);
-  assert.equal(demoSummary.totalInr, 261720);
+  assert.equal(demoSummary.totalInr, 312100);
   assert.ok(demoSummary.historyPoints.length >= 2);
   assert.ok(demoSummary.deltaPercent !== null && demoSummary.deltaPercent > 0);
 
@@ -1497,4 +1601,98 @@ test('partner INR valuations cover catalog providers and summarize mixed units a
   assert.equal(mixedSummary.valuedAccountCount, 2);
   assert.equal(mixedSummary.unvaluedAccountCount, 1);
   assert.equal(mixedSummary.totalInr, Math.round(42850 * 1.0) + Math.round(31500 * 1.5));
+});
+
+const directorySaved = [
+  { id: 'member1', providerId: 'air-india', programName: 'Air India Maharaja Club', category: 'airline', unit: 'points', source: 'synced', balance: 1200, membershipTier: 'Silver', syncStatus: 'synced', statusText: 'Synced', updatedAt: '2026-12-20T00:00:00.000Z', lastSyncedAt: '2026-12-20T00:00:00.000Z' },
+  { id: 'member2', providerId: 'marriott', programName: 'My Bonvoy', category: 'hotel', unit: 'points', source: 'manual', balance: 800, membershipTier: 'Gold', syncStatus: 'manual', statusText: 'Manual', updatedAt: '2026-12-18T00:00:00.000Z' },
+  { id: 'member3', providerId: 'custom', programName: 'Neighbourhood Rewards', category: 'other', unit: 'stars', source: 'manual', balance: 15, syncStatus: 'manual', statusText: 'Manual', updatedAt: '2026-12-18T00:00:00.000Z' },
+  { id: 'demo', providerId: 'emirates', programName: 'Emirates Skywards', category: 'airline', unit: 'miles', source: 'demo', balance: 999, syncStatus: 'demo', statusText: 'Demo', updatedAt: '2026-12-18T00:00:00.000Z' },
+] as const;
+const pilotInTest = (id: string) => ['air-india', 'marriott', 'emirates'].includes(id);
+
+test('Add directory lists only setup-ready programs as available, and coming soon stays disabled without demo accounts', () => {
+  const available = addAccountDirectory(POPULAR_PROVIDERS, directorySaved, 'available', 'all', '', pilotInTest);
+  assert.equal(available.hasPlanned, true);
+  assert.ok(available.rows.every((row) => row.kind === 'available' && pilotInTest(row.providerId)));
+  assert.ok(available.rows.some((row) => row.providerId === 'emirates'));
+  assert.ok(!available.rows.some((row) => row.providerId === 'hilton' || row.providerId === 'marriott' || row.providerId === 'air-india'));
+  const comingSoon = addAccountDirectory(POPULAR_PROVIDERS, directorySaved, 'planned', 'all', '', pilotInTest);
+  assert.ok(comingSoon.rows.some((row) => row.providerId === 'hilton' && row.kind === 'planned'));
+  assert.ok(comingSoon.rows.every((row) => row.kind === 'planned' && !pilotInTest(row.providerId)));
+  assert.ok(!comingSoon.rows.some((row) => row.providerId === 'marriott' || row.providerId === 'air-india' || row.providerId === 'emirates'));
+  const connected = addAccountDirectory(POPULAR_PROVIDERS, directorySaved, 'connected', 'all', '', pilotInTest);
+  assert.deepEqual(connected.rows.map((row) => row.key), ['member1', 'member2', 'member3']);
+  assert.deepEqual(connected.rows.map((row) => row.kind === 'connected' && [row.balance, row.unit, row.membershipTier ?? null]), [
+    [1200, 'points', 'Silver'],
+    [800, 'points', 'Gold'],
+    [15, 'stars', null],
+  ]);
+  assert.equal(connected.rows[1]?.kind === 'connected' && connected.rows[1].canAddAnother, false);
+});
+
+test('Add directory distinguishes owned-only, mixed and truly unknown searches and honors the category filter', () => {
+  const search = (term: string, category: 'all' | 'hotel' = 'all') =>
+    addAccountDirectory(POPULAR_PROVIDERS, directorySaved, 'available', category, term, pilotInTest);
+  const only = search('  AIR INDIA  ');
+  assert.equal(only.searchFallback, true);
+  assert.deepEqual(only.rows.map((row) => row.key), ['member1']);
+  assert.equal(only.offerCustom, false);
+  assert.deepEqual(search('neighbourhood').rows.map((row) => row.key), ['member3']);
+  assert.deepEqual(search('Marriott Bonvoy').rows.map((row) => row.key), ['member2']);
+  const mixed = search('airline');
+  assert.ok(mixed.rows.every((row) => row.kind === 'available'));
+  assert.equal(mixed.otherConnectedMatches, 1);
+  assert.deepEqual(addAccountDirectory(POPULAR_PROVIDERS, directorySaved, 'connected', 'all', 'airline', pilotInTest)
+    .rows.map((row) => row.key), ['member1']);
+  assert.equal(search('air india', 'hotel').rows.length, 0);
+  assert.equal(search('air india', 'hotel').offerCustom, false);
+  assert.equal(search('brand new club').offerCustom, false);
+  assert.equal(search('Hilton').rows.length, 0);
+});
+
+test('coming soon programs stay disabled, and connected accounts cannot add another manual balance', () => {
+  const plannedCatalog = POPULAR_PROVIDERS.map((p) => p.id === 'hilton' ? { ...p, setupAvailability: 'planned' as const } : p);
+  const more = [...directorySaved, { ...directorySaved[1], id: 'member4' }];
+  const find = (filter: 'planned' | 'available' | 'connected', term: string) =>
+    addAccountDirectory(plannedCatalog, more, filter, 'all', term, pilotInTest);
+  assert.deepEqual(find('planned', 'Hilton').rows.map((row) => [row.kind, row.providerId]), [['planned', 'hilton']]);
+  assert.ok(find('planned', '').rows.some((row) => row.kind === 'planned' && row.providerId === 'hilton'));
+  assert.ok(find('planned', '').rows.some((row) => row.kind === 'planned' && row.providerId === 'flying-blue'));
+  assert.equal(find('available', 'Hilton').offerCustom, false);
+  assert.equal(find('available', 'Hilton').rows.length, 0);
+  const both = find('connected', 'Bonvoy').rows;
+  assert.deepEqual(both.map((row) => row.kind === 'connected' && [row.accountId, row.position, row.count, row.canAddAnother]),
+    [['member2', 1, 2, false], ['member4', 2, 2, false]]);
+  assert.ok(both[0]?.kind === 'connected' && both[0].canOpenSetup);
+  assert.equal(find('connected', 'Air India').rows[0]?.kind === 'connected' &&
+    find('connected', 'Air India').rows.some((row) => row.kind === 'connected' && row.canAddAnother), false);
+});
+
+test('formats balance history changes with first record, signed delta, and percent', () => {
+  assert.deepEqual(formatHistoryChange(12000, null), {
+    primary: 'First',
+    secondary: 'record',
+    tone: 'first',
+  });
+  assert.deepEqual(formatHistoryChange(12600, 12000), {
+    primary: '+600',
+    secondary: '+5.0%',
+    tone: 'up',
+  });
+  assert.deepEqual(formatHistoryChange(11400, 12000), {
+    primary: '-600',
+    secondary: '-5.0%',
+    tone: 'down',
+  });
+  assert.deepEqual(formatHistoryChange(12000, 12000), {
+    primary: 'No',
+    secondary: 'change',
+    tone: 'flat',
+  });
+  assert.deepEqual(formatHistoryChange(500, 0), {
+    primary: '+500',
+    secondary: null,
+    tone: 'up',
+  });
 });

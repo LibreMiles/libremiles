@@ -3,14 +3,17 @@ import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View }
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
+import { PartnerSyncResultModal } from '../../components/PartnerSyncResultModal';
 import type { PartnerSyncAttempt } from '../../observability/syncStatusEmit';
 import { useWallet } from '../../state/WalletContext';
+import { formatDisplayDate } from '../../utils/dates';
 import {
   createPartnerAuthHandoff,
   PARTNER_SIGN_IN_CONTINUE_LABEL,
   PartnerAuthHandoffState,
   PartnerAuthHandoffStatus,
   PartnerHandoffSignal,
+  partnerContinueLoadScript,
   partnerHandoffDocumentScript,
   partnerMaySaveSummary,
   partnerResumeAssignment,
@@ -20,16 +23,23 @@ import {
   reducePartnerAuthHandoff,
 } from '../authHandoff';
 import {
+  partnerSummaryFields,
+  partnerSyncFailureResult,
+  partnerSyncSuccessResult,
+  type PartnerSyncResult,
+} from '../partnerSyncResult';
+import {
   isQatarLoginUrl,
   isQatarSummaryPath,
   QATAR_ACCOUNT_URL,
+  qatarBalanceUrl,
   qatarDestination,
   qatarEntries,
   qatarRetryDelay,
   shouldAllowQatarNavigation,
 } from './index';
 import { buildQatarPilotScript } from './summaryScript';
-import { QatarSummary, readQatarSummary } from './sync';
+import { QatarBalanceIdentity, QatarSummary, readQatarBalanceIdentity, readQatarSummary } from './sync';
 
 export const qatarBrowserPilotEnabled = Platform.OS === 'ios';
 
@@ -46,7 +56,7 @@ const progressText = {
   verification: 'Sign in on Qatar Airways using your Privilege Club number or email and password, then tap continue.',
   checking: 'Syncing your Privilege Club account information…',
   unavailable:
-    'We couldn’t read your Privilege Club Avios balance. Open your account or try again.',
+    'Qatar didn’t show an Avios balance on this page. Your wallet balance is unchanged.',
   saving: 'Saving your balance…',
 };
 
@@ -62,9 +72,11 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
   const [blockedOrigin, setBlockedOrigin] = useState<string | null>(null);
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<PartnerSyncResult | null>(null);
   const reportSyncError = (message: string, syncStep: 'sync' | 'save' = 'sync') => {
     syncAttempt?.report({ partner: 'qatar-airways', outcome: 'failure', errorMessage: message, syncStep });
     setError(message);
+    setResult(partnerSyncFailureResult('Qatar Privilege Club', message));
   };
   const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
   const saving = stage === 'saving' && !error;
@@ -74,7 +86,10 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
   const webRef = useRef<React.ComponentRef<typeof WebView>>(null);
   const handoffRef = useRef<PartnerAuthHandoffState>(createPartnerAuthHandoff());
   const resumeUrlRef = useRef<string | null>(null);
+  const balanceIdentity = useRef<(QatarBalanceIdentity & { path: string }) | null>(null);
+  const [balanceUrl, setBalanceUrl] = useState<string | null>(null);
   const resumeDocumentRef = useRef<string | null>(null);
+  const reportedBlockedOrigins = useRef(new Set<string>());
   const documentSerial = useRef(0);
   const authUserIdRef = useRef<string | null>(authUser?.id ?? null);
   authUserIdRef.current = authUser?.id ?? null;
@@ -93,6 +108,8 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
       resumeDocument: resumeDocumentRef.current,
     });
     if (decision.state.status === 'paused') {
+      balanceIdentity.current = null;
+      setBalanceUrl(null);
       resumeUrlRef.current = null;
       resumeDocumentRef.current = null;
       webRef.current?.injectJavaScript(partnerHandoffDocumentScript('paused'));
@@ -135,6 +152,7 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     if (
       handoffStatus === 'paused' ||
       stage === 'verification' ||
+      stage === 'unavailable' ||
       stage === 'saving' ||
       error ||
       retryDelay !== null
@@ -152,7 +170,7 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
       reportSyncError('Qatar Privilege Club is taking too long to respond. Your balance hasn’t changed.');
     }, timeoutMs);
     return () => clearTimeout(timeout);
-  }, [stage, error, retryDelay, handoffStatus, ownerId]);
+  }, [stage, error, retryDelay, handoffStatus, ownerId, balanceUrl]);
 
   useEffect(() => {
     if (handoffStatus !== 'resuming') return;
@@ -162,7 +180,20 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     webRef.current?.injectJavaScript(partnerResumeAssignment(url));
   }, [handoffStatus]);
 
+  const resumeContinueCapture = () => {
+    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+    if (handoffRef.current.status !== 'resuming' || !handoffRef.current.resumeDocument) return;
+    webRef.current?.injectJavaScript(
+      partnerContinueLoadScript(
+        handoffRef.current.resumeDocument,
+        buildQatarPilotScript(undefined, balanceIdentity.current ?? undefined)
+      )
+    );
+  };
+
   const retry = () => {
+    balanceIdentity.current = null;
+    setBalanceUrl(null);
     setAccountRequested(false);
     accountRequestedRef.current = false;
     if (!active.current || authUserIdRef.current !== ownerId) return;
@@ -176,8 +207,10 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     setAttempt(0);
     setRetryKey((previous) => previous + 1);
     setBlockedNavigation(false);
+    reportedBlockedOrigins.current.clear();
     setStage('opening');
     setError(null);
+    setResult(null);
   };
 
   const loadFailed = (code: number) => {
@@ -196,7 +229,10 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
   };
 
   const close = () => {
-    if (captured.current && !error) return;
+    if (captured.current && !error) {
+      onSynced();
+      return;
+    }
     decide('cancel');
     active.current = false;
     onClose();
@@ -218,6 +254,7 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     if (!decision.navigateTo) return;
     resumeUrlRef.current = decision.navigateTo;
     setStage('checking');
+    if (__DEV__) console.info('[QatarPilot] Continue accepted');
   };
 
   const persistSummary = async (summary: QatarSummary): Promise<string | null> => {
@@ -240,10 +277,24 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     }
 
     const envelope = readPartnerPilotEnvelope(data);
-    const signal = readPartnerPilotSignal(envelope.payload);
+    const balanceRoute = qatarBalanceUrl(url);
+    const identity = balanceRoute ? readQatarBalanceIdentity(envelope.payload) : null;
+    const signal = identity ? 'signed-in' : readPartnerPilotSignal(envelope.payload);
     if (!signal || signal === 'continue' || signal === 'cancel') return;
     const accountPage = isQatarSummaryPath(url);
-    const decision = reducePartnerAuthHandoff(handoffRef.current, signal, {
+    const handoff = handoffRef.current;
+    // A queued message from before Continue must not pause the new dashboard.
+    // Actual login navigations are still handled by pauseForLogin.
+    if (handoff.status === 'resuming' && envelope.document !== handoff.resumeDocument) {
+      if (__DEV__ && signal === 'verification') {
+        console.info('[QatarPilot] Ignored verification from the previous document');
+      }
+      return;
+    }
+    if (__DEV__ && handoff.status === 'resuming') {
+      console.info('[QatarPilot] Resumed page signal:', signal, accountPage ? 'dashboard' : 'other page');
+    }
+    const decision = reducePartnerAuthHandoff(handoff, signal, {
       accountUrl: QATAR_ACCOUNT_URL,
       allowAccountUrl: qatarDestination(QATAR_ACCOUNT_URL) === 'qatar',
       ownerMatches: authUserIdRef.current === ownerId,
@@ -251,6 +302,8 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
       messageDocument: envelope.document,
     });
     if (decision.state.status === 'paused') {
+      balanceIdentity.current = null;
+      setBalanceUrl(null);
       resumeUrlRef.current = null;
       resumeDocumentRef.current = null;
       webRef.current?.injectJavaScript(partnerHandoffDocumentScript('paused'));
@@ -258,6 +311,15 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     commitHandoff(decision.state);
     if (!decision.apply) {
       if (decision.state.status === 'paused') setStage('verification');
+      return;
+    }
+
+    if (identity && balanceRoute) {
+      if (!balanceIdentity.current) {
+        balanceIdentity.current = { ...identity, path: new URL(balanceRoute).pathname };
+        setBalanceUrl(balanceRoute);
+        setStage('checking');
+      }
       return;
     }
 
@@ -278,13 +340,13 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
       return;
     }
 
-    // Summary messages are accepted only from exact www.qatarairways.com summary routes.
-    if (!isQatarSummaryPath(url)) {
+    // Only save a balance from the dedicated page opened for this dashboard identity.
+    if (!balanceIdentity.current || new URL(url).pathname !== balanceIdentity.current.path) {
       return;
     }
 
     const summary = readQatarSummary(envelope.payload);
-    if (!summary) return;
+    if (!summary || summary.memberId !== balanceIdentity.current.memberId) return;
     if (
       !partnerMaySaveSummary(
         handoffRef.current.status,
@@ -318,10 +380,17 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     }
 
     captured.current = true;
-    onSynced();
+    const fields = partnerSummaryFields({
+      balance: summary.balance,
+      unit: 'Avios',
+      tier: summary.tier,
+      pointsExpiry: summary.pointsExpiry,
+    });
+    if (summary.expiryDate) fields.push({ label: 'Expiry', value: formatDisplayDate(summary.expiryDate) });
+    setResult(partnerSyncSuccessResult('Qatar Privilege Club', fields));
   };
 
-  const currentUri = accountRequested ? QATAR_ACCOUNT_URL : qatarEntries[attempt]!;
+  const currentUri = balanceUrl ?? (accountRequested ? QATAR_ACCOUNT_URL : qatarEntries[attempt]!);
 
   return (
     <Modal animationType="slide" onRequestClose={close}>
@@ -389,6 +458,8 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
           <Pressable
             accessibilityRole="button"
             onPress={() => {
+              balanceIdentity.current = null;
+              setBalanceUrl(null);
               setStage('opening');
               accountRequestedRef.current = true;
               setAccountRequested(true);
@@ -404,7 +475,7 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
             {__DEV__ && blockedOrigin ? ` (Blocked: ${blockedOrigin})` : ''}
           </Text>
         )}
-        {!error && retryDelay === null && (
+        {!error && !result && retryDelay === null && (
           <View style={[styles.webWrap, { borderTopColor: palette.border }]}>
             <WebView
               ref={webRef}
@@ -415,6 +486,7 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
               onLoad={() => {
                 initialLoad.current = false;
                 holdReloadPause();
+                resumeContinueCapture();
               }}
               onNavigationStateChange={({ url }) => pauseForLogin(url)}
               originWhitelist={['*']}
@@ -422,27 +494,27 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
                 partnerUserHasControl(handoffRef.current.status) ? handoffRef.current.status : handoffStatus,
                 handoffRef.current.resumeDocument
               )}
-              injectedJavaScript={buildQatarPilotScript()}
+              injectedJavaScript={buildQatarPilotScript(undefined, balanceIdentity.current ?? undefined)}
               onMessage={({ nativeEvent }) => void receive(nativeEvent.url, nativeEvent.data)}
               onShouldStartLoadWithRequest={({ url, isTopFrame, navigationType }) => {
                 if (navigationType === 'formsubmit' || navigationType === 'formresubmit') {
                   initialLoad.current = false;
                 }
-                const topFrame = isTopFrame === true;
+                const topFrame = isTopFrame !== false;
                 const decision = shouldAllowQatarNavigation(url, topFrame);
+                if (!decision.allow && __DEV__) {
+                  const origin = URL.canParse(url) ? new URL(url).origin : 'invalid URL';
+                  const frame = topFrame ? 'top frame' : 'subframe';
+                  const key = `${frame}: ${origin}`;
+                  if (!reportedBlockedOrigins.current.has(key)) {
+                    reportedBlockedOrigins.current.add(key);
+                    console.warn('[QatarPilot] blocked navigation:', key);
+                  }
+                }
                 if (topFrame) {
                   setBlockedNavigation(decision.blockedTopFrame);
                   if (decision.blockedTopFrame) {
-                    let origin = 'non-URL';
-                    try {
-                      origin = new URL(url).origin;
-                    } catch {
-                      origin = url.split('?')[0]?.slice(0, 40) || 'unknown';
-                    }
-                    setBlockedOrigin(origin);
-                    if (__DEV__) {
-                      console.warn('[QatarPilot] blocked top-frame origin:', origin);
-                    }
+                    setBlockedOrigin(URL.canParse(url) ? new URL(url).origin : 'invalid URL');
                   } else {
                     setBlockedOrigin(null);
                   }
@@ -455,6 +527,11 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
             />
           </View>
         )}
+        <PartnerSyncResultModal
+          result={result}
+          onDone={result?.ok ? onSynced : close}
+          onRetry={result && !result.ok ? retry : undefined}
+        />
       </SafeAreaView>
     </Modal>
   );

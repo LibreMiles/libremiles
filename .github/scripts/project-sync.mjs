@@ -58,8 +58,9 @@ function normalize(node, kind, extra = {}) {
 }
 async function fetchNode(number) {
   const d = await gql(`query($n:Int!){repository(owner:"LibreMiles",name:"libremiles"){
-    issueOrPullRequest(number:$n){__typename id ... on Issue{state assignees(first:5){nodes{login}} labels(first:20){nodes{name}}}
-    ... on PullRequest{state merged isDraft body assignees(first:5){nodes{login}} labels(first:20){nodes{name}}}}}}`, { n: number });
+    issueOrPullRequest(number:$n){__typename
+    ... on Issue{id state assignees(first:5){nodes{login}} labels(first:20){nodes{name}}}
+    ... on PullRequest{id state merged isDraft body assignees(first:5){nodes{login}} labels(first:20){nodes{name}}}}}}`, { n: number });
   return d.repository.issueOrPullRequest;
 }
 async function main() {

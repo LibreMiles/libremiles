@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  collapse_walkthrough: true
+  auto_review:
+    # Manual only: comment "@coderabbitai review" on a PR to trigger.
+    enabled: false
+    drafts: false
+    auto_incremental_review: false
+  path_filters:
+    - "!docs/**"
+    - "!design/**"
+    - "!**/*.md"
+    - "!**/package-lock.json"
+    - "!**/yarn.lock"
+    - "!**/pnpm-lock.yaml"
+chat:
+  auto_reply: true

@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY, ThemePalette } from '../theme/tokens';
 import {
@@ -9,6 +9,7 @@ import {
   getMonthYearChip,
 } from '../utils/dates';
 import { formatBalance, NextExpiryItem } from '../utils/format';
+import { needsTextReflow, wrapGroupedNumber } from '../utils/readableText';
 
 interface ExpirySummaryRowProps {
   item: NextExpiryItem;
@@ -59,6 +60,7 @@ export function ExpirySummaryRow({
   style,
 }: ExpirySummaryRowProps) {
   const { referenceToday } = useWallet();
+  const reflow = needsTextReflow(useWindowDimensions().fontScale);
   const monthYearChip =
     item.precision === 'month-year' ? getMonthYearChip(item.month, item.year) : null;
   const dayChip = item.precision === 'day' ? getMonthChip(item.date) : null;
@@ -68,8 +70,8 @@ export function ExpirySummaryRow({
       : item.daysLeft;
 
   return (
-    <View style={[styles.dueRow, style]}>
-      <View style={[styles.dateChip, { backgroundColor: palette.bg }]}>
+    <View style={[styles.dueRow, reflow && styles.dueRowAtLargeType, style]}>
+      <View style={[styles.dateChip, reflow && styles.dateChipAtLargeType, { backgroundColor: palette.bg }]}>
         {monthYearChip ? (
           <>
             <Text style={[styles.dateChipMonth, { color: palette.warning }]}>
@@ -89,11 +91,11 @@ export function ExpirySummaryRow({
         )}
       </View>
 
-      <View style={styles.dueInfo}>
+      <View style={[styles.dueInfo, reflow && styles.dueInfoAtLargeType]}>
         <Text style={[styles.dueAmount, { color: palette.ink }]}>
-          {formatBalance(item.amount)} {item.unit}
+          {reflow ? wrapGroupedNumber(formatBalance(item.amount)) : formatBalance(item.amount)} {item.unit}
         </Text>
-        <Text style={[styles.dueProgram, { color: palette.dim }]} numberOfLines={1}>
+        <Text style={[styles.dueProgram, { color: palette.dim }]} numberOfLines={reflow ? undefined : 1}>
           {item.programName}
         </Text>
         {item.precision === 'day' ? (
@@ -114,6 +116,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 11,
   },
+  dueRowAtLargeType: { flexWrap: 'wrap', alignItems: 'flex-start' },
   dateChip: {
     width: 46,
     borderRadius: 13,
@@ -121,6 +124,7 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
     alignItems: 'center',
   },
+  dateChipAtLargeType: { width: 'auto', minWidth: 46, paddingHorizontal: 8 },
   dateChipMonth: {
     fontSize: 10,
     fontFamily: FONT_FAMILY.bold,
@@ -147,6 +151,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
+  dueInfoAtLargeType: { flexBasis: '50%' },
   dueAmount: {
     fontSize: 17,
     fontFamily: FONT_FAMILY.bold,

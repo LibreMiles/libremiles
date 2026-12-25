@@ -1,9 +1,10 @@
-import { nextFeedDetent } from "../utils/feedSheet";
+import { feedKeyboardInset, feedSheetSpring, nextFeedDetent } from '../utils/feedSheet';
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FEED_CATEGORIES, FEED_IMAGES, FEED_METADATA, filterFeed, imageChoices, resolveFeedImage } from '../data/feedCatalog';
 import { FEED_ITEMS } from '../data/fixtures';
+import { needsTextReflow, wrapGroupedNumber } from '../utils/readableText';
 
 test('search matches featured, summary, tag and program regardless of case', () => {
   const find = (query: string) => filterFeed(FEED_ITEMS, { query, view: 'latest' }).map(x => x.id);
@@ -35,4 +36,33 @@ test('sheet drag snaps by direction for flicks and by midpoint for slow releases
   assert.equal(nextFeedDetent(200, 0.65, bounds), 'lowered');
   assert.equal(nextFeedDetent(220, -0.05, bounds), 'raised');
   assert.equal(nextFeedDetent(340, 0.05, bounds), 'lowered');
+});
+
+test('sheet snap carries velocity only toward the selected stop and never overshoots it', () => {
+  assert.equal(feedSheetSpring(104, 250, -0.45).velocity, -450);
+  assert.equal(feedSheetSpring(373, 200, 0.6).velocity, 600);
+  assert.equal(feedSheetSpring(104, 250, 0.3).velocity, 0);
+  assert.equal(feedSheetSpring(104, 104, -2).velocity, 0);
+  assert.equal(feedSheetSpring(104, 250, NaN).velocity, 0);
+  assert.equal(feedSheetSpring(104, 250, -8).velocity, -1200);
+  assert.equal(feedSheetSpring(104, 108, -2).velocity, -80);
+  const spring = feedSheetSpring(104, 250);
+  assert.equal(spring.toValue, 104);
+  assert.equal(spring.damping ** 2, 4 * spring.mass * spring.stiffness);
+  assert.equal(spring.overshootClamping, true);
+});
+
+test('keyboard inset follows overlap but ignores hidden and cross-fade frames', () => {
+  assert.equal(feedKeyboardInset(874, 572, 302), 302);
+  assert.equal(feedKeyboardInset(874, 812, 96), 62);
+  assert.equal(feedKeyboardInset(874, 874, 302), 0);
+  assert.equal(feedKeyboardInset(874, 0, 0), 0);
+  assert.equal(feedKeyboardInset(874, NaN, 302), 0);
+});
+
+test('large-text reflow keeps standard sizes and adds break opportunities without losing grouped digits', () => {
+  assert.equal(needsTextReflow(1), false);
+  assert.equal(needsTextReflow(2.8), true);
+  assert.equal(wrapGroupedNumber('₹2,61,720'), '₹2,\u200B61,\u200B720');
+  assert.equal(wrapGroupedNumber('0'), '0');
 });

@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -21,9 +22,11 @@ import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { sanitizePointsExpiry } from '../utils/dates';
 import { formatBalance, getUpcomingExpiries } from '../utils/format';
+import { needsTextReflow } from '../utils/readableText';
 
 export function ExpiriesScreen() {
   const insets = useSafeAreaInsets();
+  const reflow = needsTextReflow(useWindowDimensions().fontScale);
   const { palette, accounts, isGuestMode, referenceToday, setModal, setActiveTab } =
     useWallet();
 
@@ -245,8 +248,8 @@ export function ExpiriesScreen() {
               { backgroundColor: palette.surface, borderColor: palette.border },
             ]}
           >
-            <View style={styles.panelHeadRow}>
-              <Text testID="expiries-upcoming-heading" style={[styles.panelTitle, { color: palette.ink }]}>Upcoming expiries</Text>
+            <View style={[styles.panelHeadRow, reflow && styles.panelHeadRowAtLargeType]}>
+              <Text testID="expiries-upcoming-heading" style={[styles.panelTitle, reflow && styles.panelTitleAtLargeType, { color: palette.ink }]}>Upcoming expiries</Text>
               {upcomingExpiries.length > 0 && (
                 <Text style={[styles.countText, { color: palette.dim }]}>
                   {upcomingExpiries.length}
@@ -421,12 +424,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 8,
   },
+  panelHeadRowAtLargeType: { gap: 8 },
   panelTitle: {
     fontSize: 17,
     fontFamily: FONT_FAMILY.bold,
     fontWeight: '700',
     letterSpacing: -0.5,
   },
+  panelTitleAtLargeType: { flexShrink: 1 },
   countText: {
     fontSize: 13.5,
     fontFamily: FONT_FAMILY.medium,

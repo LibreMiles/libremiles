@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -41,11 +42,14 @@ import {
   formatWalletAccountStatus,
   getUpcomingExpiries,
 } from '../utils/format';
+import { needsTextReflow, wrapGroupedNumber } from '../utils/readableText';
 
 type FilterOption = 'all' | AccountCategory;
 
 export function WalletScreen() {
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const reflow = needsTextReflow(fontScale);
   const {
     palette,
     isGuestMode,
@@ -99,10 +103,8 @@ export function WalletScreen() {
   const expandedTop = insets.top + 58;
   const overviewCardTop = insets.top + 64;
   const rawOverviewTop = overviewCardTop + overviewHeight + 10;
-  const overviewTop =
-    containerHeight > 0
-      ? Math.min(rawOverviewTop, Math.max(expandedTop + 180, containerHeight - 150))
-      : rawOverviewTop;
+  const overviewCeiling = containerHeight > 0 ? Math.max(expandedTop + 180, containerHeight - 150) : undefined;
+  const overviewTop = Math.min(rawOverviewTop, overviewCeiling ?? rawOverviewTop);
 
   const sheetTopAnim = useRef(new Animated.Value(overviewTop)).current;
   const sheetTopRef = useRef(overviewTop);
@@ -192,7 +194,7 @@ export function WalletScreen() {
   });
   const amountMaxHeight = sheetTopAnim.interpolate({
     inputRange: [expandedTop, animRangeEnd],
-    outputRange: [200, 0],
+    outputRange: [reflow ? 200 * fontScale : 200, 0],
     extrapolate: 'clamp',
   });
 
@@ -264,6 +266,14 @@ export function WalletScreen() {
     );
   }
 
+  const overviewCard = (
+    <PortfolioOverviewCard
+      isGuestMode={isGuestMode}
+      totalAccounts={accounts.length}
+      summary={portfolioSummary}
+      onInfoPress={() => setShowEstimateNote((v) => !v)}
+    />
+  );
   return (
     <View
       style={[styles.container, { backgroundColor: palette.ocean }]}
@@ -293,12 +303,11 @@ export function WalletScreen() {
           },
         ]}
       >
-        <PortfolioOverviewCard
-          isGuestMode={isGuestMode}
-          totalAccounts={accounts.length}
-          summary={portfolioSummary}
-          onInfoPress={() => setShowEstimateNote((v) => !v)}
-        />
+        {reflow && overviewCeiling !== undefined ? (
+          <ScrollView style={{ maxHeight: overviewCeiling - overviewCardTop - 10 }}>
+            {overviewCard}
+          </ScrollView>
+        ) : overviewCard}
       </Animated.View>
 
       <Animated.View style={[styles.sheet, { backgroundColor: palette.bg, top: sheetTopAnim }]}>
@@ -363,15 +372,15 @@ export function WalletScreen() {
           pointerEvents={sheetDetent === 'overview' ? 'none' : 'auto'}
         >
         <View style={styles.amountSection}>
-          <View style={styles.amountHeaderRow}>
-            <View style={{ flex: 1 }}>
+          <View style={[styles.amountHeaderRow, reflow && styles.amountHeaderAtLargeType]}>
+            <View style={reflow ? styles.amountValueAtLargeType : styles.amountValue}>
               <Pressable
                 onPress={() => setShowEstimateNote((v) => !v)}
                 accessibilityRole="button"
                 accessibilityLabel="Estimated portfolio value info"
                 style={styles.captionRow}
               >
-                <Text style={[styles.caption, { color: palette.dim }]}>
+                <Text style={[styles.caption, reflow && styles.captionAtLargeType, { color: palette.dim }]}>
                   Estimated value · {accounts.length}{' '}
                   {accounts.length === 1 ? 'account' : 'accounts'}
                 </Text>
@@ -379,7 +388,7 @@ export function WalletScreen() {
               </Pressable>
               <Text style={[styles.bigBalance, { color: palette.ink }]}>
                 {portfolioSummary.valuedAccountCount > 0
-                  ? formatInrValue(portfolioSummary.totalInr)
+                  ? (reflow ? wrapGroupedNumber(formatInrValue(portfolioSummary.totalInr)) : formatInrValue(portfolioSummary.totalInr))
                   : '—'}
               </Text>
             </View>
@@ -612,6 +621,7 @@ function AccountRow({
   onPress: () => void;
 }) {
   const { palette } = useWallet();
+  const reflow = needsTextReflow(useWindowDimensions().fontScale);
   const statusLabel = formatWalletAccountStatus(account, nowMs);
 
   return (
@@ -622,14 +632,15 @@ function AccountRow({
       accessibilityLabel={`${account.programName}${account.membershipTier ? `, ${account.membershipTier}` : ''}, ${statusLabel}, ${formatBalance(account.balance)} ${account.unit}`}
       style={({ pressed }) => [
         styles.accountRow,
+        reflow && styles.accountRowAtLargeType,
         { borderTopColor: palette.rule },
         pressed && { opacity: 0.72 },
       ]}
     >
       <ProviderMark providerId={account.providerId} programName={account.programName} size={36} />
 
-      <View style={styles.accountCenter}>
-        <Text style={[styles.programName, { color: palette.ink }]} numberOfLines={1}>
+      <View style={[styles.accountCenter, reflow && styles.accountCenterAtLargeType]}>
+        <Text style={[styles.programName, { color: palette.ink }]} numberOfLines={reflow ? undefined : 1}>
           {account.programName}
         </Text>
         <View style={styles.statusRow}>
@@ -647,7 +658,7 @@ function AccountRow({
                 color: account.syncStatus === 'stale' ? palette.warning : palette.dim,
               },
             ]}
-            numberOfLines={1}
+            numberOfLines={reflow ? undefined : 1}
           >
             {statusLabel}
           </Text>
@@ -655,9 +666,9 @@ function AccountRow({
         </View>
       </View>
 
-      <View style={styles.balanceCol}>
+      <View style={[styles.balanceCol, reflow && styles.balanceColAtLargeType]}>
         <Text style={[styles.balanceValue, { color: palette.ink }]}>
-          {formatBalance(account.balance)}
+          {reflow ? wrapGroupedNumber(formatBalance(account.balance)) : formatBalance(account.balance)}
         </Text>
         <Text style={[styles.balanceUnit, { color: palette.dim }]}>{account.unit}</Text>
       </View>
@@ -718,6 +729,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
   },
+  amountValue: { flex: 1 },
+  amountHeaderAtLargeType: { flexDirection: 'column', alignItems: 'stretch' },
+  amountValueAtLargeType: { alignSelf: 'stretch' },
   captionRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -728,6 +742,7 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.medium,
     fontWeight: '500',
   },
+  captionAtLargeType: { flexShrink: 1 },
   bigBalance: {
     fontSize: 36,
     lineHeight: 42,
@@ -922,6 +937,8 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
+  accountRowAtLargeType: { flexWrap: 'wrap', alignItems: 'flex-start' },
+  accountCenterAtLargeType: { flexBasis: '60%' },
   programName: {
     fontSize: 14.5,
     fontFamily: FONT_FAMILY.semiBold,
@@ -944,6 +961,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     flexShrink: 0,
   },
+  balanceColAtLargeType: { flexBasis: '100%', alignItems: 'flex-start', paddingLeft: 47 },
   balanceValue: {
     fontSize: 16,
     fontFamily: FONT_FAMILY.bold,

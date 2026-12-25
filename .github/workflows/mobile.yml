@@ -7,9 +7,8 @@ on:
       - apps/mobile/**
       - Makefile
       - .github/workflows/mobile.yml
-  pull_request:
-    paths: *mobile_paths
-  workflow_dispatch:
+  workflow_call:
+    workflow_dispatch:
 
 permissions:
   contents: read

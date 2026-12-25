@@ -193,7 +193,13 @@ try {
   if (outcome === 'read-failure') {
     await button('Retry reading this device').waitFor();
     assert.ok(await button('Continue with Local Dev Auth').isDisabled(), 'Unreadable deletion records must block sign-in');
-    assert.ok(await button('Explore as guest').isDisabled(), 'Unreadable deletion records must not be bypassed by guest mode');
+    assert.ok(await button('Continue with Google').isDisabled(), 'Google sign-in must be presented as disabled');
+    await button('Explore as guest').click();
+    await page.getByText('Guest preview · Read-only', { exact: true }).waitFor();
+    assert.equal(await page.getByText('Synthetic HDFC only', { exact: true }).count(), 0, 'Guest mode must show demo data only');
+    await page.getByRole('tab', { name: 'Profile', exact: true }).click();
+    await button('Back to sign-in screen').click();
+    await button('Retry reading this device').waitFor();
     assert.equal(issued.length, 0);
     assert.equal(deletions.length, 0);
     assert.ok((await keys())[uidWalletKey(owner)]);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import vm from 'node:vm';
 import { createDefaultUserWalletState, sanitizeUserWalletState } from '../data/walletStore';
@@ -53,17 +54,33 @@ function observe(text = accountText, url = BRITISH_AIRWAYS_ACCOUNT_URL, mode = '
   return messages;
 }
 
-test('British Airways automatic sync is off by default', () => {
+test('British Airways declares automatic sync in the partner registry', () => {
   const adapter = getPartnerIntegration('british-airways');
   assert.deepEqual(adapter, britishAirwaysIntegration);
   assert.equal(adapter?.providerId, 'british-airways');
   assert.equal(adapter?.loginEntry.officialUrl, BRITISH_AIRWAYS_ACCOUNT_URL);
   assert.equal(adapter?.loginEntry.officialHost, 'www.britishairways.com');
-  assert.equal(adapter?.automaticSyncAvailable, false);
+  assert.equal(adapter?.automaticSyncAvailable, true);
   assert.deepEqual(getProviderAutoSyncStatus('british-airways'), {
-    supported: false,
-    label: 'Auto-sync coming soon',
+    supported: true,
+    label: 'Sync supported',
   });
+});
+
+test('British Airways setup is iOS-only in development and release', () => {
+  const registryPath = require.resolve('../loyalty-accounts/registry');
+  for (const dev of [true, false]) {
+    // Load the app's directory predicate in fresh processes so each runs with
+    // its own build mode and a newly initialized registry.
+    const result = execFileSync(process.execPath, ['-e', `
+      global.__DEV__ = process.argv[2] === 'true';
+      const { supportsPartnerSetup } = require(process.argv[1]);
+      console.log(JSON.stringify(['ios', 'android', 'web'].map(platform =>
+        supportsPartnerSetup('british-airways', platform)
+      )));
+    `, registryPath, String(dev)], { encoding: 'utf8' });
+    assert.deepEqual(JSON.parse(result), [true, false, false], `dev=${dev}`);
+  }
 });
 
 test('captures labeled Avios, membership, and tier, and ignores tier points', () => {

@@ -500,7 +500,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const batches =
     account.batches && account.batches.length > 0
       ? account.batches
-      : account.expiryDate
+      : account.expiryDate && !(account.providerId === 'qatar-airways' && account.source === 'synced')
         ? [
             {
               id: 'manual-whole',
@@ -534,6 +534,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const isConnectedQatar =
     account.providerId === 'qatar-airways' &&
     (account.source === 'synced' || account.source === 'demo');
+  const qatarExpiryDate = isConnectedQatar && account.source === 'synced' ? account.expiryDate : null;
   const isConnectedVirginAtlantic =
     account.providerId === 'virgin-atlantic' &&
     (account.source === 'synced' || account.source === 'demo');
@@ -708,7 +709,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
 
         {isConnectedPartner && (
           <>
-            {/* Points Expiry (Month & Year) */}
+            {/* Points expiry */}
             <View
               style={[
                 styles.panel,
@@ -719,7 +720,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                 <Text style={[styles.panelTitle, styles.detailCardTitle, { color: palette.ink }]}>
                   Points expiry
                 </Text>
-                {!(account.pointsExpiry && pointsExpiryMonthYear) && (
+                {!qatarExpiryDate && !(account.pointsExpiry && pointsExpiryMonthYear) && (
                   <View
                     style={[
                       styles.statusPill,
@@ -744,7 +745,25 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                 )}
               </View>
 
-              {account.pointsExpiry && pointsExpiryMonthYear ? (
+              {qatarExpiryDate ? (
+                <ExpirySummaryRow
+                  item={{
+                    precision: 'day',
+                    id: `${account.id}:points-expiry`,
+                    accountId: account.id,
+                    programName: account.programName,
+                    providerId: account.providerId,
+                    amount: account.balance,
+                    unit: account.unit,
+                    date: qatarExpiryDate,
+                    confirmed: account.expiryConfirmed,
+                    isManual: false,
+                    totalAccountBalance: account.balance,
+                    daysLeft: daysBetweenCalendarDates(referenceToday, qatarExpiryDate),
+                  }}
+                  palette={palette}
+                />
+              ) : account.pointsExpiry && pointsExpiryMonthYear ? (
                 <ExpirySummaryRow
                   item={
                     {

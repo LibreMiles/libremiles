@@ -43,3 +43,17 @@ run `DRY_RUN=1 node .github/scripts/project-sync.mjs` locally to preview.
 Code changes requested → In progress; Code review approved → In review;
 Item reopened → Ready; Auto-archive Done after 2 weeks; remove Backlog
 WIP limit. Current corrections: PR #50/#54 In review; #34/#39/#18 In progress.
+
+## Auto-update PR branches
+
+`.github/workflows/update-pr-branches.yml` ("PRs - auto-update branches
+from main") runs on every push to `main` (i.e. after a PR merges) and
+merges `main` into every open, non-draft PR branch from this repository
+via the GitHub update-branch API, so PRs do not go stale against the
+required-checks / up-to-date policy. Fork and draft PRs are skipped;
+branches that conflict (or are already up to date) are skipped and
+listed in the job summary for manual resolution.
+
+It prefers the `PROJECT_TOKEN` secret when configured, because merges
+made with the default `GITHUB_TOKEN` do not trigger `pull_request`
+workflows, so required checks would not re-run on the updated branch.

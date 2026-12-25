@@ -1,0 +1,75 @@
+name: PRs - auto-update branches from main
+
+# When main moves (e.g. a PR merges), merge main into every open,
+# non-draft PR branch from this repository so branches stay up to date
+# with the required-status-checks policy instead of going stale.
+# Fork PRs and draft PRs are skipped; conflicting branches are skipped
+# and reported in the job summary for manual resolution.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-pr-branches
+  cancel-in-progress: false
+
+jobs:
+  update-branches:
+    name: Merge main into open PR branches
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Update open PR branches
+        env:
+          # Prefer PROJECT_TOKEN when configured: merges made with the
+          # default GITHUB_TOKEN do not trigger pull_request workflows,
+          # so required checks would not re-run on the updated branch.
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN || github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          owner="${REPO%%/*}"
+          updated=0
+          skipped=0
+          {
+            echo "## Auto-update PR branches from main"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          prs="$(gh pr list --repo "$REPO" --state open --base main \
+            --limit 100 \
+            --json number,headRefName,isDraft,headRepositoryOwner \
+            --jq ".[] | select(.isDraft == false and .headRepositoryOwner.login == \"$owner\") | \"\(.number) \(.headRefName)\"")"
+
+          if [ -z "$prs" ]; then
+            echo "No open non-draft PRs from this repository."
+            echo "No eligible PRs." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          while read -r number branch; do
+            [ -n "$number" ] || continue
+            echo "Updating PR #$number ($branch)..."
+            if output="$(gh api --method PUT \
+                  "repos/$REPO/pulls/$number/update-branch" 2>&1)"; then
+              echo "PR #$number updated."
+              echo "- ✅ #$number \`$branch\` updated from main" >> "$GITHUB_STEP_SUMMARY"
+              updated=$((updated + 1))
+            else
+              # 422 = already up to date or merge conflict; either way
+              # skip this PR and keep going with the rest.
+              echo "Skipped PR #$number: $output"
+              echo "- ⏭️ #$number \`$branch\` skipped (up to date or conflict — resolve manually if conflicted)" >> "$GITHUB_STEP_SUMMARY"
+              skipped=$((skipped + 1))
+            fi
+          done <<EOF
+          $prs
+          EOF
+
+          echo "Done: $updated updated, $skipped skipped."

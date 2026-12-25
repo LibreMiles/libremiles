@@ -1,0 +1,166 @@
+name: Required gate
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: required-gate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mobile: ${{ steps.filter.outputs.mobile }}
+      design: ${{ steps.filter.outputs.design }}
+      docs: ${{ steps.filter.outputs.docs }}
+      db: ${{ steps.filter.outputs.db }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          mobile=false
+          design=false
+          docs=false
+          db=false
+          if [ -z "$BASE_SHA" ] || [ -z "$HEAD_SHA" ]; then
+            mobile=true
+            design=true
+            docs=true
+            db=true
+          else
+            files="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+            echo "Changed files:"
+            echo "$files"
+            for file in $files; do
+              case "$file" in
+                .github/workflows/required-gate.yml)
+                  mobile=true
+                  design=true
+                  docs=true
+                  db=true
+                  ;;
+              esac
+              case "$file" in
+                apps/mobile/*|Makefile|.github/workflows/mobile.yml)
+                  mobile=true
+                  ;;
+              esac
+              case "$file" in
+                design/*|.github/workflows/design.yml)
+                  design=true
+                  ;;
+              esac
+              case "$file" in
+                docs/*|design/brand/icons/web/*|.github/workflows/deploy-docs.yml)
+                  docs=true
+                  ;;
+              esac
+              case "$file" in
+                supabase/*|.github/workflows/partner-sync-ci.yml|.github/workflows/deploy-supabase.yml)
+                  db=true
+                  ;;
+              esac
+            done
+          fi
+          echo "mobile=$mobile design=$design docs=$docs db=$db"
+          {
+            echo "mobile=$mobile"
+            echo "design=$design"
+            echo "docs=$docs"
+            echo "db=$db"
+          } >> "$GITHUB_OUTPUT"
+
+  mobile:
+    name: Mobile
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/mobile.yml
+
+  design:
+    name: Design
+    needs: changes
+    if: needs.changes.outputs.design == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/design.yml
+
+  docs:
+    name: Documentation
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    permissions:
+      contents: read
+      deployments: write
+    uses: ./.github/workflows/deploy-docs.yml
+    secrets: inherit
+
+  db:
+    name: Partner sync
+    needs: changes
+    if: needs.changes.outputs.db == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/partner-sync-ci.yml
+
+  required-gate:
+    name: Required gate
+    needs: [changes, mobile, design, docs, db]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check required areas
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          MOBILE_NEEDED: ${{ needs.changes.outputs.mobile }}
+          MOBILE_RESULT: ${{ needs.mobile.result }}
+          DESIGN_NEEDED: ${{ needs.changes.outputs.design }}
+          DESIGN_RESULT: ${{ needs.design.result }}
+          DOCS_NEEDED: ${{ needs.changes.outputs.docs }}
+          DOCS_RESULT: ${{ needs.docs.result }}
+          DB_NEEDED: ${{ needs.changes.outputs.db }}
+          DB_RESULT: ${{ needs.db.result }}
+        run: |
+          fail=0
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "::error::Change detection finished with result: $CHANGES_RESULT"
+            fail=1
+          fi
+          verify() {
+            area="$1"
+            needed="$2"
+            result="$3"
+            echo "$area: needed=$needed result=$result"
+            if [ "$needed" = "true" ] && [ "$result" != "success" ]; then
+              echo "::error::$area was required but finished with result: $result"
+              fail=1
+            fi
+            if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
+              echo "::error::$area finished with result: $result"
+              fail=1
+            fi
+          }
+          verify mobile "$MOBILE_NEEDED" "$MOBILE_RESULT"
+          verify design "$DESIGN_NEEDED" "$DESIGN_RESULT"
+          verify docs "$DOCS_NEEDED" "$DOCS_RESULT"
+          verify db "$DB_NEEDED" "$DB_RESULT"
+          if [ "$fail" -ne 0 ]; then
+            exit 1
+          fi
+          echo "Required gate passed."

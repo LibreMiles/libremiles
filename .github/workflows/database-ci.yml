@@ -31,7 +31,7 @@ jobs:
       - run: make db-test
 
   local-supabase:
-    name: Wallet and Feed on local Supabase
+    name: Wallet, Feed, and account deletion on local Supabase
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -41,4 +41,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - run: make db-test-integration
+      - name: Test account deletion HTTP contract
+        run: node --test supabase/tests/delete-account-handler.test.mjs
+      - name: Test Wallet, Feed, and account deletion on one disposable stack
+        env:
+          DB_TEST_INCLUDE_EDGE: '1'
+        run: |
+          bash supabase/tests/with-local-stack.sh bash -e -c '
+            node supabase/tests/full-stack.mjs
+            node supabase/tests/delete-account-local.mjs
+          '

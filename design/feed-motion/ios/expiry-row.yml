@@ -1,0 +1,8 @@
+appId: org.libremiles.app
+---
+- tapOn:
+    text: "^Expiries$"
+- tapOn:
+    text: "Drag or tap to expand or collapse expiries sheet"
+- waitForAnimationToEnd
+- takeScreenshot: ${STAGE}-ios-expiry-row

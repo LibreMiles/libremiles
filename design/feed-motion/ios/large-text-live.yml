@@ -1,0 +1,19 @@
+appId: org.libremiles.app
+---
+- tapOn:
+    text: "^Wallet$"
+- waitForAnimationToEnd
+- takeScreenshot: ${STAGE}-ios-wallet-text
+- tapOn:
+    text: "^Expiries$"
+- waitForAnimationToEnd
+- takeScreenshot: ${STAGE}-ios-expiries-text
+- tapOn:
+    text: "^Feed$"
+- tapOn:
+    text: "^Raise feed sheet$"
+- waitForAnimationToEnd
+- tapOn:
+    text: "^Filter feed$"
+- waitForAnimationToEnd
+- takeScreenshot: ${STAGE}-ios-feed-text

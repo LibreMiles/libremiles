@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   Animated,
   Image,
   Linking,
@@ -34,7 +35,7 @@ import { FeedItem } from '../types/wallet';
 import { matchedStories, ReadStory } from '../data/curatedFeed';
 import { liveConnection } from '../data/feedConnection';
 import { POPULAR_PROVIDERS } from '../data/providers';
-import { FeedDetent, nextFeedDetent } from '../utils/feedSheet';
+import { FeedDetent, feedSheetSpring, nextFeedDetent } from '../utils/feedSheet';
 
 const TOPICS = { all: 'All', transfers: 'Transfers', hotels: 'Hotels', cards: 'Cards', guides: 'Guides' };
 type Topic = keyof typeof TOPICS;
@@ -106,6 +107,8 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
   bounds.current = { raised, lowered };
   const position = useRef(new Animated.Value(lowered)).current;
   const current = useRef<FeedDetent>('lowered');
+  const reduceMotion = useRef(true);
+  const settling = useRef(false);
   const dragStart = useRef(lowered);
   const dragTop = useRef(lowered);
   const list = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -116,13 +119,46 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
     position.setValue(current.current === 'raised' ? raised : lowered);
   }, [lowered, position, raised]);
 
-  const snapSheet = useCallback((to: FeedDetent) => {
+  useEffect(() => {
+    let active = true;
+    let preferenceChanged = false;
+    const applyPreference = (reduced: boolean) => {
+      if (!active) return;
+      reduceMotion.current = reduced;
+      // Finish an in-flight snap, not a direct drag, if the preference changes.
+      if (reduced && settling.current) position.setValue(bounds.current[current.current]);
+    };
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', (reduced) => {
+      preferenceChanged = true;
+      applyPreference(reduced);
+    });
+    AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
+      if (!preferenceChanged) applyPreference(reduced);
+    }).catch(() => {
+      // Keep the sheet usable without animation if the preference is unavailable.
+    });
+    return () => {
+      active = false;
+      subscription?.remove();
+      position.stopAnimation();
+    };
+  }, [position]);
+
+  const snapSheet = useCallback((to: FeedDetent, gestureVelocity = 0) => {
     current.current = to;
     setDetent(to);
     if (to === 'lowered') list.current?.scrollTo({ y: 0, animated: false });
-    Animated.spring(position, {
-      toValue: bounds.current[to], useNativeDriver: false, damping: 22, stiffness: 210, mass: 0.9,
-    }).start();
+    const target = bounds.current[to];
+    if (reduceMotion.current) {
+      position.setValue(target);
+      return;
+    }
+    position.stopAnimation((present) => {
+      if (present === target) return;
+      settling.current = true;
+      Animated.spring(position, feedSheetSpring(target, present, gestureVelocity))
+        .start(() => { settling.current = false; });
+    });
   }, [position]);
   const toggleSheet = useCallback(() => snapSheet(current.current === 'lowered' ? 'raised' : 'lowered'), [snapSheet]);
   const panResponder = useMemo(() => PanResponder.create({
@@ -136,7 +172,7 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
     },
     onPanResponderRelease: (_, gesture) => {
       if (Math.abs(gesture.dy) < 6 && Math.abs(gesture.vy) < 0.15) toggleSheet();
-      else snapSheet(nextFeedDetent(dragTop.current, gesture.vy, bounds.current));
+      else snapSheet(nextFeedDetent(dragTop.current, gesture.vy, bounds.current), gesture.vy);
     },
     onPanResponderTerminate: () => snapSheet(current.current),
   }), [position, snapSheet, toggleSheet]);

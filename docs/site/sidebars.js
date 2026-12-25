@@ -29,7 +29,7 @@ module.exports = {
     {
       type: 'category',
       label: 'Design and website',
-      items: ['design', 'design-icons', 'website'],
+      items: ['design', 'lip4-design-improvements', 'design-icons', 'website'],
     },
     {
       type: 'category',

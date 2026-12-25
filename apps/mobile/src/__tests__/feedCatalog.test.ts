@@ -1,4 +1,4 @@
-import { nextFeedDetent } from "../utils/feedSheet";
+import { feedSheetSpring, nextFeedDetent } from '../utils/feedSheet';
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,4 +35,18 @@ test('sheet drag snaps by direction for flicks and by midpoint for slow releases
   assert.equal(nextFeedDetent(200, 0.65, bounds), 'lowered');
   assert.equal(nextFeedDetent(220, -0.05, bounds), 'raised');
   assert.equal(nextFeedDetent(340, 0.05, bounds), 'lowered');
+});
+
+test('sheet snap carries velocity only toward the selected stop and never overshoots it', () => {
+  assert.equal(feedSheetSpring(104, 250, -0.45).velocity, -450);
+  assert.equal(feedSheetSpring(373, 200, 0.6).velocity, 600);
+  assert.equal(feedSheetSpring(104, 250, 0.3).velocity, 0);
+  assert.equal(feedSheetSpring(104, 104, -2).velocity, 0);
+  assert.equal(feedSheetSpring(104, 250, NaN).velocity, 0);
+  assert.equal(feedSheetSpring(104, 250, -8).velocity, -1200);
+  assert.equal(feedSheetSpring(104, 108, -2).velocity, -80);
+  const spring = feedSheetSpring(104, 250);
+  assert.equal(spring.toValue, 104);
+  assert.equal(spring.damping ** 2, 4 * spring.mass * spring.stiffness);
+  assert.equal(spring.overshootClamping, true);
 });

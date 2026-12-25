@@ -67,6 +67,7 @@ Use these labels throughout:
 | Page | What you will find |
 | --- | --- |
 | [Design references](design.md) | Gallery, Stitch snapshot, current Feed captures, and artwork credits. |
+| [LIP-4 interaction polish](lip4-design-improvements.md) | Before and after: same Feed layout, smoother sheet motion. |
 | [Icon library](design-icons.md) | Brand, Expo, native, web, desktop, and UI assets. |
 | [Website](website.md) | Static public pages, local preview, and example-data limits. |
 

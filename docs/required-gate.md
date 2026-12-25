@@ -40,3 +40,23 @@ must be created/edited in the GitHub web UI on this PR's branch:
    except any workflow-file-triggered area.
 
 Antigravity/IntelliJ MCP unavailable to Muse; noted per AGENTS.md.
+
+## Diagram
+
+```mermaid
+flowchart TD
+  PR[Pull request] --> Gate[Required gate workflow<br/>always triggers]
+  Gate --> Detect[Detect changed areas]
+  Detect -->|apps/mobile| Mobile[Mobile workflow]
+  Detect -->|design| Design[Design workflow]
+  Detect -->|docs| Docs[Documentation workflow]
+  Detect -->|supabase| DB[Partner sync / DB workflow]
+  Detect -->|none| Skip[Skip irrelevant areas]
+  Mobile --> Final[Required gate job]
+  Design --> Final
+  Docs --> Final
+  DB --> Final
+  Skip --> Final
+  Final -->|pass| Merge[Merge allowed<br/>+ CodeQL required]
+  Final -->|fail| Block[Merge blocked]
+```

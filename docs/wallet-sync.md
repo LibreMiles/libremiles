@@ -20,18 +20,18 @@ sequenceDiagram
 
 ## Wallet accounts and balances
 
-The Wallet holds accounts with their program, unit, balance and optional tier and expiry data. Manual entry and partner sync both create or update accounts. Balances remain grouped by unit, so miles and points are not added together. The overview and account detail views derive their data from the active device Wallet, including available balance history and sync timestamps.
+The Wallet holds accounts with their program, unit, balance and optional tier and expiry data. Partner sync creates or updates accounts. Balances remain grouped by unit, so miles and points are not added together. The overview and account detail views derive their data from the active device Wallet, including available balance history and sync timestamps.
 
-The provider catalog and manual entry support programs without an automatic adapter. Seven registered adapters currently declare automatic sync availability. Exact fields and supported routes vary by adapter. Changes to balances, deletion and cloud replay use owner-scoped state and revision checks.
+Eight registered adapters currently declare automatic sync availability. Programs without a ready setup stay in **Coming soon**. Manual entry and point edits are disabled for now. Exact fields and supported routes vary by adapter. Changes to balances, deletion and cloud replay use owner-scoped state and revision checks.
 
 ## From partner sign-in to a saved balance
 
 1. The user chooses a supported program and opens its official sign-in. The adapter restricts navigation and observation to the partner’s approved origins and routes.
-2. If the WebView displays sign-in or verification, the handoff pauses automated reading. The member completes the challenge and presses **Continue**. A late response from an earlier page cannot complete the new attempt.
+2. If the WebView displays sign-in or verification, the handoff pauses automated reading. The member completes the challenge and presses **Continue**. A late response from an earlier page cannot complete the new attempt. Continue re-stamps the account document so the first capture is not dropped if the WebView still has the paused start script.
 3. On a verified account page, the adapter reads redeemable points or miles. It captures tier and expiry where supported. The app validates the observation and checks the locally linked membership before updating the Wallet.
-4. A successful read records when the balance was observed. Balance edits, cloud retries, and later enrichment preserve that observation time.
+4. A successful read records when the balance was observed. Balance edits, cloud retries, and later enrichment preserve that observation time. After the partner page closes, LibreMiles shows a success or failure result with the captured fields.
 
-The mobile registry includes Air India Maharaja Club, IndiGo BluChip, Accor ALL, Marriott Bonvoy, Singapore Airlines KrisFlyer, Qatar Airways Privilege Club, and Virgin Atlantic Flying Club. Supported fields vary by partner. Manual entry is available independently of the adapter.
+The mobile registry includes Air India Maharaja Club, IndiGo BluChip, Accor ALL, Marriott Bonvoy, Singapore Airlines KrisFlyer, Qatar Airways Privilege Club, Virgin Atlantic Flying Club, and Emirates Skywards. Supported fields vary by partner. Manual entry and point edits are disabled for now.
 
 ## What reaches Supabase
 
@@ -45,7 +45,7 @@ Cloud sync is enabled by default for signed-in LibreMiles accounts when the back
 ## Reconnect and recovery
 
 - An expired partner session sends the member back through sign-in. A login challenge, account mismatch, or failed read preserves the last good balance and its observation time.
-- To link a different membership for the same synced provider, remove the current account and reconnect. The native iOS removal path clears that provider’s saved browser session.
+- To link a different membership for the same synced provider, remove the current account and reconnect. The native iOS removal path clears that provider’s saved browser session. Reconnecting after that removal creates a new cloud record so the saved account stays on the Wallet. A later observation cannot revive an account that another device already deleted.
 - A failed cloud request leaves the device’s Wallet available. The outbox retains pending changes. The cloud layer checks current revisions and deleted records before replay so an old queued write cannot silently resurrect a removed account.
 
 Community-reported health is calculated separately from an individual Wallet sync. See [Partner sync and community status](partner-sync-status.md).

@@ -16,9 +16,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ContinuousHeader } from '../components/ContinuousHeader';
 import {
   CheckCircleIcon,
-  ChevronRightIcon,
   ClockIcon,
   FilterIcon,
+  FlaskIcon,
   LinkIcon,
   SearchIcon,
 } from '../components/Icons';
@@ -30,6 +30,7 @@ import {
   ProviderCatalogEntry,
   resolveProviderAccountTarget,
 } from '../data/providers';
+import { addAccountDirectory, type SetupFilter } from '../data/addAccountDirectory';
 import { openPartnerPortalInAppBrowser } from '../loyalty-accounts/browserTransport';
 import {
   AirIndiaBrowserPilot,
@@ -59,31 +60,45 @@ import {
   VirginAtlanticBrowserPilot,
   virginAtlanticBrowserPilotEnabled,
 } from '../loyalty-accounts/virgin-atlantic/VirginAtlanticBrowserPilot';
-import {
-  getPartnerIntegration,
-  getProviderAutoSyncStatus,
-} from '../loyalty-accounts/registry';
+import { getPartnerIntegration } from '../loyalty-accounts/registry';
 import type { PartnerSyncAttempt } from '../observability/syncStatusEmit';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
-import { AccountCategory } from '../types/wallet';
+import type { ProviderId } from '../types/wallet';
 import { formatBalance, formatWalletAccountStatus } from '../utils/format';
 
-type FilterOption = 'all' | AccountCategory;
 type PilotProvider = 'air-india' | 'indigo' | 'accor' | 'marriott' | 'singapore-airlines' | 'qatar-airways' | 'virgin-atlantic' | 'emirates';
+
+const enabledPilots: Partial<Record<ProviderId, boolean>> = {
+  'air-india': airIndiaBrowserPilotEnabled, indigo: indigoBrowserPilotEnabled, accor: accorBrowserPilotEnabled,
+  marriott: marriottBrowserPilotEnabled, 'singapore-airlines': krisflyerBrowserPilotEnabled,
+  'qatar-airways': qatarBrowserPilotEnabled, 'virgin-atlantic': virginAtlanticBrowserPilotEnabled,
+  emirates: emiratesBrowserPilotEnabled,
+};
+const supportsPilot = (providerId: ProviderId) => Boolean(enabledPilots[providerId]);
+const setupLabels: Record<SetupFilter, string> = {
+  available: 'Available to add', connected: 'Connected', planned: 'Coming soon',
+};
+
+function addAccountFilterLabel(availability: SetupFilter): string {
+  return availability === 'available' ? 'Filter' : setupLabels[availability];
+}
 
 interface AddAccountScreenProps {
   onClose: () => void;
+  initialProviderId?: ProviderCatalogEntry['id'];
 }
 
-export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
+export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScreenProps) {
   const insets = useSafeAreaInsets();
   const { palette, personalAccounts, authUser, sessionKind, setModal, setActiveTab, beginPartnerSyncAttempt } = useWallet();
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<FilterOption>('all');
   const [showFilters, setShowFilters] = useState(false);
+  const [availability, setAvailability] = useState<SetupFilter>('available');
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [selectedPreview, setSelectedPreview] = useState<ProviderCatalogEntry | null>(null);
+  const [selectedPreview, setSelectedPreview] = useState<ProviderCatalogEntry | null>(
+    () => POPULAR_PROVIDERS.find((provider) => provider.id === initialProviderId && provider.setupAvailability !== 'planned' && supportsPilot(provider.id)) ?? null
+  );
   const [browserBusy, setBrowserBusy] = useState(false);
   const [pilotSession, setPilotSession] = useState<{
     providerId: PilotProvider;
@@ -110,55 +125,21 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
 
   useEffect(() => {
     mountedRef.current = true;
-    setNowMs(Date.now());
-    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
     return () => {
       mountedRef.current = false;
-      clearInterval(timer);
     };
   }, []);
 
-  const providers = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const filtered = POPULAR_PROVIDERS.filter((p) => {
-      if (filter !== 'all' && p.category !== filter) return false;
-      if (!q) return true;
-      return (
-        p.programName.toLowerCase().includes(q) ||
-        p.defaultUnit.toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q)
-      );
-    });
-    const syncedByProvider = new Map(
-      personalAccounts
-        .filter((entry) => entry.source === 'synced')
-        .map((entry) => [entry.providerId, entry])
-    );
-    const rank = (p: ProviderCatalogEntry): number => {
-      if (syncedByProvider.has(p.id)) return 0;
-      if (
-        p.id === 'air-india' ||
-        (indigoBrowserPilotEnabled && p.id === 'indigo') ||
-        (accorBrowserPilotEnabled && p.id === 'accor') ||
-        (marriottBrowserPilotEnabled && p.id === 'marriott') ||
-        (krisflyerBrowserPilotEnabled && p.id === 'singapore-airlines') ||
-        (qatarBrowserPilotEnabled && p.id === 'qatar-airways') ||
-        (virginAtlanticBrowserPilotEnabled && p.id === 'virgin-atlantic') ||
-        (emiratesBrowserPilotEnabled && p.id === 'emirates')
-      ) {
-        return 1;
-      }
-      return 2;
-    };
-    return [...filtered].sort((a, b) => {
-      const rankDiff = rank(a) - rank(b);
-      if (rankDiff !== 0) return rankDiff;
-      if (rank(a) === 0) {
-        return (syncedByProvider.get(b.id)?.balance ?? 0) - (syncedByProvider.get(a.id)?.balance ?? 0);
-      }
-      return 0;
-    });
-  }, [query, filter, personalAccounts]);
+  useEffect(() => {
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, [personalAccounts]);
+
+  const directory = useMemo(
+    () => addAccountDirectory(POPULAR_PROVIDERS, personalAccounts, availability, 'all', query, supportsPilot),
+    [personalAccounts, availability, query]
+  );
 
   const openPilot = (providerId: PilotProvider, userId: string) => {
     setPilotSession({ providerId, userId, attempt: beginPartnerSyncAttempt(userId) });
@@ -279,9 +260,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
   const selectedIntegration = selectedPreview
     ? getPartnerIntegration(selectedPreview.id)
     : undefined;
-  const selectedSyncStatus = selectedPreview
-    ? getProviderAutoSyncStatus(selectedPreview.id)
-    : null;
+  const selectedSyncAvailable = Boolean(selectedPreview && supportsPilot(selectedPreview.id));
   const showAirIndiaConnect = airIndiaBrowserPilotEnabled && selectedPreview?.id === 'air-india' && authUser;
   const showIndiGoConnect = indigoBrowserPilotEnabled && selectedPreview?.id === 'indigo' && authUser;
   const showAccorConnect = accorBrowserPilotEnabled && selectedPreview?.id === 'accor' && authUser;
@@ -296,6 +275,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
     virginAtlanticBrowserPilotEnabled && selectedPreview?.id === 'virgin-atlantic' && authUser;
 
   const handleSelectProvider = (provider: ProviderCatalogEntry) => {
+    if (!supportsPilot(provider.id) || provider.setupAvailability === 'planned') return;
     setSelectedPreview(provider);
     setBrowserNotice(null);
     scrollRef.current?.scrollTo({ y: 0, animated: true });
@@ -326,24 +306,6 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
     }
   };
 
-  const openManualForProvider = (provider: ProviderCatalogEntry, existingAccountId?: string) => {
-    if (existingAccountId) {
-      setModal({
-        type: 'manual',
-        accountId: existingAccountId,
-      });
-      return;
-    }
-
-    setModal({
-      type: 'manual',
-      prefillProgram: provider.programName,
-      prefillProviderId: provider.id,
-      prefillCategory: provider.category,
-      prefillUnit: provider.defaultUnit,
-    });
-  };
-
   const trimmedQuery = query.trim();
 
   return (
@@ -359,7 +321,14 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
         title="Add account"
         subtitle={selectedPreview ? 'Connect your rewards account.' : 'Choose a rewards program to check availability.'}
         backLabel="Back"
-        onBack={selectedPreview ? () => { setSelectedPreview(null); setBrowserNotice(null); } : onClose}
+        onBack={selectedPreview ? () => {
+          if (initialProviderId) {
+            onClose();
+            return;
+          }
+          setSelectedPreview(null);
+          setBrowserNotice(null);
+        } : onClose}
         compactBottom
       />
 
@@ -391,7 +360,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
           )}
         </View>}
 
-        {selectedPreview && target && selectedSyncStatus && (
+        {selectedPreview && target && (
           <View
             style={[
               styles.previewCard,
@@ -409,7 +378,7 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
                     style={[
                       styles.statusPill,
                       {
-                        backgroundColor: selectedSyncStatus.supported
+                        backgroundColor: selectedSyncAvailable
                           ? palette.tint
                           : palette.surfaceSoft,
                       },
@@ -419,17 +388,17 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
                       style={[
                         styles.statusPillText,
                         {
-                          color: selectedSyncStatus.supported
+                          color: selectedSyncAvailable
                             ? palette.accent
                             : palette.dim,
                         },
                       ]}
                     >
-                      {selectedSyncStatus.label}
+                      {selectedSyncAvailable ? 'Sync supported' : 'Coming soon'}
                     </Text>
                   </View>
                 </View>
-                <PartnerSyncStatusLine key={selectedPreview.id} providerId={selectedPreview.id} />
+                {selectedSyncAvailable && <PartnerSyncStatusLine key={selectedPreview.id} providerId={selectedPreview.id} />}
               </View>
             </View>
 
@@ -446,13 +415,12 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
                 ? 'Sign in to Singapore Airlines to check your KrisFlyer miles balance.'
                 : selectedIntegration
                 ? selectedIntegration.loginEntry.accountInstructions
-                : 'Add or update this balance manually on this device.'}
+                : 'Automatic setup for this program is coming soon.'}
             </Text>
 
             {target.status === 'single' && (
               <Text style={[styles.existingHint, { color: palette.accent }]}>
-                Saved account: {formatBalance(target.account.balance)}{' '}
-                {target.account.unit}. Updating keeps this entry without duplicating it.
+                Already in your Wallet. Updating keeps this entry without duplicating it.
               </Text>
             )}
 
@@ -585,73 +553,6 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
               </Pressable>
             ) : null}
 
-            {target.status === 'multiple' ? (
-              <View style={styles.multipleList}>
-                <Text style={[styles.multiplePrompt, { color: palette.ink }]}>
-                  You have {target.accounts.length} {selectedPreview.programName} accounts. Select
-                  one to update manually:
-                </Text>
-                {target.accounts.map((acc) => (
-                  <Pressable
-                    key={acc.id}
-                    onPress={() => openManualForProvider(selectedPreview, acc.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Update ${acc.programName}`}
-                    style={({ pressed }) => [
-                      styles.accountPickRow,
-                      { backgroundColor: palette.surfaceSoft, borderColor: palette.rule },
-                      pressed && { opacity: 0.8 },
-                    ]}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.accountPickTitle, { color: palette.ink }]}>
-                        {acc.programName}
-                      </Text>
-                      <Text style={[styles.accountPickSub, { color: palette.dim }]}>
-                        {formatBalance(acc.balance)} {acc.unit} ·{' '}
-                        {acc.statusText}
-                      </Text>
-                    </View>
-                    <ChevronRightIcon color={palette.accent} size={16} />
-                  </Pressable>
-                ))}
-                <Pressable
-                  onPress={() => openManualForProvider(selectedPreview)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Add another ${selectedPreview.programName} manually`}
-                  style={({ pressed }) => [styles.quietFallbackBtn, pressed && { opacity: 0.72 }]}
-                >
-                  <Text style={[styles.quietFallbackText, { color: palette.accent }]}>
-                    Add another {selectedPreview.programName} manually
-                  </Text>
-                </Pressable>
-              </View>
-            ) : (
-              <Pressable
-                onPress={() =>
-                  openManualForProvider(
-                    selectedPreview,
-                    target.status === 'single' ? target.account.id : undefined
-                  )
-                }
-                accessibilityRole="button"
-                accessibilityLabel={
-                  target.status === 'single'
-                    ? `Update saved ${selectedPreview.programName} manually`
-                    : `Enter ${selectedPreview.programName} balance manually`
-                }
-                style={({ pressed }) => [
-                  styles.quietFallbackBtn,
-                  pressed && { opacity: 0.78 },
-                ]}
-              >
-                <Text style={[styles.quietFallbackText, { color: palette.dim }]}>
-                  {target.status === 'single'
-                    ? 'Update saved balance manually'
-                    : 'Enter balance manually'}
-                </Text>
-              </Pressable>
-            )}
           </View>
         )}
 
@@ -664,56 +565,47 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
           <View style={styles.panelHeaderRow}>
             <View style={styles.panelTitleRow}>
               <Text style={[styles.panelTitle, styles.panelTitleFlush, { color: palette.ink }]}>
-                Loyalty accounts
+                {directory.searchFallback ? 'Already in your Wallet' : availability === 'connected' ? 'In your Wallet' : availability === 'planned' ? 'Coming soon' : 'Loyalty programs'}
               </Text>
-              <Text style={[styles.countText, { color: palette.dim }]}>
-                {providers.length}
-              </Text>
+              <Text style={[styles.countText, { color: palette.dim }]}>{directory.rows.length}</Text>
             </View>
 
             <Pressable
               onPress={() => setShowFilters((v) => !v)}
               accessibilityRole="button"
               accessibilityLabel="Filter providers"
+              accessibilityState={{ expanded: showFilters }}
               style={({ pressed }) => [styles.filterBtn, pressed && { opacity: 0.72 }]}
             >
               <FilterIcon color={palette.accent} size={16} />
               <Text style={[styles.filterText, { color: palette.accent }]}>
-                {filter === 'all' ? 'Filter' : filter.charAt(0).toUpperCase() + filter.slice(1)}
+                {addAccountFilterLabel(availability)}
               </Text>
             </Pressable>
           </View>
 
           {showFilters && (
             <View style={styles.filterChipsRow}>
-              {(['all', 'airline', 'hotel'] as FilterOption[]).map((option) => {
-                const active = filter === option;
-                const label =
-                  option === 'all'
-                    ? 'All'
-                    : option === 'airline'
-                      ? 'Airlines'
-                      : 'Hotels';
+              {(['available', 'connected', 'planned'] as const).map((option) => {
+                const selected = availability === option;
                 return (
                   <Pressable
                     key={option}
-                    onPress={() => setFilter(option)}
+                    onPress={() => setAvailability(option)}
                     accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
+                    accessibilityState={{ selected }}
                     style={[
                       styles.filterChip,
-                      {
-                        backgroundColor: active ? palette.accentButton : palette.surfaceSoft,
-                      },
+                      { backgroundColor: selected ? palette.tint : palette.surfaceSoft },
                     ]}
                   >
                     <Text
                       style={[
                         styles.filterChipText,
-                        { color: active ? palette.accentButtonText : palette.dim },
+                        { color: selected ? palette.accent : palette.dim },
                       ]}
                     >
-                      {label}
+                      {setupLabels[option]}
                     </Text>
                   </Pressable>
                 );
@@ -721,155 +613,92 @@ export function AddAccountScreen({ onClose }: AddAccountScreenProps) {
             </View>
           )}
 
-          {providers.length === 0 ? (
+          {directory.rows.length === 0 && (
             <View style={styles.emptySearchBox}>
               <Text style={[styles.emptySearchTitle, { color: palette.ink }]}>
-                No matching providers
+                {trimmedQuery ? 'No matching programs' : availability === 'connected' ? 'No accounts here yet' : 'No programs available here'}
               </Text>
               <Text style={[styles.emptySearchSub, { color: palette.dim }]}>
-                If your program is not listed, you can still keep it as a custom program.
+                Try another filter or search term.
               </Text>
-              <Pressable
-                onPress={() =>
-                  setModal({
-                    type: 'manual',
-                    prefillProgram: trimmedQuery || undefined,
-                  })
-                }
-                accessibilityRole="button"
-                accessibilityLabel={
-                  trimmedQuery ? `Add ${trimmedQuery} manually` : 'Add custom program manually'
-                }
-                style={({ pressed }) => [styles.quietFallbackBtn, pressed && { opacity: 0.72 }]}
-              >
-                <Text style={[styles.quietFallbackText, { color: palette.accent }]}>
-                  {trimmedQuery
-                    ? `Add "${trimmedQuery}" as a custom program`
-                    : 'Add custom program manually'}
-                </Text>
-              </Pressable>
             </View>
-          ) : (
-            providers.map((provider, idx) => {
-              const available =
-                provider.id === 'air-india' ||
-                (indigoBrowserPilotEnabled && provider.id === 'indigo') ||
-                (accorBrowserPilotEnabled && provider.id === 'accor') ||
-                (marriottBrowserPilotEnabled && provider.id === 'marriott') ||
-                (krisflyerBrowserPilotEnabled && provider.id === 'singapore-airlines') ||
-                (qatarBrowserPilotEnabled && provider.id === 'qatar-airways') ||
-                (virginAtlanticBrowserPilotEnabled && provider.id === 'virgin-atlantic') ||
-                provider.id === 'emirates';
-              const syncedAccount = personalAccounts.find(
-                (entry) => entry.providerId === provider.id && entry.source === 'synced'
-              );
-              return (
+          )}
+          {directory.rows.map((row, idx) => {
+            const planned = row.kind === 'planned';
+            const action = row.kind === 'connected' ? 'View in Wallet' : planned ? 'Coming soon' : 'Set up';
+            return (
+              <View key={row.key} style={idx > 0 ? { borderTopWidth: 1, borderTopColor: palette.rule } : undefined}>
                 <Pressable
-                  key={provider.id}
-                  onPress={() =>
-                    syncedAccount
-                      ? setModal({ type: 'details', accountId: syncedAccount.id })
-                      : handleSelectProvider(provider)
-                  }
-                  disabled={!available && !syncedAccount}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: !available && !syncedAccount }}
-                  style={({ pressed }) => [
-                    styles.row,
-                    idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule },
-                    pressed && { opacity: 0.72 },
-                  ]}
-                >
-                  <ProviderMark
-                    providerId={provider.id}
-                    programName={syncedAccount?.programName}
-                    size={38}
-                  />
+                  onPress={() => {
+                    if (row.kind === 'connected') {
+                      setActiveTab('wallet');
+                      setModal({ type: 'details', accountId: row.accountId });
+                    } else if (row.kind === 'available') handleSelectProvider(row.provider);
+                  }}
+                  disabled={planned} accessibilityRole="button" accessibilityState={{ disabled: planned }}
+                  accessibilityLabel={row.kind === 'connected'
+                    ? `${row.name}${row.count > 1 ? `, account ${row.position} of ${row.count}` : ''}, ${formatWalletAccountStatus(row, nowMs)}, ${formatBalance(row.balance)} ${row.unit}`
+                    : `${row.name}, ${action}`}
+                  style={({ pressed }) => [styles.row, pressed && { opacity: 0.72 }]}>
+                  <ProviderMark providerId={row.providerId} programName={row.name} size={38} />
                   <View style={styles.rowCenter}>
-                    <Text style={[styles.rowTitle, { color: palette.ink }]} numberOfLines={1}>
-                      {provider.programName}
-                    </Text>
-                    {syncedAccount ? (
+                    <Text style={[styles.rowTitle, { color: palette.ink }]}>{row.name}</Text>
+                    {row.kind === 'connected' && (
                       <View style={styles.statusRow}>
-                        {syncedAccount.syncStatus === 'stale' ? (
+                        {row.syncStatus === 'stale' ? (
                           <ClockIcon color={palette.warning} size={13} />
+                        ) : row.syncStatus === 'demo' ? (
+                          <FlaskIcon color={palette.dim} size={13} />
                         ) : (
                           <CheckCircleIcon color={palette.accent} size={13} />
                         )}
                         <Text
-                          style={[
-                            styles.rowSub,
-                            styles.rowSubInline,
-                            {
-                              color:
-                                syncedAccount.syncStatus === 'stale'
-                                  ? palette.warning
-                                  : palette.dim,
-                            },
-                          ]}
-                          numberOfLines={1}
+                          style={[styles.rowSub, { color: row.syncStatus === 'stale' ? palette.warning : palette.dim, marginTop: 0 }]}
                         >
-                          {formatWalletAccountStatus(syncedAccount, nowMs)}
+                          {row.count > 1
+                            ? `Account ${row.position} of ${row.count} · ${formatWalletAccountStatus(row, nowMs)}`
+                            : formatWalletAccountStatus(row, nowMs)}
                         </Text>
-                        <TierBadge
-                          providerId={syncedAccount.providerId}
-                          tier={syncedAccount.membershipTier}
-                          size="sm"
-                        />
+                        <TierBadge providerId={row.providerId} tier={row.membershipTier} size="sm" />
                       </View>
-                    ) : null}
+                    )}
                   </View>
-                  {syncedAccount ? (
+                  {row.kind === 'connected' ? (
                     <View style={styles.balanceCol}>
-                      <Text style={[styles.balanceValue, { color: palette.ink }]}>
-                        {formatBalance(syncedAccount.balance)}
-                      </Text>
-                      <Text style={[styles.balanceUnit, { color: palette.dim }]}>
-                        {syncedAccount.unit}
-                      </Text>
-                    </View>
-                  ) : available ? (
-                    <View
-                      style={[
-                        styles.setupPill,
-                        { backgroundColor: palette.tint, borderColor: palette.accent },
-                      ]}
-                    >
-                      <Text style={[styles.setupPillText, { color: palette.accent }]}>
-                        Setup
-                      </Text>
+                      <Text style={[styles.balanceValue, { color: palette.ink }]}>{formatBalance(row.balance)}</Text>
+                      <Text style={[styles.balanceUnit, { color: palette.dim }]}>{row.unit}</Text>
                     </View>
                   ) : (
-                    <View
-                      style={[
-                        styles.setupPill,
-                        { backgroundColor: palette.warningTint, borderColor: palette.warning },
-                      ]}
-                    >
-                      <Text style={[styles.setupPillText, { color: palette.warning }]}>
-                        Coming soon
-                      </Text>
+                    <View style={[styles.setupPill, {
+                      borderColor: planned ? palette.rule : palette.accent,
+                      backgroundColor: planned ? palette.surfaceSoft : palette.tint,
+                    }]}>
+                      <Text style={[styles.setupPillText, { color: planned ? palette.dim : palette.accent }]}>{action}</Text>
                     </View>
                   )}
                 </Pressable>
-              );
-            })
-          )}
+                {row.kind === 'connected' && row.provider && row.canOpenSetup && (
+                  <View style={styles.connectedActions}>
+                    <Pressable onPress={() => handleSelectProvider(row.provider!)}
+                      accessibilityRole="button" accessibilityLabel={`Set up sync for ${row.name}`} style={styles.quietFallbackBtn}>
+                      <Text style={[styles.filterText, { color: palette.accent }]}>Set up sync</Text>
+                    </Pressable>
+                  </View>
+                )}
+              </View>
+            );
+          })}
+          {directory.otherConnectedMatches > 0 && <Pressable accessibilityRole="button"
+            onPress={() => {
+              setAvailability('connected');
+              setShowFilters(true);
+            }} style={styles.quietFallbackBtn}>
+            <Text style={[styles.filterText, { color: palette.accent }]}>
+              {directory.otherConnectedMatches} already in your Wallet · View
+            </Text>
+          </Pressable>}
         </View>}
 
-        {!selectedPreview && <Pressable
-          onPress={() => setModal({ type: 'manual' })}
-          accessibilityRole="button"
-          accessibilityLabel="Add custom program manually"
-          style={({ pressed }) => [styles.footerFallback, pressed && { opacity: 0.72 }]}
-        >
-          <Text style={[styles.footerFallbackText, { color: palette.dim }]}>
-            Program not listed?{' '}
-            <Text style={[styles.footerFallbackLink, { color: palette.accent }]}>
-              Add custom program manually
-            </Text>
-          </Text>
-        </Pressable>}
       </View>
     </ScrollView>
   );
@@ -947,44 +776,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   setupPill: {
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderRadius: 999, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 6,
+    alignItems: 'center', justifyContent: 'center',
   },
+  viewAction: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   setupPillText: {
     fontSize: 13,
     fontFamily: FONT_FAMILY.semiBold,
     fontWeight: '600',
-  },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginTop: 3,
-    flexWrap: 'nowrap',
-  },
-  rowSubInline: {
-    marginTop: 0,
-    flexShrink: 1,
-  },
-  balanceCol: {
-    alignItems: 'flex-end',
-    marginLeft: 6,
-  },
-  balanceValue: {
-    fontSize: 16.5,
-    fontFamily: FONT_FAMILY.bold,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-  },
-  balanceUnit: {
-    fontSize: 11.5,
-    fontFamily: FONT_FAMILY.medium,
-    fontWeight: '500',
-    marginTop: 1,
   },
   previewBody: {
     fontSize: 13,
@@ -1119,6 +918,9 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILY.semiBold,
     fontWeight: '600',
   },
+  connectedActions: {
+    flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingLeft: 50,
+  },
   row: {
     minHeight: 58,
     paddingVertical: 10,
@@ -1138,6 +940,30 @@ const styles = StyleSheet.create({
   rowSub: {
     fontSize: 12,
     marginTop: 2,
+    flexShrink: 1,
+  },
+  statusRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 3,
+  },
+  balanceCol: {
+    alignItems: 'flex-end',
+    flexShrink: 0,
+  },
+  balanceValue: {
+    fontSize: 16,
+    fontFamily: FONT_FAMILY.bold,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+    fontVariant: ['tabular-nums'],
+  },
+  balanceUnit: {
+    fontSize: 12,
+    fontFamily: FONT_FAMILY.regular,
+    marginTop: 1,
   },
   emptySearchBox: {
     paddingVertical: 12,

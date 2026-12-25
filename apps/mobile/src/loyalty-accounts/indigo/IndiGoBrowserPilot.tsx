@@ -3,6 +3,7 @@ import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View }
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
+import { PartnerSyncResultModal } from '../../components/PartnerSyncResultModal';
 import type { PartnerSyncAttempt } from '../../observability/syncStatusEmit';
 import { useWallet } from '../../state/WalletContext';
 import {
@@ -11,6 +12,7 @@ import {
   PartnerAuthHandoffState,
   PartnerAuthHandoffStatus,
   PartnerHandoffSignal,
+  partnerContinueLoadScript,
   partnerHandoffDocumentScript,
   partnerMaySaveSummary,
   partnerResumeAssignment,
@@ -19,6 +21,12 @@ import {
   readPartnerPilotSignal,
   reducePartnerAuthHandoff,
 } from '../authHandoff';
+import {
+  partnerSummaryFields,
+  partnerSyncFailureResult,
+  partnerSyncSuccessResult,
+  type PartnerSyncResult,
+} from '../partnerSyncResult';
 import {
   indigoDestination,
   INDIGO_DASHBOARD_URL,
@@ -60,9 +68,11 @@ export function IndiGoBrowserPilot({ ownerId, syncAttempt, accountId, onClose, o
   const [blockedNavigation, setBlockedNavigation] = useState(false);
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<PartnerSyncResult | null>(null);
   const reportSyncError = (message: string, syncStep: 'sync' | 'save' = 'sync') => {
     syncAttempt?.report({ partner: 'indigo', outcome: 'failure', errorMessage: message, syncStep });
     setError(message);
+    setResult(partnerSyncFailureResult('IndiGo BluChip', message));
   };
   const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
   const saving = stage === 'saving' && !error;
@@ -152,6 +162,14 @@ export function IndiGoBrowserPilot({ ownerId, syncAttempt, accountId, onClose, o
     webRef.current?.injectJavaScript(partnerResumeAssignment(url));
   }, [handoffStatus]);
 
+  const resumeContinueCapture = () => {
+    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+    if (handoffRef.current.status !== 'resuming' || !handoffRef.current.resumeDocument) return;
+    webRef.current?.injectJavaScript(
+      partnerContinueLoadScript(handoffRef.current.resumeDocument, buildIndiGoPilotScript())
+    );
+  };
+
   const retry = () => {
     setDashboardRequested(false);
     dashboardRequestedRef.current = false;
@@ -168,6 +186,7 @@ export function IndiGoBrowserPilot({ ownerId, syncAttempt, accountId, onClose, o
     setBlockedNavigation(false);
     setStage('opening');
     setError(null);
+    setResult(null);
   };
 
   const loadFailed = (code: number) => {
@@ -186,7 +205,10 @@ export function IndiGoBrowserPilot({ ownerId, syncAttempt, accountId, onClose, o
   };
 
   const close = () => {
-    if (captured.current && !error) return;
+    if (captured.current && !error) {
+      onSynced();
+      return;
+    }
     decide('cancel');
     active.current = false;
     onClose();
@@ -308,7 +330,12 @@ export function IndiGoBrowserPilot({ ownerId, syncAttempt, accountId, onClose, o
     }
 
     captured.current = true;
-    onSynced();
+    setResult(partnerSyncSuccessResult('IndiGo BluChip', partnerSummaryFields({
+      balance: summary.balance,
+      unit: 'BluChips',
+      tier: summary.tier,
+      pointsExpiry: summary.pointsExpiry,
+    })));
   };
 
   const currentUri = dashboardRequested ? INDIGO_DASHBOARD_URL : indigoEntries[attempt]!;
@@ -393,7 +420,7 @@ export function IndiGoBrowserPilot({ ownerId, syncAttempt, accountId, onClose, o
             This link opens outside IndiGo (www.goindigo.in). Stay on IndiGo to continue here.
           </Text>
         )}
-        {!error && retryDelay === null && (
+        {!error && !result && retryDelay === null && (
           <View style={[styles.webWrap, { borderTopColor: palette.border }]}>
             <WebView
               ref={webRef}
@@ -404,6 +431,7 @@ export function IndiGoBrowserPilot({ ownerId, syncAttempt, accountId, onClose, o
               onLoad={() => {
                 initialLoad.current = false;
                 holdReloadPause();
+                resumeContinueCapture();
               }}
               originWhitelist={['*']}
               injectedJavaScriptBeforeContentLoaded={partnerHandoffDocumentScript(
@@ -428,6 +456,11 @@ export function IndiGoBrowserPilot({ ownerId, syncAttempt, accountId, onClose, o
             />
           </View>
         )}
+        <PartnerSyncResultModal
+          result={result}
+          onDone={result?.ok ? onSynced : close}
+          onRetry={result && !result.ok ? retry : undefined}
+        />
       </SafeAreaView>
     </Modal>
   );

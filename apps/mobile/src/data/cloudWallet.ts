@@ -352,10 +352,13 @@ function bindRestoredRemoteIds(state: CloudOwnerState): void {
 function getOrCreateRemoteId(
   state: CloudOwnerState,
   localAccountId: string,
-  randomUuid: () => string
+  randomUuid: () => string,
+  replaceTombstoned = false
 ): { ok: true; remoteAccountId: string } | { ok: false; error: string } {
   const existing = state.remoteIds[localAccountId];
-  if (existing) return { ok: true, remoteAccountId: existing };
+  if (existing && !(replaceTombstoned && state.accounts[existing]?.tombstoneAt)) {
+    return { ok: true, remoteAccountId: existing };
+  }
   const created = randomUuid();
   if (!UUID_RE.test(created)) {
     return { ok: false, error: 'Cloud wallet could not assign a stable account id.' };
@@ -448,6 +451,7 @@ export async function enqueueCloudBalanceObservation(
     balance: number;
     observedAt: string;
     enqueuedAt: string;
+    replaceTombstonedRemoteId?: boolean;
   },
   randomUuid: () => string
 ): Promise<{ ok: true; job: CloudBalanceJob } | { ok: false; error: string }> {
@@ -457,7 +461,12 @@ export async function enqueueCloudBalanceObservation(
     if (!loaded.state.noticeAcceptedAt) {
       return { ok: false, error: 'Cloud wallet notice has not been accepted for this account.' };
     }
-    const remote = getOrCreateRemoteId(loaded.state, input.localAccountId, randomUuid);
+    const remote = getOrCreateRemoteId(
+      loaded.state,
+      input.localAccountId,
+      randomUuid,
+      Boolean(input.replaceTombstonedRemoteId)
+    );
     if (!remote.ok) return remote;
     const jobId = randomUuid();
     if (!UUID_RE.test(jobId)) {
@@ -494,6 +503,7 @@ export async function enqueueCloudAccountUpsert(
     enqueuedAt: string;
     expectedRevision?: number;
     preserveLastPartnerSyncAt?: string | null;
+    replaceTombstonedRemoteId?: boolean;
   },
   randomUuid: () => string
 ): Promise<{ ok: true; job: CloudAccountUpsertJob } | { ok: false; error: string }> {
@@ -503,7 +513,12 @@ export async function enqueueCloudAccountUpsert(
     if (!loaded.state.noticeAcceptedAt) {
       return { ok: false, error: 'Cloud wallet notice has not been accepted for this account.' };
     }
-    const remote = getOrCreateRemoteId(loaded.state, input.localAccountId, randomUuid);
+    const remote = getOrCreateRemoteId(
+      loaded.state,
+      input.localAccountId,
+      randomUuid,
+      Boolean(input.replaceTombstonedRemoteId)
+    );
     if (!remote.ok) return remote;
     const jobId = randomUuid();
     if (!UUID_RE.test(jobId)) {

@@ -934,6 +934,67 @@ test('lower newer partner balance beats higher older balance', async () => {
   assert.equal(ran.outcomes[0]?.applied, true);
 });
 
+test('reconnecting a removed partner account keeps the new local save instead of the old tombstone', async () => {
+  const store = memoryStore();
+  await acceptCloudWalletNotice(store, OWNER_A, T1);
+  const randomA = ids('dddddddd-1111-4111-8111-');
+  const localId = 'air-india-reconnect';
+  const firstRemote = await remoteIdForLocalAccount(store, OWNER_A, localId, randomA);
+  assert.equal(firstRemote.ok, true);
+  if (!firstRemote.ok) return;
+
+  await runCloudWallet(store, {
+    async restore() {
+      return {
+        data: {
+          owner_id: OWNER_A,
+          accounts: [restoredAccount(firstRemote.remoteAccountId, 100, T1, { tombstone_at: T2 })],
+        },
+        error: null,
+      };
+    },
+    async writeAccount() {
+      return { data: {}, error: null };
+    },
+  }, OWNER_A, NOW);
+
+  const queued = await enqueueCloudBalanceObservation(store, OWNER_A, {
+    localAccountId: localId,
+    accountName: 'Air India Maharaja Club',
+    provider: 'air-india',
+    category: 'airline',
+    unit: 'Points',
+    balance: 43542,
+    observedAt: T3,
+    enqueuedAt: T3,
+    replaceTombstonedRemoteId: true,
+  }, randomA);
+  assert.equal(queued.ok, true);
+  if (!queued.ok) return;
+  assert.notEqual(queued.job.remoteAccountId, firstRemote.remoteAccountId);
+
+  let writtenId: string | null = null;
+  const ran = await runCloudWallet(store, {
+    async restore() {
+      return {
+        data: {
+          owner_id: OWNER_A,
+          accounts: [restoredAccount(firstRemote.remoteAccountId, 100, T1, { tombstone_at: T2 })],
+        },
+        error: null,
+      };
+    },
+    async writeAccount(args) {
+      const account = args.p_account as { id?: string } | undefined;
+      writtenId = account?.id ?? null;
+      return { data: {}, error: null };
+    },
+  }, OWNER_A, NOW);
+  assert.equal(ran.ok, true);
+  assert.equal(ran.outcomes[0]?.applied, true);
+  assert.equal(writtenId, queued.job.remoteAccountId);
+});
+
 function memoryStoreFrom(store: KeyValueStore & { dump(): Map<string, string> }): KeyValueStore {
   const copy = new Map(store.dump());
   return {

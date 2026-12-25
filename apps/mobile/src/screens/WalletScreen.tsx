@@ -33,6 +33,11 @@ import { floatingTabBarClearance } from '../components/BottomTabBar';
 import { RouteMapHero } from '../components/RouteMapHero';
 import { TabScreenHeader } from '../components/TabScreenHeader';
 import { TierBadge } from '../components/TierBadge';
+import {
+  ProviderCatalogEntry,
+  unmatchedCatalogProvidersForSearch,
+} from '../data/providers';
+import { getPartnerIntegration } from '../loyalty-accounts/registry';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { AccountCategory, RewardAccount } from '../types/wallet';
@@ -88,6 +93,10 @@ export function WalletScreen() {
     return account.programName.toLowerCase().includes(searchTerm) ||
       account.unit.toLowerCase().includes(searchTerm);
   }), [accounts, filter, searchTerm]);
+  const unmatchedCatalogProviders = useMemo(
+    () => (isGuestMode ? [] : unmatchedCatalogProvidersForSearch(query, filter, accounts)),
+    [accounts, filter, isGuestMode, query]
+  );
 
   const nextExpiry = useMemo(
     () => getUpcomingExpiries(accounts, referenceToday)[0] ?? null,
@@ -240,7 +249,7 @@ export function WalletScreen() {
         <View style={[styles.firstRunSheet, { backgroundColor: palette.surface }]}>
           <Text style={[styles.emptyHeading, { color: palette.ink }]}>Your wallet is empty</Text>
           <Text style={[styles.emptyBody, { color: palette.dim }]}>
-            Choose a rewards program to check availability or track a balance manually.
+            Choose a rewards program that is ready to set up.
           </Text>
 
           <View style={styles.emptyActions}>
@@ -517,7 +526,7 @@ export function WalletScreen() {
             <View style={styles.accountsTitleRow}>
               <Text style={[styles.cardTitleLarge, { color: palette.ink }]}>Loyalty accounts</Text>
               <Text style={[styles.countText, { color: palette.dim }]}>
-                {filteredAccounts.length}
+                {filteredAccounts.length + unmatchedCatalogProviders.length}
               </Text>
             </View>
 
@@ -584,26 +593,86 @@ export function WalletScreen() {
             </View>
           )}
 
-          {filteredAccounts.length === 0 ? (
+          {filteredAccounts.length === 0 && unmatchedCatalogProviders.length === 0 ? (
             <View style={[styles.emptyFilterRow, { borderTopColor: palette.rule }]}>
               <Text style={[styles.emptyFilterText, { color: palette.dim }]}>
                 {searchTerm ? 'No loyalty accounts match your search.' : 'No loyalty accounts match this category.'}
               </Text>
             </View>
           ) : (
-            filteredAccounts.map((account) => (
-              <AccountRow
-                key={account.id}
-                account={account}
-                nowMs={nowMs}
-                onPress={() => setModal({ type: 'details', accountId: account.id })}
-              />
-            ))
+            <>
+              {filteredAccounts.map((account) => (
+                <AccountRow
+                  key={account.id}
+                  account={account}
+                  nowMs={nowMs}
+                  onPress={() => setModal({ type: 'details', accountId: account.id })}
+                />
+              ))}
+              {unmatchedCatalogProviders.map((provider) => (
+                <CatalogSetupRow
+                  key={provider.id}
+                  provider={provider}
+                  canSetup={Boolean(getPartnerIntegration(provider.id))}
+                  onSetup={() => setModal({ type: 'add', providerId: provider.id })}
+                />
+              ))}
+            </>
           )}
         </View>
         </ScrollView>
       </Animated.View>
     </View>
+  );
+}
+
+function CatalogSetupRow({
+  provider,
+  canSetup,
+  onSetup,
+}: {
+  provider: ProviderCatalogEntry;
+  canSetup: boolean;
+  onSetup: () => void;
+}) {
+  const { palette } = useWallet();
+  return (
+    <Pressable
+      onPress={canSetup ? onSetup : undefined}
+      disabled={!canSetup}
+      accessibilityRole="button"
+      accessibilityLabel={
+        canSetup ? `Set up ${provider.programName}` : `${provider.programName}, coming soon`
+      }
+      accessibilityState={{ disabled: !canSetup }}
+      style={({ pressed }) => [
+        styles.accountRow,
+        { borderTopColor: palette.rule },
+        pressed && canSetup && { opacity: 0.72 },
+      ]}
+    >
+      <ProviderMark providerId={provider.id} programName={provider.programName} size={36} />
+      <View style={styles.accountCenter}>
+        <Text style={[styles.programName, { color: palette.ink }]} numberOfLines={1}>
+          {provider.programName}
+        </Text>
+        <Text style={[styles.statusText, { color: palette.dim }]} numberOfLines={1}>
+          {canSetup ? 'Not in your wallet' : 'Automatic sync coming soon'}
+        </Text>
+      </View>
+      <View
+        style={[
+          styles.setupPill,
+          canSetup
+            ? { backgroundColor: palette.tint, borderColor: palette.accent }
+            : { backgroundColor: palette.warningTint, borderColor: palette.warning },
+        ]}
+      >
+        <Text style={[styles.setupPillText, { color: canSetup ? palette.accent : palette.warning }]}>
+          {canSetup ? 'Setup' : 'Coming soon'}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -968,6 +1037,19 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: FONT_FAMILY.regular,
     marginTop: 1,
+  },
+  setupPill: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  setupPillText: {
+    fontSize: 13,
+    fontFamily: FONT_FAMILY.semiBold,
+    fontWeight: '600',
   },
   emptyFilterRow: {
     borderTopWidth: 1,

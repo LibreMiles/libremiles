@@ -5,11 +5,9 @@ export const EMIRATES_SIGN_IN_ORIGIN = 'https://accounts.emirates.com';
 export const EMIRATES_PROFILE_PATH = '/in/english/skywards/account/my-profile/personal-details/';
 export const EMIRATES_PROFILE_URL = EMIRATES_ORIGIN + EMIRATES_PROFILE_PATH;
 
-export const emiratesPilotConfigured = process.env.EXPO_PUBLIC_EMIRATES_PILOT === 'true';
-
 export const emiratesIntegration: PartnerIntegrationAdapter = {
   providerId: 'emirates',
-  automaticSyncAvailable: emiratesPilotConfigured,
+  automaticSyncAvailable: true,
   loginEntry: {
     officialUrl: EMIRATES_PROFILE_URL,
     officialHost: 'www.emirates.com',
@@ -21,7 +19,7 @@ export const emiratesIntegration: PartnerIntegrationAdapter = {
 export function emiratesPage(url: string): 'profile' | 'login' | 'website' | 'blocked' {
   try {
     const target = new URL(url);
-    if (target.username || target.password) return 'blocked';
+    if (target.protocol !== 'https:' || target.username || target.password) return 'blocked';
     if (target.origin === EMIRATES_SIGN_IN_ORIGIN) return 'login';
     if (target.origin !== EMIRATES_ORIGIN) return 'blocked';
     const path = target.pathname.endsWith('/') ? target.pathname : target.pathname + '/';

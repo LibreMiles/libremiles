@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
+import { addAccountDirectory } from '../data/addAccountDirectory';
 import { DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY, FEED_ITEMS } from '../data/fixtures';
 import {
   POPULAR_PROVIDERS,
   resolveProviderAccountTarget,
+  unmatchedCatalogProvidersForSearch,
 } from '../data/providers';
 import {
   formatInrValue,
@@ -1376,6 +1378,31 @@ test('inferProviderAndCategory resolves known providers and custom fallback', ()
   });
 });
 
+test('wallet search suggests catalog programs that are not already added', () => {
+  assert.deepEqual(
+    unmatchedCatalogProvidersForSearch('Emira', 'all', DEMO_ACCOUNTS).map((entry) => entry.id),
+    ['emirates']
+  );
+  assert.deepEqual(
+    unmatchedCatalogProvidersForSearch('skywards', 'all', [{ providerId: 'emirates' }]),
+    []
+  );
+  assert.deepEqual(
+    unmatchedCatalogProvidersForSearch('Emira', 'hotel', DEMO_ACCOUNTS),
+    []
+  );
+  assert.deepEqual(unmatchedCatalogProvidersForSearch('   ', 'all', DEMO_ACCOUNTS), []);
+  assert.ok(
+    unmatchedCatalogProvidersForSearch('british', 'all', DEMO_ACCOUNTS).some(
+      (entry) => entry.id === 'british-airways'
+    )
+  );
+  assert.deepEqual(
+    unmatchedCatalogProvidersForSearch('air', 'all', DEMO_ACCOUNTS).map((entry) => entry.id),
+    ['british-airways', 'flying-blue', 'aeroplan', 'vietnam-airlines']
+  );
+});
+
 test('coming soon catalog programs stay manual until an adapter is registered', () => {
   const comingSoon = [
     'british-airways',
@@ -1548,4 +1575,70 @@ test('partner INR valuations cover catalog providers and summarize mixed units a
   assert.equal(mixedSummary.valuedAccountCount, 2);
   assert.equal(mixedSummary.unvaluedAccountCount, 1);
   assert.equal(mixedSummary.totalInr, Math.round(42850 * 1.0) + Math.round(31500 * 1.5));
+});
+
+const directorySaved = [
+  { id: 'member1', providerId: 'air-india', programName: 'Air India Maharaja Club', category: 'airline', unit: 'points', source: 'synced', balance: 1200, membershipTier: 'Silver', syncStatus: 'synced', statusText: 'Synced', updatedAt: '2026-12-20T00:00:00.000Z', lastSyncedAt: '2026-12-20T00:00:00.000Z' },
+  { id: 'member2', providerId: 'marriott', programName: 'My Bonvoy', category: 'hotel', unit: 'points', source: 'manual', balance: 800, membershipTier: 'Gold', syncStatus: 'manual', statusText: 'Manual', updatedAt: '2026-12-18T00:00:00.000Z' },
+  { id: 'member3', providerId: 'custom', programName: 'Neighbourhood Rewards', category: 'other', unit: 'stars', source: 'manual', balance: 15, syncStatus: 'manual', statusText: 'Manual', updatedAt: '2026-12-18T00:00:00.000Z' },
+  { id: 'demo', providerId: 'emirates', programName: 'Emirates Skywards', category: 'airline', unit: 'miles', source: 'demo', balance: 999, syncStatus: 'demo', statusText: 'Demo', updatedAt: '2026-12-18T00:00:00.000Z' },
+] as const;
+const pilotInTest = (id: string) => ['air-india', 'marriott', 'emirates'].includes(id);
+
+test('Add directory lists only setup-ready programs as available, and coming soon stays disabled without demo accounts', () => {
+  const available = addAccountDirectory(POPULAR_PROVIDERS, directorySaved, 'available', 'all', '', pilotInTest);
+  assert.equal(available.hasPlanned, true);
+  assert.ok(available.rows.every((row) => row.kind === 'available' && pilotInTest(row.providerId)));
+  assert.ok(available.rows.some((row) => row.providerId === 'emirates'));
+  assert.ok(!available.rows.some((row) => row.providerId === 'hilton' || row.providerId === 'marriott' || row.providerId === 'air-india'));
+  const comingSoon = addAccountDirectory(POPULAR_PROVIDERS, directorySaved, 'planned', 'all', '', pilotInTest);
+  assert.ok(comingSoon.rows.some((row) => row.providerId === 'hilton' && row.kind === 'planned'));
+  assert.ok(comingSoon.rows.every((row) => row.kind === 'planned' && !pilotInTest(row.providerId)));
+  assert.ok(!comingSoon.rows.some((row) => row.providerId === 'marriott' || row.providerId === 'air-india' || row.providerId === 'emirates'));
+  const connected = addAccountDirectory(POPULAR_PROVIDERS, directorySaved, 'connected', 'all', '', pilotInTest);
+  assert.deepEqual(connected.rows.map((row) => row.key), ['member1', 'member2', 'member3']);
+  assert.deepEqual(connected.rows.map((row) => row.kind === 'connected' && [row.balance, row.unit, row.membershipTier ?? null]), [
+    [1200, 'points', 'Silver'],
+    [800, 'points', 'Gold'],
+    [15, 'stars', null],
+  ]);
+  assert.equal(connected.rows[1]?.kind === 'connected' && connected.rows[1].canAddAnother, false);
+});
+
+test('Add directory distinguishes owned-only, mixed and truly unknown searches and honors the category filter', () => {
+  const search = (term: string, category: 'all' | 'hotel' = 'all') =>
+    addAccountDirectory(POPULAR_PROVIDERS, directorySaved, 'available', category, term, pilotInTest);
+  const only = search('  AIR INDIA  ');
+  assert.equal(only.searchFallback, true);
+  assert.deepEqual(only.rows.map((row) => row.key), ['member1']);
+  assert.equal(only.offerCustom, false);
+  assert.deepEqual(search('neighbourhood').rows.map((row) => row.key), ['member3']);
+  assert.deepEqual(search('Marriott Bonvoy').rows.map((row) => row.key), ['member2']);
+  const mixed = search('airline');
+  assert.ok(mixed.rows.every((row) => row.kind === 'available'));
+  assert.equal(mixed.otherConnectedMatches, 1);
+  assert.deepEqual(addAccountDirectory(POPULAR_PROVIDERS, directorySaved, 'connected', 'all', 'airline', pilotInTest)
+    .rows.map((row) => row.key), ['member1']);
+  assert.equal(search('air india', 'hotel').rows.length, 0);
+  assert.equal(search('air india', 'hotel').offerCustom, false);
+  assert.equal(search('brand new club').offerCustom, false);
+  assert.equal(search('Hilton').rows.length, 0);
+});
+
+test('coming soon programs stay disabled, and connected accounts cannot add another manual balance', () => {
+  const plannedCatalog = POPULAR_PROVIDERS.map((p) => p.id === 'hilton' ? { ...p, setupAvailability: 'planned' as const } : p);
+  const more = [...directorySaved, { ...directorySaved[1], id: 'member4' }];
+  const find = (filter: 'planned' | 'available' | 'connected', term: string) =>
+    addAccountDirectory(plannedCatalog, more, filter, 'all', term, pilotInTest);
+  assert.deepEqual(find('planned', 'Hilton').rows.map((row) => [row.kind, row.providerId]), [['planned', 'hilton']]);
+  assert.ok(find('planned', '').rows.some((row) => row.kind === 'planned' && row.providerId === 'hilton'));
+  assert.ok(find('planned', '').rows.some((row) => row.kind === 'planned' && row.providerId === 'british-airways'));
+  assert.equal(find('available', 'Hilton').offerCustom, false);
+  assert.equal(find('available', 'Hilton').rows.length, 0);
+  const both = find('connected', 'Bonvoy').rows;
+  assert.deepEqual(both.map((row) => row.kind === 'connected' && [row.accountId, row.position, row.count, row.canAddAnother]),
+    [['member2', 1, 2, false], ['member4', 2, 2, false]]);
+  assert.ok(both[0]?.kind === 'connected' && both[0].canOpenSetup);
+  assert.equal(find('connected', 'Air India').rows[0]?.kind === 'connected' &&
+    find('connected', 'Air India').rows.some((row) => row.kind === 'connected' && row.canAddAnother), false);
 });

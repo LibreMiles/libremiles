@@ -25,7 +25,6 @@ import { PortfolioOverviewCard } from '../components/PortfolioOverviewCard';
 import {
   BadgeCheckIcon,
   ChevronLeftIcon,
-  EditIcon,
   ExpiriesTabIcon,
   LinkIcon,
   RefreshIcon,
@@ -1010,46 +1009,13 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                   </Text>
                 </Pressable>
 
-                <Pressable
-                  onPress={() => setModal({ type: 'manual', accountId: account.id })}
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit or delete saved balance"
-                  style={({ pressed }) => [
-                    styles.quietEditBtn,
-                    { borderColor: palette.rule, backgroundColor: palette.surfaceSoft },
-                    pressed && { opacity: 0.78 },
-                  ]}
-                >
-                  <EditIcon color={palette.ink} size={15} />
-                  <Text style={[styles.quietEditText, { color: palette.ink }]}>
-                    Edit saved balance
-                  </Text>
-                </Pressable>
               </>
             ) : (
-              <>
-                <Text style={[styles.statusBody, { color: palette.dim }]}>
-                  {isCustomProgram
-                    ? 'Stored on this device. Update the balance, optional expiry date, or remove this account anytime.'
-                    : 'You can update or remove this saved balance anytime.'}
-                </Text>
-
-                <Pressable
-                  onPress={() => setModal({ type: 'manual', accountId: account.id })}
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit or delete saved balance"
-                  style={({ pressed }) => [
-                    styles.quietEditBtn,
-                    { borderColor: palette.rule, backgroundColor: palette.surfaceSoft },
-                    pressed && { opacity: 0.78 },
-                  ]}
-                >
-                  <EditIcon color={palette.ink} size={15} />
-                  <Text style={[styles.quietEditText, { color: palette.ink }]}>
-                    Edit balance
-                  </Text>
-                </Pressable>
-              </>
+              <Text style={[styles.statusBody, { color: palette.dim }]}>
+                {isCustomProgram
+                  ? 'Stored on this device. You can remove this account anytime.'
+                  : 'You can remove this saved account anytime.'}
+              </Text>
             )}
           </View>
         )}

@@ -715,6 +715,9 @@ export function reconcileCloudWalletIntoLocal(
 
   const remoteAccountIds = new Set(snapshot.accounts.map((a) => a.id));
   const tombstonedRemoteIds = new Set(snapshot.accounts.filter((a) => a.tombstoneAt).map((a) => a.id));
+  const tombstonedAt = new Map(
+    snapshot.accounts.filter((a) => a.tombstoneAt).map((a) => [a.id, a.tombstoneAt as string])
+  );
 
   const nextAccounts: RewardAccount[] = [];
   for (const remote of snapshot.accounts) {
@@ -730,10 +733,16 @@ export function reconcileCloudWalletIntoLocal(
   }
 
   // Keep local accounts that haven't been uploaded yet (and are not tombstoned remotely).
+  // A reconnect after this device removed the account is newer than the tombstone and stays.
   for (const acc of localState.personalAccounts) {
     const mapped = remoteIds[acc.id];
-    if (mapped && tombstonedRemoteIds.has(mapped)) continue;
-    if (mapped && remoteAccountIds.has(mapped)) continue;
+    if (mapped && tombstonedRemoteIds.has(mapped)) {
+      const deletedAt = tombstonedAt.get(mapped);
+      const observedAt = acc.lastSyncedAt ?? acc.updatedAt;
+      if (!(deletedAt && observedAt && observedAt > deletedAt)) continue;
+    } else if (mapped && remoteAccountIds.has(mapped)) {
+      continue;
+    }
     nextAccounts.push(acc);
   }
 

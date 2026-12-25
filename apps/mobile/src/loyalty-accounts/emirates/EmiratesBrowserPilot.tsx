@@ -1,21 +1,32 @@
+import { StatusBar } from 'expo-status-bar';
+import { partnerPilotStyles as styles } from '../partnerPilotStyles';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
+import { PartnerSyncResultModal } from '../../components/PartnerSyncResultModal';
 import type { PartnerSyncAttempt } from '../../observability/syncStatusEmit';
 import { useWallet } from '../../state/WalletContext';
 import {
   createPartnerAuthHandoff,
   PARTNER_SIGN_IN_CONTINUE_LABEL,
+  partnerContinueLoadScript,
   partnerHandoffDocumentScript,
   partnerResumeAssignment,
   readPartnerPilotEnvelope,
   reducePartnerAuthHandoff,
 } from '../authHandoff';
-import { emiratesPage, emiratesPilotConfigured, EMIRATES_PROFILE_URL } from './index';
+import {
+  partnerSummaryFields,
+  partnerSyncFailureResult,
+  partnerSyncSuccessResult,
+  type PartnerSyncResult,
+} from '../partnerSyncResult';
+import { emiratesPage, EMIRATES_PROFILE_URL } from './index';
+import { shouldStartPrivateEmiratesSignIn } from './signInRecovery';
 import { buildEmiratesObserver, readEmiratesSummary } from './summaryScript';
 
-export const emiratesBrowserPilotEnabled = Platform.OS === 'ios' && emiratesPilotConfigured;
+export const emiratesBrowserPilotEnabled = Platform.OS === 'ios';
 
 interface EmiratesBrowserPilotProps {
   ownerId: string;
@@ -26,13 +37,17 @@ interface EmiratesBrowserPilotProps {
 }
 
 const observerScript = buildEmiratesObserver();
+const PROGRAM_NAME = 'Emirates Skywards';
 
 export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose, onSynced }: EmiratesBrowserPilotProps) {
-  const { palette, authUser, saveEmiratesSync } = useWallet();
+  const { palette, resolvedTheme, authUser, saveEmiratesSync } = useWallet();
   const [generation, setGeneration] = useState(0);
   const [status, setStatus] = useState(createPartnerAuthHandoff());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<PartnerSyncResult | null>(null);
+  const [privateSignIn, setPrivateSignIn] = useState(false);
+  const memberInteracted = useRef(false);
   const webView = useRef<WebView<unknown>>(null);
   const handoff = useRef(status);
   const opened = useRef(true);
@@ -49,6 +64,7 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
   const fail = (message: string) => {
     failed.current = true;
     setError(message);
+    setResult(partnerSyncFailureResult(PROGRAM_NAME, message));
   };
 
   const updateHandoff = (next: typeof status) => {
@@ -62,7 +78,7 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
   }, []);
 
   useEffect(() => {
-    if (status.status === 'paused' || busy || error) return;
+    if (status.status === 'paused' || busy || error || result) return;
     const timeout = setTimeout(() => {
       if (opened.current && currentOwner.current === ownerId && currentGeneration.current === generation &&
         !saving.current && handoff.current.status !== 'paused') {
@@ -70,7 +86,7 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
       }
     }, 24000);
     return () => clearTimeout(timeout);
-  }, [generation, ownerId, status.status, busy, error]);
+  }, [generation, ownerId, status.status, busy, error, result]);
 
   const pauseForSignIn = (url: string) => {
     if (!isCurrent(generation) || saving.current || failed.current ||
@@ -97,6 +113,14 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
     updateHandoff(decision.state);
   };
 
+  const resumeContinueCapture = () => {
+    if (!isCurrent(generation) || saving.current || failed.current) return;
+    if (handoff.current.status !== 'resuming' || !handoff.current.resumeDocument) return;
+    webView.current?.injectJavaScript(
+      partnerContinueLoadScript(handoff.current.resumeDocument, observerScript)
+    );
+  };
+
   useEffect(() => {
     if (status.status === 'resuming') {
       webView.current?.injectJavaScript(partnerResumeAssignment(EMIRATES_PROFILE_URL));
@@ -104,7 +128,8 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
   }, [status]);
 
   const receive = async (url: string, data: string) => {
-    if (!isCurrent(generation) || saving.current || failed.current || emiratesPage(url) !== 'profile') return;
+    if (!isCurrent(generation) || saving.current || failed.current) return;
+    if (emiratesPage(url) !== 'profile') return;
     const envelope = readPartnerPilotEnvelope(data);
     const summary = readEmiratesSummary(envelope.payload);
     if (!summary) return;
@@ -129,21 +154,46 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
     saving.current = false;
     setBusy(false);
     if (issue) fail(issue);
-    else onSynced();
+    else {
+      setResult(partnerSyncSuccessResult(PROGRAM_NAME, partnerSummaryFields({
+        balance: summary.balance,
+        unit: 'Skywards Miles',
+        tier: summary.tier,
+      })));
+    }
   };
 
   const retry = () => {
+    if (!isCurrent(generation) || saving.current) return;
+    memberInteracted.current = false;
     currentGeneration.current += 1;
     failed.current = false;
     updateHandoff(createPartnerAuthHandoff(currentGeneration.current + 1));
     setGeneration(currentGeneration.current);
     setError(null);
+    setResult(null);
+  };
+
+  const handleLogin = (url: string) => {
+    if (!isCurrent(generation) || saving.current || failed.current) return false;
+    if (shouldStartPrivateEmiratesSignIn(url, handoff.current.status, privateSignIn, memberInteracted.current)) {
+      setPrivateSignIn(true);
+      retry();
+      return false;
+    }
+    pauseForSignIn(url);
+    return true;
   };
 
   const close = () => {
     if (saving.current) return;
     opened.current = false;
     onClose();
+  };
+
+  const finishSuccess = () => {
+    opened.current = false;
+    onSynced();
   };
 
   return (
@@ -153,61 +203,78 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
           <Text style={[styles.title, { color: palette.ink }]}>
             {accountId ? 'Sync Emirates Skywards' : 'Connect Emirates Skywards'}
           </Text>
-          <Pressable accessibilityRole="button" disabled={busy} onPress={close} style={styles.action}>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={close} style={styles.close}>
             <Text style={{ color: palette.ink }}>Close</Text>
           </Pressable>
+          <StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
         </View>
         <View style={[styles.status, { backgroundColor: error ? palette.warningTint : palette.tint }]}>
-          <Text accessibilityLiveRegion="polite" style={{ color: palette.ink }}>
-            {error ?? (busy
-              ? 'Saving your Skywards Miles…'
-              : status.status === 'paused'
+          {!error && status.status !== 'paused' && !result && <ActivityIndicator color={palette.accent} />}
+          <View accessible accessibilityLiveRegion="polite" style={styles.statusText}>
+            <Text style={[styles.statusTitle, { color: palette.ink }]}>
+              {error ? 'Update interrupted' : status.status === 'paused' ? 'Complete sign-in' : 'Syncing account information'}
+            </Text>
+            <Text style={{ color: palette.ink }}>
+              {error ?? (busy ? 'Saving your Skywards Miles…' : status.status === 'paused'
                 ? 'Sign in on the Emirates website, then tap continue.'
-                : 'Checking your Emirates Skywards account…')}
-          </Text>
-          {error || status.status === 'paused' ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={error ? retry : continueAfterSignIn}
-              style={styles.action}
-            >
-              <Text style={[styles.title, { color: palette.ink }]}>
-                {error ? 'Retry' : PARTNER_SIGN_IN_CONTINUE_LABEL}
-              </Text>
-            </Pressable>
-          ) : <ActivityIndicator color={palette.accent} />}
+                : 'Checking your Emirates Skywards account… Keep LibreMiles open.')}
+            </Text>
+            {!error && privateSignIn && status.status === 'paused' && (
+              <Text style={{ color: palette.ink }}>This private sign-in lasts for this sync.</Text>
+            )}
+          </View>
         </View>
-        {!error && (
+        {(error || status.status === 'paused') && !result && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={error ? 'Retry' : PARTNER_SIGN_IN_CONTINUE_LABEL}
+            onPress={error ? retry : continueAfterSignIn}
+            style={[styles.retry, { backgroundColor: palette.accentButton }]}
+          >
+            <Text style={[styles.statusTitle, { color: palette.accentButtonText }]}>
+              {error ? 'Retry' : PARTNER_SIGN_IN_CONTINUE_LABEL}
+            </Text>
+          </Pressable>
+        )}
+        {!error && !result && (
           <WebView<unknown>
             key={generation}
+            containerStyle={[styles.webWrap, { borderTopColor: palette.border }]}
+            incognito={privateSignIn}
             ref={webView}
             source={{ uri: EMIRATES_PROFILE_URL }}
             originWhitelist={['*']}
+            webviewDebuggingEnabled={__DEV__}
             injectedJavaScriptBeforeContentLoaded={partnerHandoffDocumentScript(status.status, status.resumeDocument)}
             injectedJavaScript={observerScript}
-            onShouldStartLoadWithRequest={({ url, isTopFrame }) => {
+            onTouchStart={() => { memberInteracted.current = true; }}
+            onLoadEnd={resumeContinueCapture}
+            onShouldStartLoadWithRequest={({ url, isTopFrame, navigationType }) => {
+              if (!isCurrent(generation)) return false;
+              if (isTopFrame && (navigationType === 'formsubmit' || navigationType === 'formresubmit' ||
+                navigationType === 'click')) memberInteracted.current = true;
               if (!isTopFrame && url === 'about:blank') return true;
               const page = emiratesPage(url);
-              if (isTopFrame && page === 'login') pauseForSignIn(url);
+              if (isTopFrame && page === 'login') return handleLogin(url);
               return page !== 'blocked';
             }}
-            onNavigationStateChange={({ url }) => pauseForSignIn(url)}
+            onNavigationStateChange={({ url }) => { if (emiratesPage(url) === 'login') handleLogin(url); }}
             onMessage={({ nativeEvent }) => void receive(nativeEvent.url, nativeEvent.data)}
             onError={() => {
               if (isCurrent(generation) && !saving.current) fail('Emirates couldn’t load. Try again.');
             }}
+            onContentProcessDidTerminate={() => {
+              if (isCurrent(generation) && !saving.current) fail('The Emirates page closed. Try again.');
+            }}
             renderError={() => <View />}
           />
         )}
+        <PartnerSyncResultModal
+          result={result}
+          onDone={result?.ok ? finishSuccess : close}
+          onRetry={result && !result.ok ? retry : undefined}
+        />
       </SafeAreaView>
     </Modal>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16 },
-  title: { fontSize: 16, fontWeight: '600' },
-  status: { margin: 16, padding: 12, borderRadius: 16, gap: 8 },
-  action: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
-});

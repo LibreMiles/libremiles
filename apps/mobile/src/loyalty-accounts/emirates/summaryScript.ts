@@ -77,10 +77,11 @@ export function buildEmiratesObserver(): string {
   let since = 0;
   const deadline = Date.now() + 14000;
   const poll = setInterval(() => {
-    if (window.libreMilesPartnerHandoff === 'paused' || Date.now() >= deadline) {
+    if (Date.now() >= deadline) {
       clearInterval(poll);
       return;
     }
+    if (window.libreMilesPartnerHandoff === 'paused') return;
     const summary = extract(document);
     const candidate = summary ? JSON.stringify({ type: 'emirates-summary', ...summary }) : '';
     if (candidate !== previous) {

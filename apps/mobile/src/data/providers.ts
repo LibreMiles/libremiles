@@ -5,6 +5,8 @@ export interface ProviderCatalogEntry {
   programName: string;
   category: AccountCategory;
   defaultUnit: string;
+  /** Explicitly unavailable for setup. Unmarked catalog entries can appear in Coming soon until setup is ready. */
+  setupAvailability?: 'planned';
 }
 
 export const POPULAR_PROVIDERS: ProviderCatalogEntry[] = [
@@ -166,4 +168,23 @@ export function resolveProviderAccountTarget(
   if (matches.length === 0) return { status: 'none' };
   if (matches.length === 1) return { status: 'single', account: matches[0]! };
   return { status: 'multiple', accounts: matches };
+}
+
+/** Catalog programs that match a wallet search and are not already in the wallet. */
+export function unmatchedCatalogProvidersForSearch(
+  query: string,
+  filter: 'all' | AccountCategory,
+  accounts: ReadonlyArray<Pick<RewardAccount, 'providerId'>>
+): ProviderCatalogEntry[] {
+  const searchTerm = query.trim().toLowerCase();
+  if (!searchTerm) return [];
+  const added = new Set(accounts.map((account) => account.providerId));
+  return POPULAR_PROVIDERS.filter((provider) => {
+    if (added.has(provider.id) || provider.setupAvailability === 'planned') return false;
+    if (filter !== 'all' && provider.category !== filter) return false;
+    return (
+      provider.programName.toLowerCase().includes(searchTerm) ||
+      provider.defaultUnit.toLowerCase().includes(searchTerm)
+    );
+  });
 }

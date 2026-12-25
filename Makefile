@@ -100,7 +100,8 @@ mobile-ios-install:
 		echo "Removing stale iPhone install lock $$lock…"; \
 		rmdir "$$lock" 2>/dev/null || rm -rf "$$lock"; \
 	fi
-	node $(MOBILE_DIR)/scripts/install-ios-device.cjs
+	# USB test installs do not need Sentry build artifact uploads.
+	SENTRY_DISABLE_AUTO_UPLOAD="$${SENTRY_DISABLE_AUTO_UPLOAD:-true}" node $(MOBILE_DIR)/scripts/install-ios-device.cjs
 
 mobile-android:
 	$(MOBILE_NPM) run android -- --go --localhost --port $(MOBILE_PORT)

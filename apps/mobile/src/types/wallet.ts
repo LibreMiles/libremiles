@@ -127,7 +127,7 @@ export interface AuthSessionUser {
 
 export type ActiveModalScreen =
   | { type: 'none' }
-  | { type: 'add' }
+  | { type: 'add'; providerId?: Exclude<ProviderId, 'custom'> }
   | {
       type: 'manual';
       accountId?: string;

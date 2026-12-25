@@ -3,9 +3,15 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { createDefaultUserWalletState } from '../data/walletStore';
 import { createPartnerAuthHandoff, reducePartnerAuthHandoff } from '../loyalty-accounts/authHandoff';
-import { EMIRATES_PROFILE_URL, emiratesPage } from '../loyalty-accounts/emirates';
+import {
+  EMIRATES_PROFILE_URL,
+  emiratesIntegration,
+  emiratesPage,
+} from '../loyalty-accounts/emirates';
+import { shouldStartPrivateEmiratesSignIn } from '../loyalty-accounts/emirates/signInRecovery';
 import { buildEmiratesObserver, readEmiratesSummary } from '../loyalty-accounts/emirates/summaryScript';
 import { applyEmiratesSync } from '../loyalty-accounts/emirates/sync';
+import { getPartnerIntegration, getProviderAutoSyncStatus } from '../loyalty-accounts/registry';
 
 const profile = { amount: '12,345', member: '123 456 7890', balanceLabel: 'Skywards Miles' };
 
@@ -40,6 +46,38 @@ function observe(fixture: typeof profile, url = EMIRATES_PROFILE_URL, mode = 'ac
   return messages;
 }
 
+test('Emirates adapter declares iOS automatic sync without an env opt-in', () => {
+  const adapter = getPartnerIntegration('emirates');
+  assert.deepEqual(adapter, emiratesIntegration);
+  assert.equal(adapter?.providerId, 'emirates');
+  assert.equal(adapter?.loginEntry.officialUrl, EMIRATES_PROFILE_URL);
+  assert.equal(adapter?.loginEntry.officialHost, 'www.emirates.com');
+  assert.equal(adapter?.automaticSyncAvailable, true);
+  assert.deepEqual(getProviderAutoSyncStatus('emirates'), {
+    supported: true,
+    label: 'Sync supported',
+  });
+});
+
+test('only the initial official sign-in may switch the saved WebView to a fresh session', () => {
+  const entry = 'https://accounts.emirates.com/in/english/sso/v2/login';
+  const shouldSwitch = (url: string) => shouldStartPrivateEmiratesSignIn(url, 'automatic', false, false);
+  assert.equal(shouldSwitch(entry + '/?example=1'), true);
+  assert.equal(shouldSwitch(EMIRATES_PROFILE_URL), false); // keep the saved session if it works
+  for (const url of [entry + '/otp', entry + '-help', 'https://accounts.emirates.com/verify',
+    entry.replace('accounts.emirates.com', 'accounts.emirates.com.example.test'),
+    entry.replace('https://', 'https://name@'), entry.replace('https:', 'http:'),
+    entry.replace('.com/', '.com:8443/'), 'about:blank', 'not a URL']) {
+    assert.equal(shouldSwitch(url), false);
+  }
+  assert.equal(emiratesPage('blob:https://accounts.emirates.com/test'), 'blocked');
+  assert.equal(shouldStartPrivateEmiratesSignIn(entry, 'automatic', true, false), false); // only once
+  assert.equal(shouldStartPrivateEmiratesSignIn(entry, 'automatic', false, true), false); // no lost input
+  for (const status of ['paused', 'resuming', 'cancelled'] as const) {
+    assert.equal(shouldStartPrivateEmiratesSignIn(entry, status, false, false), false);
+  }
+});
+
 test('captures a stable redeemable balance and omits unrelated personal data', () => {
   const messages = observe(profile);
   assert.equal(messages.length, 1);
@@ -61,6 +99,41 @@ test('limits extraction to the profile top frame and leaves sign-in under member
   assert.deepEqual(observe(profile, EMIRATES_PROFILE_URL, 'active', false), []);
   assert.deepEqual(observe(profile, 'https://accounts.emirates.com/in/english/sso/v2/login'), []);
   assert.deepEqual(observe(profile, EMIRATES_PROFILE_URL + 'extra'), []);
+});
+
+test('keeps polling a paused Emirates profile until Continue reactivates the page', () => {
+  const amountCard = (label: string, amount: string) => ({
+    querySelector: (selector: string) => ({ innerText: selector === '.mile-detail__header' ? label : amount }),
+  });
+  const card = {
+    querySelector: (selector: string) => selector === '.skywards-info__skywardsNumber'
+      ? { innerText: profile.member }
+      : { textContent: 'Silver Membership tier' },
+    querySelectorAll: () => [amountCard(profile.balanceLabel, profile.amount), amountCard('Tier Miles', '654')],
+  };
+  const messages: string[] = [];
+  let tick: (() => void) | undefined;
+  let now = 0;
+  const window = {
+    top: {} as object,
+    libreMilesPartnerHandoff: 'paused',
+    ReactNativeWebView: { postMessage: (value: string) => messages.push(value) },
+  };
+  window.top = window;
+  vm.runInNewContext(buildEmiratesObserver(), {
+    window,
+    location: new URL(EMIRATES_PROFILE_URL),
+    document: { querySelector: () => card },
+    Date: { now: () => now },
+    setInterval: (callback: () => void) => { tick = callback; },
+    clearInterval: () => { tick = undefined; },
+  });
+  for (now = 250; now <= 2000; now += 250) tick?.();
+  assert.deepEqual(messages, []);
+  window.libreMilesPartnerHandoff = 'active';
+  for (now = 2250; now <= 5000; now += 250) tick?.();
+  assert.equal(messages.length, 1);
+  assert.equal(JSON.parse(messages[0]!).balance, 12345);
 });
 
 test('continue rejects stale profile callbacks and cancellation allows a fresh retry', () => {

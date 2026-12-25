@@ -525,10 +525,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const setModal = useCallback(
     (nextModal: ActiveModalScreen) => {
-      if (!authUserRef.current) {
-        if (nextModal.type === 'add' || nextModal.type === 'manual') {
-          return;
-        }
+      if (nextModal.type === 'manual') {
+        return;
+      }
+      if (!authUserRef.current && nextModal.type === 'add') {
+        return;
       }
       setModalRaw(nextModal);
     },
@@ -672,6 +673,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           balance: after.balance,
           observedAt: after.lastSyncedAt,
           enqueuedAt: new Date().toISOString(),
+          replaceTombstonedRemoteId: !before,
         },
         randomUUID
       ).then((res) => {

@@ -6,7 +6,7 @@
     "test": "node feed-publish-local.mjs"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.6.3"
+    "@electric-sql/pglite": "0.6.4"
   },
   "engines": {
     "node": ">=24"

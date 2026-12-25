@@ -18,7 +18,7 @@ Publishing a GitHub Release (the same gate that deploys Supabase, see
 1. Checks out the release tag and verifies it is on `main`.
 2. Stamps `expo.version` and `android.versionCode` from the tag
    (`apps/mobile/scripts/prepare-android-release.cjs`; versionCode is
-   `major*10000000 + minor*100000 + patch`, monotonic across auto-patch
+   `major*10000000 + minor*100000 + patch`, monotonic across
    releases).
 3. Runs `expo prebuild --platform android` (the generated `android/` folder
    is gitignored, like `ios/`).

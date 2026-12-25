@@ -1,11 +1,7 @@
 name: Build and deploy documentation
 
 on:
-  pull_request:
-    paths:
-      - "docs/**"
-      - "design/brand/icons/web/**"
-      - ".github/workflows/deploy-docs.yml"
+  workflow_call:
   push:
     branches: [main]
     paths:
@@ -64,7 +60,7 @@ jobs:
         with:
           name: documentation-site
           path: docs/site/build
-      - uses: cloudflare/wrangler-action@v3
+      - uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

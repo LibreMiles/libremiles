@@ -1,6 +1,6 @@
 # Partner integrations
 
-**Implemented.** Nine registered adapters declare automatic sync. Catalog programs without a ready setup stay in **Coming soon**. Signed-in Android users track named or custom programs manually and can edit their own manual balances; the first public Android beta remains manual-only. Android pilot support is available for individually authorized validation builds, not as a claim of live Android parity. The member always signs in on the official loyalty site. LibreMiles never collects partner passwords, OTPs, cookies, or session exports.
+**Implemented.** Nine registered adapters declare automatic sync. Signed-in iOS and Android users can track supported catalog programs or custom programs manually, and edit their own manual balances; the first public Android beta remains manual-only. Android pilot support is available for individually authorized validation builds, not as a claim of live Android parity. The member always signs in on the official loyalty site. LibreMiles never collects partner passwords, OTPs, cookies, or session exports.
 
 ```mermaid
 flowchart TD

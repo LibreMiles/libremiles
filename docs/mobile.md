@@ -38,7 +38,7 @@ The signed-in and guest apps use four tabs: **Wallet**, **Feed**, **Expiries**, 
 
 A Google session, or the local development shortcut, is required for a personal Wallet. Partner sign-in is a separate official-site flow. See [Identity](identity-and-settings.md) and [Partner integrations](partner-integrations.md).
 
-**Add account** opens on **Available to add**. On Android, choose **Add manually** next to a named program or **Add custom program manually**. Named entries prefill the program and points unit. A full-balance expiry can be left blank, entered as a month (`YYYY-MM`), or given an exact date; a month is never turned into a day. Open a manual account in Wallet to edit its balance and expiry or remove it. Guest wallets are read-only. Android does not open iOS partner sync pilots.
+**Add account** opens on **Available to add**. On iOS and Android, signed-in users can choose **Add manually** for a named program or **Add custom program manually**. Where partner sync is available, **Connect** remains a separate choice. Named entries prefill the program and points unit. A full-balance expiry can be left blank, entered as a month (`YYYY-MM`), or given an exact date; a month is never turned into a day. Open a manual account in Wallet to edit its balance and expiry or remove it. Guest wallets are read-only. The first Android beta remains manual-first; approved validation builds can separately enable Android partner sync.
 
 On iOS, **Available to add** lists programs ready for automatic setup. **Coming soon** lists unavailable programs. On both platforms, **Connected** opens saved Wallet entries. Searching for an already-saved program shows the saved account instead of another setup.
 
@@ -47,7 +47,7 @@ On iOS, **Available to add** lists programs ready for automatic setup. **Coming 
 | Area | Status |
 | --- | --- |
 | Partner sync on supported integrations, cloud Wallet restore | Implemented |
-| Manual entry and point edits | Signed-in Android Wallet; not part of iOS partner setup |
+| Manual entry and point edits | Signed-in iOS and Android Wallets; synced balances are not manually editable |
 | Feed reader, search, editor review, Reporter drafts | Implemented |
 | Community partner sync status in Add account and Account details | Unreleased on this branch |
 | Saved Feed IDs stored on the device | Implemented as local state; no reader save control is wired in the Feed UI |

@@ -22,7 +22,7 @@ sequenceDiagram
 
 The Wallet holds accounts with their program, unit, balance and optional tier and expiry data. Partner sync creates or updates accounts. Balances remain grouped by unit, so miles and points are not added together. The overview and account detail views derive their data from the active device Wallet, including available balance history and sync timestamps.
 
-Eight registered adapters currently declare automatic sync availability. Programs without a ready setup stay in **Coming soon**. Signed-in Android users track named or custom programs manually and can edit their own manual balances; partner sync pilots remain iOS-only. Exact fields and supported routes vary by adapter. Changes to balances, deletion and cloud replay use owner-scoped state and revision checks.
+Nine registered adapters declare automatic sync availability on iOS. Signed-in iOS and Android users can track named or custom programs manually and edit their own manual balances. The first Android beta is manual-first; Android partner sync requires an individually authorized validation or rollout build. Exact fields and supported routes vary by adapter. Changes to balances, deletion and cloud replay use owner-scoped state and revision checks.
 
 ## From partner sign-in to a saved balance
 
@@ -31,7 +31,7 @@ Eight registered adapters currently declare automatic sync availability. Program
 3. On a verified account page, the adapter reads redeemable points or miles. It captures tier and expiry where supported. The app validates the observation and checks the locally linked membership before updating the Wallet.
 4. A successful read records when the balance was observed. Balance edits, cloud retries, and later enrichment preserve that observation time. After the partner page closes, LibreMiles shows a success or failure result sheet with the captured balance, and with tier and expiry when those fields were saved. Failure keeps the actual error message, **Try again**, and **Close**.
 
-The mobile registry includes Air India Maharaja Club, IndiGo BluChip, Accor ALL, Marriott Bonvoy, Singapore Airlines KrisFlyer, Qatar Airways Privilege Club, Virgin Atlantic Flying Club, and Emirates Skywards. Supported fields vary by partner. Signed-in Android users track named or custom programs manually and can edit their own manual balances; partner sync pilots remain iOS-only.
+The mobile registry includes Air India Maharaja Club, IndiGo BluChip, Accor ALL, Marriott Bonvoy, Singapore Airlines KrisFlyer, Qatar Airways Privilege Club, Virgin Atlantic Flying Club, Emirates Skywards, and British Airways Club. Supported fields vary by partner.
 
 ## What reaches Supabase
 

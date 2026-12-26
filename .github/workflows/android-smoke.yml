@@ -24,19 +24,16 @@ concurrency:
   cancel-in-progress: ${{ inputs.commit_sha == '' }}
 
 jobs:
-  emulator:
+  guest:
     name: Android emulator smoke (${{ matrix.scenario }})
     strategy:
       fail-fast: false
       matrix:
-        scenario: [guest-light, guest-dark, wallet]
+        scenario: [guest-light, guest-dark]
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
       SMOKE_COMMIT: ${{ inputs.commit_sha || github.sha }}
-      NATIVE_SMOKE_SERIAL: emulator-5554
-      NATIVE_SMOKE_ABI: x86_64
-      NATIVE_SMOKE_SCENARIO: ${{ matrix.scenario }}
       MAESTRO_CLI_NO_ANALYTICS: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,77 +81,302 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Run native flows against disposable Supabase (attempt 1)
-        id: smoke-attempt-1
+        id: attempt-1
         continue-on-error: true
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        uses: ./.github/actions/android-smoke-emulator
         with:
-          api-level: 35
-          target: google_apis
-          arch: ${{ env.NATIVE_SMOKE_ABI }}
-          profile: pixel_6
-          avd-name: libremiles-smoke-attempt-1
-          emulator-port: 5554
-          ram-size: 3072M
-          disk-size: 4096M
-          disable-spellchecker: true
-          # Smoke uses GLES and avoids the emulator Vulkan path on the Linux runner.
-          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
-          pre-emulator-launch-script: bash apps/mobile/e2e/android-smoke-ci.sh prepare 1
-          script: bash apps/mobile/e2e/android-smoke-ci.sh run 1
-      - name: Clean up attempt 1 fixture before any retry
-        if: always()
-        run: bash supabase/tests/with-local-stack.sh --ci-cleanup
+          scenario: ${{ matrix.scenario }}
+          attempt: 1
       - name: Classify attempt 1 failure
-        id: retry-decision
-        if: steps.smoke-attempt-1.outcome == 'failure'
+        id: classify-1
+        if: steps.attempt-1.outcome == 'failure'
+        env:
+          NATIVE_SMOKE_SCENARIO: ${{ matrix.scenario }}
         run: bash apps/mobile/e2e/android-smoke-ci.sh classify 1
+      - name: Clean up the attempt 1 fixture before any retry
+        if: steps.classify-1.outputs.retry == 'true'
+        run: bash supabase/tests/with-local-stack.sh --ci-cleanup
       - name: Retry native flows once on a fresh emulator and fixture
-        id: smoke-attempt-2
-        if: steps.retry-decision.outputs.retry == 'true'
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        id: attempt-2
+        if: steps.classify-1.outputs.retry == 'true'
+        continue-on-error: true
+        uses: ./.github/actions/android-smoke-emulator
         with:
-          api-level: 35
-          target: google_apis
-          arch: ${{ env.NATIVE_SMOKE_ABI }}
-          profile: pixel_6
-          avd-name: libremiles-smoke-attempt-2
-          emulator-port: 5554
-          ram-size: 3072M
-          disk-size: 4096M
-          disable-spellchecker: true
-          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
-          pre-emulator-launch-script: bash apps/mobile/e2e/android-smoke-ci.sh prepare 2
-          script: bash apps/mobile/e2e/android-smoke-ci.sh run 2
+          scenario: ${{ matrix.scenario }}
+          attempt: 2
+      - name: Classify attempt 2 failure for evidence
+        id: classify-2
+        if: always() && steps.attempt-2.outcome == 'failure'
+        env:
+          NATIVE_SMOKE_SCENARIO: ${{ matrix.scenario }}
+        run: bash apps/mobile/e2e/android-smoke-ci.sh classify 2
       - name: Stop any remaining Android test stack
         if: always()
         run: bash supabase/tests/with-local-stack.sh --ci-cleanup
-      - name: Classify attempt 2 failure for evidence
-        if: always() && steps.smoke-attempt-2.outcome == 'failure'
-        run: bash apps/mobile/e2e/android-smoke-ci.sh classify 2
       - name: Require a successful attempt
         if: '!cancelled()'
         shell: bash
         env:
-          FIRST: ${{ steps.smoke-attempt-1.outcome }}
-          SECOND: ${{ steps.smoke-attempt-2.outcome }}
+          FIRST: ${{ steps.attempt-1.outcome }}
+          SECOND: ${{ steps.attempt-2.outcome }}
         run: |
           if [[ "$FIRST" != success && "$SECOND" != success ]]; then
             echo 'No Android smoke attempt passed.' >&2
             exit 1
           fi
-      - name: Upload synthetic test evidence
+      - name: Summarise smoke evidence
+        if: always()
+        run: bash apps/mobile/e2e/android-smoke-summary.sh
+      - name: Upload attempt 1 evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: android-native-smoke-${{ matrix.scenario }}-run-attempt-${{ github.run_attempt }}
+          name: android-native-smoke-${{ matrix.scenario }}-attempt-1
           path: |
-            ${{ runner.temp }}/libremiles-native-smoke/**/results.xml
-            ${{ runner.temp }}/libremiles-native-smoke/**/maestro.log
-            ${{ runner.temp }}/libremiles-native-smoke/**/logcat.txt
-            ${{ runner.temp }}/libremiles-native-smoke/**/crash-logcat.txt
-            ${{ runner.temp }}/libremiles-native-smoke/**/*.png
-            ${{ runner.temp }}/libremiles-native-smoke/**/environment.txt
-            ${{ runner.temp }}/libremiles-native-smoke/**/host-diagnostics.txt
-            ${{ runner.temp }}/libremiles-native-smoke/**/failure-classification.txt
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-1/**/results.xml
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-1/**/maestro.log
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-1/**/logcat.txt
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-1/**/crash-logcat.txt
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-1/**/*.png
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-1/**/environment.txt
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-1/**/host-diagnostics.txt
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-1/**/failure-classification.txt
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-1/**/junit-failure.txt
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload attempt 2 evidence
+        if: always() && steps.attempt-2.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-native-smoke-${{ matrix.scenario }}-attempt-2
+          path: |
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-2/**/results.xml
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-2/**/maestro.log
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-2/**/logcat.txt
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-2/**/crash-logcat.txt
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-2/**/*.png
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-2/**/environment.txt
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-2/**/host-diagnostics.txt
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-2/**/failure-classification.txt
+            ${{ runner.temp }}/libremiles-native-smoke/${{ matrix.scenario }}/attempt-2/**/junit-failure.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
+  wallet:
+    # The restore flow reads the account the add flow wrote, and each job gets
+    # its own disposable Supabase stack, so both flows stay in one job. They no
+    # longer share a device: the add flow boots one emulator, the REST wait runs
+    # with no emulator up, and the restore flow boots a second one.
+    name: Android emulator smoke (wallet)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    env:
+      SMOKE_COMMIT: ${{ inputs.commit_sha || github.sha }}
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SMOKE_COMMIT }}
+          persist-credentials: false
+      - name: Verify source commit for smoke
+        shell: bash
+        env:
+          RELEASE_COMMIT_SHA: ${{ inputs.commit_sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && -z "$RELEASE_COMMIT_SHA" ]]; then
+            echo 'Release smoke requires an explicit merged commit SHA.' >&2
+            exit 1
+          fi
+          if [[ ! "$SMOKE_COMMIT" =~ ^[0-9a-f]{40}$ || "$(git rev-parse HEAD)" != "$SMOKE_COMMIT" ]]; then
+            echo 'Android smoke checkout does not match the requested commit SHA.' >&2
+            exit 1
+          fi
+          printf 'Testing commit `%s`\n' "$SMOKE_COMMIT" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: apps/mobile/package-lock.json
+      - name: Install pinned Maestro
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/maestro.zip"
+          curl --fail --show-error --silent --location --retry 3 \
+            'https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.14.0/maestro.zip' -o "$archive"
+          echo "8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500  $archive" | sha256sum -c
+          unzip -q "$archive" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+      - name: Enable emulator KVM
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-emulator-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run wallet-add against disposable Supabase (attempt 1)
+        id: add-1
+        continue-on-error: true
+        uses: ./.github/actions/android-smoke-emulator
+        with:
+          scenario: wallet-add
+          attempt: 1
+      - name: Classify wallet-add attempt 1 failure
+        id: classify-add-1
+        if: steps.add-1.outcome == 'failure'
+        env:
+          NATIVE_SMOKE_SCENARIO: wallet-add
+        run: bash apps/mobile/e2e/android-smoke-ci.sh classify 1
+      - name: Clean up the attempt 1 fixture before any retry
+        if: steps.classify-add-1.outputs.retry == 'true'
+        run: bash supabase/tests/with-local-stack.sh --ci-cleanup
+      - name: Retry wallet-add once on a fresh emulator and fixture
+        id: add-2
+        if: steps.classify-add-1.outputs.retry == 'true'
+        continue-on-error: true
+        uses: ./.github/actions/android-smoke-emulator
+        with:
+          scenario: wallet-add
+          attempt: 2
+      - name: Classify wallet-add attempt 2 failure for evidence
+        id: classify-add-2
+        if: always() && steps.add-2.outcome == 'failure'
+        env:
+          NATIVE_SMOKE_SCENARIO: wallet-add
+        run: bash apps/mobile/e2e/android-smoke-ci.sh classify 2
+      - name: Require a completed Wallet add before restoring
+        if: '!cancelled()'
+        shell: bash
+        env:
+          FIRST: ${{ steps.add-1.outcome }}
+          SECOND: ${{ steps.add-2.outcome }}
+        run: |
+          if [[ "$FIRST" != success && "$SECOND" != success ]]; then
+            echo 'The Wallet add flow did not complete, so there is nothing to restore.' >&2
+            exit 1
+          fi
+      - name: Wait for the Wallet write, then run wallet-restore on a fresh emulator
+        id: restore-1
+        if: steps.add-1.outcome == 'success' || steps.add-2.outcome == 'success'
+        continue-on-error: true
+        uses: ./.github/actions/android-smoke-emulator
+        with:
+          scenario: wallet-restore
+          attempt: 1
+          fixture: reuse
+      - name: Classify wallet-restore attempt 1 failure
+        id: classify-restore-1
+        if: steps.restore-1.outcome == 'failure'
+        env:
+          NATIVE_SMOKE_SCENARIO: wallet-restore
+        run: bash apps/mobile/e2e/android-smoke-ci.sh classify 1
+      - name: Retry wallet-restore once on a fresh emulator
+        id: restore-2
+        if: steps.classify-restore-1.outputs.retry == 'true'
+        continue-on-error: true
+        uses: ./.github/actions/android-smoke-emulator
+        with:
+          scenario: wallet-restore
+          attempt: 2
+          fixture: reuse
+      - name: Classify wallet-restore attempt 2 failure for evidence
+        id: classify-restore-2
+        if: always() && steps.restore-2.outcome == 'failure'
+        env:
+          NATIVE_SMOKE_SCENARIO: wallet-restore
+        run: bash apps/mobile/e2e/android-smoke-ci.sh classify 2
+      - name: Stop any remaining Android test stack
+        if: always()
+        run: bash supabase/tests/with-local-stack.sh --ci-cleanup
+      - name: Require a successful Wallet add and restore
+        if: '!cancelled()'
+        shell: bash
+        env:
+          ADD_FIRST: ${{ steps.add-1.outcome }}
+          ADD_SECOND: ${{ steps.add-2.outcome }}
+          RESTORE_FIRST: ${{ steps.restore-1.outcome }}
+          RESTORE_SECOND: ${{ steps.restore-2.outcome }}
+        run: |
+          if [[ "$ADD_FIRST" != success && "$ADD_SECOND" != success ]]; then
+            echo 'No Wallet add attempt passed.' >&2
+            exit 1
+          fi
+          if [[ "$RESTORE_FIRST" != success && "$RESTORE_SECOND" != success ]]; then
+            echo 'No Wallet restore attempt passed.' >&2
+            exit 1
+          fi
+      - name: Summarise attempt evidence
+        if: always()
+        run: bash apps/mobile/e2e/android-smoke-summary.sh
+      - name: Upload wallet-add attempt 1 evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-native-smoke-wallet-add-attempt-1
+          path: |
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-1/**/results.xml
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-1/**/maestro.log
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-1/**/logcat.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-1/**/crash-logcat.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-1/**/*.png
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-1/**/environment.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-1/**/host-diagnostics.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-1/**/failure-classification.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-1/**/junit-failure.txt
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload wallet-add attempt 2 evidence
+        if: always() && steps.add-2.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-native-smoke-wallet-add-attempt-2
+          path: |
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-2/**/results.xml
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-2/**/maestro.log
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-2/**/logcat.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-2/**/crash-logcat.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-2/**/*.png
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-2/**/environment.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-2/**/host-diagnostics.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-2/**/failure-classification.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-add/attempt-2/**/junit-failure.txt
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload wallet-restore attempt 1 evidence
+        if: always() && steps.restore-1.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-native-smoke-wallet-restore-attempt-1
+          path: |
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-1/**/results.xml
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-1/**/maestro.log
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-1/**/logcat.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-1/**/crash-logcat.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-1/**/*.png
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-1/**/environment.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-1/**/host-diagnostics.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-1/**/failure-classification.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-1/**/junit-failure.txt
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload wallet-restore attempt 2 evidence
+        if: always() && steps.restore-2.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-native-smoke-wallet-restore-attempt-2
+          path: |
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-2/**/results.xml
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-2/**/maestro.log
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-2/**/logcat.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-2/**/crash-logcat.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-2/**/*.png
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-2/**/environment.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-2/**/host-diagnostics.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-2/**/failure-classification.txt
+            ${{ runner.temp }}/libremiles-native-smoke/wallet-restore/attempt-2/**/junit-failure.txt
           if-no-files-found: ignore
           retention-days: 7

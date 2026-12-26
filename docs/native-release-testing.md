@@ -4,13 +4,15 @@ The [Android native smoke workflow](https://github.com/LibreMiles/libremiles/act
 
 The three independent jobs (guest light, guest dark, and signed-in Wallet) each start a disposable Supabase stack and build a throwaway APK (`org.libremiles.smoke`) before booting an emulator. The test verifies that the APK matches that fixture and emulator ABI. No deploy, hosted key, or APK upload is involved.
 
+Each emulator boot carries one flow. The signed-in Wallet job boots a separate emulator for the add flow and for the restore flow, and the REST wait between them runs with no emulator up. Both flows stay in one job because each job owns its disposable stack and the restore flow reads the account the add flow wrote. The AVD is an AOSP `default` image on a lighter profile, because the smoke flows never reach Google sign-in and the guest Play services and Play Store processes only compete with the test for the runner's four cores.
+
 ## What the Android emulator checks
 
 - Guest Wallet is read-only and has example expiries. The guest flow runs in both in-app appearances and records screenshots.
 - The synthetic local-dev user signs in. A manual Wallet account and its exact-day expiry appear in the app.
 - The harness waits for the balance and date through the real local Auth/PostgREST API. It then clears app data, signs in again, and checks that the restored account appears in Wallet and its expiry appears in Expiries.
 
-These checks do not cover Google OAuth, physical-device behavior, release signing, accessibility services, or live partner login. The current partner browser pilots are iOS-only. Android smoke does not claim fixture-based airline sync; use the parser and Wallet regression tests for that contract until a native iOS fixture path is available. Screenshots are comparison evidence, not automated pixel matching. Each job keeps separate evidence for each attempt, including JUnit results, Maestro debug logs, filtered launch logcat, crash logcat, and Linux process and memory snapshots. CI retries once only if the build completed but emulator launch/boot never reached the test, or ADB/Maestro explicitly lost the device. It cleans up the first stack before any retry. The retry starts from a fresh emulator and a freshly built APK matched to a new empty fixture, even in the signed-in Wallet scenario. Assertion failures, build failures, and unclassified failures are not retried. The local harness can separately retry a read-only guest flow after its disposable emulator reconnects. Startup dismisses only the Android system ANR titled “Pixel Launcher isn’t responding”; it leaves LibreMiles ANRs and the app’s normal assertions untouched.
+These checks do not cover Google OAuth, physical-device behavior, release signing, accessibility services, or live partner login. The current partner browser pilots are iOS-only. Android smoke does not claim fixture-based airline sync; use the parser and Wallet regression tests for that contract until a native iOS fixture path is available. Screenshots are comparison evidence, not automated pixel matching. Each scenario and attempt keeps separate evidence, including JUnit results, Maestro debug logs, filtered launch logcat, crash logcat, and Linux process and memory snapshots, and each attempt uploads its own artifact. The step summary repeats that attempt's failure classification and JUnit failure line, so a red job names its cause without an artifact download. CI retries once only if the build completed but emulator launch/boot never reached the test, or ADB/Maestro explicitly lost the device; every other failure, including a failed `tapOn`, `scrollUntilVisible`, `extendedWaitUntil` or `assertVisible`, is reported without a retry. A Wallet add retry cleans up the first stack and rebuilds against a new empty fixture. A Wallet restore retry reuses the running fixture, because the account it restores has to survive. The local harness can separately retry a read-only guest flow after its disposable emulator reconnects. Startup dismisses only an Android launcher ANR dialog (`Pixel Launcher`, `Launcher3` or `Quickstep`); it leaves LibreMiles ANRs and the app's normal assertions untouched.
 
 ## Run on a disposable local Android emulator
 
@@ -19,7 +21,7 @@ Install Node 24, JDK 17, Android build tools/platform tools, a Docker-compatible
 ```sh
 export NATIVE_SMOKE_SERIAL=emulator-5554  # replace with the disposable serial
 export NATIVE_SMOKE_OUTPUT="$(mktemp -d)/results"
-# Optional: NATIVE_SMOKE_SCENARIO=guest-light, guest-dark, or wallet (default: all).
+# Optional: NATIVE_SMOKE_SCENARIO=guest-light, guest-dark, wallet, wallet-add, or wallet-restore (default: all).
 bash supabase/tests/with-local-stack.sh bash apps/mobile/e2e/android-smoke.sh
 ```
 

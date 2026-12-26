@@ -1,0 +1,50 @@
+# One disposable AVD, one Maestro scenario. The signed-in Wallet pair boots a
+# separate emulator for the add flow and for the restore flow, so no device
+# carries two flows plus the REST wait.
+name: Android smoke emulator
+description: Boot a disposable AVD and run one Android smoke scenario.
+inputs:
+  scenario:
+    description: guest-light, guest-dark, wallet-add, or wallet-restore
+    required: true
+  attempt:
+    description: Emulator attempt number, 1 or 2
+    required: true
+  fixture:
+    description: prepare a new fixture and APK, or reuse the job's running one
+    required: false
+    default: prepare
+  serial:
+    description: Disposable emulator serial
+    required: false
+    default: emulator-5554
+runs:
+  using: composite
+  steps:
+    - name: Run ${{ inputs.scenario }} (attempt ${{ inputs.attempt }})
+      uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+      env:
+        NATIVE_SMOKE_SCENARIO: ${{ inputs.scenario }}
+        NATIVE_SMOKE_SERIAL: ${{ inputs.serial }}
+        NATIVE_SMOKE_ABI: x86_64
+        MAESTRO_CLI_NO_ANALYTICS: '1'
+      with:
+        # The smoke flows never reach Google sign-in, so an AOSP image keeps
+        # Play services and Play Store off the four-core runner. A lighter
+        # profile, two cores and the host-backed software GL leave the AVD
+        # enough CPU and memory to finish a flow.
+        api-level: 35
+        target: default
+        arch: x86_64
+        profile: pixel_5
+        avd-name: libremiles-smoke-${{ inputs.scenario }}-attempt-${{ inputs.attempt }}
+        emulator-port: 5554
+        cores: 2
+        ram-size: 4096M
+        heap-size: 512M
+        disk-size: 6144M
+        disable-animations: true
+        disable-spellchecker: true
+        emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+        pre-emulator-launch-script: bash apps/mobile/e2e/android-smoke-ci.sh ${{ inputs.fixture }} ${{ inputs.attempt }}
+        script: bash apps/mobile/e2e/android-smoke-ci.sh run ${{ inputs.attempt }}

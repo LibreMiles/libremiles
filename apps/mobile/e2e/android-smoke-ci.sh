@@ -11,11 +11,19 @@ attempt="${2:-}"
   echo 'Android smoke attempts require an ephemeral GitHub Actions runner.' >&2; exit 2;
 }
 case "$attempt" in 1|2) ;; *) echo 'Expected attempt 1 or 2.' >&2; exit 2 ;; esac
+# One scenario per attempt, so a job that boots an emulator twice (the signed-in
+# Wallet pair) keeps separate markers and separate evidence for each flow.
+scenario="${NATIVE_SMOKE_SCENARIO:?Select one smoke scenario for this attempt}"
+case "$scenario" in
+  guest-light|guest-dark|wallet-add|wallet-restore) ;;
+  *) echo 'Expected one of guest-light, guest-dark, wallet-add, or wallet-restore.' >&2; exit 2 ;;
+esac
 temp="$(cd "$RUNNER_TEMP" && pwd -P)"
-export NATIVE_SMOKE_OUTPUT="$temp/libremiles-native-smoke/attempt-$attempt"
-export NATIVE_SMOKE_CI_STATE="$temp/libremiles-native-smoke-state/attempt-$attempt"
+export NATIVE_SMOKE_OUTPUT="$temp/libremiles-native-smoke/$scenario/attempt-$attempt"
+export NATIVE_SMOKE_CI_STATE="$temp/libremiles-native-smoke-state/$scenario/attempt-$attempt"
 fixture="$root/supabase/tests/with-local-stack.sh"
 smoke="$root/apps/mobile/e2e/android-smoke.sh"
+fixture_state="$temp/libremiles-android-db.state"
 
 case "$operation" in
   prepare)
@@ -25,10 +33,19 @@ case "$operation" in
     bash "$fixture" --ci-prepare bash "$smoke" build || exit $?
     : > "$NATIVE_SMOKE_CI_STATE/prepared"
     ;;
+  reuse)
+    # A later flow in the same job boots a new emulator against the fixture and
+    # APK the earlier flow already prepared. Nothing is rebuilt or restarted.
+    [[ -f "$fixture_state" ]] || { echo 'No prepared fixture to reuse.' >&2; exit 2; }
+    mkdir -p "$(dirname "$NATIVE_SMOKE_CI_STATE")"
+    mkdir "$NATIVE_SMOKE_CI_STATE"
+    : > "$NATIVE_SMOKE_CI_STATE/prepared"
+    ;;
   run)
     [[ -f "$NATIVE_SMOKE_CI_STATE/prepared" ]]
     : > "$NATIVE_SMOKE_CI_STATE/run-started"
-    bash "$fixture" --ci-resume bash "$smoke" run || exit $?
+    # Keep the disposable stack up: a later flow in this job may reuse it.
+    bash "$fixture" --ci-resume-keep bash "$smoke" run || exit $?
     # The emulator runner can also report a post-flow shutdown failure. That
     # isn't an in-flight transport failure, so don't run the assertions again.
     : > "$NATIVE_SMOKE_CI_STATE/run-finished"
@@ -60,5 +77,5 @@ case "$operation" in
     printf '%s\n' "$reason" | tee "$NATIVE_SMOKE_OUTPUT/failure-classification.txt"
     printf 'retry=%s\n' "$retry" >> "${GITHUB_OUTPUT:?Missing Actions step output}"
     ;;
-  *) echo 'Expected prepare, run, or classify.' >&2; exit 2 ;;
+  *) echo 'Expected prepare, reuse, run, or classify.' >&2; exit 2 ;;
 esac

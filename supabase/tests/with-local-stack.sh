@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Start only a fresh, anonymous local CI fixture. Never link or reuse a developer's database.
 set -euo pipefail
-usage() { echo 'Usage: with-local-stack.sh [--ci-prepare|--ci-resume|--ci-cleanup] command [args...]' >&2; exit 2; }
+usage() { echo 'Usage: with-local-stack.sh [--ci-prepare|--ci-resume|--ci-resume-keep|--ci-cleanup] command [args...]' >&2; exit 2; }
 phase=local
+keep=false
 case "${1:-}" in
   --ci-prepare|--ci-resume|--ci-cleanup) phase="${1#--ci-}"; shift ;;
+  # Leave the stack running for a later step in the same job; --ci-cleanup stops it.
+  --ci-resume-keep) phase=resume; keep=true; shift ;;
   --*) usage ;;
 esac
 if [[ "$phase" == cleanup ]]; then [[ $# == 0 ]] || usage; else [[ $# -gt 0 ]] || usage; fi
@@ -55,6 +58,7 @@ prepared=false
 cleanup() {
   rc=$?
   if [[ "$phase" == prepare && "$prepared" == true && "$rc" == 0 ]]; then exit 0; fi
+  if [[ "$keep" == true ]]; then exit "$rc"; fi
   if [[ "$started" == true ]] && ! sb stop --project-id "$fixture" --no-backup >/dev/null 2>&1; then
     echo "Could not stop disposable stack $fixture" >&2
     # Keep the CI state for the always-run cleanup step to try again.

@@ -15,8 +15,8 @@ case "$phase" in
 esac
 scenario="${NATIVE_SMOKE_SCENARIO:-all}"
 case "$scenario" in
-  all|guest-light|guest-dark|wallet) ;;
-  *) echo 'NATIVE_SMOKE_SCENARIO must be guest-light, guest-dark, wallet, or all.' >&2; exit 2 ;;
+  all|guest-light|guest-dark|wallet|wallet-add|wallet-restore) ;;
+  *) echo 'NATIVE_SMOKE_SCENARIO must be guest-light, guest-dark, wallet, wallet-add, wallet-restore, or all.' >&2; exit 2 ;;
 esac
 app_id=org.libremiles.smoke
 api="${DISPOSABLE_SUPABASE_URL:?Use supabase/tests/with-local-stack.sh}"
@@ -190,11 +190,13 @@ wait_for_emulator() {
 }
 
 print_junit_failures() {
-  local report="$1"
+  local dir="$1" report="$1/results.xml"
   [[ -s "$report" ]] || return 0
   # Keep the primary failures visible without dumping the report or any
-  # arbitrary details Maestro logged around them.
-  python3 - "$report" <<'PYTHON'
+  # arbitrary details Maestro logged around them. Every failure is recorded,
+  # not only the assertion-family messages, so the step summary can name the
+  # command that failed.
+  python3 - "$report" > "$dir/junit-failure.txt" <<'PYTHON'
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -207,11 +209,12 @@ except (OSError, ET.ParseError):
 for failure in failures:
     message = (failure.text or failure.get('message', '')).strip()
     first_line = message.splitlines()[0] if message else ''
-    if re.match(r'Assertion is false:|Assertion failed:|Device server died during', first_line):
-        clean = re.sub(r'[\x00-\x1f\x7f]', ' ', first_line)
-        if not re.search(r'token|password|secret|key|https?://', clean, re.I):
-            print('JUnit: ' + clean[:500], file=sys.stderr)
+    clean = re.sub(r'[\x00-\x1f\x7f]', ' ', first_line)
+    if clean and not re.search(r'token|password|secret|key|https?://', clean, re.I):
+        print('JUnit: ' + clean[:500])
 PYTHON
+  [[ -s "$dir/junit-failure.txt" ]] && cat "$dir/junit-failure.txt" >&2
+  return 0
 }
 
 run_flow_attempt() {
@@ -236,7 +239,7 @@ run_flow_attempt() {
   host_snapshot "after-$flow-exit-$rc" || true
   if (( rc != 0 )); then
     echo "Maestro failed in $dir (exit $rc); see the Maestro debug log and logcat." >&2
-    print_junit_failures "$dir/results.xml" || true
+    print_junit_failures "$dir" || true
     log="$(find "$dir" -type f -name maestro.log -print -quit)"
     if [[ -n "$log" ]]; then
       # Report relevant lines without exposing test-session credentials or
@@ -252,14 +255,17 @@ run_flow_attempt() {
 is_driver_disconnect() {
   local dir="$1" log
   # Inspect the primary test failure, not screenshots captured after an
-  # assertion. A generic timeout does not demonstrate lost transport.
+  # assertion. Only a confirmed transport loss counts as the emulator going
+  # away: a failed tapOn, scrollUntilVisible, extendedWaitUntil or
+  # assertVisible is an app or flow failure even when the emulator also drops
+  # during teardown, and a generic timeout demonstrates nothing.
   if [[ -s "$dir/results.xml" ]]; then
-    if grep -Eqi '<failure[^>]*>.*(Assertion is false|Assertion failed)|(Assertion is false|Assertion failed):' "$dir/results.xml"; then
-      return 1
-    fi
     if grep -F 'Device server died during ' "$dir/results.xml" \
       | grep -F "on $serial " | grep -F 'StatusRuntimeException: UNAVAILABLE' >/dev/null; then
       return 0
+    fi
+    if grep -Fq '<failure' "$dir/results.xml"; then
+      return 1
     fi
   fi
   log="$(find "$dir" -type f -name maestro.log -print -quit)"
@@ -292,6 +298,13 @@ run_selected_scenario() {
   case "$scenario" in
     guest-light) run_flow guest guest-light light ;;
     guest-dark) run_flow guest guest-dark dark ;;
+    wallet-add) run_flow wallet-add wallet-add ;;
+    wallet-restore)
+      # The add flow ran on an earlier emulator; wait for its write to reach the
+      # disposable stack before clearing app data and restoring.
+      node "$root/apps/mobile/e2e/wait-wallet-upload.mjs" "$expiry_date"
+      run_flow wallet-restore wallet-restore
+      ;;
     wallet)
       run_flow wallet-add wallet-add
       node "$root/apps/mobile/e2e/wait-wallet-upload.mjs" "$expiry_date"

@@ -4,33 +4,13 @@ import android.net.Uri
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import com.facebook.react.bridge.WritableMap
-import com.reactnativecommunity.webview.RNCWebViewClient
+import com.reactnativecommunity.webview.GuardedPartnerNavigationClient
 import org.json.JSONObject
 
 /** Reuses the pinned RNC policy callback, adding Android's trusted request frame flag. */
 internal class PartnerWebViewClient(
   private val fixturePages: Map<String, String>?,
-) : RNCWebViewClient() {
-  private var requestFrame: Boolean? = null
-
-  override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-    // RNC 14 drops isForMainFrame before dispatch. Only the synchronous event
-    // for this native request receives the flag; messages don't carry it.
-    val previous = requestFrame
-    requestFrame = request.isForMainFrame
-    return try {
-      super.shouldOverrideUrlLoading(view, request.url.toString())
-    } finally {
-      requestFrame = previous
-    }
-  }
-
-  override fun createWebViewEvent(view: WebView, url: String): WritableMap =
-    super.createWebViewEvent(view, url).also { event ->
-      requestFrame?.let { event.putBoolean("isTopFrame", it) }
-    }
-
+) : GuardedPartnerNavigationClient() {
   override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
     val pages = fixturePages ?: return super.shouldInterceptRequest(view, request)
     // The smoke client never delegates to the network; unmatched URLs and

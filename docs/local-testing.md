@@ -25,7 +25,7 @@ flowchart TD
 - **Docker Desktop**, or another Docker runtime the Supabase CLI can use. The local stack is a set of containers.
 - **Node.js 24** and npm. The [mobile workflow](../.github/workflows/mobile.yml) uses Node.js 24. `npx` runs the Supabase CLI; a global install is optional.
 - **Xcode** with an iOS Simulator runtime for `make mobile-ios`. A USB device install also needs CocoaPods, Developer Mode, and an Apple Development signing identity.
-- **Android Studio** with a configured emulator for `make mobile-android`.
+- **Android Studio** with an emulator for Android development. Native builds also need JDK 17, Android SDK platform/build tools, and platform-tools (ADB). Export `ANDROID_HOME` to the SDK root when it is not in the default location.
 
 ## Quick start
 
@@ -94,10 +94,14 @@ Metro listens on `127.0.0.1:8091` unless you set `MOBILE_PORT`.
 | --- | --- |
 | `make mobile-ios` | Build and open the native LibreMiles dev app on the iOS Simulator. Requires Xcode. Frees port `8091` first when the listener is Expo or Metro. |
 | `make mobile-android` | Open LibreMiles in Expo Go on the Android Emulator. |
+| `make mobile-android-native` | Build the native debug app (including partner modules) on an already-running emulator, launch it, and keep Metro running. Reads `.env.local`; keeps any existing Metro on a different port untouched. |
+| `make mobile-android-install` | Build and open a standalone debug-signed QA APK on one authorized USB phone using `.env.android`. No Metro, emulator, production signing, or publishing. |
 | `make mobile-web` | Open the Expo web preview in the browser. |
 | `make mobile-ios-install` | Build with `.env.iphone`, install it on a USB-connected iPhone, and open it. The installed app includes its JS bundle and can run without Metro. |
 
-For a device install, unlock the phone and trust the computer. Set `IOS_DEVICE` to the phone's name or UDID when more than one device is connected. Set `IOS_TEAM` to the Xcode team ID when signing needs it. Native device artifacts are cached under `apps/mobile/.expo/ios-device/`.
+For Android, run `adb devices -l` (or `"$ANDROID_HOME/platform-tools/adb" devices -l`). If multiple emulators or phones are connected, set the exact serial, e.g. `make mobile-android-native ANDROID_SERIAL=emulator-5554 MOBILE_PORT=8092` or `make mobile-android-install ANDROID_SERIAL=<phone-serial>`. The USB target requires USB debugging enabled and authorized; it will not target a wireless device or emulator. Neither native target uninstalls the app or forces a downgrade. If the installed app is newer or signed by another key, use a dedicated test device rather than uninstalling and losing its data.
+
+For an iOS device install, unlock the phone and trust the computer. Set `IOS_DEVICE` to the phone's name or UDID when more than one device is connected. Set `IOS_TEAM` to the Xcode team ID when signing needs it. Native device artifacts are cached under `apps/mobile/.expo/ios-device/`.
 
 Product flow is in [Mobile](mobile.md). Native simulator checks follow the [iOS simulator skill](../.agents/skills/libremiles-ios-simulator/SKILL.md).
 

@@ -6,6 +6,8 @@
 flowchart LR
     Template["apps/mobile/.env.example"] --> Local[".env.local"]
     Template --> IPhone[".env.iphone"]
+    Template --> AndroidPhone[".env.android"]
+    AndroidPhone --> AndroidUSB["USB Android install"]
     Local --> Sim["iOS Simulator and web"]
     Local --> Android["Android emulator"]
     IPhone --> USB["USB iPhone install"]
@@ -20,6 +22,8 @@ flowchart LR
 | --- | --- | --- | --- |
 | iOS Simulator or local web | `apps/mobile/.env.local` | Local Docker API at `http://127.0.0.1:54321`. Set `EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true` and use **Continue with Local Dev Auth**. | `make mobile-ios` or `make mobile-web` |
 | Android Emulator | `apps/mobile/.env.local` | Same Docker API, using `http://10.0.2.2:54321` from the emulator. | `make mobile-android` |
+| Native Android emulator | `apps/mobile/.env.local` | Same Docker API. Host `127.0.0.1` / `localhost` is mapped to `10.0.2.2` for this run only. | `make mobile-android-native` |
+| Physical Android over USB | `apps/mobile/.env.android` | Hosted HTTPS Supabase; local dev auth off. | `make mobile-android-install` |
 | Physical iPhone over USB | `apps/mobile/.env.iphone` | Hosted HTTPS Supabase with Google enabled. Keep Local Dev Auth off and use **Continue with Google**. | `make mobile-ios-install` |
 | Hosted Feed pilot on a physical iPhone | `apps/mobile/.env.iphone` configured for **separate staging** | Staging URL and key. Apply the Feed migration to staging before testing the Feed. | `make mobile-ios-install` |
 
@@ -47,8 +51,12 @@ Use staging for Feed testing. The app reads published stories when the configure
 
 Optional `EXPO_PUBLIC_SENTRY_DSN` enables the mobile error reporter. Builds without a DSN send nothing. See [Operations](operations.md).
 
+## Physical Android
+
+Copy the template once with `cp -n apps/mobile/.env.example apps/mobile/.env.android`. Fill in the hosted HTTPS Supabase URL and publishable (or legacy anon) key for the same project. Use a staging project for QA and keep local dev auth off. The installer reads all public settings from this file alone; changing it requires a rebuild. It builds in a temporary directory using locked dependencies, includes the JS bundle, and installs with the Expo template's debug signing. Allow disk space for one native build; the temporary project is removed afterwards. No Play Store or release credentials are needed.
+
 ## What stays private
 
-Commit only `apps/mobile/.env.example`. The working `.env.local` and `.env.iphone` files are gitignored. Every `EXPO_PUBLIC_*` value is client-readable: never put server credentials, service-role keys, or Google OAuth client secrets in them. Configure Google credentials in the hosted Supabase dashboard. CI deployment settings are separate; see [Operations](operations.md).
+Commit only `apps/mobile/.env.example`. The working `.env.local`, `.env.iphone`, and `.env.android` files are gitignored. Every `EXPO_PUBLIC_*` value is client-readable: never put server credentials, service-role keys, or Google OAuth client secrets in them. Configure Google credentials in the hosted Supabase dashboard. CI deployment settings are separate; see [Operations](operations.md).
 
 See [Local testing](local-testing.md) for Docker commands, migrations, and device troubleshooting.

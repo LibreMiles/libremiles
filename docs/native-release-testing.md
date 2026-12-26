@@ -2,13 +2,13 @@
 
 The [Android native smoke workflow](https://github.com/LibreMiles/libremiles/actions/workflows/android-smoke.yml) runs nightly on the default branch (00:47 IST) and on demand from the Actions tab. It is not a pull-request or merge-queue check. After a same-repository `release/vX.Y.Z` PR merges, the Release workflow calls it with the **exact merge commit**. All three scenarios must pass on that commit before the workflow can tag it and create a draft. A smoke failure leaves the merged bump in place without creating a tag or draft. Investigate the failure, then rerun the failed Release workflow on that same commit; a nightly pass on a different commit does not count.
 
-The three independent jobs (guest light, guest dark, and signed-in Wallet) each start a disposable Supabase stack and build a throwaway APK (`org.libremiles.smoke`) before booting an emulator. The test verifies that the APK matches that fixture and emulator ABI. No deploy, hosted key, or APK upload is involved.
+The two independent jobs (guest and signed-in Wallet) each start a disposable Supabase stack and build a throwaway APK (`org.libremiles.smoke`) before booting an emulator. The test verifies that the APK matches that fixture and emulator ABI. No deploy, hosted key, or APK upload is involved.
 
 Each emulator boot carries one flow. The signed-in Wallet job boots a separate emulator for the add flow and for the restore flow, and the REST wait between them runs with no emulator up. Both flows stay in one job because each job owns its disposable stack and the restore flow reads the account the add flow wrote. The AVD is an AOSP `default` image on a lighter profile, because the smoke flows never reach Google sign-in and the guest Play services and Play Store processes only compete with the test for the runner's four cores.
 
 ## What the Android emulator checks
 
-- Guest Wallet is read-only and has example expiries. The guest flow runs in both in-app appearances and records screenshots.
+- Guest Wallet is read-only and has example expiries. The guest flow runs in the light appearance and records screenshots; theme/visual coverage for both appearances belongs in cheaper screenshot/component tests, not a second emulator job.
 - The synthetic local-dev user signs in. A manual Wallet account and its exact-day expiry appear in the app.
 - The harness waits for the balance and date through the real local Auth/PostgREST API. It then clears app data, signs in again, and checks that the restored account appears in Wallet and its expiry appears in Expiries.
 

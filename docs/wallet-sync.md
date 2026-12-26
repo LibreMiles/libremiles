@@ -45,7 +45,8 @@ Cloud sync is enabled by default for signed-in LibreMiles accounts when the back
 ## Reconnect and recovery
 
 - An expired partner session sends the member back through sign-in. A login challenge, account mismatch, or failed read preserves the last good balance and its observation time.
-- To link a different membership for the same synced provider, remove the current account and reconnect. The native iOS removal path clears that provider’s saved browser session. Reconnecting after that removal creates a new cloud record so the saved account stays on the Wallet. A later observation cannot revive an account that another device already deleted.
+- On a device where the membership is linked, unlinking clears the saved LibreMiles browser session on that device. Removing a cloud Wallet account also removes its balance, expiry details, and history from other signed-in devices after they sync. It does not close the provider membership or change its points. If you deliberately replace the account with a different membership, the new link creates a new cloud record; later observations cannot revive a deleted account.
+- A restored copy with no local membership key is view-only for partner sync on that device, including British Airways and Emirates. You can refresh from a device where the membership is linked. Do not remove a restored copy just to try reconnecting it: Wallet removal is not device-only, and the app cannot yet verify a relink to the existing cloud row.
 - A failed cloud request leaves the device’s Wallet available. The outbox retains pending changes. The cloud layer checks current revisions and deleted records before replay so an old queued write cannot silently resurrect a removed account.
 
 Community-reported health is calculated separately from an individual Wallet sync. See [Partner sync and community status](partner-sync-status.md).

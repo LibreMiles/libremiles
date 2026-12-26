@@ -83,6 +83,7 @@ import {
   parseSyncTimestamp,
 } from '../utils/dates';
 import { formatBalance, formatHistoryChange, NextExpiryItem, sortHistoryEntries } from '../utils/format';
+import { CLOUD_COPY_VIEW_ONLY_NOTICE, WALLET_REMOVAL_NOTICE } from '../utils/walletMessages';
 
 interface AccountDetailsScreenProps {
   accountId: string;
@@ -280,27 +281,22 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       lastDate: points[points.length - 1]?.date ?? null,
     };
   }, [account]);
-  const canSyncAirIndia = airIndiaBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'air-india' && account.source === 'synced' && authUser;
-  const canSyncIndiGo = indigoBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'indigo' && account.source === 'synced' && authUser;
-  const canSyncAccor = accorBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'accor' && account.source === 'synced' && authUser;
-  const canSyncMarriott = marriottBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'marriott' && account.source === 'synced' && authUser;
-  const canSyncKrisFlyer = krisflyerBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'singapore-airlines' && account.source === 'synced' && authUser;
-  const canSyncQatar = qatarBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'qatar-airways' && account.source === 'synced' && authUser;
-  const canSyncVirginAtlantic = virginAtlanticBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'virgin-atlantic' && account.source === 'synced' && authUser;
-  const canSyncEmirates = emiratesBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'emirates' && account.source === 'synced' && Boolean(account.syncMemberKey) && authUser;
-  const canSyncBritishAirways = britishAirwaysBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'british-airways' && account.source === 'synced' &&
-    Boolean(account.syncMemberKey) && authUser;
-  const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || canSyncMarriott || canSyncKrisFlyer || canSyncQatar || canSyncVirginAtlantic || canSyncEmirates || canSyncBritishAirways || null;
   const partnerIntegration = account ? getPartnerIntegration(account.providerId) : undefined;
+  const isSyncedPartner = account?.source === 'synced' && Boolean(partnerIntegration);
+  const isRestoredPartnerCopy = isSyncedPartner && !account?.syncMemberKey;
+  const partnerSyncUser = sessionKind === 'authenticated' && isSyncedPartner && !isRestoredPartnerCopy
+    ? authUser
+    : null;
+  const canSyncAirIndia = airIndiaBrowserPilotEnabled && account?.providerId === 'air-india' && partnerSyncUser;
+  const canSyncIndiGo = indigoBrowserPilotEnabled && account?.providerId === 'indigo' && partnerSyncUser;
+  const canSyncAccor = accorBrowserPilotEnabled && account?.providerId === 'accor' && partnerSyncUser;
+  const canSyncMarriott = marriottBrowserPilotEnabled && account?.providerId === 'marriott' && partnerSyncUser;
+  const canSyncKrisFlyer = krisflyerBrowserPilotEnabled && account?.providerId === 'singapore-airlines' && partnerSyncUser;
+  const canSyncQatar = qatarBrowserPilotEnabled && account?.providerId === 'qatar-airways' && partnerSyncUser;
+  const canSyncVirginAtlantic = virginAtlanticBrowserPilotEnabled && account?.providerId === 'virgin-atlantic' && partnerSyncUser;
+  const canSyncEmirates = emiratesBrowserPilotEnabled && account?.providerId === 'emirates' && partnerSyncUser;
+  const canSyncBritishAirways = britishAirwaysBrowserPilotEnabled && account?.providerId === 'british-airways' && partnerSyncUser;
+  const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || canSyncMarriott || canSyncKrisFlyer || canSyncQatar || canSyncVirginAtlantic || canSyncEmirates || canSyncBritishAirways || null;
   const canCheckOfficialPortal =
     !isGuestMode &&
     sessionKind === 'authenticated' &&
@@ -476,7 +472,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const canRemoveAccount =
     sessionKind === 'authenticated' && Boolean(authUser) &&
     (account.source === 'manual' || account.source === 'synced');
-  const unlinksOnRemoval = account.source === 'synced' && Boolean(partnerIntegration);
+  const unlinksOnRemoval = isSyncedPartner;
   const removeAccount = async () => {
     if (removing || !canRemoveAccount || !authUser) return;
     setRemoving(true);
@@ -741,9 +737,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             {!isGuestMode && (
               <PartnerSyncStatusLine key={account.providerId} providerId={account.providerId} />
             )}
-            {(isConnectedBritishAirways || isConnectedEmirates) && !account.syncMemberKey && (
+            {isRestoredPartnerCopy && (
               <Text style={[styles.statusBody, { color: palette.dim }]}>
-                This cloud copy has no verified membership on this device. To reconnect, remove the copy below and connect again from Add account.
+                {CLOUD_COPY_VIEW_ONLY_NOTICE}
               </Text>
             )}
 
@@ -1362,28 +1358,16 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             {unlinksOnRemoval ? 'Unlink and remove' : 'Remove'} {account.programName}?
           </Text>
           <Text style={[styles.statusBody, { color: palette.dim }]}>
-            {account.source === 'manual'
-              ? 'This removes the saved balance and history from your LibreMiles wallet.'
-              : account.providerId === 'air-india'
-              ? 'This clears your Air India sign-in, balance and history from LibreMiles on this device. Your membership and points stay with Air India.'
-              : account.providerId === 'indigo'
-                ? 'This clears your IndiGo sign-in, balance and history from LibreMiles on this device. Your membership and BluChips stay with IndiGo.'
-                : account.providerId === 'accor'
-                  ? 'This clears your ALL Accor sign-in, balance and history from LibreMiles on this device. Your membership and Reward points stay with Accor.'
-                  : account.providerId === 'marriott'
-                    ? 'This clears your Marriott Bonvoy sign-in, balance and history from LibreMiles on this device. Your membership and Points stay with Marriott Bonvoy.'
-                    : account.providerId === 'singapore-airlines'
-                      ? 'This clears your Singapore Airlines sign-in, balance and history from LibreMiles on this device. Your KrisFlyer membership and miles stay with Singapore Airlines.'
-                    : account.providerId === 'qatar-airways'
-                      ? 'This clears your Qatar Airways sign-in, balance and history from LibreMiles on this device. Your Privilege Club membership and Avios stay with Qatar Airways.'
-                    : account.providerId === 'virgin-atlantic'
-                      ? 'This clears your Virgin Atlantic sign-in, balance and history from LibreMiles on this device. Your Flying Club membership and Virgin Points stay with Virgin Atlantic.'
-                      : account.providerId === 'emirates'
-                        ? 'This clears your Emirates sign-in, balance and history from LibreMiles on this device. Your Skywards membership and miles stay with Emirates.'
-                      : account.providerId === 'british-airways'
-                        ? 'This clears your British Airways sign-in, balance and history from LibreMiles on this device. Your Club membership and Avios stay with British Airways.'
-                        : 'This removes the balance and history from LibreMiles on this device. Your membership and points stay with the provider.'}
+            {WALLET_REMOVAL_NOTICE}
           </Text>
+          {(unlinksOnRemoval || !isCustomProgram) && (
+            <Text style={[styles.statusBody, { color: palette.dim }]}>
+              {unlinksOnRemoval
+                ? 'This also clears the saved partner sign-in in LibreMiles on this device. '
+                : ''}
+              Your loyalty membership and points stay with the provider.
+            </Text>
+          )}
           {unlinksOnRemoval && Platform.OS === 'android' ? (
             <Text style={[styles.statusBody, { color: palette.dim }]}>
               This sign-in stops working immediately. If Android keeps the old browser data in memory, LibreMiles removes it the next time you restart the app.

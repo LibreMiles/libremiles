@@ -14,6 +14,7 @@ import { ContinuousHeader } from '../components/ContinuousHeader';
 import { CheckIcon, ChevronDownIcon, TrashIcon } from '../components/Icons';
 import { UNIT_OPTIONS } from '../data/providers';
 import { useWallet } from '../state/WalletContext';
+import { WALLET_REMOVAL_NOTICE } from '../utils/walletMessages';
 import { FONT_FAMILY } from '../theme/tokens';
 import { AccountCategory, ProviderId } from '../types/wallet';
 import { validateManualEntry } from '../utils/format';
@@ -406,6 +407,12 @@ export function ManualEntryScreen({
             </Text>
           </Pressable>
 
+          {confirmDelete && (
+            <Text accessibilityLiveRegion="polite" style={{ color: palette.dim }}>
+              {WALLET_REMOVAL_NOTICE}
+            </Text>
+          )}
+
           {isEditing && (
             <Pressable
               onPress={handleDelete}
@@ -423,7 +430,7 @@ export function ManualEntryScreen({
             >
               <TrashIcon color={palette.warning} size={16} />
               <Text style={[styles.deleteBtnText, { color: palette.warning }]}>
-                {confirmDelete ? 'Tap again to permanently remove' : 'Delete account'}
+                {confirmDelete ? 'Tap again to remove from Wallet' : 'Delete account'}
               </Text>
             </Pressable>
           )}

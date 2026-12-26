@@ -1,6 +1,7 @@
 import { AppSettings, PersistedWalletState, RewardAccount } from '../types/wallet';
 import { formatIsoCalendarDate, isValidIsoTimestamp, parseCalendarDate, sanitizePointsExpiry } from '../utils/dates';
 import { appendBalanceHistoryEntry, inferProviderAndCategory, MAX_BALANCE_HISTORY_ENTRIES, sanitizeHistoryEntries } from '../utils/format';
+import { CLOUD_COPY_VIEW_ONLY_STATUS } from '../utils/walletMessages';
 
 export const LEGACY_UNOWNED_STORAGE_KEY = 'libremiles.wallet.state.v1';
 export const USER_STORAGE_KEY_PREFIX = 'libremiles.wallet.user.v1:';
@@ -129,6 +130,9 @@ function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
   const lastSyncedAt = isValidIsoTimestamp(acc.lastSyncedAt) ? acc.lastSyncedAt.trim() : undefined;
   return {
     ...acc,
+    ...(isCloudCopySyncedAccount(acc)
+      ? { syncStatus: 'stale', statusText: CLOUD_COPY_VIEW_ONLY_STATUS }
+      : {}),
     expiryDate: exactExpiry ? formatIsoCalendarDate(exactExpiry) : null,
     expiryConfirmed: Boolean(exactExpiry && acc.expiryConfirmed),
     pointsExpiry: exactExpiry ? undefined : pointsExpiry,

@@ -192,6 +192,9 @@ test('fresh native Wallet: add a named program, relaunch, edit expiry precision,
   await press('account-edit-manual');
   await rtl.fireEvent.press(rtl.screen.getByLabelText('Delete account'));
   expect((await snapshot()).length).toBe(1);
+  expect(
+    rtl.screen.getByText(/other signed-in devices after they sync/),
+  ).toBeOnTheScreen();
   await rtl.fireEvent.press(
     rtl.screen.getByLabelText('Confirm delete account'),
   );
@@ -304,3 +307,87 @@ test('a synced account cannot be manually edited or duplicated from custom setup
   expect(rtl.screen.getByText(/already in your Wallet/)).toBeOnTheScreen();
   expect(await snapshot()).toMatchObject([existing]);
 });
+
+const partnerPrograms = [
+  ['air-india', 'Air India Maharaja Club', 'airline'],
+  ['indigo', 'IndiGo BluChip', 'airline'],
+  ['accor', 'ALL Accor', 'hotel'],
+  ['marriott', 'Marriott Bonvoy', 'hotel'],
+  ['singapore-airlines', 'Singapore KrisFlyer', 'airline'],
+  ['qatar-airways', 'Qatar Privilege Club', 'airline'],
+  ['virgin-atlantic', 'Virgin Atlantic Flying Club', 'airline'],
+  ['emirates', 'Emirates Skywards', 'airline'],
+  ['british-airways', 'British Airways Club', 'airline'],
+];
+
+async function showSyncedPartner(providerId, programName, category, linked) {
+  const state = createDefaultUserWalletState(owner.id);
+  const remoteId = '130e6b91-7d4a-4db5-8a75-123456789abc';
+  await storage.setItem(
+    key,
+    JSON.stringify({
+      ...state,
+      personalAccounts: [
+        {
+          id: linked ? 'linked-partner' : `cloud-${remoteId}`,
+          providerId,
+          programName,
+          category,
+          source: 'synced',
+          balance: 12000,
+          unit: 'points',
+          expiryDate: null,
+          syncStatus: linked ? 'synced' : 'stale',
+          statusText: linked ? 'Synced' : 'Cloud copy · Reconnect to refresh',
+          syncMemberKey: linked ? 'a'.repeat(64) : undefined,
+          updatedAt: '2026-01-02T00:00:00.000Z',
+        },
+      ],
+    }),
+  );
+  await mount();
+  await press('wallet-account-row');
+}
+
+test.each(partnerPrograms)(
+  '%s cloud copy explains the missing membership link and never suggests re-adding',
+  async (provider, program, category) => {
+    await showSyncedPartner(provider, program, category, false);
+    expect(rtl.screen.queryByLabelText('Sync now')).toBeNull();
+    expect(
+      rtl.screen.getByText(/the membership isn’t verified here/),
+    ).toBeOnTheScreen();
+    expect(
+      rtl.screen.queryByText(/Reconnect to refresh|remove the copy/i),
+    ).toBeNull();
+    expect(rtl.screen.queryByTestId('account-edit-manual')).toBeNull();
+
+    // The explicit removal decision is still separate from the read-only notice.
+    await rtl.fireEvent.press(
+      rtl.screen.getByText('Unlink and remove account'),
+    );
+    expect(
+      rtl.screen.getByText(/other signed-in devices after they sync/),
+    ).toBeOnTheScreen();
+    expect(
+      rtl.screen.getByText(/membership and points stay with the provider/),
+    ).toBeOnTheScreen();
+    await rtl.fireEvent.press(rtl.screen.getByText('Cancel'));
+    expect(await snapshot()).toMatchObject([
+      { providerId: provider, balance: 12000 },
+    ]);
+  },
+);
+
+if (Platform.OS === 'ios') {
+  test.each(partnerPrograms)(
+    '%s retains the Sync now action on the linked device',
+    async (provider, program, category) => {
+      await showSyncedPartner(provider, program, category, true);
+      expect(rtl.screen.getByLabelText('Sync now')).toBeOnTheScreen();
+      expect(
+        rtl.screen.queryByText(/membership isn’t verified here/),
+      ).toBeNull();
+    },
+  );
+}

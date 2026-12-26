@@ -24,6 +24,9 @@ export type AddDirectoryRow =
       balance: number; unit: string; membershipTier?: string; source: SavedAccount['source'];
       syncStatus: SavedAccount['syncStatus']; statusText: string; updatedAt: string; lastSyncedAt?: string };
 
+/** Manual editing is a signed-in native Wallet feature, independent of partner sync. */
+export const supportsManualWallet = (platform: string) => platform === 'ios' || platform === 'android';
+
 export function manualEntryForProvider(provider: ProviderCatalogEntry): Extract<ActiveModalScreen, { type: 'manual' }> {
   return {
     type: 'manual', prefillProviderId: provider.id, prefillProgram: provider.programName,

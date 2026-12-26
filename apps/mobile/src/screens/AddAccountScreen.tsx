@@ -35,7 +35,7 @@ import {
   ProviderCatalogEntry,
   resolveProviderAccountTarget,
 } from '../data/providers';
-import { manualEntryForProvider, addAccountDirectory, type SetupFilter } from '../data/addAccountDirectory';
+import { manualEntryForProvider, supportsManualWallet, addAccountDirectory, type SetupFilter } from '../data/addAccountDirectory';
 import { openPartnerPortalInAppBrowser } from '../loyalty-accounts/browserTransport';
 import {
   AirIndiaBrowserPilot,
@@ -104,9 +104,12 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
   const [showFilters, setShowFilters] = useState(false);
   const [availability, setAvailability] = useState<SetupFilter>('available');
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [selectedPreview, setSelectedPreview] = useState<ProviderCatalogEntry | null>(
+  const [requestedPreview, setSelectedPreview] = useState<ProviderCatalogEntry | null>(
     () => POPULAR_PROVIDERS.find((provider) => provider.id === initialProviderId && provider.setupAvailability !== 'planned' && supportsPilot(provider.id)) ?? null
   );
+  // Cloud restore can link the provider while this preview is open.
+  const selectedPreview = requestedPreview && !personalAccounts.some((a) =>
+    a.providerId === requestedPreview.id && a.source === 'synced') ? requestedPreview : null;
   const [browserBusy, setBrowserBusy] = useState(false);
   const [pilotSession, setPilotSession] = useState<{
     providerId: PilotProvider;
@@ -145,7 +148,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
   }, [personalAccounts]);
 
   const directory = useMemo(
-    () => addAccountDirectory(POPULAR_PROVIDERS, personalAccounts, availability, 'all', query, supportsPilot, Platform.OS === 'android'),
+    () => addAccountDirectory(POPULAR_PROVIDERS, personalAccounts, availability, 'all', query, supportsPilot, supportsManualWallet(Platform.OS)),
     [personalAccounts, availability, query]
   );
 
@@ -299,7 +302,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
     virginAtlanticBrowserPilotEnabled && selectedPreview?.id === 'virgin-atlantic' && authUser;
 
   const handleSelectProvider = (provider: ProviderCatalogEntry) => {
-    if (Platform.OS === 'android' && !supportsPilot(provider.id) && provider.setupAvailability !== 'planned') {
+    if (supportsManualWallet(Platform.OS) && !supportsPilot(provider.id) && provider.setupAvailability !== 'planned') {
       setModal(manualEntryForProvider(provider));
       return;
     }
@@ -447,11 +450,11 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
                 : 'Automatic setup for this program is coming soon.'}
             </Text>
 
-            {target.status === 'single' && (
+            {target.status !== 'none' && (
               <Text style={[styles.existingHint, { color: palette.accent }]}>
                 {selectedPreview.id === 'british-airways'
-                  ? 'Remove the manual British Airways entry before connecting an account.'
-                  : 'Already in your Wallet. Updating keeps this entry without duplicating it.'}
+                  ? 'Remove any manual British Airways entries before connecting an account.'
+                  : 'Connecting adds a separate synced account. Your manual balance and history stay unchanged.'}
               </Text>
             )}
 
@@ -593,7 +596,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
                 </Text>
               </Pressable>
             ) : null}
-            {Platform.OS === 'android' && target.status === 'none' && (
+            {supportsManualWallet(Platform.OS) && !personalAccounts.some((a) => a.providerId === selectedPreview.id) && (
               <Pressable
                 accessibilityRole="button"
                 testID="provider-preview-manual"
@@ -603,7 +606,6 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
                 <Text style={[styles.primaryBtnText, { color: palette.ink }]}>Add manually</Text>
               </Pressable>
             )}
-
           </View>
         )}
 
@@ -637,7 +639,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
 
           {showFilters && (
             <View style={styles.filterChipsRow}>
-              {(['available', 'connected', 'planned'] as const).filter((option) => option !== 'planned' || Platform.OS !== 'android' || directory.hasPlanned).map((option) => {
+              {(['available', 'connected', 'planned'] as const).filter((option) => option !== 'planned' || !supportsManualWallet(Platform.OS) || directory.hasPlanned).map((option) => {
                 const selected = availability === option;
                 return (
                   <Pressable
@@ -676,7 +678,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
           )}
           {directory.rows.map((row, idx) => {
             const planned = row.kind === 'planned';
-            const action = row.kind === 'connected' ? 'View in Wallet' : planned ? 'Coming soon' : Platform.OS === 'android' && !supportsPilot(row.providerId) ? 'Add manually' : 'Set up';
+            const action = row.kind === 'connected' ? 'View in Wallet' : planned ? 'Coming soon' : supportsManualWallet(Platform.OS) && !supportsPilot(row.providerId) ? 'Add manually' : 'Set up';
             return (
               <View key={row.key} style={idx > 0 ? { borderTopWidth: 1, borderTopColor: palette.rule } : undefined}>
                 <Pressable

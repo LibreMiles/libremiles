@@ -12,6 +12,7 @@ import {
 import { type DeletionReauthGrant, reauthenticateForAccountDeletion } from '../auth/accountDeletionReauth';
 import type { Session } from '@supabase/supabase-js';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { supportsManualWallet } from '../data/addAccountDirectory';
 import { AppState, Platform, useColorScheme } from 'react-native';
 import { DARK_THEME, LIGHT_THEME, ThemeMode, ThemePalette } from '../theme/tokens';
 import {
@@ -134,7 +135,7 @@ interface WalletContextValue {
   setThemePreference: (theme: ThemePreference) => void;
   toggleLightDark: () => void;
   updateSettings: (patch: Partial<AppSettings>) => void;
-  saveManualAccount: (input: ManualAccountInput) => RewardAccount | null;
+  saveManualAccount: (ownerId: string, input: ManualAccountInput) => RewardAccount | null;
   beginPartnerSyncAttempt: (ownerId: string) => PartnerSyncAttempt | undefined;
   saveAirIndiaSync: (
     ownerId: string,
@@ -199,7 +200,7 @@ interface WalletContextValue {
     options?: ApplyVirginAtlanticSyncOptions,
     attempt?: PartnerSyncAttempt
   ) => Promise<string | null>;
-  removePersonalAccount: (accountId: string) => void;
+  removePersonalAccount: (ownerId: string, accountId: string, source: RewardAccount['source']) => boolean;
   clearPersonalWallet: () => void;
   toggleSavedFeed: (feedId: string) => void;
   authUser: AuthSessionUser | null;
@@ -653,7 +654,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const setModal = useCallback(
     (nextModal: ActiveModalScreen) => {
-      if (nextModal.type === 'manual' && (Platform.OS !== 'android' || !authUserRef.current)) {
+      if (nextModal.type === 'manual' && (!supportsManualWallet(Platform.OS) || !authUserRef.current)) {
         return;
       }
       if (!authUserRef.current && nextModal.type === 'add') {
@@ -895,14 +896,23 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     [commitForCurrentUser, queueProfileForCloud]
   );
 
-  const saveManualAccount = useCallback((input: ManualAccountInput): RewardAccount | null => {
+  const saveManualAccount = useCallback((ownerId: string, input: ManualAccountInput): RewardAccount | null => {
     const currentUser = authUserRef.current;
-    if (!currentUser) {
+    if (!currentUser || currentUser.id !== ownerId) {
       return null;
     }
-    if (input.id && !coordinatorRef.current.getSnapshot().state?.personalAccounts.some(
-      (account) => account.id === input.id && account.source === 'manual'
-    )) return null;
+    const accounts = coordinatorRef.current.getSnapshot().state?.personalAccounts;
+    if (!accounts) return null;
+    if (input.id) {
+      if (!accounts.some((a) => a.id === input.id && a.source === 'manual')) return null;
+    } else if (accounts.some((a) =>
+      (input.providerId && input.providerId !== 'custom' && a.providerId === input.providerId) ||
+      a.programName.trim().toLowerCase() === input.programName.trim().toLowerCase()
+    )) {
+      // The Wallet may have restored an account while its add form was open.
+      // Never overwrite it or create a second copy through the custom form.
+      return null;
+    }
     const epoch = sessionEpochRef.current;
     let savedAccount: RewardAccount | null = null;
     const nextState = commitForCurrentUser((prev) => {
@@ -1270,11 +1280,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, [queuePartnerSyncForCloud]);
 
   const removePersonalAccount = useCallback(
-    (accountId: string) => {
+    (ownerId: string, accountId: string, source: RewardAccount['source']) => {
       const currentUser = authUserRef.current;
+      const accounts = coordinatorRef.current.getSnapshot().state?.personalAccounts;
+      if (!currentUser || currentUser.id !== ownerId ||
+        !accounts?.some((a) => a.id === accountId && a.source === source)) return false;
       const epoch = sessionEpochRef.current;
       const next = commitForCurrentUser((prev) => {
-        if (!prev.personalAccounts.some((account) => account.id === accountId)) return prev;
         return {
           ...prev,
           personalAccounts: deletePersonalAccount(prev.personalAccounts, accountId),
@@ -1284,9 +1296,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           ],
         };
       });
-      if (next && currentUser) {
-        triggerCloudFlush(currentUser.id, epoch);
-      }
+      if (next) triggerCloudFlush(currentUser.id, epoch);
+      return Boolean(next);
     },
     [commitForCurrentUser, triggerCloudFlush]
   );

@@ -72,6 +72,7 @@ import {
 } from '../data/valuations';
 import type { PartnerSyncAttempt } from '../observability/syncStatusEmit';
 import { useWallet } from '../state/WalletContext';
+import { supportsManualWallet } from '../data/addAccountDirectory';
 import { FONT_FAMILY } from '../theme/tokens';
 import {
   daysBetweenCalendarDates,
@@ -519,7 +520,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       const current = sessionSnapshotRef.current;
       if (!mountedRef.current || current.sessionKind !== 'authenticated' || current.userId !== authUser.id ||
           !current.accounts.some(entry => entry.id === account.id && entry.source === account.source)) return;
-      removePersonalAccount(account.id);
+      if (!removePersonalAccount(authUser.id, account.id, account.source)) return;
       onClose();
     } catch {
       setRemovalError(account.source === 'synced'
@@ -587,7 +588,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     ? resolvePartnerTierBadge(account.providerId, account.membershipTier, resolvedTheme)
     : null;
   const providerSyncStatus =
-    Platform.OS !== 'android' && !isGuestMode && account.source === 'manual' && !isCustomProgram
+    !supportsManualWallet(Platform.OS) && !isGuestMode && account.source === 'manual' && !isCustomProgram
       ? getProviderAutoSyncStatus(account.providerId)
       : null;
 
@@ -1023,23 +1024,17 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     },
                   ]}
                 >
-                  {Platform.OS === 'android' ? 'Manual tracking' : providerSyncStatus ? providerSyncStatus.label : 'Custom program'}
+                  {supportsManualWallet(Platform.OS) ? 'Manual tracking' : providerSyncStatus ? providerSyncStatus.label : 'Custom program'}
                 </Text>
               </View>
-              {Platform.OS !== 'android' && !providerSyncStatus?.supported ? (
+              {!supportsManualWallet(Platform.OS) && !providerSyncStatus?.supported ? (
                 <Text style={[styles.statusInlineNote, { color: palette.dim }]}>
                   Saved locally
                 </Text>
               ) : null}
             </View>
 
-            {Platform.OS === 'android' ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Edit balance and expiry" testID="account-edit-manual"
-                onPress={() => setModal({ type: 'manual', accountId: account.id })}
-                style={({ pressed }) => [styles.quietEditBtn, { borderColor: palette.rule }, pressed && { opacity: 0.78 }]}>
-                <Text style={[styles.quietEditText, { color: palette.accent }]}>Edit balance and expiry</Text>
-              </Pressable>
-            ) : canCheckOfficialPortal && partnerIntegration ? (
+            {canCheckOfficialPortal && partnerIntegration ? (
               <>
                 <Text style={[styles.statusBody, { color: palette.dim }]}>
                   {partnerIntegration.loginEntry.accountInstructions}
@@ -1095,12 +1090,19 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                 </Pressable>
 
               </>
-            ) : (
+            ) : !supportsManualWallet(Platform.OS) ? (
               <Text style={[styles.statusBody, { color: palette.dim }]}>
                 {isCustomProgram
                   ? 'Stored on this device. You can remove this account anytime.'
                   : 'You can remove this saved account anytime.'}
               </Text>
+            ) : null}
+            {supportsManualWallet(Platform.OS) && (
+              <Pressable accessibilityRole="button" accessibilityLabel="Edit balance and expiry" testID="account-edit-manual"
+                onPress={() => setModal({ type: 'manual', accountId: account.id })}
+                style={({ pressed }) => [styles.quietEditBtn, { borderColor: palette.rule }, pressed && { opacity: 0.78 }]}>
+                <Text style={[styles.quietEditText, { color: palette.accent }]}>Edit balance and expiry</Text>
+              </Pressable>
             )}
           </View>
         )}

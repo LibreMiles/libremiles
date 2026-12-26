@@ -48,6 +48,7 @@ export function ManualEntryScreen({
   const insets = useSafeAreaInsets();
   const {
     palette,
+    authUser,
     personalAccounts,
     sessionKind,
     saveManualAccount,
@@ -94,6 +95,7 @@ export function ManualEntryScreen({
   }, [unit]);
 
   const handleSave = () => {
+    if (!authUser) return;
     const result = validateManualEntry({
       programName,
       balanceText,
@@ -111,7 +113,7 @@ export function ManualEntryScreen({
       result.data.programName.toLowerCase() === initialProgramName.toLowerCase();
 
     setErrors({});
-    const saved = saveManualAccount({
+    const saved = saveManualAccount(authUser.id, {
       id: existingAccount?.id,
       programName: result.data.programName,
       balance: result.data.balance,
@@ -127,7 +129,9 @@ export function ManualEntryScreen({
     });
 
     if (!saved) {
-      setSaveError('Could not save to this Wallet. Go back and reopen the account.');
+      setSaveError(isEditing
+        ? 'Could not save to this Wallet. Go back and reopen the account.'
+        : 'Could not add this account. Check whether it is already in your Wallet.');
       return;
     }
     setActiveTab('wallet');
@@ -135,12 +139,15 @@ export function ManualEntryScreen({
   };
 
   const handleDelete = () => {
-    if (!existingAccount) return;
+    if (!existingAccount || !authUser) return;
     if (!confirmDelete) {
       setConfirmDelete(true);
       return;
     }
-    removePersonalAccount(existingAccount.id);
+    if (!removePersonalAccount(authUser.id, existingAccount.id, 'manual')) {
+      setSaveError('Could not remove this account. Go back and reopen it.');
+      return;
+    }
     onClose();
   };
 

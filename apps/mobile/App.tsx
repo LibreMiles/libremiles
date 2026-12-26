@@ -13,6 +13,7 @@ import { AppErrorBoundary } from './src/components/AppErrorBoundary';
 import { BottomTabBar, floatingTabBarClearance } from './src/components/BottomTabBar';
 import { DebugDiagnosticsModal, DebugDiagnosticsProvider } from './src/components/DebugDiagnosticsPanel';
 import { useSwipeBack } from './src/components/useSwipeBack';
+import { supportsManualWallet } from './src/data/addAccountDirectory';
 import { AccountDetailsScreen } from './src/screens/AccountDetailsScreen';
 import { AddAccountScreen } from './src/screens/AddAccountScreen';
 import { ExpiriesScreen } from './src/screens/ExpiriesScreen';
@@ -78,7 +79,7 @@ export function AppShell() {
     content = <WelcomeScreen />;
   } else if (sessionKind === 'authenticated' && modal.type === 'add') {
     content = <AddAccountScreen onClose={closeScreen} initialProviderId={modal.providerId} />;
-  } else if (sessionKind === 'authenticated' && authUser && Platform.OS === 'android' && modal.type === 'manual') {
+  } else if (sessionKind === 'authenticated' && authUser && supportsManualWallet(Platform.OS) && modal.type === 'manual') {
     content = <ManualEntryScreen key={authUser.id} {...modal} onBack={backFromManual} onClose={closeScreen} />;
   } else if (modal.type === 'details') {
     content = (

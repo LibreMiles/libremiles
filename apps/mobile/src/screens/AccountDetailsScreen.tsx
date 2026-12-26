@@ -20,6 +20,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAndroidBack } from '../components/useAndroidBack';
 import { ContinuousHeader } from '../components/ContinuousHeader';
 import { ExpirySummaryRow } from '../components/ExpirySummaryRow';
 import {
@@ -297,6 +298,8 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const canSyncEmirates = emiratesBrowserPilotEnabled && account?.providerId === 'emirates' && partnerSyncUser;
   const canSyncBritishAirways = britishAirwaysBrowserPilotEnabled && account?.providerId === 'british-airways' && partnerSyncUser;
   const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || canSyncMarriott || canSyncKrisFlyer || canSyncQatar || canSyncVirginAtlantic || canSyncEmirates || canSyncBritishAirways || null;
+  const partnerOpen = Boolean(activeSyncUser && pilotSession?.userId === activeSyncUser.id);
+  useAndroidBack(!partnerOpen && !removingId && !showTierInfo, onClose);
   const canCheckOfficialPortal =
     !isGuestMode &&
     sessionKind === 'authenticated' &&

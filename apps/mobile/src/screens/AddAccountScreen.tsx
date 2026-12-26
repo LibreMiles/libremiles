@@ -18,6 +18,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAndroidBack } from '../components/useAndroidBack';
 import { ContinuousHeader } from '../components/ContinuousHeader';
 import {
   CheckCircleIcon,
@@ -155,6 +156,17 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
   const openPilot = (providerId: PilotProvider, userId: string) => {
     setPilotSession({ providerId, userId, attempt: beginPartnerSyncAttempt(userId) });
   };
+
+  const back = () => {
+    if (!selectedPreview || initialProviderId) {
+      onClose();
+      return;
+    }
+    setSelectedPreview(null);
+    setBrowserNotice(null);
+  };
+  const partnerOpen = Boolean(pilotSession && pilotSession.userId === authUser?.id);
+  useAndroidBack(sessionKind === 'authenticated' && !partnerOpen, back);
 
   if (sessionKind !== 'authenticated') {
     return null;
@@ -352,14 +364,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
         title="Add account"
         subtitle={selectedPreview ? 'Connect your rewards account.' : 'Choose a rewards program to check availability.'}
         backLabel="Back"
-        onBack={selectedPreview ? () => {
-          if (initialProviderId) {
-            onClose();
-            return;
-          }
-          setSelectedPreview(null);
-          setBrowserNotice(null);
-        } : onClose}
+        onBack={back}
         compactBottom
       />
 

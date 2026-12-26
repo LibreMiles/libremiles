@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect } from 'react';
-import { BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -12,6 +12,7 @@ import {
 import { AppErrorBoundary } from './src/components/AppErrorBoundary';
 import { BottomTabBar, floatingTabBarClearance } from './src/components/BottomTabBar';
 import { DebugDiagnosticsModal, DebugDiagnosticsProvider } from './src/components/DebugDiagnosticsPanel';
+import { useAndroidBack } from './src/components/useAndroidBack';
 import { useSwipeBack } from './src/components/useSwipeBack';
 import { supportsManualWallet } from './src/data/addAccountDirectory';
 import { AccountDetailsScreen } from './src/screens/AccountDetailsScreen';
@@ -46,14 +47,9 @@ export function AppShell() {
     if (modal.type !== 'manual') return;
     setModal(modal.accountId ? { type: 'details', accountId: modal.accountId } : { type: 'add' });
   }, [modal, setModal]);
-  useEffect(() => {
-    if (Platform.OS !== 'android' || modal.type !== 'manual') return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      backFromManual();
-      return true;
-    });
-    return () => subscription.remove();
-  }, [backFromManual, modal.type]);
+  const isManualRoute = sessionKind === 'authenticated' && Boolean(authUser) &&
+    supportsManualWallet(Platform.OS) && modal.type === 'manual';
+  useAndroidBack(hydrated && authHydrated && isManualRoute, backFromManual);
   const openFeedEditor = useCallback(() => setModal({ type: 'feed-editor' }), [setModal]);
   const isSwipeBackModal =
     (sessionKind === 'authenticated' &&
@@ -79,7 +75,7 @@ export function AppShell() {
     content = <WelcomeScreen />;
   } else if (sessionKind === 'authenticated' && modal.type === 'add') {
     content = <AddAccountScreen onClose={closeScreen} initialProviderId={modal.providerId} />;
-  } else if (sessionKind === 'authenticated' && authUser && supportsManualWallet(Platform.OS) && modal.type === 'manual') {
+  } else if (isManualRoute && authUser) {
     content = <ManualEntryScreen key={authUser.id} {...modal} onBack={backFromManual} onClose={closeScreen} />;
   } else if (modal.type === 'details') {
     content = (

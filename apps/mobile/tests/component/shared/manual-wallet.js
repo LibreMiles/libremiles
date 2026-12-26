@@ -31,6 +31,9 @@ jest.mock('../../../src/auth/supabase', () => ({
 }));
 
 jest.mock('@sentry/react-native', () => ({}));
+jest.mock('../../../src/data/feedConnection', () => ({
+  liveConnection: jest.fn(),
+}));
 jest.mock('expo-web-browser', () => ({
   openBrowserAsync: jest.fn().mockResolvedValue({ type: 'cancel' }),
   WebBrowserPresentationStyle: { PAGE_SHEET: 'pageSheet' },
@@ -390,4 +393,143 @@ if (Platform.OS === 'ios') {
       ).toBeNull();
     },
   );
+}
+
+if (Platform.OS === 'android') {
+  const captureHardwareBack = () => {
+    const { BackHandler } = require('react-native');
+    const handlers = new Set();
+    const spy = jest
+      .spyOn(BackHandler, 'addEventListener')
+      .mockImplementation((event, handler) => {
+        expect(event).toBe('hardwareBackPress');
+        handlers.add(handler);
+        return { remove: () => handlers.delete(handler) };
+      });
+    const deviceBack = async () => {
+      const handler = [...handlers].at(-1);
+      if (!handler) return false;
+      let handled;
+      await rtl.act(() => {
+        handled = handler();
+      });
+      return handled;
+    };
+    return { deviceBack, spy };
+  };
+
+  test('Android Back follows manual, directory, and Details routes but leaves Wallet root to Android', async () => {
+    const { deviceBack, spy } = captureHardwareBack();
+
+    try {
+      await mount();
+      expect(
+        await rtl.screen.findByTestId('wallet-first-add'),
+      ).toBeOnTheScreen();
+      expect(await deviceBack()).toBe(false);
+      await press('wallet-first-add');
+      await press('provider-add-hilton');
+      expect(await deviceBack()).toBe(true);
+      expect(rtl.screen.getByTestId('provider-add-hilton')).toBeOnTheScreen();
+      expect(await deviceBack()).toBe(true);
+      expect(rtl.screen.getByTestId('wallet-first-add')).toBeOnTheScreen();
+      expect(await deviceBack()).toBe(false);
+
+      await press('wallet-first-add');
+      await press('provider-add-hilton');
+      await change('manual-balance', '1200');
+      await press('manual-save');
+      await press('wallet-account-row');
+      await press('account-edit-manual');
+      expect(await deviceBack()).toBe(true);
+      expect(rtl.screen.getByText('Manual tracking')).toBeOnTheScreen();
+
+      await rtl.fireEvent.press(
+        rtl.screen.getByRole('button', { name: 'Remove account' }),
+      );
+      const [confirmation] = rtl.screen.container.queryAll(
+        (node) =>
+          node.props.visible && typeof node.props.onRequestClose === 'function',
+      );
+      expect(confirmation).toBeDefined();
+      expect(await deviceBack()).toBe(false); // The native Modal owns this Back.
+      await rtl.fireEvent(confirmation, 'requestClose');
+      expect(await snapshot()).toHaveLength(1);
+      expect(rtl.screen.getByText('Manual tracking')).toBeOnTheScreen();
+      expect(await deviceBack()).toBe(true);
+      expect(rtl.screen.getByTestId('wallet-account-row')).toBeOnTheScreen();
+      expect(await deviceBack()).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('Android Back keeps the Feed editor open during a request and returns through previews', async () => {
+    const { liveConnection } = require('../../../src/data/feedConnection');
+    const { deviceBack, spy } = captureHardwareBack();
+    let finishLoad;
+    liveConnection.mockReturnValue({
+      drafts: () =>
+        new Promise((resolve) => {
+          finishLoad = resolve;
+        }),
+    });
+    const draft = {
+      id: 'synthetic-system-back-story',
+      storyKey: 'synthetic-system-back',
+      revision: 3,
+      topic: 'guides',
+      providerIds: ['indigo'],
+      tags: [],
+      title: 'Synthetic system back draft',
+      summary: 'A local example.',
+      imageId: null,
+      details: null,
+      sourceName: 'Example program',
+      sourceUrl: 'https://example.test/official',
+      sourceVerifiedAt: null,
+      publishedAt: null,
+      deadline: null,
+      draftDeadline: null,
+    };
+
+    try {
+      let wallet;
+      await mount((value) => {
+        wallet = value;
+      });
+      await rtl.screen.findByTestId('wallet-first-add');
+      await rtl.act(() => wallet.setModal({ type: 'feed-editor' }));
+      expect(await deviceBack()).toBe(true);
+      expect(rtl.screen.getByText('Review queue')).toBeOnTheScreen();
+      await rtl.act(() => finishLoad([draft]));
+      await rtl.fireEvent.press(
+        await rtl.screen.findByRole('button', {
+          name: new RegExp(draft.title),
+        }),
+      );
+      const publish = () =>
+        rtl.screen.getByRole('button', {
+          name: 'Approve and publish revision 3',
+        });
+      expect(publish()).toBeDisabled();
+      await rtl.fireEvent.press(
+        rtl.screen.getByRole('button', { name: 'Open reader preview' }),
+      );
+      expect(rtl.screen.getByText('PRIVATE PREVIEW')).toBeOnTheScreen();
+      expect(await deviceBack()).toBe(true);
+      await rtl.fireEvent.press(rtl.screen.getByRole('checkbox'));
+      expect(publish()).toBeEnabled();
+      expect(await deviceBack()).toBe(true);
+      // Going back to the queue starts a refresh, so wait until it finishes.
+      expect(rtl.screen.getByText('Review queue')).toBeOnTheScreen();
+      await rtl.act(() => finishLoad([draft]));
+      expect(await deviceBack()).toBe(true);
+      expect(rtl.screen.getByTestId('wallet-first-add')).toBeOnTheScreen();
+      expect(await deviceBack()).toBe(false);
+    } finally {
+      liveConnection.mockReset();
+      spy.mockRestore();
+    }
+  });
 }

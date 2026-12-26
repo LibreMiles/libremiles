@@ -22,7 +22,7 @@ sequenceDiagram
 
 The Wallet holds accounts with their program, unit, balance and optional tier and expiry data. Partner sync creates or updates accounts. Balances remain grouped by unit, so miles and points are not added together. The overview and account detail views derive their data from the active device Wallet, including available balance history and sync timestamps.
 
-Eight registered adapters currently declare automatic sync availability. Programs without a ready setup stay in **Coming soon**. Manual entry and point edits are disabled for now. Exact fields and supported routes vary by adapter. Changes to balances, deletion and cloud replay use owner-scoped state and revision checks.
+Nine registered adapters declare automatic sync availability on iOS. Signed-in iOS and Android users can track named or custom programs manually and edit their own manual balances. The first Android beta is manual-first; Android partner sync requires an individually authorized validation or rollout build. Exact fields and supported routes vary by adapter. Changes to balances, deletion and cloud replay use owner-scoped state and revision checks.
 
 ## From partner sign-in to a saved balance
 
@@ -31,7 +31,7 @@ Eight registered adapters currently declare automatic sync availability. Program
 3. On a verified account page, the adapter reads redeemable points or miles. It captures tier and expiry where supported. The app validates the observation and checks the locally linked membership before updating the Wallet.
 4. A successful read records when the balance was observed. Balance edits, cloud retries, and later enrichment preserve that observation time. After the partner page closes, LibreMiles shows a success or failure result sheet with the captured balance, and with tier and expiry when those fields were saved. Failure keeps the actual error message, **Try again**, and **Close**.
 
-The mobile registry includes Air India Maharaja Club, IndiGo BluChip, Accor ALL, Marriott Bonvoy, Singapore Airlines KrisFlyer, Qatar Airways Privilege Club, Virgin Atlantic Flying Club, and Emirates Skywards. Supported fields vary by partner. Manual entry and point edits are disabled for now.
+The mobile registry includes Air India Maharaja Club, IndiGo BluChip, Accor ALL, Marriott Bonvoy, Singapore Airlines KrisFlyer, Qatar Airways Privilege Club, Virgin Atlantic Flying Club, Emirates Skywards, and British Airways Club. Supported fields vary by partner.
 
 ## What reaches Supabase
 
@@ -45,7 +45,8 @@ Cloud sync is enabled by default for signed-in LibreMiles accounts when the back
 ## Reconnect and recovery
 
 - An expired partner session sends the member back through sign-in. A login challenge, account mismatch, or failed read preserves the last good balance and its observation time.
-- To link a different membership for the same synced provider, remove the current account and reconnect. The native iOS removal path clears that provider’s saved browser session. Reconnecting after that removal creates a new cloud record so the saved account stays on the Wallet. A later observation cannot revive an account that another device already deleted.
+- On a device where the membership is linked, unlinking clears the saved LibreMiles browser session on that device. Removing a cloud Wallet account also removes its balance, expiry details, and history from other signed-in devices after they sync. It does not close the provider membership or change its points. If you deliberately replace the account with a different membership, the new link creates a new cloud record; later observations cannot revive a deleted account.
+- A restored copy with no local membership key is view-only for partner sync on that device, including British Airways and Emirates. You can refresh from a device where the membership is linked. Do not remove a restored copy just to try reconnecting it: Wallet removal is not device-only, and the app cannot yet verify a relink to the existing cloud row.
 - A failed cloud request leaves the device’s Wallet available. The outbox retains pending changes. The cloud layer checks current revisions and deleted records before replay so an old queued write cannot silently resurrect a removed account.
 
 Community-reported health is calculated separately from an individual Wallet sync. See [Partner sync and community status](partner-sync-status.md).

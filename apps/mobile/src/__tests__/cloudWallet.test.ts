@@ -732,7 +732,7 @@ test('restore binds cloud copies so a later import does not upload duplicate par
         expiryConfirmed: false,
         source: 'synced',
         syncStatus: 'stale',
-        statusText: 'Cloud copy · Reconnect to refresh',
+        statusText: 'Cloud copy · View only here',
         updatedAt: T2,
       },
     ],
@@ -806,7 +806,7 @@ test('restore rebinds a cloud copy even when an older local id already points at
         expiryConfirmed: false,
         source: 'synced',
         syncStatus: 'stale',
-        statusText: 'Cloud copy · Reconnect to refresh',
+        statusText: 'Cloud copy · View only here',
         updatedAt: T2,
       },
     ],
@@ -1132,3 +1132,53 @@ function memoryStoreFrom(store: KeyValueStore & { dump(): Map<string, string> })
     },
   };
 }
+
+test('a successful manual write reconciles its returned expiry and history, not the pre-write snapshot', async () => {
+  const store = memoryStore();
+  await acceptCloudWalletNotice(store, OWNER_A, T1);
+  const id = '11111111-1111-4111-8111-111111111111';
+  const other = '22222222-2222-4222-8222-222222222222';
+  const random = ids('33333333-3333-4333-8333-');
+  const accountRow = (accountId: string, revision: number) => restoredAccount(accountId, 1200, null,
+    { source: 'manual', balance_origin: 'manual', revision, updated_at: T3, account_name: 'Manual' });
+  const expiry = (accountId: string, date: string | null) => ({
+    id: accountId, owner_id: OWNER_A, account_id: accountId, amount: 1200, unit: 'Avios', confirmed: true,
+    expiry_month: date ? null : 11, expiry_year: date ? null : 2030, expires_on: date,
+  });
+  const history = (accountId: string, n: number) => ({
+    id: accountId, account_id: accountId, owner_id: OWNER_A, balance: n, balance_date: '2026-12-18', ordinal: 0,
+  });
+  let revision = 1;
+  let currentExpiries = [expiry(id, null)];
+  let currentHistory = [history(id, 1000)];
+  const transport: CloudWalletTransport = {
+    async restore() {
+      return { error: null, data: { owner_id: OWNER_A, accounts: [accountRow(id, revision), accountRow(other, 1)],
+        expiries: [...currentExpiries, expiry(other, '2031-04-02')], balance_history: [...currentHistory, history(other, 900)] } };
+    },
+    async writeAccount(args) {
+      assert.equal(args.p_expected_revision, revision++);
+      const submitted = args.p_expiries as { expires_on?: string }[];
+      currentExpiries = submitted.length ? [expiry(id, submitted[0]!.expires_on!)] : [];
+      currentHistory = [history(id, 1200)];
+      return { error: null, data: { account: accountRow(id, revision), expiries: currentExpiries, balance_history: currentHistory } };
+    },
+  };
+  await runCloudWallet(store, transport, OWNER_A, NOW);
+  for (const date of ['2030-11-07', null]) {
+    const account: RewardAccount = { id: `cloud-${id}`, programName: 'Manual', providerId: 'custom', category: 'other',
+      balance: 1200, unit: 'Avios', expiryDate: date, expiryConfirmed: Boolean(date), source: 'manual',
+      syncStatus: 'manual', statusText: 'Manual', updatedAt: T2, history: [1200] };
+    assert.ok((await enqueueCloudAccountUpsert(store, OWNER_A, { localAccountId: account.id, account, enqueuedAt: T2 }, random)).ok);
+    const flushed = await runCloudWallet(store, transport, OWNER_A, NOW);
+    assert.ok(flushed.ok && flushed.snapshot);
+    const local = { ...createDefaultUserWalletState(OWNER_A), personalAccounts: [account] };
+    const reconciled = reconcileCloudWalletIntoLocal(local, flushed.snapshot, flushed.remoteIds, new Set(), false);
+    const edited = reconciled.personalAccounts.find(a => a.id === account.id)!;
+    assert.equal(edited.expiryDate, date);
+    assert.equal(edited.pointsExpiry, undefined);
+    assert.deepEqual(edited.history, [1200]);
+    assert.deepEqual(flushed.snapshot.expiries.filter(row => row.accountId === other).map(row => row.expiresOn), ['2031-04-02']);
+    assert.deepEqual(flushed.snapshot.balanceHistory.filter(row => row.accountId === other).map(row => row.balance), [900]);
+  }
+});

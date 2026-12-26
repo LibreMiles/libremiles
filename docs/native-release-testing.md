@@ -7,10 +7,10 @@ The three independent jobs (guest light, guest dark, and signed-in Wallet) each 
 ## What the Android emulator checks
 
 - Guest Wallet is read-only and has example expiries. The guest flow runs in both in-app appearances and records screenshots.
-- The synthetic local-dev user signs in. A manual Wallet account and its exact-day expiry appear in the app.
+- The synthetic local-dev user signs in from an empty Wallet. The Android flow adds a named Qatar manual account, checks its month-only expiry after a cold relaunch, edits to an exact date, and removes it with confirmation. It then adds a custom manual account with an exact-day expiry.
 - The harness waits for the balance and date through the real local Auth/PostgREST API. It then clears app data, signs in again, and checks that the restored account appears in Wallet and its expiry appears in Expiries.
 
-These checks do not cover Google OAuth, physical-device behavior, release signing, accessibility services, or live partner login. The current partner browser pilots are iOS-only. Android smoke does not claim fixture-based airline sync; use the parser and Wallet regression tests for that contract until a native iOS fixture path is available. Screenshots are comparison evidence, not automated pixel matching. Each job keeps separate evidence for each attempt, including JUnit results, Maestro debug logs, filtered launch logcat, crash logcat, and Linux process and memory snapshots. CI retries once only if the build completed but emulator launch/boot never reached the test, or ADB/Maestro explicitly lost the device. It cleans up the first stack before any retry. The retry starts from a fresh emulator and a freshly built APK matched to a new empty fixture, even in the signed-in Wallet scenario. Assertion failures, build failures, and unclassified failures are not retried. The local harness can separately retry a read-only guest flow after its disposable emulator reconnects. Startup dismisses only the Android system ANR titled “Pixel Launcher isn’t responding”; it leaves LibreMiles ANRs and the app’s normal assertions untouched.
+These checks do not cover Google OAuth, physical-device behavior, release signing, accessibility services, or live partner login. The current partner browser pilots are iOS-only. Android smoke does not claim fixture-based airline sync; use the parser and Wallet regression tests for that contract until a native iOS fixture path is available. Screenshots are comparison evidence, not automated pixel matching. Each job keeps separate evidence for each attempt, including JUnit results, Maestro debug logs, filtered launch logcat, crash logcat, and Linux process and memory snapshots. CI retries once only if the build completed but emulator launch/boot never reached the test, or ADB/Maestro explicitly lost the device. It cleans up the first stack before any retry. The retry starts from a fresh emulator and a freshly built APK matched to a new empty fixture, even in the signed-in Wallet scenario. Assertion failures, build failures, and unclassified failures are not retried. The local harness can separately retry a read-only guest flow after its disposable emulator reconnects. At startup, Maestro taps Android’s **Close app** button only when the system reports that `Pixel Launcher` or `com.google.android.googlesdksetup` isn’t responding. Other dialogs, including LibreMiles ANRs, are left in place; the normal app assertions still run.
 
 ## Run on a disposable local Android emulator
 
@@ -19,9 +19,11 @@ Install Node 24, JDK 17, Android build tools/platform tools, a Docker-compatible
 ```sh
 export NATIVE_SMOKE_SERIAL=emulator-5554  # replace with the disposable serial
 export NATIVE_SMOKE_OUTPUT="$(mktemp -d)/results"
-# Optional: NATIVE_SMOKE_SCENARIO=guest-light, guest-dark, or wallet (default: all).
+# Optional: NATIVE_SMOKE_SCENARIO=guest-light, guest-dark, wallet, partner-synthetic, or partner-matrix (default: all).
 bash supabase/tests/with-local-stack.sh bash apps/mobile/e2e/android-smoke.sh
 ```
+The optional `partner-synthetic` scenario checks Emirates connect, retained refresh, unlink, and fresh reconnect. The optional `partner-matrix` scenario runs the real Android UI and existing observers against network-blocked synthetic pages for each of the nine adapters. It checks the explicit sign-in handoff, saved balance and tier, refresh, and confirmed unlink. For IndiGo and Qatar it also checks that a permitted synthetic child frame loads but its URL cannot replace the main page. These cases require the dedicated smoke APK and disposable Supabase. Run the partner scenarios separately from the manual-first release gate; they do not contact live partners, establish access permission, or verify a real member’s login.
+
 
 The command copies the app without dotenv files, prebuilds a release-mode APK signed for testing, and restricts local cleartext access to the emulator's host alias. It switches the smoke app appearance and clears the smoke app's data as part of the tests. It does not target the normal installed app. Do not distribute this APK or use the synthetic local login on hosted environments.
 

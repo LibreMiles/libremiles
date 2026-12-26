@@ -15,8 +15,8 @@ case "$phase" in
 esac
 scenario="${NATIVE_SMOKE_SCENARIO:-all}"
 case "$scenario" in
-  all|guest-light|guest-dark|wallet) ;;
-  *) echo 'NATIVE_SMOKE_SCENARIO must be guest-light, guest-dark, wallet, or all.' >&2; exit 2 ;;
+  all|guest-light|guest-dark|wallet|partner-synthetic|partner-matrix) ;;
+  *) echo 'NATIVE_SMOKE_SCENARIO must be guest-light, guest-dark, wallet, partner-synthetic, partner-matrix, or all.' >&2; exit 2 ;;
 esac
 app_id=org.libremiles.smoke
 api="${DISPOSABLE_SUPABASE_URL:?Use supabase/tests/with-local-stack.sh}"
@@ -99,7 +99,7 @@ fixture_fingerprint() {
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 const { DB_TEST_PROJECT, DISPOSABLE_SUPABASE_URL, DISPOSABLE_SUPABASE_PUBLISHABLE_KEY } = process.env;
-const config = [process.argv[2], DB_TEST_PROJECT, DISPOSABLE_SUPABASE_URL, DISPOSABLE_SUPABASE_PUBLISHABLE_KEY];
+const config = [process.argv[2], DB_TEST_PROJECT, DISPOSABLE_SUPABASE_URL, DISPOSABLE_SUPABASE_PUBLISHABLE_KEY, process.env.NATIVE_SMOKE_SCENARIO ?? "all"];
 const digest = createHash('sha256').update(JSON.stringify(config));
 for await (const bytes of createReadStream(process.argv[3])) digest.update(bytes);
 process.stdout.write(digest.digest('hex'));
@@ -116,6 +116,12 @@ build_apk() {
     unset EXPO_PUBLIC_SENTRY_DSN SENTRY_AUTH_TOKEN
     export EXPO_NO_DOTENV=1 EXPO_NO_TELEMETRY=1 SENTRY_DISABLE_AUTO_UPLOAD=true CI=true
     export EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true EXPO_PUBLIC_DEBUG_MODE=false
+    unset EXPO_PUBLIC_ANDROID_PARTNER_SYNC_PROVIDERS
+    if [[ "$scenario" == partner-synthetic || "$scenario" == partner-matrix ]]; then
+      export EXPO_PUBLIC_ANDROID_PARTNER_SMOKE=true
+    else
+      unset EXPO_PUBLIC_ANDROID_PARTNER_SMOKE
+    fi
     export EXPO_PUBLIC_SUPABASE_URL="${api/127.0.0.1/10.0.2.2}"
     export EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$key"
     node -e 'const fs = require("node:fs"); const config = require("./app.json"); config.expo.android.package = "org.libremiles.smoke"; config.expo.scheme = "libremiles-smoke"; fs.writeFileSync("app.json", JSON.stringify(config));'
@@ -230,7 +236,7 @@ run_flow_attempt() {
   maestro --device "$serial" test \
     --test-output-dir "$dir" --debug-output "$dir/debug" \
     --format junit --output "$dir/results.xml" --env "EXPIRY_DATE=$expiry_date" \
-    --env "SMOKE_THEME=$theme" "$flow_dir/$flow.yaml" || rc=$?
+    --env "EXPIRY_MONTH=${expiry_date%-*}" --env "SMOKE_THEME=$theme" "$flow_dir/$flow.yaml" || rc=$?
   kill "$logcat_pid" "$crash_pid" 2>/dev/null || true
   wait "$logcat_pid" "$crash_pid" 2>/dev/null || true
   host_snapshot "after-$flow-exit-$rc" || true
@@ -292,6 +298,8 @@ run_selected_scenario() {
   case "$scenario" in
     guest-light) run_flow guest guest-light light ;;
     guest-dark) run_flow guest guest-dark dark ;;
+    partner-synthetic) run_flow partner-synthetic partner-synthetic ;;
+    partner-matrix) run_flow partner-synthetic-matrix partner-matrix ;;
     wallet)
       run_flow wallet-add wallet-add
       node "$root/apps/mobile/e2e/wait-wallet-upload.mjs" "$expiry_date"

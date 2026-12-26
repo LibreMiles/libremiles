@@ -1,6 +1,7 @@
 import { AppSettings, PersistedWalletState, RewardAccount } from '../types/wallet';
 import { formatIsoCalendarDate, isValidIsoTimestamp, parseCalendarDate, sanitizePointsExpiry } from '../utils/dates';
 import { appendBalanceHistoryEntry, inferProviderAndCategory, MAX_BALANCE_HISTORY_ENTRIES, sanitizeHistoryEntries } from '../utils/format';
+import { CLOUD_COPY_VIEW_ONLY_STATUS } from '../utils/walletMessages';
 
 export const LEGACY_UNOWNED_STORAGE_KEY = 'libremiles.wallet.state.v1';
 export const USER_STORAGE_KEY_PREFIX = 'libremiles.wallet.user.v1:';
@@ -64,6 +65,7 @@ export interface ManualAccountInput {
   balance: number;
   unit: string;
   expiryDate: string | null;
+  pointsExpiry?: RewardAccount['pointsExpiry'];
   providerId?: RewardAccount['providerId'];
   category?: RewardAccount['category'];
 }
@@ -128,6 +130,9 @@ function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
   const lastSyncedAt = isValidIsoTimestamp(acc.lastSyncedAt) ? acc.lastSyncedAt.trim() : undefined;
   return {
     ...acc,
+    ...(isCloudCopySyncedAccount(acc)
+      ? { syncStatus: 'stale', statusText: CLOUD_COPY_VIEW_ONLY_STATUS }
+      : {}),
     expiryDate: exactExpiry ? formatIsoCalendarDate(exactExpiry) : null,
     expiryConfirmed: Boolean(exactExpiry && acc.expiryConfirmed),
     pointsExpiry: exactExpiry ? undefined : pointsExpiry,
@@ -359,6 +364,7 @@ export function upsertPersonalAccount(
     balance: number;
     unit: string;
     expiryDate: string | null;
+    pointsExpiry?: RewardAccount['pointsExpiry'];
   },
   nowIso: string = new Date().toISOString()
 ): { accounts: RewardAccount[]; saved: RewardAccount } {
@@ -379,7 +385,8 @@ export function upsertPersonalAccount(
         balance: draft.balance,
         unit: draft.unit,
         expiryDate: draft.expiryDate,
-        expiryConfirmed: Boolean(draft.expiryDate),
+        pointsExpiry: draft.pointsExpiry,
+        expiryConfirmed: Boolean(draft.expiryDate || draft.pointsExpiry),
         source: 'manual',
         syncStatus: 'manual',
         statusText: 'Manual · Updated locally',
@@ -402,7 +409,8 @@ export function upsertPersonalAccount(
     balance: draft.balance,
     unit: draft.unit,
     expiryDate: draft.expiryDate,
-    expiryConfirmed: Boolean(draft.expiryDate),
+    pointsExpiry: draft.pointsExpiry,
+    expiryConfirmed: Boolean(draft.expiryDate || draft.pointsExpiry),
     source: 'manual',
     syncStatus: 'manual',
     statusText: 'Manual · Saved locally',
@@ -438,6 +446,7 @@ export function applySaveManualAccount(
       balance: input.balance,
       unit: input.unit,
       expiryDate: input.expiryDate,
+      pointsExpiry: input.pointsExpiry,
     },
     nowIso
   );

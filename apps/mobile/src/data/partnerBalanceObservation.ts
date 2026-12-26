@@ -1,3 +1,4 @@
+import { CLOUD_COPY_VIEW_ONLY_STATUS } from '../utils/walletMessages';
 import {
   AccountCategory,
   AppSettings,
@@ -685,7 +686,7 @@ export function mergeCloudAccountIntoLocal(
       syncStatus === 'synced'
         ? 'Synced'
         : syncStatus === 'stale'
-          ? 'Cloud copy · Reconnect to refresh'
+          ? CLOUD_COPY_VIEW_ONLY_STATUS
           : 'Manual · Synced',
     updatedAt: remote.updatedAt ?? local?.updatedAt ?? new Date().toISOString(),
     lastSyncedAt: useHistoryAsLatest

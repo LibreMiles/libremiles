@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { WebView } from 'react-native-webview';
+import type { WebView } from 'react-native-webview';
+import { PartnerWebView } from '../PartnerWebView';
+import { supportsPartnerBrowser } from '../partnerSession';
 import { PartnerSyncResultModal } from '../../components/PartnerSyncResultModal';
 import type { PartnerSyncAttempt } from '../../observability/syncStatusEmit';
 import { useWallet } from '../../state/WalletContext';
@@ -41,7 +43,7 @@ import {
 import { buildQatarPilotScript } from './summaryScript';
 import { QatarBalanceIdentity, QatarSummary, readQatarBalanceIdentity, readQatarSummary } from './sync';
 
-export const qatarBrowserPilotEnabled = Platform.OS === 'ios';
+export const qatarBrowserPilotEnabled = supportsPartnerBrowser('qatar-airways');
 
 interface QatarBrowserPilotProps {
   ownerId: string;
@@ -477,7 +479,8 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
         )}
         {!error && !result && retryDelay === null && (
           <View style={[styles.webWrap, { borderTopColor: palette.border }]}>
-            <WebView
+            <PartnerWebView
+              ownerId={ownerId} partnerId="qatar-airways"
               ref={webRef}
               key={`${retryKey}-${attempt}`}
               source={{ uri: currentUri, method: 'GET' }}

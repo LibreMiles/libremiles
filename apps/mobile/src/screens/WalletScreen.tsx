@@ -38,6 +38,8 @@ import {
   ProviderCatalogEntry,
   unmatchedCatalogProvidersForSearch,
 } from '../data/providers';
+import { manualEntryForProvider, supportsManualWallet } from '../data/addAccountDirectory';
+import { supportsPartnerBrowser } from '../loyalty-accounts/partnerSession';
 import { supportsPartnerSetup } from '../loyalty-accounts/registry';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
@@ -613,11 +615,8 @@ export function WalletScreen() {
                 />
               ))}
               {unmatchedCatalogProviders.map((provider) => (
-                <CatalogSetupRow
-                  key={provider.id}
-                  provider={provider}
-                  canSetup={supportsPartnerSetup(provider.id, Platform.OS)}
-                  onSetup={() => setModal({ type: 'add', providerId: provider.id })}
+                <CatalogSetupRow key={provider.id} provider={provider}
+                  onSetup={(manual) => setModal(manual ? manualEntryForProvider(provider) : { type: 'add', providerId: provider.id })}
                 />
               ))}
             </>
@@ -631,21 +630,24 @@ export function WalletScreen() {
 
 function CatalogSetupRow({
   provider,
-  canSetup,
   onSetup,
 }: {
   provider: ProviderCatalogEntry;
-  canSetup: boolean;
-  onSetup: () => void;
+  onSetup: (manual: boolean) => void;
 }) {
   const { palette } = useWallet();
+  const hasConnect = Platform.OS === 'android'
+    ? supportsPartnerSetup(provider.id, 'ios') && supportsPartnerBrowser(provider.id)
+    : supportsPartnerSetup(provider.id, Platform.OS);
+  const manualOnly = supportsManualWallet(Platform.OS) && !hasConnect;
+  const canSetup = provider.setupAvailability !== 'planned' && (hasConnect || manualOnly);
   return (
     <Pressable
-      onPress={canSetup ? onSetup : undefined}
+      onPress={canSetup ? () => onSetup(manualOnly) : undefined}
       disabled={!canSetup}
       accessibilityRole="button"
       accessibilityLabel={
-        canSetup ? `Set up ${provider.programName}` : `${provider.programName}, coming soon`
+        canSetup ? `${manualOnly ? 'Add manually:' : 'Set up'} ${provider.programName}` : `${provider.programName}, coming soon`
       }
       accessibilityState={{ disabled: !canSetup }}
       style={({ pressed }) => [
@@ -672,7 +674,7 @@ function CatalogSetupRow({
         ]}
       >
         <Text style={[styles.setupPillText, { color: canSetup ? palette.accent : palette.warning }]}>
-          {canSetup ? 'Setup' : 'Coming soon'}
+          {canSetup ? (manualOnly ? 'Add manually' : 'Setup') : 'Coming soon'}
         </Text>
       </View>
     </Pressable>

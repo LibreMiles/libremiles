@@ -4,7 +4,7 @@
 
 ## Run the app locally
 
-Follow [Local testing](local-testing.md) and [Environment setup](environment.md). `make mobile-ios` builds the native iOS Simulator app. `make mobile-android` uses Expo Go. `make mobile-web` opens the browser preview. `make mobile-ios-install` installs a USB iPhone build that can run without Metro.
+Follow [Local testing](local-testing.md) and [Environment setup](environment.md). `make mobile-ios` builds the native iOS Simulator app. `make mobile-android` uses Expo Go; `make mobile-android-native` runs the native app with Metro on an emulator, including the local partner module. For a USB Android phone, use `make mobile-android-install` (no Metro). `make mobile-web` opens the browser preview. `make mobile-ios-install` installs a USB iPhone build that can run without Metro.
 
 Metro listens on port 8091 by default. Set `MOBILE_PORT` for a separate session.
 
@@ -38,14 +38,16 @@ The signed-in and guest apps use four tabs: **Wallet**, **Feed**, **Expiries**, 
 
 A Google session, or the local development shortcut, is required for a personal Wallet. Partner sign-in is a separate official-site flow. See [Identity](identity-and-settings.md) and [Partner integrations](partner-integrations.md).
 
-**Add account** opens on **Available to add**. **Filter** switches among **Available to add**, **Connected**, and **Coming soon**. **Available to add** lists only programs that are ready for automatic setup. **Coming soon** lists the remaining catalog programs and keeps them disabled. Manual entry and point edits are turned off. **Connected** lists saved programs with the same balance, unit, tier, and status details as Wallet, and opens their Wallet details. Searching for an already-saved program shows that saved account instead of another setup; if the search also matches available programs, they stay first with a link to the saved matches.
+**Add account** opens on **Available to add**. On iOS and Android, signed-in users can choose **Add manually** for a named program or **Add custom program manually**. Where partner sync is available, **Connect** remains a separate choice. Named entries prefill the program and points unit. A full-balance expiry can be left blank, entered as a month (`YYYY-MM`), or given an exact date; a month is never turned into a day. Open a manual account in Wallet to edit its balance and expiry or remove it. Guest wallets are read-only. The first Android beta remains manual-first; approved validation builds can separately enable Android partner sync.
+
+On iOS, **Available to add** lists programs ready for automatic setup. **Coming soon** lists unavailable programs. On both platforms, **Connected** opens saved Wallet entries. Searching for an already-saved program shows the saved account instead of another setup.
 
 ## What the current app does and does not do
 
 | Area | Status |
 | --- | --- |
 | Partner sync on supported integrations, cloud Wallet restore | Implemented |
-| Manual entry and point edits | Disabled for now |
+| Manual entry and point edits | Signed-in iOS and Android Wallets; synced balances are not manually editable |
 | Feed reader, search, editor review, Reporter drafts | Implemented |
 | Community partner sync status in Add account and Account details | Unreleased on this branch |
 | Saved Feed IDs stored on the device | Implemented as local state; no reader save control is wired in the Feed UI |

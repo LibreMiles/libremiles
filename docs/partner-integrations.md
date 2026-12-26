@@ -1,6 +1,6 @@
 # Partner integrations
 
-**Implemented.** Nine registered adapters declare automatic sync. Catalog programs without a ready setup stay in **Coming soon**. Manual entry and point edits are disabled for now. The member always signs in on the official loyalty site. LibreMiles never collects partner passwords, OTPs, cookies, or session exports.
+**Implemented.** Nine registered adapters declare automatic sync. Signed-in iOS and Android users can track supported catalog programs or custom programs manually, and edit their own manual balances; the first public Android beta remains manual-only. Android pilot support is available for individually authorized validation builds, not as a claim of live Android parity. The member always signs in on the official loyalty site. LibreMiles never collects partner passwords, OTPs, cookies, or session exports.
 
 ```mermaid
 flowchart TD
@@ -24,6 +24,14 @@ flowchart TD
     class Keep bad
 ```
 
+## Android pilot isolation and rollout
+
+Android reuses the nine existing iOS pilot screens, parser contracts and linked-member Wallet checks. On a compatible Android System WebView, LibreMiles assigns a native profile to the signed-in LibreMiles owner and the connected program before loading any page. Unlinking immediately revokes only that profile; reconnect always creates a new one. If Android keeps the retired profile loaded, LibreMiles retries physical deletion on the next app launch. Permanent account deletion applies the same cleanup to every profile owned by that account, including abandoned setup sessions, and keeps local cleanup pending until deletion succeeds. A different owner never receives the previous owner’s profile. No default CookieManager cleanup, cookie export or Android incognito fallback is used.
+
+Android’s native message bridge accepts only top-frame messages from the partner’s expected origin and supplies the actual page URL to the existing parser. Android also carries WebView's native frame flag into the existing navigation policy, so the explicitly allowed IndiGo and Qatar child-frame origins are not treated as top-level destinations. The app does not solve or bypass any verification. An older WebView without the required profile and message capabilities remains manual-only. Put a comma-separated list of independently authorized and validated partner IDs in `EXPO_PUBLIC_ANDROID_PARTNER_SYNC_PROVIDERS` **only** for an approved validation or rollout build. Leave it empty for the manual beta. An adapter, a synthetic success, or an existing iOS pilot is not authorization or a physical-device pass.
+
+For native QA use `NATIVE_SMOKE_SCENARIO=partner-matrix` as described in [native release testing](native-release-testing.md). The dedicated smoke APK serves inert local HTML at the adapters’ expected page routes and blocks all partner WebView network access, even for missing fixture pages. The existing observer and Wallet code process the actual synthetic page DOM. The matrix checks sign-in handoff, refresh and unlink for each adapter, plus local child-frame navigation vs. main-frame refusal for IndiGo and Qatar. A fixture pass does not verify a partner’s live sign-in or permission. The Emirates iOS private fallback is unchanged; Android uses only the scoped profile.
+
 ## Catalog and adapters
 
 Catalog metadata lives in [`providers.ts`](../apps/mobile/src/data/providers.ts). Catalog-only programs stay there; do not create empty adapter folders.
@@ -45,7 +53,9 @@ Some adapter instruction strings still say automatic reading is unconfirmed. The
 
 The Emirates pilot reads the membership number, redeemable Skywards Miles and current tier when present. The signed-in profile layout was checked in Chrome. On iOS, LibreMiles tries the saved Emirates session first. When the official profile redirects to the initial sign-in page, it starts a fresh, private WebView to avoid a blank login observed with stored Emirates website data. It does not clear the stored session. The member stays in the same private WebView for sign-in, verification and **I’ve signed in — continue**; they may need to sign in again on a future sync. The signed-out login form was verified on an iPhone 17 simulator (iOS 26.5). Live credentials, OTP and a live balance update were not tested.
 
-The British Airways Club pilot opens `https://www.britishairways.com/nx/b/customerhub/en/gbr/your-account/`. Signed out, that route redirects to the official pre-login page, then `https://accounts.britishairways.com` for membership, password, hCaptcha, and any MFA. Extraction stays on the GBR Your account route and reads labeled Avios, membership number, and tier when those labels are present. An explicit expiry date is saved only when the page shows one. The app offers British Airways setup and sync in both development and release builds on iOS, with no environment flag. A member confirmed the flow on the iOS simulator; that does not establish provider permission or validate a release build on a physical device. A cloud copy has no device-local membership key. To connect again, remove the cloud copy before starting a new connection.
+The British Airways Club pilot opens `https://www.britishairways.com/nx/b/customerhub/en/gbr/your-account/`. Signed out, that route redirects to the official pre-login page, then `https://accounts.britishairways.com` for membership, password, hCaptcha, and any MFA. Extraction stays on the GBR Your account route and reads labeled Avios, membership number, and tier when those labels are present. An explicit expiry date is saved only when the page shows one. The app offers British Airways setup and sync in both development and release builds on iOS, with no environment flag. A member confirmed the flow on the iOS simulator; that does not establish provider permission or validate a release build on a physical device.
+
+British Airways and Emirates, like the other native partner integrations, can only refresh an existing account on a device that has already verified the linked membership. A Wallet copy restored to another device shows the saved balance and history but cannot be relinked safely there yet. Do not remove it to reconnect: a cloud removal also removes the entry from your other signed-in devices after they sync.
 
 ## Shared pieces
 

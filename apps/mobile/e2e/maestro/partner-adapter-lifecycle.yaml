@@ -1,0 +1,76 @@
+appId: org.libremiles.smoke
+name: Android ${PROGRAM} uses the real isolated WebView, handoff and Wallet
+---
+- extendedWaitUntil:
+    visible:
+      id: wallet-first-add
+    timeout: 25000
+- tapOn:
+    id: wallet-first-add
+- tapOn:
+    id: provider-search
+- inputText: '${SEARCH}'
+- hideKeyboard
+- tapOn:
+    id: 'provider-add-${PARTNER}'
+- assertVisible:
+    id: provider-preview-manual
+- tapOn: '^${CONNECT}$'
+- extendedWaitUntil:
+    visible: '^Start synthetic sign-in$'
+    timeout: 20000
+- assertVisible: "^I've signed in — continue$"
+# Probe presence is an assertion for these providers, not a reason to skip coverage.
+- runFlow:
+    when:
+      true: '${PARTNER === "indigo" || PARTNER === "qatar-airways"}'
+    commands:
+      - extendedWaitUntil:
+          visible: '^Open synthetic embedded frame$'
+          timeout: 10000
+      - tapOn: '^Open synthetic embedded frame$'
+      - extendedWaitUntil:
+          visible: '^Synthetic embedded frame loaded$'
+          timeout: 10000
+      - assertNotVisible: 'This link opens outside.*'
+      - tapOn: '^Try frame as main page$'
+      - extendedWaitUntil:
+          visible: 'This link opens outside.*'
+          timeout: 10000
+      - assertVisible: '^Start synthetic sign-in$'
+      - takeScreenshot: '${PARTNER}-trusted-child-rejected-main'
+- tapOn: '^Start synthetic sign-in$'
+- assertNotVisible: '^Balance updated$'
+- tapOn: "^I've signed in — continue$"
+- extendedWaitUntil:
+    visible: '^Balance updated$'
+    timeout: 25000
+- assertVisible: '^${INITIAL}(?: .*)?$'
+- assertVisible: '^${TIER}$'
+- takeScreenshot: '${PARTNER}-connect'
+- tapOn: '^Done$'
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: wallet-account-row
+      text: '^${PROGRAM},.*${INITIAL}.*$'
+- tapOn:
+    id: wallet-account-row
+    text: '^${PROGRAM},.*${INITIAL}.*$'
+- tapOn: '^Sync now$'
+- extendedWaitUntil:
+    visible: '^Balance updated$'
+    timeout: 25000
+- assertVisible: '^${REFRESHED}(?: .*)?$'
+- assertNotVisible: '^Start synthetic sign-in$'
+- takeScreenshot: '${PARTNER}-refresh'
+- tapOn: '^Done$'
+- scrollUntilVisible:
+    direction: DOWN
+    element: '^Unlink and remove account$'
+- tapOn: '^Unlink and remove account$'
+- tapOn: '^Unlink and remove$'
+- extendedWaitUntil:
+    visible:
+      id: wallet-first-add
+    timeout: 15000

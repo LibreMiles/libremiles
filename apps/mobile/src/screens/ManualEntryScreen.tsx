@@ -14,6 +14,7 @@ import { ContinuousHeader } from '../components/ContinuousHeader';
 import { CheckIcon, ChevronDownIcon, TrashIcon } from '../components/Icons';
 import { UNIT_OPTIONS } from '../data/providers';
 import { useWallet } from '../state/WalletContext';
+import { WALLET_REMOVAL_NOTICE } from '../utils/walletMessages';
 import { FONT_FAMILY } from '../theme/tokens';
 import { AccountCategory, ProviderId } from '../types/wallet';
 import { validateManualEntry } from '../utils/format';
@@ -25,6 +26,7 @@ interface ManualEntryScreenProps {
   prefillCategory?: AccountCategory;
   prefillUnit?: string;
   onClose: () => void;
+  onBack: () => void;
 }
 
 function formatUnitLabel(value: string): string {
@@ -42,10 +44,12 @@ export function ManualEntryScreen({
   prefillCategory,
   prefillUnit,
   onClose,
+  onBack,
 }: ManualEntryScreenProps) {
   const insets = useSafeAreaInsets();
   const {
     palette,
+    authUser,
     personalAccounts,
     sessionKind,
     saveManualAccount,
@@ -69,7 +73,13 @@ export function ManualEntryScreen({
   );
   const [unit, setUnit] = useState(existingAccount?.unit ?? prefillUnit ?? 'points');
   const [unitPickerOpen, setUnitPickerOpen] = useState(false);
-  const [expiryText, setExpiryText] = useState(existingAccount?.expiryDate ?? '');
+  const initialMonth = existingAccount?.pointsExpiry;
+  const [expiryText, setExpiryText] = useState(existingAccount?.expiryDate ??
+    (initialMonth ? `${initialMonth.year}-${String(initialMonth.month).padStart(2, '0')}` : ''));
+  // This editor handles whole-balance expiries, not individual imported batches.
+  const structuredExpiry = Boolean(existingAccount?.batches?.length ||
+    (initialMonth && initialMonth.amount !== existingAccount?.balance));
+  const [saveError, setSaveError] = useState('');
   const [errors, setErrors] = useState<{
     programName?: string;
     balance?: string;
@@ -86,6 +96,7 @@ export function ManualEntryScreen({
   }, [unit]);
 
   const handleSave = () => {
+    if (!authUser) return;
     const result = validateManualEntry({
       programName,
       balanceText,
@@ -103,12 +114,13 @@ export function ManualEntryScreen({
       result.data.programName.toLowerCase() === initialProgramName.toLowerCase();
 
     setErrors({});
-    saveManualAccount({
+    const saved = saveManualAccount(authUser.id, {
       id: existingAccount?.id,
       programName: result.data.programName,
       balance: result.data.balance,
       unit: result.data.unit,
       expiryDate: result.data.expiryDate,
+      pointsExpiry: structuredExpiry ? existingAccount?.pointsExpiry : result.data.pointsExpiry,
       providerId: keepSeededProvider
         ? (existingAccount?.providerId ?? prefillProviderId)
         : undefined,
@@ -117,21 +129,30 @@ export function ManualEntryScreen({
         : undefined,
     });
 
+    if (!saved) {
+      setSaveError(isEditing
+        ? 'Could not save to this Wallet. Go back and reopen the account.'
+        : 'Could not add this account. Check whether it is already in your Wallet.');
+      return;
+    }
     setActiveTab('wallet');
     onClose();
   };
 
   const handleDelete = () => {
-    if (!existingAccount) return;
+    if (!existingAccount || !authUser) return;
     if (!confirmDelete) {
       setConfirmDelete(true);
       return;
     }
-    removePersonalAccount(existingAccount.id);
+    if (!removePersonalAccount(authUser.id, existingAccount.id, 'manual')) {
+      setSaveError('Could not remove this account. Go back and reopen it.');
+      return;
+    }
     onClose();
   };
 
-  if (sessionKind !== 'authenticated') {
+  if (sessionKind !== 'authenticated' || (accountId && existingAccount?.source !== 'manual')) {
     return null;
   }
 
@@ -152,7 +173,7 @@ export function ManualEntryScreen({
           title={isEditing ? 'Edit balance' : 'Add manual balance'}
           subtitle="Use the balance shown in your rewards account."
           backLabel="Back"
-          onBack={onClose}
+          onBack={onBack}
           seamlessSheet
         />
 
@@ -313,7 +334,8 @@ export function ManualEntryScreen({
             <View style={styles.field}>
               <Text style={[styles.label, { color: palette.ink }]}>Expiry date (optional)</Text>
               <Text style={[styles.hint, { color: palette.dim }]}>
-                Use when the full balance expires on the same date.
+                {structuredExpiry ? 'Existing partial or batch expiries are preserved.' :
+                  'For the full balance. If you only know the month, enter YYYY-MM.'}
               </Text>
               <View style={styles.dateInputRow}>
                 <TextInput
@@ -322,7 +344,8 @@ export function ManualEntryScreen({
                     setExpiryText(text);
                     if (errors.expiry) setErrors((e) => ({ ...e, expiry: undefined }));
                   }}
-                  placeholder="YYYY-MM-DD or DD/MM/YYYY"
+                  editable={!structuredExpiry}
+                  placeholder="YYYY-MM, YYYY-MM-DD or DD/MM/YYYY"
                   placeholderTextColor={palette.dim}
                   autoCapitalize="none"
                   keyboardType="numbers-and-punctuation"
@@ -338,7 +361,7 @@ export function ManualEntryScreen({
                   testID="manual-expiry-date"
                   accessibilityLabel="Expiry date"
                 />
-                {expiryText.length > 0 && (
+                {!structuredExpiry && expiryText.length > 0 && (
                   <Pressable
                     onPress={() => {
                       setExpiryText('');
@@ -367,6 +390,7 @@ export function ManualEntryScreen({
             </View>
           </View>
 
+          {saveError ? <Text accessibilityRole="alert" style={{ color: palette.warning }}>{saveError}</Text> : null}
           <Pressable
             onPress={handleSave}
             accessibilityRole="button"
@@ -383,9 +407,16 @@ export function ManualEntryScreen({
             </Text>
           </Pressable>
 
+          {confirmDelete && (
+            <Text accessibilityLiveRegion="polite" style={{ color: palette.dim }}>
+              {WALLET_REMOVAL_NOTICE}
+            </Text>
+          )}
+
           {isEditing && (
             <Pressable
               onPress={handleDelete}
+              testID={confirmDelete ? 'manual-confirm-delete' : 'manual-delete'}
               accessibilityRole="button"
               accessibilityLabel={confirmDelete ? 'Confirm delete account' : 'Delete account'}
               style={({ pressed }) => [
@@ -399,7 +430,7 @@ export function ManualEntryScreen({
             >
               <TrashIcon color={palette.warning} size={16} />
               <Text style={[styles.deleteBtnText, { color: palette.warning }]}>
-                {confirmDelete ? 'Tap again to permanently remove' : 'Delete account'}
+                {confirmDelete ? 'Tap again to remove from Wallet' : 'Delete account'}
               </Text>
             </Pressable>
           )}

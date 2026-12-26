@@ -1,0 +1,101 @@
+appId: org.libremiles.smoke
+name: Android nine-provider isolated partner fixture matrix
+---
+- runFlow: start-smoke-app.yaml
+- extendedWaitUntil:
+    visible:
+      id: welcome-local-auth
+    timeout: 30000
+- tapOn:
+    id: welcome-local-auth
+
+- runFlow:
+    file: partner-adapter-lifecycle.yaml
+    env:
+      PARTNER: 'emirates'
+      SEARCH: 'Emirates'
+      CONNECT: 'Connect Emirates Skywards'
+      PROGRAM: 'Emirates Skywards'
+      INITIAL: '12,340'
+      REFRESHED: '12,440'
+      TIER: 'Gold'
+- runFlow:
+    file: partner-adapter-lifecycle.yaml
+    env:
+      PARTNER: 'indigo'
+      SEARCH: 'IndiGo'
+      CONNECT: 'Connect IndiGo'
+      PROGRAM: 'IndiGo BluChip'
+      INITIAL: '11,200'
+      REFRESHED: '11,300'
+      TIER: 'Blu 2'
+- runFlow:
+    file: partner-adapter-lifecycle.yaml
+    env:
+      PARTNER: 'qatar-airways'
+      SEARCH: 'Qatar'
+      CONNECT: 'Connect Privilege Club'
+      PROGRAM: 'Qatar Privilege Club'
+      INITIAL: '13,400'
+      REFRESHED: '13,500'
+      TIER: 'Gold'
+- runFlow:
+    file: partner-adapter-lifecycle.yaml
+    env:
+      PARTNER: 'british-airways'
+      SEARCH: 'British Airways'
+      CONNECT: 'Connect British Airways Club'
+      PROGRAM: 'British Airways Club'
+      INITIAL: '14,500'
+      REFRESHED: '14,600'
+      TIER: 'Silver'
+- runFlow:
+    file: partner-adapter-lifecycle.yaml
+    env:
+      PARTNER: 'air-india'
+      SEARCH: 'Air India'
+      CONNECT: 'Connect Air India'
+      PROGRAM: 'Air India Maharaja Club'
+      INITIAL: '11,200'
+      REFRESHED: '11,300'
+      TIER: 'Gold'
+- runFlow:
+    file: partner-adapter-lifecycle.yaml
+    env:
+      PARTNER: 'accor'
+      SEARCH: 'Accor'
+      CONNECT: 'Connect ALL Accor'
+      PROGRAM: 'ALL - Accor Live Limitless'
+      INITIAL: '11,200'
+      REFRESHED: '11,300'
+      TIER: 'Gold'
+- runFlow:
+    file: partner-adapter-lifecycle.yaml
+    env:
+      PARTNER: 'marriott'
+      SEARCH: 'Marriott'
+      CONNECT: 'Connect Marriott Bonvoy'
+      PROGRAM: 'Marriott Bonvoy'
+      INITIAL: '21,400'
+      REFRESHED: '21,500'
+      TIER: 'Gold Elite'
+- runFlow:
+    file: partner-adapter-lifecycle.yaml
+    env:
+      PARTNER: 'singapore-airlines'
+      SEARCH: 'Singapore'
+      CONNECT: 'Connect KrisFlyer'
+      PROGRAM: 'Singapore KrisFlyer'
+      INITIAL: '31,400'
+      REFRESHED: '31,500'
+      TIER: 'Elite Silver'
+- runFlow:
+    file: partner-adapter-lifecycle.yaml
+    env:
+      PARTNER: 'virgin-atlantic'
+      SEARCH: 'Virgin'
+      CONNECT: 'Connect Flying Club'
+      PROGRAM: 'Virgin Atlantic Flying Club'
+      INITIAL: '41,400'
+      REFRESHED: '41,500'
+      TIER: 'Gold'

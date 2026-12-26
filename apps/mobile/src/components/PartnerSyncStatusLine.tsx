@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { getSupabaseClient } from '../auth/supabase';
 import {
   cachedPartnerSyncRow,
@@ -56,7 +56,7 @@ export function PartnerSyncStatusLine({ providerId }: { providerId: string }) {
     };
   }, [providerId]);
 
-  const label = partnerSyncStatusLabel(row?.partner === providerId ? row : undefined, now, Platform.OS === 'android');
+  const label = partnerSyncStatusLabel(row?.partner === providerId ? row : undefined, now);
   if (!label || !row) return null;
   const dotColor =
     row.status === 'operational'

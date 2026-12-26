@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAndroidBack } from '../components/useAndroidBack';
 import { ContinuousHeader } from '../components/ContinuousHeader';
 import { FloatingTabBar, floatingTabBarClearance } from '../components/BottomTabBar';
 import { ClockIcon, FeedTabIcon, PlusIcon } from '../components/Icons';
@@ -312,16 +313,23 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
     setRejectionReason('');
     setPage('rejected');
   });
+  const returnFromPreview = () => {
+    setPreviewed(true);
+    setPage(page === 'correctionPreview' ? 'confirmCorrection' : 'review');
+  };
+  useAndroidBack(allowed, () => {
+    if (busy || lock.current) return;
+    if (page === 'live') onClose();
+    else if (page === 'preview' || page === 'correctionPreview') returnFromPreview();
+    else back();
+  });
   if (!allowed) return null;
   if (page === 'correctionPreview' && correction)
     return (
       <ReaderArticle
         story={asReaderStory(correction.preview)}
         preview
-        onBack={() => {
-          setPreviewed(true);
-          setPage('confirmCorrection');
-        }}
+        onBack={returnFromPreview}
       />
     );
   if (page === 'preview' && selected)
@@ -329,10 +337,7 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
       <ReaderArticle
         story={asReaderStory(selected)}
         preview
-        onBack={() => {
-          setPreviewed(true);
-          setPage('review');
-        }}
+        onBack={returnFromPreview}
       />
     );
   const heading = {

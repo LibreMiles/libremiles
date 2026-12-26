@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import type { ProviderId, RewardAccount } from '../types/wallet';
-import { clearPartnerSession, hasPartnerSiteData } from '../loyalty-accounts/partnerSession';
+import { clearAndroidPartnerOwner, clearPartnerSession, hasPartnerSiteData } from '../loyalty-accounts/partnerSession';
 import { getPartnerIntegration } from '../loyalty-accounts/registry';
 import { clearLocalOwnerReportingPreference, eraseDeletedOwnerReportingPreference } from '../observability/syncReportingPreference';
 import { clearLocalOwnerCloudState, eraseDeletedOwnerCloudState } from './cloudWallet';
@@ -56,6 +56,11 @@ export async function eraseDeviceWallet(
   ]);
   if (removes.some((r) => r.status === 'rejected')) {
     throw new Error('Could not finish clearing this device’s saved wallet');
+  }
+  if (Platform.OS === 'android') {
+    // Native profiles are keyed by owner, including sessions from abandoned setup.
+    if (!await clearAndroidPartnerOwner(receipt.ownerId)) throw new Error('Could not clear saved Android partner sign-ins');
+    return 'cleared';
   }
   if (Platform.OS !== 'ios') return 'cleared';
   if (!sameOwnerOrSignedOut()) return 'shared_signins_retained';

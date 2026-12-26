@@ -151,7 +151,7 @@ export function daysUntilMonthYearExpiry(
 }
 
 export function sanitizePointsExpiry(
-  raw: unknown
+  raw: unknown, maxAmount = 50_000_000
 ): { amount: number; month: number; year: number } | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const candidate = raw as { amount?: unknown; month?: unknown; year?: unknown };
@@ -159,7 +159,7 @@ export function sanitizePointsExpiry(
     typeof candidate.amount !== 'number' ||
     !Number.isSafeInteger(candidate.amount) ||
     candidate.amount < 0 ||
-    candidate.amount > 50_000_000
+    candidate.amount > maxAmount
   ) {
     return undefined;
   }

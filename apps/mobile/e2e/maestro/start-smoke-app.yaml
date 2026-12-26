@@ -2,17 +2,17 @@ appId: org.libremiles.smoke
 ---
 - launchApp:
     clearState: true
-# Android's launcher can leave its ANR dialog in front of the running app.
-# Only close that exact system dialog, never a LibreMiles or generic app ANR.
+# These two emulator processes can leave a system ANR over the Welcome screen.
+# Match the whole title and only Android's Close app action beneath that title.
 - runFlow:
     when:
       visible:
-        text: "^Pixel Launcher isn't responding$"
+        text: "^(?:Pixel Launcher|com[.]google[.]android[.]googlesdksetup) isn't responding$"
     commands:
       - tapOn:
           id: "^android:id/aerr_close$"
           text: "^Close app$"
           below:
-            text: "^Pixel Launcher isn't responding$"
+            text: "^(?:Pixel Launcher|com[.]google[.]android[.]googlesdksetup) isn't responding$"
       - assertNotVisible:
-          text: "^Pixel Launcher isn't responding$"
+          text: "^(?:Pixel Launcher|com[.]google[.]android[.]googlesdksetup) isn't responding$"

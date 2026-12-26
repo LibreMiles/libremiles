@@ -10,6 +10,7 @@ import partnerChooser from './images/lip8-android-review/partner-chooser.png';
 import partnerSignIn from './images/lip8-android-review/partner-fixture-sign-in.png';
 import partnerConnected from './images/lip8-android-review/partner-connected.png';
 import partnerRefreshed from './images/lip8-android-review/partner-refreshed.png';
+import partnerReconnect from './images/lip8-android-review/partner-reconnect.png';
 
 [Proposal and milestones](https://github.com/LibreMiles/libremiles/wiki/LIP%E2%80%908-Android-Launch-%5BIN%E2%80%90PROGRESS%5D) · [Manual Wallet PR #71](https://github.com/LibreMiles/libremiles/pull/71)
 
@@ -40,7 +41,7 @@ This page separates what the Android emulator showed from what still needs live 
 
 ## Milestone 2: Android partner sync
 
-**Standalone Android test APK.** The test uses the real Android WebView and Wallet code with a synthetic partner page and a disposable backend. The screenshots show that **Connect** opens the embedded flow and **Add manually** remains available. The simulated sign-in page is test content, not the live Emirates site. The emulator connected after explicit Continue, saved **12,340 Skywards Miles / Gold**, reused that test session to refresh to **12,440**, and verified the refreshed balance in the disposable database. Unlink is still under test: Android WebView refused to delete a loaded profile, and the Wallet entry was preserved.
+**Standalone Android test APK.** The test uses the real Android WebView and Wallet code with a synthetic partner page and a disposable backend. The screenshots show that **Connect** opens the embedded flow and **Add manually** remains available. The simulated sign-in page is test content, not the live Emirates site. The emulator connected after explicit Continue, saved **12,340 Skywards Miles / Gold**, reused that test session to refresh to **12,440**, and verified the refreshed balance in the disposable database. Confirmed unlink removed the Wallet entry, and reconnect required signing in again rather than reusing the retired browser profile. Cancelling the fresh sign-in left the Wallet empty. In a separate two-owner run, the second owner started with a fresh sign-in, and unlinking their account did not sign out the first owner.
 
 <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem'}}>
   <figure style={{margin: 0}}>
@@ -58,6 +59,10 @@ This page separates what the Android emulator showed from what still needs live 
   <figure style={{margin: 0}}>
     <img src={partnerRefreshed} alt="Android partner success sheet showing the updated synthetic balance of 12,440 Skywards Miles" width="270" loading="lazy" />
     <figcaption>4. Refresh: 12,440 Miles without another sign-in.</figcaption>
+  </figure>
+  <figure style={{margin: 0}}>
+    <img src={partnerReconnect} alt="Fresh synthetic Emirates sign-in after unlinking the previous test session" width="270" loading="lazy" />
+    <figcaption>5. A fresh sign-in is required after unlinking.</figcaption>
   </figure>
 </div>
 

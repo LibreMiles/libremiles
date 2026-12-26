@@ -11,7 +11,7 @@ interface PartnerSessionNativeModule {
   supportsAndroidProfiles?(): boolean;
   isAndroidSmokeBuild?(): boolean;
   bindAndroidProfile?(tag: number, owner: string, provider: string): Promise<'ready' | 'pending' | 'unavailable'>;
-  clearAndroidProfile?(owner: string, provider: string): Promise<boolean>;
+  clearAndroidProfile?(owner: string, provider: string): Promise<'cleared' | 'retired' | 'failed'>;
   clearAndroidOwner?(owner: string): Promise<boolean>;
   hasPartnerData?(): Promise<boolean>;
   clearProvider?(providerId: string): Promise<boolean>;
@@ -32,7 +32,8 @@ export async function clearPartnerSession(providerId: ProviderId, ownerId?: stri
   try {
     if (Platform.OS === 'android') {
       if (!ownerId || !partnerSessionModule.clearAndroidProfile) return 'unavailable';
-      return await partnerSessionModule.clearAndroidProfile(ownerId, providerId) ? 'cleared' : 'failed';
+      const result = await partnerSessionModule.clearAndroidProfile(ownerId, providerId);
+      return result === 'cleared' || result === 'retired' ? 'cleared' : 'failed';
     }
     if (typeof partnerSessionModule.clearProvider === 'function') {
       const cleared = await partnerSessionModule.clearProvider(providerId);

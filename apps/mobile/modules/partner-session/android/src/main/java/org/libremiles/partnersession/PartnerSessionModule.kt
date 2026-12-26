@@ -1,7 +1,10 @@
 package org.libremiles.partnersession
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -14,6 +17,7 @@ import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.util.WeakHashMap
+import java.util.UUID
 
 class PartnerSessionModule : Module() {
   private val owners = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -28,7 +32,7 @@ class PartnerSessionModule : Module() {
     false
   }
 
-  private fun profileName(owner: String, provider: String): String? =
+  private fun slotName(owner: String, provider: String): String? =
     if (owners.matches(owner) && provider in providers) "libremiles-$owner-$provider" else null
 
   private fun findBrowser(view: View?): WebView? {
@@ -55,8 +59,36 @@ class PartnerSessionModule : Module() {
     else -> emptySet()
   }
 
+  private fun markers(context: Context) =
+    context.getSharedPreferences("libremiles-partner-profiles", Context.MODE_PRIVATE)
+
+  private fun isProfileForSlot(name: String, slot: String) =
+    name.startsWith("$slot-") && owners.matches(name.removePrefix("$slot-"))
+
+  private fun purgeRetired(markers: SharedPreferences, slot: String? = null): Boolean {
+    val pending = markers.all.keys.filter { key ->
+      key.startsWith("retired:") && (slot == null || isProfileForSlot(key.removePrefix("retired:"), slot))
+    }
+    if (pending.isEmpty()) return true
+    if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return false
+    val store = ProfileStore.getInstance()
+    var allDeleted = true
+    for (key in pending) {
+      // Only a slot the user explicitly unlinked/deleted can have this marker.
+      val profile = key.removePrefix("retired:")
+      val deleted = try {
+        profile !in store.allProfileNames || store.deleteProfile(profile)
+      } catch (_: RuntimeException) {
+        // Chromium may retain a previously bound profile in memory until next launch.
+        false
+      }
+      if (!deleted || !markers.edit().remove(key).commit()) allDeleted = false
+    }
+    return allDeleted
+  }
+
   private fun bind(tag: Int, owner: String, provider: String): String {
-    val name = profileName(owner, provider) ?: return "unavailable"
+    val slot = slotName(owner, provider) ?: return "unavailable"
     val context = appContext.reactContext as? ReactContext ?: return "unavailable"
     if (!supportsProfiles()) return "unavailable"
     val browser = try {
@@ -64,11 +96,15 @@ class PartnerSessionModule : Module() {
     } catch (_: RuntimeException) {
       null
     } ?: return "pending"
-    bindings[browser]?.let { return if (it == name) "ready" else "unavailable" }
     // Bind while the RN view has neither source nor scripts. Never use the default jar.
     return try {
-      val markers = context.getSharedPreferences("libremiles-partner-profiles", Context.MODE_PRIVATE)
-      if (!markers.edit().putBoolean(name, true).commit()) return "unavailable"
+      val markers = markers(context)
+      val activeKey = "active:$slot"
+      val savedProfile = markers.getString(activeKey, null)
+      if (savedProfile != null && !isProfileForSlot(savedProfile, slot)) return "unavailable"
+      val name = savedProfile ?: "$slot-${UUID.randomUUID()}"
+      bindings[browser]?.let { return if (it == name) "ready" else "unavailable" }
+      if (savedProfile == null && !markers.edit().putString(activeKey, name).commit()) return "unavailable"
       WebViewCompat.setProfile(browser, name)
       // The dedicated smoke package never sends partner traffic even if fixture code is wrong.
       if (context.packageName == "org.libremiles.smoke") browser.settings.blockNetworkLoads = true
@@ -77,7 +113,9 @@ class PartnerSessionModule : Module() {
       // using native sender metadata, never a URL supplied in the payload.
       WebViewCompat.addWebMessageListener(browser, "ReactNativeWebView", observationOrigins(provider)) {
         view, message, sourceOrigin, isMainFrame, _ ->
-        if (!isMainFrame || bindings[view] != name) return@addWebMessageListener
+        if (!isMainFrame || bindings[view] != name || markers.getString(activeKey, null) != name) {
+          return@addWebMessageListener
+        }
         val payload = try { message.data } catch (_: IllegalStateException) { null }
         val url = view.url ?: return@addWebMessageListener
         if (payload == null || payload.length > 65_536 || url.length > 4_096) return@addWebMessageListener
@@ -103,24 +141,32 @@ class PartnerSessionModule : Module() {
     }
   }
 
-  private fun clearProfile(owner: String, provider: String): Boolean {
-    val name = profileName(owner, provider) ?: return false
-    val context = appContext.reactContext ?: return false
-    val markers = context.getSharedPreferences("libremiles-partner-profiles", Context.MODE_PRIVATE)
+  private fun clearProfile(owner: String, provider: String): String {
+    val slot = slotName(owner, provider) ?: return "failed"
+    val context = appContext.reactContext ?: return "failed"
     return try {
-      if (!supportsProfiles()) return !markers.contains(name)
-      val store = ProfileStore.getInstance()
-      if (name in store.allProfileNames && !store.deleteProfile(name)) return false
-      markers.edit().remove(name).commit()
+      val markers = markers(context)
+      val activeKey = "active:$slot"
+      val name = markers.getString(activeKey, null)
+      if (name != null && (!isProfileForSlot(name, slot) ||
+        !markers.edit().remove(activeKey).putBoolean("retired:$name", true).commit())) return "failed"
+      // The old sign-in is no longer addressable even if WebKit cannot yet delete
+      // its files. A reconnect always binds a fresh profile, never a retired one.
+      if (purgeRetired(markers, slot)) "cleared" else "retired"
     } catch (_: RuntimeException) {
-      // The WebView may still be mounted. Do not claim cleanup or clear any other profile.
-      false
+      "failed"
     }
   }
 
   override fun definition() = ModuleDefinition {
     Name("PartnerSession")
     Events("partnerMessage")
+    OnCreate {
+      Handler(Looper.getMainLooper()).post {
+        val context = appContext.reactContext ?: return@post
+        runCatching { purgeRetired(markers(context)) }
+      }
+    }
     Function("supportsAndroidProfiles") { supportsProfiles() }
     Function("isAndroidSmokeBuild") { appContext.reactContext?.packageName == "org.libremiles.smoke" }
     AsyncFunction("bindAndroidProfile") { tag: Int, owner: String, provider: String ->
@@ -130,7 +176,7 @@ class PartnerSessionModule : Module() {
       clearProfile(owner, provider)
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("clearAndroidOwner") { owner: String ->
-      owners.matches(owner) && providers.map { clearProfile(owner, it) }.all { it }
+      owners.matches(owner) && providers.map { clearProfile(owner, it) }.all { it == "cleared" }
     }.runOnQueue(Queues.MAIN)
   }
 }

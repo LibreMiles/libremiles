@@ -1383,6 +1383,11 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                         ? 'This clears your British Airways sign-in, balance and history from LibreMiles on this device. Your Club membership and Avios stay with British Airways.'
                         : 'This removes the balance and history from LibreMiles on this device. Your membership and points stay with the provider.'}
           </Text>
+          {unlinksOnRemoval && Platform.OS === 'android' ? (
+            <Text style={[styles.statusBody, { color: palette.dim }]}>
+              This sign-in stops working immediately. If Android keeps the old browser data in memory, LibreMiles removes it the next time you restart the app.
+            </Text>
+          ) : null}
           {removalError ? (
             <Text accessibilityRole="alert" style={[styles.confirmError, { color: palette.warning }]}>
               {removalError}

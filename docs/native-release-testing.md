@@ -62,4 +62,4 @@ The safeguard is a new same-user Supabase session and a recent primary sign-in, 
 
 ## iOS simulator smoke
 
-The [iOS simulator smoke workflow](https://github.com/LibreMiles/libremiles/actions/workflows/ios-smoke.yml) runs nightly and on demand on a macOS runner. It builds a throwaway unsigned simulator app (`org.libremiles.smoke`) and runs the guest Maestro flow. Guest-only for now: the signed-in Wallet flow needs the disposable Supabase stack, which needs Docker, unavailable on macOS runners. It is not a pull-request or release gate.
+The iOS simulator smoke job runs in the same nightly/manual workflow as Android, on a macOS runner. It builds a throwaway unsigned simulator app (`org.libremiles.smoke`) and runs the guest Maestro flow. Guest-only for now: the signed-in Wallet flow needs the disposable Supabase stack, which needs Docker, unavailable on macOS runners. It is not a pull-request or release gate.

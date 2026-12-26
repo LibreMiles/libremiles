@@ -388,7 +388,7 @@ jobs:
     # macOS runners.
     name: iOS simulator smoke (guest)
     if: inputs.commit_sha == ''
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       MAESTRO_CLI_NO_ANALYTICS: '1'

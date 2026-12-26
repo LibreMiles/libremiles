@@ -28,6 +28,9 @@ const PARTNER_INTEGRATIONS: Partial<Record<ProviderId, PartnerIntegrationAdapter
   'virgin-atlantic': virginAtlanticIntegration,
 };
 
+/** Every partner whose site the app can open, and so may hold a sign-in for. */
+export const PARTNER_INTEGRATION_IDS = Object.keys(PARTNER_INTEGRATIONS) as readonly ProviderId[];
+
 export function getPartnerIntegration(
   providerId: ProviderId
 ): PartnerIntegrationAdapter | undefined {

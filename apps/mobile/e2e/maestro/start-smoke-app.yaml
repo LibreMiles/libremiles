@@ -4,15 +4,17 @@ appId: org.libremiles.smoke
     clearState: true
 # Android's launcher can leave its ANR dialog in front of the running app.
 # Only close that exact system dialog, never a LibreMiles or generic app ANR.
+# The AOSP image used by CI runs Launcher3/Quickstep; the Google APIs image ran
+# Pixel Launcher, so all three titles are recognised.
 - runFlow:
     when:
       visible:
-        text: "^Pixel Launcher isn't responding$"
+        text: "^(Pixel Launcher|Launcher3|Quickstep) isn't responding$"
     commands:
       - tapOn:
           id: "^android:id/aerr_close$"
           text: "^Close app$"
           below:
-            text: "^Pixel Launcher isn't responding$"
+            text: "^(Pixel Launcher|Launcher3|Quickstep) isn't responding$"
       - assertNotVisible:
-          text: "^Pixel Launcher isn't responding$"
+          text: "^(Pixel Launcher|Launcher3|Quickstep) isn't responding$"

@@ -59,3 +59,7 @@ Use a disposable staging Google test user, not a personal or production account.
 4. Record the actual browser prompt (account chooser, password or another challenge), device, OS and app build. Do not record passwords, tokens, or account identifiers. Record failures as blockers before release on that platform.
 
 The safeguard is a new same-user Supabase session and a recent primary sign-in, not proof of password re-entry or MFA. Google’s [account selection prompt](https://developers.google.com/identity/openid-connect/openid-connect#authenticationuriparameters) requests a choice of account; Google decides whether further authentication is necessary.
+
+## iOS simulator smoke
+
+The [iOS simulator smoke workflow](https://github.com/LibreMiles/libremiles/actions/workflows/ios-smoke.yml) runs nightly and on demand on a macOS runner. It builds a throwaway unsigned simulator app (`org.libremiles.smoke`) and runs the guest Maestro flow. Guest-only for now: the signed-in Wallet flow needs the disposable Supabase stack, which needs Docker, unavailable on macOS runners. It is not a pull-request or release gate.

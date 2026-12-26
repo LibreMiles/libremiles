@@ -5,8 +5,7 @@ import { ActivityIndicator, Modal, Platform, Pressable, Text, View } from 'react
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { WebView } from 'react-native-webview';
 import { PartnerWebView } from '../PartnerWebView';
-import { EMIRATES_ANDROID_SMOKE_HTML } from './androidSmokeFixture';
-import { supportsPartnerBrowser, usesAndroidPartnerFixture } from '../partnerSession';
+import { supportsPartnerBrowser } from '../partnerSession';
 import { PartnerSyncResultModal } from '../../components/PartnerSyncResultModal';
 import type { PartnerSyncAttempt } from '../../observability/syncStatusEmit';
 import { useWallet } from '../../state/WalletContext';
@@ -48,7 +47,6 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
   const [status, setStatus] = useState(createPartnerAuthHandoff());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const fixture = usesAndroidPartnerFixture();
   const [result, setResult] = useState<PartnerSyncResult | null>(null);
   const [privateSignIn, setPrivateSignIn] = useState(false);
   const [blockedNavigation, setBlockedNavigation] = useState(false);
@@ -129,21 +127,13 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
 
   useEffect(() => {
     if (status.status === 'resuming') {
-      if (fixture) {
-        // The synthetic inline document is already open; never navigate it to the real site.
-        webView.current?.injectJavaScript('window.libreMilesEmiratesObserver = false; true;');
-        resumeContinueCapture();
-      } else webView.current?.injectJavaScript(partnerResumeAssignment(EMIRATES_PROFILE_URL));
+      webView.current?.injectJavaScript(partnerResumeAssignment(EMIRATES_PROFILE_URL));
     }
   }, [status]);
 
   const receive = async (url: string, data: string) => {
     if (!isCurrent(generation) || saving.current || failed.current) return;
     if (emiratesPage(url) !== 'profile') return;
-    if (fixture && data === 'libremiles-synthetic-signed-out') {
-      pauseForSignIn('https://accounts.emirates.com/');
-      return;
-    }
     const envelope = readPartnerPilotEnvelope(data);
     const summary = readEmiratesSummary(envelope.payload);
     if (!summary) return;
@@ -265,7 +255,7 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
             containerStyle={[styles.webWrap, { borderTopColor: palette.border }]}
             incognito={privateSignIn}
             ref={webView}
-            source={fixture ? { html: EMIRATES_ANDROID_SMOKE_HTML, baseUrl: EMIRATES_PROFILE_URL } : { uri: EMIRATES_PROFILE_URL }}
+            source={{ uri: EMIRATES_PROFILE_URL }}
             originWhitelist={['*']}
             webviewDebuggingEnabled={__DEV__}
             injectedJavaScriptBeforeContentLoaded={partnerHandoffDocumentScript(status.status, status.resumeDocument)}

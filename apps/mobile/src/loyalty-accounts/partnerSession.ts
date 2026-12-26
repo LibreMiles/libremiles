@@ -1,5 +1,6 @@
 import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
+import { fixturePagesFor } from './android-smoke/fixtures';
 import { androidPartnerAvailable } from './androidPartnerRollout';
 import type { ProviderId } from '../types/wallet';
 
@@ -10,7 +11,7 @@ interface PartnerSessionNativeModule {
   clear?(): Promise<boolean>;
   supportsAndroidProfiles?(): boolean;
   isAndroidSmokeBuild?(): boolean;
-  bindAndroidProfile?(tag: number, owner: string, provider: string): Promise<'ready' | 'pending' | 'unavailable'>;
+  bindAndroidProfile?(tag: number, owner: string, provider: string, smokePages: string | null): Promise<'ready' | 'pending' | 'unavailable'>;
   clearAndroidProfile?(owner: string, provider: string): Promise<'cleared' | 'retired' | 'failed'>;
   clearAndroidOwner?(owner: string): Promise<boolean>;
   hasPartnerData?(): Promise<boolean>;
@@ -59,9 +60,12 @@ export async function hasPartnerSiteData(): Promise<boolean | null> {
   }
 }
 
+export function isAndroidPartnerSmokeBuild(): boolean {
+  return Platform.OS === 'android' && partnerSessionModule?.isAndroidSmokeBuild?.() === true;
+}
+
 export function usesAndroidPartnerFixture(): boolean {
-  return Platform.OS === 'android' && process.env.EXPO_PUBLIC_ANDROID_PARTNER_SMOKE === 'true' &&
-    partnerSessionModule?.isAndroidSmokeBuild?.() === true;
+  return isAndroidPartnerSmokeBuild() && process.env.EXPO_PUBLIC_ANDROID_PARTNER_SMOKE === 'true';
 }
 
 /** Android approval is per partner; the manual beta and Expo Go do not get live connectors. */
@@ -82,7 +86,8 @@ export function supportsPartnerBrowser(provider: ProviderId): boolean {
 
 export async function bindAndroidPartnerProfile(tag: number, owner: string, provider: ProviderId) {
   try {
-    return await partnerSessionModule?.bindAndroidProfile?.(tag, owner, provider) ?? 'unavailable';
+    const pages = usesAndroidPartnerFixture() ? fixturePagesFor(provider) : null;
+    return await partnerSessionModule?.bindAndroidProfile?.(tag, owner, provider, pages ? JSON.stringify(pages) : null) ?? 'unavailable';
   } catch {
     return 'unavailable';
   }

@@ -19,10 +19,10 @@ Install Node 24, JDK 17, Android build tools/platform tools, a Docker-compatible
 ```sh
 export NATIVE_SMOKE_SERIAL=emulator-5554  # replace with the disposable serial
 export NATIVE_SMOKE_OUTPUT="$(mktemp -d)/results"
-# Optional: NATIVE_SMOKE_SCENARIO=guest-light, guest-dark, wallet, or partner-synthetic (default: all).
+# Optional: NATIVE_SMOKE_SCENARIO=guest-light, guest-dark, wallet, partner-synthetic, or partner-matrix (default: all).
 bash supabase/tests/with-local-stack.sh bash apps/mobile/e2e/android-smoke.sh
 ```
-The optional `partner-synthetic` scenario adds Emirates from an empty Wallet, completes the simulated sign-in with LibreMiles’ Continue button, refreshes with the retained browser profile, confirms unlink, and verifies that reconnect starts a new sign-in. It must use the dedicated smoke APK and disposable Supabase instance. Run it separately from the manual-first release gate; it does not test real airline sign-in or establish permission for live sync.
+The optional `partner-synthetic` scenario checks Emirates connect, retained refresh, unlink, and fresh reconnect. The optional `partner-matrix` scenario runs the real Android UI and existing observers against network-blocked synthetic pages for each of the nine adapters. It checks the explicit sign-in handoff, saved balance and tier, refresh, and confirmed unlink. For IndiGo and Qatar it also checks that a permitted synthetic child frame loads but its URL cannot replace the main page. These cases require the dedicated smoke APK and disposable Supabase. Run the partner scenarios separately from the manual-first release gate; they do not contact live partners, establish access permission, or verify a real member’s login.
 
 
 The command copies the app without dotenv files, prebuilds a release-mode APK signed for testing, and restricts local cleartext access to the emulator's host alias. It switches the smoke app appearance and clears the smoke app's data as part of the tests. It does not target the normal installed app. Do not distribute this APK or use the synthetic local login on hosted environments.

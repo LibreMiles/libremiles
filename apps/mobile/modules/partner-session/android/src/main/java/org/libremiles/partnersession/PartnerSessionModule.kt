@@ -87,10 +87,12 @@ class PartnerSessionModule : Module() {
     return allDeleted
   }
 
-  private fun bind(tag: Int, owner: String, provider: String): String {
+  private fun bind(tag: Int, owner: String, provider: String, smokePages: String?): String {
     val slot = slotName(owner, provider) ?: return "unavailable"
     val context = appContext.reactContext as? ReactContext ?: return "unavailable"
     if (!supportsProfiles()) return "unavailable"
+    val smoke = context.packageName == "org.libremiles.smoke"
+    if (smoke != (smokePages != null)) return "unavailable"
     val browser = try {
       findBrowser(UIManagerHelper.getUIManagerForReactTag(context, tag)?.resolveView(tag))
     } catch (_: RuntimeException) {
@@ -107,7 +109,11 @@ class PartnerSessionModule : Module() {
       if (savedProfile == null && !markers.edit().putString(activeKey, name).commit()) return "unavailable"
       WebViewCompat.setProfile(browser, name)
       // The dedicated smoke package never sends partner traffic even if fixture code is wrong.
-      if (context.packageName == "org.libremiles.smoke") browser.settings.blockNetworkLoads = true
+      val pages = if (smoke && smokePages != null) {
+        browser.settings.blockNetworkLoads = true
+        PartnerWebViewClient.parseFixturePages(smokePages) ?: return "unavailable"
+      } else null
+      browser.webViewClient = PartnerWebViewClient(pages)
       // The standard RN Android bridge gives only origin, not the full document
       // URL, and accepts iframe messages. Preserve the pilot's exact-page check
       // using native sender metadata, never a URL supplied in the payload.
@@ -120,19 +126,10 @@ class PartnerSessionModule : Module() {
         val url = view.url ?: return@addWebMessageListener
         if (payload == null || payload.length > 65_536 || url.length > 4_096) return@addWebMessageListener
         val current = Uri.parse(url)
-        val observedUrl = if (context.packageName == "org.libremiles.smoke" && provider == "emirates" &&
-          sourceOrigin.scheme == "https" &&
-          sourceOrigin.host == "www.emirates.com" && sourceOrigin.port in setOf(-1, 443)) {
-          // loadDataWithBaseURL gives inline synthetic HTML a trusted base origin,
-          // but the native URL getter can report an opaque history URL. The smoke build cannot use the network.
-          "https://www.emirates.com/in/english/skywards/account/my-profile/personal-details/"
-        } else {
-          if (current.scheme != "https" || current.scheme != sourceOrigin.scheme ||
-            current.host != sourceOrigin.host || effectivePort(current) != effectivePort(sourceOrigin) ||
-            current.userInfo != null) return@addWebMessageListener
-          url
-        }
-        sendEvent("partnerMessage", mapOf("tag" to tag, "url" to observedUrl, "data" to payload))
+        if (current.scheme != "https" || current.scheme != sourceOrigin.scheme ||
+          current.host != sourceOrigin.host || effectivePort(current) != effectivePort(sourceOrigin) ||
+          current.userInfo != null) return@addWebMessageListener
+        sendEvent("partnerMessage", mapOf("tag" to tag, "url" to url, "data" to payload))
       }
       bindings[browser] = name
       "ready"
@@ -169,8 +166,8 @@ class PartnerSessionModule : Module() {
     }
     Function("supportsAndroidProfiles") { supportsProfiles() }
     Function("isAndroidSmokeBuild") { appContext.reactContext?.packageName == "org.libremiles.smoke" }
-    AsyncFunction("bindAndroidProfile") { tag: Int, owner: String, provider: String ->
-      bind(tag, owner, provider)
+    AsyncFunction("bindAndroidProfile") { tag: Int, owner: String, provider: String, smokePages: String? ->
+      bind(tag, owner, provider, smokePages)
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("clearAndroidProfile") { owner: String, provider: String ->
       clearProfile(owner, provider)

@@ -3,6 +3,7 @@ import { ActivityIndicator, findNodeHandle, Platform, Text, View } from 'react-n
 import { WebView, type WebViewProps } from 'react-native-webview';
 import { useWallet } from '../state/WalletContext';
 import type { ProviderId } from '../types/wallet';
+import { androidPartnerNavigationFrame } from './androidPartnerRollout';
 import { bindAndroidPartnerProfile, observeAndroidPartnerMessages, supportsPartnerBrowser } from './partnerSession';
 
 type PartnerWebViewProps = Omit<WebViewProps, 'onMessage'> & {
@@ -66,10 +67,12 @@ const IsolatedAndroidBrowser = forwardRef<Browser, PartnerWebViewProps>(function
             saveFormDataDisabled
             webviewDebuggingEnabled={false}
             setSupportMultipleWindows={false}
-            // Android's current RN WebView drops the request's frame flag. Treat
-            // an unknown frame as top-level, never as a privileged subframe.
-            onShouldStartLoadWithRequest={result === 'ready' && props.onShouldStartLoadWithRequest
-              ? (request) => props.onShouldStartLoadWithRequest!({ ...request, isTopFrame: request.isTopFrame !== false })
+            onShouldStartLoadWithRequest={result === 'ready'
+              ? (request) => {
+                  const frame = androidPartnerNavigationFrame(request);
+                  return frame !== 'unsupported-child' &&
+                    (props.onShouldStartLoadWithRequest?.({ ...request, isTopFrame: frame === 'main' }) ?? false);
+                }
               : undefined}
             onRenderProcessGone={props.onRenderProcessGone ?? (() => setResult('unavailable'))}
           />

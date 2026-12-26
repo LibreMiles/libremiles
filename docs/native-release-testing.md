@@ -19,9 +19,11 @@ Install Node 24, JDK 17, Android build tools/platform tools, a Docker-compatible
 ```sh
 export NATIVE_SMOKE_SERIAL=emulator-5554  # replace with the disposable serial
 export NATIVE_SMOKE_OUTPUT="$(mktemp -d)/results"
-# Optional: NATIVE_SMOKE_SCENARIO=guest-light, guest-dark, or wallet (default: all).
+# Optional: NATIVE_SMOKE_SCENARIO=guest-light, guest-dark, wallet, or partner-synthetic (default: all).
 bash supabase/tests/with-local-stack.sh bash apps/mobile/e2e/android-smoke.sh
 ```
+The optional `partner-synthetic` scenario adds Emirates from an empty Wallet, completes the simulated sign-in with LibreMiles’ Continue button, refreshes with the retained browser profile, confirms unlink, and verifies that reconnect starts a new sign-in. It must use the dedicated smoke APK and disposable Supabase instance. Run it separately from the manual-first release gate; it does not test real airline sign-in or establish permission for live sync.
+
 
 The command copies the app without dotenv files, prebuilds a release-mode APK signed for testing, and restricts local cleartext access to the emulator's host alias. It switches the smoke app appearance and clears the smoke app's data as part of the tests. It does not target the normal installed app. Do not distribute this APK or use the synthetic local login on hosted environments.
 

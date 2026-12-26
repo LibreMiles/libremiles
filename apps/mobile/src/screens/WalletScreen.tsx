@@ -39,6 +39,7 @@ import {
   unmatchedCatalogProvidersForSearch,
 } from '../data/providers';
 import { manualEntryForProvider } from '../data/addAccountDirectory';
+import { supportsPartnerBrowser } from '../loyalty-accounts/partnerSession';
 import { supportsPartnerSetup } from '../loyalty-accounts/registry';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
@@ -618,7 +619,7 @@ export function WalletScreen() {
                   key={provider.id}
                   provider={provider}
                   canSetup={Platform.OS === 'android' ? provider.setupAvailability !== 'planned' : supportsPartnerSetup(provider.id, Platform.OS)}
-                  onSetup={() => setModal(Platform.OS === 'android' ? manualEntryForProvider(provider) : { type: 'add', providerId: provider.id })}
+                  onSetup={() => setModal(Platform.OS === 'android' && !supportsPartnerBrowser(provider.id) ? manualEntryForProvider(provider) : { type: 'add', providerId: provider.id })}
                 />
               ))}
             </>

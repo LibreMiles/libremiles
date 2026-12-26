@@ -509,7 +509,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       : account.providerId === 'emirates'
                         ? 'Emirates Skywards'
                         : account.providerId === 'british-airways' ? 'British Airways Club' : 'Air India';
-        const clearResult = await clearPartnerSession(account.providerId);
+        const clearResult = await clearPartnerSession(account.providerId, authUser.id);
         if (clearResult === 'unavailable') {
           setRemovalError(`Open the latest installed LibreMiles app to clear your ${providerLabel} session.`);
           return;

@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { WebView } from 'react-native-webview';
+import type { WebView } from 'react-native-webview';
+import { PartnerWebView } from '../PartnerWebView';
+import { supportsPartnerBrowser } from '../partnerSession';
 import { PartnerSyncResultModal } from '../../components/PartnerSyncResultModal';
 import type { PartnerSyncAttempt } from '../../observability/syncStatusEmit';
 import { useWallet } from '../../state/WalletContext';
@@ -38,7 +40,7 @@ import {
 import { buildIndiGoPilotScript } from './summaryScript';
 import { IndiGoSummary, readIndiGoSummary } from './sync';
 
-export const indigoBrowserPilotEnabled = Platform.OS === 'ios';
+export const indigoBrowserPilotEnabled = supportsPartnerBrowser('indigo');
 
 interface IndiGoBrowserPilotProps {
   ownerId: string;
@@ -422,7 +424,8 @@ export function IndiGoBrowserPilot({ ownerId, syncAttempt, accountId, onClose, o
         )}
         {!error && !result && retryDelay === null && (
           <View style={[styles.webWrap, { borderTopColor: palette.border }]}>
-            <WebView
+            <PartnerWebView
+              ownerId={ownerId} partnerId="indigo"
               ref={webRef}
               key={`${retryKey}-${attempt}`}
               source={{ uri: currentUri, method: 'GET' }}

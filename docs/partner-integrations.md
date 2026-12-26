@@ -1,6 +1,6 @@
 # Partner integrations
 
-**Implemented.** Nine registered adapters declare automatic sync. Catalog programs without a ready setup stay in **Coming soon**. Signed-in Android users track named or custom programs manually and can edit their own manual balances; partner sync pilots remain iOS-only. The member always signs in on the official loyalty site. LibreMiles never collects partner passwords, OTPs, cookies, or session exports.
+**Implemented.** Nine registered adapters declare automatic sync. Catalog programs without a ready setup stay in **Coming soon**. Signed-in Android users track named or custom programs manually and can edit their own manual balances; the first public Android beta remains manual-only. Android pilot support is available for individually authorized validation builds, not as a claim of live Android parity. The member always signs in on the official loyalty site. LibreMiles never collects partner passwords, OTPs, cookies, or session exports.
 
 ```mermaid
 flowchart TD
@@ -23,6 +23,14 @@ flowchart TD
     class Save ok
     class Keep bad
 ```
+
+## Android pilot isolation and rollout
+
+Android reuses the nine existing iOS pilot screens, parser contracts and linked-member Wallet checks. On a compatible Android System WebView, LibreMiles assigns a native profile to the signed-in LibreMiles owner and the connected program before loading any page. Unlinking deletes only that profile; deleting the LibreMiles account clears that owner’s partner profiles, including sign-ins that never produced a Wallet entry. A different owner never receives the previous owner’s profile. No default CookieManager cleanup, cookie export or Android incognito fallback is used.
+
+Android’s native message bridge accepts only top-frame messages from the partner’s expected origin and supplies the actual page URL to the existing parser. An older WebView without the required profile and message capabilities remains manual-only. Put a comma-separated list of independently authorized and validated partner IDs in `EXPO_PUBLIC_ANDROID_PARTNER_SYNC_PROVIDERS` **only** for an approved validation or rollout build. Leave it empty for the manual beta. An adapter, a synthetic success, or an existing iOS pilot is not authorization or a physical-device pass.
+
+For native QA use `NATIVE_SMOKE_SCENARIO=partner-synthetic` as described in [native release testing](native-release-testing.md). The dedicated smoke APK uses a credential-free Emirates fixture and blocks partner WebView network access. The other adapters’ parser fixtures are not evidence of their live Android sign-in or sync. The Emirates iOS private fallback is unchanged; Android uses only the scoped profile.
 
 ## Catalog and adapters
 

@@ -74,7 +74,16 @@ import { formatBalance, formatWalletAccountStatus } from '../utils/format';
 
 type PilotProvider = 'air-india' | 'indigo' | 'accor' | 'marriott' | 'singapore-airlines' | 'qatar-airways' | 'virgin-atlantic' | 'emirates' | 'british-airways';
 
-const supportsPilot = (providerId: ProviderId) => supportsPartnerSetup(providerId, Platform.OS);
+const supportsPilot = (providerId: ProviderId) =>
+  Platform.OS === 'android'
+    ? ({
+      'air-india': airIndiaBrowserPilotEnabled, indigo: indigoBrowserPilotEnabled,
+      accor: accorBrowserPilotEnabled, marriott: marriottBrowserPilotEnabled,
+      'singapore-airlines': krisflyerBrowserPilotEnabled, 'qatar-airways': qatarBrowserPilotEnabled,
+      'virgin-atlantic': virginAtlanticBrowserPilotEnabled, emirates: emiratesBrowserPilotEnabled,
+      'british-airways': britishAirwaysBrowserPilotEnabled,
+    } as Partial<Record<ProviderId, boolean>>)[providerId] === true
+    : supportsPartnerSetup(providerId, Platform.OS);
 const setupLabels: Record<SetupFilter, string> = {
   available: 'Available to add', connected: 'Connected', planned: 'Coming soon',
 };
@@ -290,7 +299,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
     virginAtlanticBrowserPilotEnabled && selectedPreview?.id === 'virgin-atlantic' && authUser;
 
   const handleSelectProvider = (provider: ProviderCatalogEntry) => {
-    if (Platform.OS === 'android' && provider.setupAvailability !== 'planned') {
+    if (Platform.OS === 'android' && !supportsPilot(provider.id) && provider.setupAvailability !== 'planned') {
       setModal(manualEntryForProvider(provider));
       return;
     }
@@ -338,7 +347,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
       <ContinuousHeader
         topInset={insets.top}
         title="Add account"
-        subtitle={selectedPreview ? 'Connect your rewards account.' : Platform.OS === 'android' ? 'Choose a program to track manually.' : 'Choose a rewards program to check availability.'}
+        subtitle={selectedPreview ? 'Connect your rewards account.' : 'Choose a rewards program to check availability.'}
         backLabel="Back"
         onBack={selectedPreview ? () => {
           if (initialProviderId) {
@@ -584,6 +593,16 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
                 </Text>
               </Pressable>
             ) : null}
+            {Platform.OS === 'android' && target.status === 'none' && (
+              <Pressable
+                accessibilityRole="button"
+                testID="provider-preview-manual"
+                onPress={() => setModal(manualEntryForProvider(selectedPreview))}
+                style={[styles.primaryBtn, { backgroundColor: palette.surfaceSoft }]}
+              >
+                <Text style={[styles.primaryBtnText, { color: palette.ink }]}>Add manually</Text>
+              </Pressable>
+            )}
 
           </View>
         )}
@@ -657,7 +676,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
           )}
           {directory.rows.map((row, idx) => {
             const planned = row.kind === 'planned';
-            const action = row.kind === 'connected' ? 'View in Wallet' : planned ? 'Coming soon' : Platform.OS === 'android' ? 'Add manually' : 'Set up';
+            const action = row.kind === 'connected' ? 'View in Wallet' : planned ? 'Coming soon' : Platform.OS === 'android' && !supportsPilot(row.providerId) ? 'Add manually' : 'Set up';
             return (
               <View key={row.key} style={idx > 0 ? { borderTopWidth: 1, borderTopColor: palette.rule } : undefined}>
                 <Pressable

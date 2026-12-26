@@ -1,8 +1,18 @@
 import { requireOptionalNativeModule } from 'expo';
+import { Platform } from 'react-native';
+import { androidPartnerAvailable } from './androidPartnerRollout';
 import type { ProviderId } from '../types/wallet';
 
+type AndroidPartnerMessage = { tag: number; url: string; data: string };
+
 interface PartnerSessionNativeModule {
-  clear(): Promise<boolean>;
+  addListener?(event: 'partnerMessage', listener: (message: AndroidPartnerMessage) => void): { remove(): void };
+  clear?(): Promise<boolean>;
+  supportsAndroidProfiles?(): boolean;
+  isAndroidSmokeBuild?(): boolean;
+  bindAndroidProfile?(tag: number, owner: string, provider: string): Promise<'ready' | 'pending' | 'unavailable'>;
+  clearAndroidProfile?(owner: string, provider: string): Promise<boolean>;
+  clearAndroidOwner?(owner: string): Promise<boolean>;
   hasPartnerData?(): Promise<boolean>;
   clearProvider?(providerId: string): Promise<boolean>;
 }
@@ -15,16 +25,20 @@ export type PartnerSessionClearResult = 'cleared' | 'unavailable' | 'failed';
  * Clears WebView site data and cookies for an allowlisted synced partner domain
  * inside the app-local iOS WKWebsiteDataStore without reading or exposing values to JS.
  */
-export async function clearPartnerSession(providerId: ProviderId): Promise<PartnerSessionClearResult> {
+export async function clearPartnerSession(providerId: ProviderId, ownerId?: string): Promise<PartnerSessionClearResult> {
   if (!partnerSessionModule) {
     return 'unavailable';
   }
   try {
+    if (Platform.OS === 'android') {
+      if (!ownerId || !partnerSessionModule.clearAndroidProfile) return 'unavailable';
+      return await partnerSessionModule.clearAndroidProfile(ownerId, providerId) ? 'cleared' : 'failed';
+    }
     if (typeof partnerSessionModule.clearProvider === 'function') {
       const cleared = await partnerSessionModule.clearProvider(providerId);
       return cleared ? 'cleared' : 'failed';
     }
-    if (providerId === 'air-india') {
+    if (providerId === 'air-india' && partnerSessionModule.clear) {
       const cleared = await partnerSessionModule.clear();
       return cleared ? 'cleared' : 'failed';
     }
@@ -42,4 +56,46 @@ export async function hasPartnerSiteData(): Promise<boolean | null> {
   } catch {
     return null;
   }
+}
+
+export function usesAndroidPartnerFixture(): boolean {
+  return Platform.OS === 'android' && process.env.EXPO_PUBLIC_ANDROID_PARTNER_SMOKE === 'true' &&
+    partnerSessionModule?.isAndroidSmokeBuild?.() === true;
+}
+
+/** Android approval is per partner; the manual beta and Expo Go do not get live connectors. */
+export function supportsPartnerBrowser(provider: ProviderId): boolean {
+  if (Platform.OS === 'ios') return true;
+  if (Platform.OS !== 'android') return false;
+  try {
+    return androidPartnerAvailable(provider, {
+      isolatedProfiles: partnerSessionModule?.supportsAndroidProfiles?.() === true,
+      smokePackage: partnerSessionModule?.isAndroidSmokeBuild?.() === true,
+      fixtureRequested: process.env.EXPO_PUBLIC_ANDROID_PARTNER_SMOKE === 'true',
+      authorizedProviders: process.env.EXPO_PUBLIC_ANDROID_PARTNER_SYNC_PROVIDERS ?? '',
+    });
+  } catch {
+    return false;
+  }
+}
+
+export async function bindAndroidPartnerProfile(tag: number, owner: string, provider: ProviderId) {
+  try {
+    return await partnerSessionModule?.bindAndroidProfile?.(tag, owner, provider) ?? 'unavailable';
+  } catch {
+    return 'unavailable';
+  }
+}
+
+export async function clearAndroidPartnerOwner(owner: string): Promise<boolean> {
+  try {
+    // Builds without the module cannot have created an Android partner profile.
+    return await partnerSessionModule?.clearAndroidOwner?.(owner) ?? true;
+  } catch {
+    return false;
+  }
+}
+
+export function observeAndroidPartnerMessages(listener: (message: AndroidPartnerMessage) => void) {
+  return partnerSessionModule?.addListener?.('partnerMessage', listener);
 }

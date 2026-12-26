@@ -1,7 +1,7 @@
 # Maestro emulator smoke is slow/flaky on free runners, so it is NOT a PR check.
 # It runs nightly on main, manually, and can be called (workflow_call) as a
 # pre-release quality gate. Only a confirmed emulator failure allows one retry.
-name: Android - Maestro nightly smoke
+name: Native - Maestro nightly smoke (Android + iOS)
 
 on:
   schedule:

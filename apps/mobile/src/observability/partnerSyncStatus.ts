@@ -75,7 +75,6 @@ export function formatRelativeAgo(iso: string | null, nowMs: number): string | n
 export function partnerSyncStatusLabel(
   row: PartnerSyncStatusRow | undefined,
   nowMs: number,
-  showPilotPlatform = false,
 ): string | null {
   if (!row || row.status === 'unknown') return null;
   const ago = formatRelativeAgo(row.lastSuccessAt, nowMs);
@@ -85,6 +84,5 @@ export function partnerSyncStatusLabel(
       : row.status === 'degraded'
         ? 'Sync degraded'
         : 'Sync down';
-  const source = showPilotPlatform ? 'iOS community reports' : 'community';
-  return ago ? `${health} · last successful sync ${ago} (${source})` : `${health} (${source})`;
+  return ago ? `${health} · last successful sync ${ago} (community reports)` : `${health} (community reports)`;
 }

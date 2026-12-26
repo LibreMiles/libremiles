@@ -20,10 +20,14 @@ name: Android ${PROGRAM} uses the real isolated WebView, handoff and Wallet
     visible: '^Start synthetic sign-in$'
     timeout: 20000
 - assertVisible: "^I've signed in — continue$"
+# Probe presence is an assertion for these providers, not a reason to skip coverage.
 - runFlow:
     when:
-      visible: '^Open synthetic embedded frame$'
+      true: '${PARTNER === "indigo" || PARTNER === "qatar-airways"}'
     commands:
+      - extendedWaitUntil:
+          visible: '^Open synthetic embedded frame$'
+          timeout: 10000
       - tapOn: '^Open synthetic embedded frame$'
       - extendedWaitUntil:
           visible: '^Synthetic embedded frame loaded$'

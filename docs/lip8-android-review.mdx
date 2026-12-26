@@ -11,6 +11,8 @@ import partnerSignIn from './images/lip8-android-review/partner-fixture-sign-in.
 import partnerConnected from './images/lip8-android-review/partner-connected.png';
 import partnerRefreshed from './images/lip8-android-review/partner-refreshed.png';
 import partnerReconnect from './images/lip8-android-review/partner-reconnect.png';
+import indigoFrame from './images/lip8-android-review/indigo-sign-in-frame.png';
+import qatarFrame from './images/lip8-android-review/qatar-sign-in-frame.png';
 
 [Proposal and milestones](https://github.com/LibreMiles/libremiles/wiki/LIP%E2%80%908-Android-Launch-%5BIN%E2%80%90PROGRESS%5D) · [Manual Wallet PR #71](https://github.com/LibreMiles/libremiles/pull/71)
 
@@ -63,6 +65,37 @@ This page separates what the Android emulator showed from what still needs live 
   <figure style={{margin: 0}}>
     <img src={partnerReconnect} alt="Fresh synthetic Emirates sign-in after unlinking the previous test session" width="270" loading="lazy" />
     <figcaption>5. A fresh sign-in is required after unlinking.</figcaption>
+  </figure>
+</div>
+
+### Nine-partner Android fixture results
+
+All nine partner adapters passed the same local Android 15 / API 35 standalone APK test: connect through a synthetic partner page, confirm and save a balance and tier, refresh without another sign-in, then unlink. The network-blocked test APK came from application revision `14c5cf9`. The test build did not contact any live loyalty site.
+
+| Partner | Connect, save, refresh and unlink | Extra check |
+| --- | --- | --- |
+| Air India Maharaja Club | Passed | |
+| IndiGo BluChip | Passed | Approved embedded frame; refused as main page |
+| ALL Accor | Passed | |
+| Marriott Bonvoy | Passed | |
+| Singapore KrisFlyer | Passed | Elite Silver retained independently of the membership number |
+| Qatar Privilege Club | Passed | Approved embedded frame; refused as main page |
+| Virgin Atlantic Flying Club | Passed | |
+| Emirates Skywards | Passed | Earlier native fixture also verified two-owner isolation |
+| British Airways Club | Passed | |
+
+### Embedded sign-in on Android
+
+The IndiGo and Qatar fixture pages each loaded an approved synthetic sign-in frame. Opening that same address as the main page was rejected, and the original sign-in view remained open. These tests check the Android app's handling of navigation events; they do not sign into a partner site or cover every kind of network request.
+
+<div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem'}}>
+  <figure style={{margin: 0}}>
+    <img src={indigoFrame} alt="IndiGo synthetic embedded frame loaded while main-page navigation was refused" width="270" loading="lazy" />
+    <figcaption>IndiGo: the embedded frame loads and the main-page attempt stays blocked.</figcaption>
+  </figure>
+  <figure style={{margin: 0}}>
+    <img src={qatarFrame} alt="Qatar synthetic embedded frame loaded while main-page navigation was refused" width="270" loading="lazy" />
+    <figcaption>Qatar: the same check passes in its sign-in flow.</figcaption>
   </figure>
 </div>
 

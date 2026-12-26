@@ -302,7 +302,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || canSyncMarriott || canSyncKrisFlyer || canSyncQatar || canSyncVirginAtlantic || canSyncEmirates || canSyncBritishAirways || null;
   const partnerIntegration = account ? getPartnerIntegration(account.providerId) : undefined;
   const canCheckOfficialPortal =
-    Platform.OS !== 'android' &&
     !isGuestMode &&
     sessionKind === 'authenticated' &&
     Boolean(authUser?.id) &&

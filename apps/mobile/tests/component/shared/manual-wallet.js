@@ -31,6 +31,10 @@ jest.mock('../../../src/auth/supabase', () => ({
 }));
 
 jest.mock('@sentry/react-native', () => ({}));
+jest.mock('expo-web-browser', () => ({
+  openBrowserAsync: jest.fn().mockResolvedValue({ type: 'cancel' }),
+  WebBrowserPresentationStyle: { PAGE_SHEET: 'pageSheet' },
+}));
 jest.mock('react-native-webview', () => ({
   WebView: () => {
     throw new Error('Manual entry must not open a partner WebView');
@@ -40,6 +44,7 @@ jest.mock('react-native-webview', () => ({
 // Drive the actual AppShell and WalletProvider; only device/services are fixtures.
 const React = require('react');
 const { Platform } = require('react-native');
+const { openBrowserAsync } = require('expo-web-browser');
 const rtl = require('@testing-library/react-native');
 const { SafeAreaProvider } = require('react-native-safe-area-context');
 const {
@@ -99,6 +104,7 @@ const snapshot = async () =>
   JSON.parse(await storage.getItem(key)).personalAccounts;
 beforeEach(async () => {
   await storage.clear();
+  openBrowserAsync.mockClear();
   restoreGoogleSession.mockResolvedValue({ user: owner });
 });
 
@@ -152,6 +158,23 @@ test('fresh native Wallet: add a named program, relaunch, edit expiry precision,
   expect(await rtl.screen.findByText('Manual tracking')).toBeOnTheScreen();
   expect(rtl.screen.queryByText('Sync supported')).toBeNull();
   expect(rtl.screen.queryByText('No expiry date set')).toBeNull();
+  const beforeOpening = await snapshot();
+  await rtl.fireEvent.press(
+    rtl.screen.getByRole('button', {
+      name: 'Open Qatar Privilege Club website',
+    }),
+  );
+  expect(openBrowserAsync).toHaveBeenCalledTimes(1);
+  expect(openBrowserAsync).toHaveBeenCalledWith(
+    'https://www.qatarairways.com/en/Privilege-Club/postLogin/dashboardqrpcuser.html',
+    { presentationStyle: 'pageSheet' },
+  );
+  expect(
+    await rtl.screen.findByText(
+      'Browser closed. Your wallet balance is unchanged.',
+    ),
+  ).toBeOnTheScreen();
+  expect(await snapshot()).toEqual(beforeOpening);
   await press('account-edit-manual');
   expect(rtl.screen.getByTestId('manual-expiry-date').props.value).toBe(
     '2030-11',
@@ -190,6 +213,9 @@ test('fresh native Wallet: add a named program, relaunch, edit expiry precision,
       },
     ]),
   );
+  await press('wallet-account-row');
+  expect(rtl.screen.queryByText('Open official website')).toBeNull();
+  expect(openBrowserAsync).toHaveBeenCalledTimes(1);
 });
 
 test('guest demo stays read-only', async () => {
@@ -207,6 +233,8 @@ test('guest demo stays read-only', async () => {
   ).toBeOnTheScreen();
   expect(rtl.screen.queryByTestId('account-edit-manual')).toBeNull();
   expect(rtl.screen.queryByText('Remove account')).toBeNull();
+  expect(rtl.screen.queryByText('Open official website')).toBeNull();
+  expect(openBrowserAsync).not.toHaveBeenCalled();
 });
 
 test('an unsynced catalog program opens manual entry directly', async () => {
@@ -243,6 +271,8 @@ test('a synced account cannot be manually edited or duplicated from custom setup
   });
   await press('wallet-account-row');
   expect(rtl.screen.queryByTestId('account-edit-manual')).toBeNull();
+  expect(rtl.screen.queryByText('Open official website')).toBeNull();
+  expect(openBrowserAsync).not.toHaveBeenCalled();
   // Old event handlers cannot write another owner's Wallet, or delete a newly
   // synced account using confirmation from an older manual version.
   const draft = {

@@ -10,7 +10,7 @@ Each emulator boot carries one flow. The signed-in Wallet job boots a separate e
 
 - Guest Wallet is read-only and has example expiries. The guest flow runs in the light appearance and records screenshots; theme/visual coverage for both appearances belongs in cheaper screenshot/component tests, not a second emulator job.
 - The synthetic local-dev user signs in from an empty Wallet, adds a named Qatar account with a month-only expiry, verifies it after a cold relaunch, edits it to an exact date, and removes it with confirmation. The add flow then saves a custom account with an exact-day expiry.
-- The add lane polls the real local Auth/PostgREST API for the saved balance and exact date before uninstalling the app. Restore reuses that same fixture and expiry, starts on a fresh emulator, and checks both Wallet and Expiries.
+- The add lane polls the real local Auth/PostgREST API for the saved balance and exact date before uninstalling the app. In hosted CI, restore starts on a fresh emulator, reuses that exact stock APK, fixture and expiry, and checks both Wallet and Expiries. This separate add/restore sequence is reserved for the hosted harness.
 
 These checks do not cover Google OAuth, physical-device behavior, release signing, accessibility services, or live partner login. The default Android job is manual-first. The separate local partner scenarios below use synthetic pages and do not exercise live sign-ins. Screenshots are comparison evidence, not automated pixel matching. Each scenario and attempt keeps separate evidence, including JUnit results, Maestro debug logs, filtered launch logcat, crash logcat, and Linux process and memory snapshots, and each attempt uploads its own artifact. The step summary repeats that attempt's failure classification and JUnit failure line, so a red job names its cause without an artifact download. CI retries once only if the build completed but emulator launch/boot never reached the test, or ADB/Maestro explicitly lost the device; every other failure, including a failed `tapOn`, `scrollUntilVisible`, `extendedWaitUntil` or `assertVisible`, is reported without a retry. A Wallet add retry cleans up the first stack and rebuilds against a new empty fixture. A Wallet restore retry reuses the running fixture, because the account it restores has to survive. The local harness can separately retry a read-only guest flow after its disposable emulator reconnects. Startup dismisses only an allowlisted Android system ANR dialog (`Pixel Launcher`, `Launcher3`, `Quickstep` or `com.google.android.googlesdksetup`); it leaves LibreMiles ANRs and the app's normal assertions untouched.
 
@@ -21,9 +21,11 @@ Install Node 24, JDK 17, Android build tools/platform tools, a Docker-compatible
 ```sh
 export NATIVE_SMOKE_SERIAL=emulator-5554  # replace with the disposable serial
 export NATIVE_SMOKE_OUTPUT="$(mktemp -d)/results"
-# Optional: NATIVE_SMOKE_SCENARIO=guest-light, guest-dark, wallet, wallet-add, wallet-restore, partner-synthetic, or partner-matrix (default: all).
+# Optional: NATIVE_SMOKE_SCENARIO=guest-light, guest-dark, wallet, partner-synthetic, or partner-matrix (default: all).
 bash supabase/tests/with-local-stack.sh bash apps/mobile/e2e/android-smoke.sh
 ```
+Use `NATIVE_SMOKE_SCENARIO=wallet` locally to run add and restore against one disposable Supabase fixture. The same disposable emulator clears the smoke app’s data before restore; there is no standalone local restore against a new empty fixture.
+
 The optional `partner-synthetic` scenario checks Emirates connect, retained refresh, unlink, and fresh reconnect. The optional `partner-matrix` scenario runs the real Android UI and existing observers against network-blocked synthetic pages for each of the nine adapters. It checks the explicit sign-in handoff, saved balance and tier, refresh, and confirmed unlink. For IndiGo and Qatar it also checks that a permitted synthetic child frame loads but its URL cannot replace the main page. These cases require the dedicated smoke APK and disposable Supabase. Run the partner scenarios separately from the manual-first release gate; they do not contact live partners, establish access permission, or verify a real member’s login.
 
 

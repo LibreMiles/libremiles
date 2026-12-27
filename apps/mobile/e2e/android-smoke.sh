@@ -18,6 +18,12 @@ case "$scenario" in
   all|guest-light|guest-dark|wallet|wallet-add|wallet-restore|partner-synthetic|partner-matrix) ;;
   *) echo 'NATIVE_SMOKE_SCENARIO must be guest-light, guest-dark, wallet, wallet-add, wallet-restore, partner-synthetic, partner-matrix, or all.' >&2; exit 2 ;;
 esac
+case "$phase:$scenario" in
+  local:wallet-add|local:wallet-restore)
+    echo 'Use NATIVE_SMOKE_SCENARIO=wallet locally so add and restore use the same disposable fixture.' >&2
+    exit 2
+    ;;
+esac
 build_id="$root/apps/mobile/e2e/android-smoke-build-id.mjs"
 variant="$(node "$build_id" variant "$scenario")"
 if [[ "$phase" != local && "$variant" != stock ]]; then

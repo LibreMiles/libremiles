@@ -77,7 +77,7 @@ test('only explicit confirmation starts one cleanup, even with repeated taps', a
   expect(onClose).not.toHaveBeenCalled();
   await rtl.act(async () => resolve(true));
   expect(await rtl.screen.findByRole('alert')).toHaveTextContent(
-    'Old shared partner sign-ins were cleared on this iPhone.',
+    'Old shared partner sign-ins were cleared on this device.',
   );
   await user.press(button('Close'));
   expect(onClose).toHaveBeenCalledTimes(1);

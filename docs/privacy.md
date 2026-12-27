@@ -12,7 +12,7 @@ Guest mode uses example data. If you sign in, our authentication provider manage
 
 ## Old shared partner sign-ins on iOS
 
-While signed in on a supported iPhone app build, open **Profile → Privacy → Clear old shared partner sign-ins** and confirm. This signs out supported partners in LibreMiles’ old shared in-app browser on that iPhone. It can also sign out other people who use the same installation. It does not change your Wallet, LibreMiles account, loyalty memberships or points, Safari, or other devices. This is a separate action from deleting a LibreMiles account.
+While signed in on a supported iOS app build, open **Profile → Privacy → Clear old shared partner sign-ins** and confirm. This signs out supported partners in LibreMiles’ old shared in-app browser on that device. It can also sign out other people who use the same installation. It does not change your Wallet, LibreMiles account, loyalty memberships or points, Safari, or other devices. This is a separate action from deleting a LibreMiles account.
 
 ## Permanently deleting your LibreMiles account
 

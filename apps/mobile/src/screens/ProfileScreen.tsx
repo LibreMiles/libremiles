@@ -558,7 +558,7 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
                     </View>
                     <View style={styles.itemCenter}>
                       <Text style={[styles.itemTitle, { color: palette.ink }]}>Clear old shared partner sign-ins</Text>
-                      <Text style={[styles.itemSub, { color: palette.dim }]}>On this iPhone only</Text>
+                      <Text style={[styles.itemSub, { color: palette.dim }]}>On this device only</Text>
                     </View>
                     <ChevronRightIcon color={palette.dim} size={16} />
                   </Pressable>

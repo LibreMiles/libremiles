@@ -47,7 +47,7 @@ export function LegacyPartnerSignOutModal({ onClose }: { onClose: () => void }) 
             {result !== 'cleared' ? (
               <>
                 <Text style={[styles.copy, { color: palette.dim }]}>
-                  This clears supported airline and hotel sign-ins saved in LibreMiles’ shared browser on this iPhone. Other people who use LibreMiles here may have to sign in to those partners again.
+                  This clears supported airline and hotel sign-ins saved in LibreMiles’ shared browser on this device. Other people who use LibreMiles here may have to sign in to those partners again.
                 </Text>
                 <Text style={[styles.copy, { color: palette.dim }]}>
                   Your LibreMiles account, Wallet, and loyalty points won’t change. This doesn’t clear Safari or sign-ins on other devices.
@@ -56,7 +56,7 @@ export function LegacyPartnerSignOutModal({ onClose }: { onClose: () => void }) 
             ) : null}
             {result ? (
               <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.copy, { color: result === 'cleared' ? palette.ink : palette.warning }]}>
-                {result === 'cleared' ? 'Old shared partner sign-ins were cleared on this iPhone.'
+                {result === 'cleared' ? 'Old shared partner sign-ins were cleared on this device.'
                   : result === 'unavailable' ? 'This app build cannot clear old shared partner sign-ins.'
                   : 'Couldn’t confirm that all old shared partner sign-ins were cleared. Some may remain. You can try again.'}
               </Text>

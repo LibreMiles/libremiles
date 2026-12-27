@@ -4,7 +4,7 @@ import { WebView, type WebViewProps } from 'react-native-webview';
 import { useWallet } from '../state/WalletContext';
 import type { ProviderId } from '../types/wallet';
 import { androidPartnerNavigationFrame } from './androidPartnerRollout';
-import { bindAndroidPartnerProfile, observeAndroidPartnerMessages, supportsPartnerBrowser } from './partnerSession';
+import { bindAndroidPartnerProfile, observeAndroidPartnerMessages, preparePartnerStore, supportsPartnerBrowser } from './partnerSession';
 
 type PartnerWebViewProps = Omit<WebViewProps, 'onMessage'> & {
   ownerId: string;
@@ -83,12 +83,36 @@ const IsolatedAndroidBrowser = forwardRef<Browser, PartnerWebViewProps>(function
   );
 });
 
+const OwnedView = forwardRef<Browser, PartnerWebViewProps>(function IsolatedIOSBrowser(
+  { ownerId, partnerId, ...props }, ref,
+) {
+  const [binding, setBinding] = useState<string | null | undefined>();
+  useEffect(() => {
+    let current = true;
+    void preparePartnerStore(ownerId, partnerId).then((id) => {
+      if (current) setBinding(id);
+    });
+    return () => { current = false; };
+  }, [ownerId, partnerId]);
+
+  if (binding === undefined) return <ActivityIndicator accessibilityLabel="Preparing private partner sign-in" />;
+  if (binding === null) return (
+    <Text accessibilityRole="alert">Private partner sign-in couldn’t open right now. Close this screen and try again later.</Text>
+  );
+  // nativeID stays in Fabric metadata; never put this opaque value in a URL/header/script.
+  return <WebView<unknown> {...props} ref={ref} nativeID={`libremiles-partner:${binding}`}
+    nativeConfig={undefined} sharedCookiesEnabled={false} useSharedProcessPool={false} />;
+});
+
+/** Never hand a browser to another account, even during the auth transition. */
 export const PartnerWebView = forwardRef<Browser, PartnerWebViewProps>(function PartnerWebView(
   { ownerId, partnerId, ...props }, ref,
 ) {
-  const { authUser } = useWallet();
-  if (Platform.OS === 'ios') return <WebView {...props} ref={ref} />;
-  if (ownerId !== authUser?.id || !supportsPartnerBrowser(partnerId)) return null;
-  // Never reuse a mounted WebView if an account or partner changes.
-  return <IsolatedAndroidBrowser key={`${ownerId}:${partnerId}`} ownerId={ownerId} partnerId={partnerId} {...props} ref={ref} />;
+  const { authUser, sessionKind } = useWallet();
+  if (sessionKind !== 'authenticated' || ownerId !== authUser?.id || !supportsPartnerBrowser(partnerId)) return null;
+  const scope = `${ownerId}/${partnerId}`;
+  if (Platform.OS === 'ios') {
+    return <IsolatedIOSBrowser key={`${scope}/${props.incognito ? 'private' : 'saved'}`} ownerId={ownerId} partnerId={partnerId} {...props} ref={ref} />;
+  }
+  return <IsolatedAndroidBrowser key={scope} ownerId={ownerId} partnerId={partnerId} {...props} ref={ref} />;
 });

@@ -249,7 +249,8 @@ export function BritishAirwaysBrowserPilot({
         )}
         {!error && !result && (
           <PartnerWebView
-            ownerId={ownerId} partnerId="british-airways"
+            ownerId={ownerId}
+            partnerId="british-airways"
             key={generation}
             containerStyle={[styles.webWrap, { borderTopColor: palette.border }]}
             ref={webView}

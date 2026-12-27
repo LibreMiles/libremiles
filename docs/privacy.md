@@ -10,19 +10,23 @@ This page explains what the LibreMiles app sends to its backend. LibreMiles does
 
 Guest mode uses example data. If you sign in, our authentication provider manages your app account and the profile information supplied through sign-in. Your device stores your Wallet. If you use cloud Wallet sync, a private copy of the supported Wallet records, such as program, balance, tier, history, and expiry, is associated with your LibreMiles account. See [Wallet and partner sync](wallet-sync.md) for what is and is not included.
 
+## Old shared partner sign-ins on iOS
+
+While signed in on a supported iOS app build, open **Profile → Privacy → Clear old shared partner sign-ins** and confirm. This signs out supported partners in LibreMiles’ old shared in-app browser on that device. It can also sign out other people who use the same installation. It does not change your Wallet, LibreMiles account, loyalty memberships or points, Safari, or other devices. This is a separate action from deleting a LibreMiles account.
+
 ## Permanently deleting your LibreMiles account
 
 In app versions that offer account deletion, open **Profile → Danger Zone**. Review what deletion means and confirm separately. If your last sign-in is too old, LibreMiles asks you to sign in again with the same account, then asks you to confirm deletion again. Google may let you choose an account without entering a password.
 
 - **Deleted:** your LibreMiles sign-in account and its active cloud Wallet, including saved loyalty account records, balances, balance history, expiry dates, and Wallet preferences. Account-linked community votes and editorial permissions are removed.
-- **On this device:** LibreMiles clears the deleted account’s local Wallet and saved partner sign-ins that can be cleared without signing out another account on this device. A partner sign-in you started but never linked can also remain: the app cannot tell whose session it is. To end a retained session, sign out on the partner’s own page. Other devices, including offline devices, do not receive an instant remote wipe.
+- **On this device:** LibreMiles clears the deleted account’s local Wallet. In iOS builds with private partner sign-ins (iOS 17+), the app also removes this LibreMiles user’s partner website sessions, even if sign-in was never finished. Removal is retried if WebKit is busy. Older shared sign-ins are never imported and are not removed automatically. On other platforms, partner sign-ins on this device may remain; to end them, sign out on the provider’s own page. Other devices, including offline devices, do not receive an instant remote wipe.
 - **Unaffected:** your Google account and accounts with airlines, hotels, banks, and other programs. Deletion does not spend points, cancel bookings, or change accounts outside LibreMiles.
 - **Returning later:** signing up again creates a new LibreMiles account. The deleted cloud Wallet cannot be restored to that account.
 - **What may remain:** published Feed stories remain public. Unpublished drafts and submissions may remain in the private editorial queue, visible to authorized editors. Deletion does not publish a draft or remove the shared contribution; it removes your editorial permissions and your account link from audit events. Anonymous community reports may also remain. Managed security/audit logs and backups may retain limited data under their retention schedules; this action does not instantly erase those copies.
 
 If the connection drops during deletion, choose **Check deletion status**. It checks the original account without submitting another deletion. The device saves a temporary, read-only receipt before sending the request. The receipt cannot sign in or delete an account; it expires after 30 days and may stop working sooner if the service’s credentials are rotated. A sign-in error is not proof of deletion.
 
-If deletion still cannot be verified, the app does not automatically clear the saved wallet. When signed out with a single pending request, you can separately confirm removal of that wallet **from this device only**. Unsynced changes will be lost; the cloud account and partner sessions are not changed. For help verifying a cloud deletion, use the contact instructions below.
+If deletion still cannot be verified, the app does not automatically clear the saved wallet. When signed out with a single pending request, you can separately confirm removal of that wallet **from this device only**. Unsynced changes will be lost. This choice does not delete the cloud account or immediately change partner sign-ins. The temporary read-only receipt is kept to check again and finish the confirmed account’s device cleanup if deletion is later verified. For help verifying a cloud deletion, use the contact instructions below.
 
 ## Optional community sync reports
 

@@ -1,5 +1,5 @@
-import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
+import { requireOptionalNativeModule } from 'expo';
 import { fixturePagesFor } from './android-smoke/fixtures';
 import { androidPartnerAvailable } from './androidPartnerRollout';
 import type { ProviderId } from '../types/wallet';
@@ -8,43 +8,62 @@ type AndroidPartnerMessage = { tag: number; url: string; data: string };
 
 interface PartnerSessionNativeModule {
   addListener?(event: 'partnerMessage', listener: (message: AndroidPartnerMessage) => void): { remove(): void };
-  clear?(): Promise<boolean>;
   supportsAndroidProfiles?(): boolean;
   isAndroidSmokeBuild?(): boolean;
   bindAndroidProfile?(tag: number, owner: string, provider: string, smokePages: string | null): Promise<'ready' | 'pending' | 'unavailable'>;
   clearAndroidProfile?(owner: string, provider: string): Promise<'cleared' | 'retired' | 'failed'>;
   clearAndroidOwner?(owner: string): Promise<boolean>;
+  preparePartnerStore?(ownerId: string, providerId: string): Promise<string>;
+  clearOwnerPartnerStore?(ownerId: string, providerId: string): Promise<boolean>;
+  clearOwnerPartnerStores?(ownerId: string): Promise<boolean>;
   hasPartnerData?(): Promise<boolean>;
-  clearProvider?(providerId: string): Promise<boolean>;
+  clearLegacyPartnerSignIns?(): Promise<boolean>;
 }
 
 const partnerSessionModule = requireOptionalNativeModule<PartnerSessionNativeModule>('PartnerSession');
 
 export type PartnerSessionClearResult = 'cleared' | 'unavailable' | 'failed';
 
-/**
- * Clears WebView site data and cookies for an allowlisted synced partner domain
- * inside the app-local iOS WKWebsiteDataStore without reading or exposing values to JS.
- */
-export async function clearPartnerSession(providerId: ProviderId, ownerId?: string): Promise<PartnerSessionClearResult> {
-  if (!partnerSessionModule) {
+/** Never substitute a shared store when running in Expo Go or an older binary. */
+export async function preparePartnerStore(ownerId: string, providerId: ProviderId): Promise<string | null> {
+  try {
+    const id = await partnerSessionModule?.preparePartnerStore?.(ownerId, providerId);
+    return typeof id === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id : null;
+  } catch { return null; }
+}
+
+/** Unlink only this provider, or clear all isolated stores for a confirmed deleted UID. */
+export async function clearOwnedPartnerStores(ownerId: string, providerId?: ProviderId): Promise<PartnerSessionClearResult> {
+  try {
+    if (Platform.OS === 'android') {
+      if (providerId === undefined) {
+        // An older/manual-only Android build without this method cannot have
+        // created profiles. A real native failure, by contrast, keeps the receipt.
+        return (await partnerSessionModule?.clearAndroidOwner?.(ownerId) ?? true) ? 'cleared' : 'failed';
+      }
+      const result = await partnerSessionModule?.clearAndroidProfile?.(ownerId, providerId);
+      // Chromium may only remove the files on restart. 'retired' confirms the
+      // old profile no longer binds, so a new partner setup won't reuse it.
+      return result === undefined ? 'unavailable' : result === 'failed' ? 'failed' : 'cleared';
+    }
+    const ok = providerId !== undefined
+      ? await partnerSessionModule?.clearOwnerPartnerStore?.(ownerId, providerId)
+      : await partnerSessionModule?.clearOwnerPartnerStores?.(ownerId);
+    return ok === undefined ? 'unavailable' : ok ? 'cleared' : 'failed';
+  } catch { return 'failed'; }
+}
+
+export function canClearLegacyPartnerSignIns(): boolean {
+  return Platform.OS === 'ios' && typeof partnerSessionModule?.clearLegacyPartnerSignIns === 'function';
+}
+
+/** Use only after explicit consent that the old iOS store is shared. */
+export async function clearLegacyPartnerSignIns(): Promise<PartnerSessionClearResult> {
+  if (Platform.OS !== 'ios' || typeof partnerSessionModule?.clearLegacyPartnerSignIns !== 'function') {
     return 'unavailable';
   }
   try {
-    if (Platform.OS === 'android') {
-      if (!ownerId || !partnerSessionModule.clearAndroidProfile) return 'unavailable';
-      const result = await partnerSessionModule.clearAndroidProfile(ownerId, providerId);
-      return result === 'cleared' || result === 'retired' ? 'cleared' : 'failed';
-    }
-    if (typeof partnerSessionModule.clearProvider === 'function') {
-      const cleared = await partnerSessionModule.clearProvider(providerId);
-      return cleared ? 'cleared' : 'failed';
-    }
-    if (providerId === 'air-india' && partnerSessionModule.clear) {
-      const cleared = await partnerSessionModule.clear();
-      return cleared ? 'cleared' : 'failed';
-    }
-    return 'unavailable';
+    return (await partnerSessionModule.clearLegacyPartnerSignIns()) ? 'cleared' : 'failed';
   } catch {
     return 'failed';
   }
@@ -90,15 +109,6 @@ export async function bindAndroidPartnerProfile(tag: number, owner: string, prov
     return await partnerSessionModule?.bindAndroidProfile?.(tag, owner, provider, pages ? JSON.stringify(pages) : null) ?? 'unavailable';
   } catch {
     return 'unavailable';
-  }
-}
-
-export async function clearAndroidPartnerOwner(owner: string): Promise<boolean> {
-  try {
-    // Builds without the module cannot have created an Android partner profile.
-    return await partnerSessionModule?.clearAndroidOwner?.(owner) ?? true;
-  } catch {
-    return false;
   }
 }
 

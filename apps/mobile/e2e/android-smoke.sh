@@ -15,8 +15,8 @@ case "$phase" in
 esac
 scenario="${NATIVE_SMOKE_SCENARIO:-all}"
 case "$scenario" in
-  all|guest-light|guest-dark|wallet|partner-synthetic|partner-matrix) ;;
-  *) echo 'NATIVE_SMOKE_SCENARIO must be guest-light, guest-dark, wallet, partner-synthetic, partner-matrix, or all.' >&2; exit 2 ;;
+  all|guest-light|guest-dark|wallet|wallet-add|wallet-restore|partner-synthetic|partner-matrix) ;;
+  *) echo 'NATIVE_SMOKE_SCENARIO must be guest-light, guest-dark, wallet, wallet-add, wallet-restore, partner-synthetic, partner-matrix, or all.' >&2; exit 2 ;;
 esac
 app_id=org.libremiles.smoke
 api="${DISPOSABLE_SUPABASE_URL:?Use supabase/tests/with-local-stack.sh}"
@@ -99,7 +99,7 @@ fixture_fingerprint() {
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 const { DB_TEST_PROJECT, DISPOSABLE_SUPABASE_URL, DISPOSABLE_SUPABASE_PUBLISHABLE_KEY } = process.env;
-const config = [process.argv[2], DB_TEST_PROJECT, DISPOSABLE_SUPABASE_URL, DISPOSABLE_SUPABASE_PUBLISHABLE_KEY, process.env.NATIVE_SMOKE_SCENARIO ?? "all"];
+const config = [process.argv[2], DB_TEST_PROJECT, DISPOSABLE_SUPABASE_URL, DISPOSABLE_SUPABASE_PUBLISHABLE_KEY];
 const digest = createHash('sha256').update(JSON.stringify(config));
 for await (const bytes of createReadStream(process.argv[3])) digest.update(bytes);
 process.stdout.write(digest.digest('hex'));
@@ -116,12 +116,6 @@ build_apk() {
     unset EXPO_PUBLIC_SENTRY_DSN SENTRY_AUTH_TOKEN
     export EXPO_NO_DOTENV=1 EXPO_NO_TELEMETRY=1 SENTRY_DISABLE_AUTO_UPLOAD=true CI=true
     export EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true EXPO_PUBLIC_DEBUG_MODE=false
-    unset EXPO_PUBLIC_ANDROID_PARTNER_SYNC_PROVIDERS
-    if [[ "$scenario" == partner-synthetic || "$scenario" == partner-matrix ]]; then
-      export EXPO_PUBLIC_ANDROID_PARTNER_SMOKE=true
-    else
-      unset EXPO_PUBLIC_ANDROID_PARTNER_SMOKE
-    fi
     export EXPO_PUBLIC_SUPABASE_URL="${api/127.0.0.1/10.0.2.2}"
     export EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$key"
     node -e 'const fs = require("node:fs"); const config = require("./app.json"); config.expo.android.package = "org.libremiles.smoke"; config.expo.scheme = "libremiles-smoke"; fs.writeFileSync("app.json", JSON.stringify(config));'
@@ -196,11 +190,13 @@ wait_for_emulator() {
 }
 
 print_junit_failures() {
-  local report="$1"
+  local dir="$1" report="$1/results.xml"
   [[ -s "$report" ]] || return 0
   # Keep the primary failures visible without dumping the report or any
-  # arbitrary details Maestro logged around them.
-  python3 - "$report" <<'PYTHON'
+  # arbitrary details Maestro logged around them. Every failure is recorded,
+  # not only the assertion-family messages, so the step summary can name the
+  # command that failed.
+  python3 - "$report" > "$dir/junit-failure.txt" <<'PYTHON'
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -213,11 +209,12 @@ except (OSError, ET.ParseError):
 for failure in failures:
     message = (failure.text or failure.get('message', '')).strip()
     first_line = message.splitlines()[0] if message else ''
-    if re.match(r'Assertion is false:|Assertion failed:|Device server died during', first_line):
-        clean = re.sub(r'[\x00-\x1f\x7f]', ' ', first_line)
-        if not re.search(r'token|password|secret|key|https?://', clean, re.I):
-            print('JUnit: ' + clean[:500], file=sys.stderr)
+    clean = re.sub(r'[\x00-\x1f\x7f]', ' ', first_line)
+    if clean and not re.search(r'token|password|secret|key|https?://', clean, re.I):
+        print('JUnit: ' + clean[:500])
 PYTHON
+  [[ -s "$dir/junit-failure.txt" ]] && cat "$dir/junit-failure.txt" >&2
+  return 0
 }
 
 run_flow_attempt() {
@@ -236,13 +233,13 @@ run_flow_attempt() {
   maestro --device "$serial" test \
     --test-output-dir "$dir" --debug-output "$dir/debug" \
     --format junit --output "$dir/results.xml" --env "EXPIRY_DATE=$expiry_date" \
-    --env "EXPIRY_MONTH=${expiry_date%-*}" --env "SMOKE_THEME=$theme" "$flow_dir/$flow.yaml" || rc=$?
+    --env "SMOKE_THEME=$theme" "$flow_dir/$flow.yaml" || rc=$?
   kill "$logcat_pid" "$crash_pid" 2>/dev/null || true
   wait "$logcat_pid" "$crash_pid" 2>/dev/null || true
   host_snapshot "after-$flow-exit-$rc" || true
   if (( rc != 0 )); then
     echo "Maestro failed in $dir (exit $rc); see the Maestro debug log and logcat." >&2
-    print_junit_failures "$dir/results.xml" || true
+    print_junit_failures "$dir" || true
     log="$(find "$dir" -type f -name maestro.log -print -quit)"
     if [[ -n "$log" ]]; then
       # Report relevant lines without exposing test-session credentials or
@@ -258,14 +255,17 @@ run_flow_attempt() {
 is_driver_disconnect() {
   local dir="$1" log
   # Inspect the primary test failure, not screenshots captured after an
-  # assertion. A generic timeout does not demonstrate lost transport.
+  # assertion. Only a confirmed transport loss counts as the emulator going
+  # away: a failed tapOn, scrollUntilVisible, extendedWaitUntil or
+  # assertVisible is an app or flow failure even when the emulator also drops
+  # during teardown, and a generic timeout demonstrates nothing.
   if [[ -s "$dir/results.xml" ]]; then
-    if grep -Eqi '<failure[^>]*>.*(Assertion is false|Assertion failed)|(Assertion is false|Assertion failed):' "$dir/results.xml"; then
-      return 1
-    fi
     if grep -F 'Device server died during ' "$dir/results.xml" \
       | grep -F "on $serial " | grep -F 'StatusRuntimeException: UNAVAILABLE' >/dev/null; then
       return 0
+    fi
+    if grep -Fq '<failure' "$dir/results.xml"; then
+      return 1
     fi
   fi
   log="$(find "$dir" -type f -name maestro.log -print -quit)"
@@ -300,6 +300,13 @@ run_selected_scenario() {
     guest-dark) run_flow guest guest-dark dark ;;
     partner-synthetic) run_flow partner-synthetic partner-synthetic ;;
     partner-matrix) run_flow partner-synthetic-matrix partner-matrix ;;
+    wallet-add) run_flow wallet-add wallet-add ;;
+    wallet-restore)
+      # The add flow ran on an earlier emulator; wait for its write to reach the
+      # disposable stack before clearing app data and restoring.
+      node "$root/apps/mobile/e2e/wait-wallet-upload.mjs" "$expiry_date"
+      run_flow wallet-restore wallet-restore
+      ;;
     wallet)
       run_flow wallet-add wallet-add
       node "$root/apps/mobile/e2e/wait-wallet-upload.mjs" "$expiry_date"

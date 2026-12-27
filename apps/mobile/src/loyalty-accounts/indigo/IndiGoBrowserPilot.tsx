@@ -425,7 +425,8 @@ export function IndiGoBrowserPilot({ ownerId, syncAttempt, accountId, onClose, o
         {!error && !result && retryDelay === null && (
           <View style={[styles.webWrap, { borderTopColor: palette.border }]}>
             <PartnerWebView
-              ownerId={ownerId} partnerId="indigo"
+              ownerId={ownerId}
+              partnerId="indigo"
               ref={webRef}
               key={`${retryKey}-${attempt}`}
               source={{ uri: currentUri, method: 'GET' }}

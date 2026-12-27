@@ -252,6 +252,24 @@ struct PartnerSessionTest {
     let afterInspect = Set((await cookies.allCookies()).map(\.name))
     precondition(hasAbandoned && afterInspect == afterBritishAirways.union(["abandoned-signin"]))
 
+    // Exercise the explicit settings action, with every supported domain + exact
+    // Emirates tenant seeded again. A second store must be unaffected.
+    let separateStore = WKWebsiteDataStore.nonPersistent()
+    await separateStore.httpCookieStore.setCookie(abandoned)
+    for domain in PartnerWebsiteData.allowedPartnerDomains.values.sorted() + [PartnerWebsiteData.emiratesOktaHost] {
+      let fixture = HTTPCookie(properties: [
+        .name: "settings-" + domain, .value: "synthetic", .domain: domain, .path: "/",
+      ])!
+      await cookies.setCookie(fixture)
+    }
+    let clearedSharedSignIns = await PartnerWebsiteData.clearLegacyPartnerSignIns(in: store)
+    precondition(clearedSharedSignIns)
+    let sharedRemaining = Set((await cookies.allCookies()).map(\.name))
+    let separateRemaining = Set((await separateStore.httpCookieStore.allCookies()).map(\.name))
+    precondition(sharedRemaining == afterBritishAirways)
+    precondition(separateRemaining == ["abandoned-signin"])
+    print("Explicit legacy clear removed all allowlisted partner cookies, preserved unrelated cookies, and did not touch the separate store.")
+
     print("Air India, IndiGo, ALL Accor, Marriott Bonvoy, Singapore KrisFlyer, Qatar Privilege Club, Virgin Atlantic, Emirates, and British Airways cookies cleared cleanly. Emirates Okta tenant cookies cleared. Unknown provider rejected. Unrelated, other-tenant, and lookalike domains preserved.")
   }
 }

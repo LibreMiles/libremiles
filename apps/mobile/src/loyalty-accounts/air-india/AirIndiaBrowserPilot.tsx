@@ -498,7 +498,8 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
         {!error && !result && retryDelay === null && (
           <View style={[styles.webWrap, { borderTopColor: palette.border }]}>
             <PartnerWebView
-              ownerId={ownerId} partnerId="air-india"
+              ownerId={ownerId}
+              partnerId="air-india"
               ref={webRef}
               key={`${retryKey}-${attempt}`}
               source={{ uri: currentUri, method: 'GET' }}

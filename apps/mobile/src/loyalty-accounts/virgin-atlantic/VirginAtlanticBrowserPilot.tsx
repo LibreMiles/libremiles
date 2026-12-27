@@ -436,7 +436,8 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
         {!error && !result && retryDelay === null && (
           <View style={[styles.webWrap, { borderTopColor: palette.border }]}>
             <PartnerWebView
-              ownerId={ownerId} partnerId="virgin-atlantic"
+              ownerId={ownerId}
+              partnerId="virgin-atlantic"
               ref={webRef}
               key={`${retryKey}-${attempt}`}
               source={{ uri: currentUri, method: 'GET' }}

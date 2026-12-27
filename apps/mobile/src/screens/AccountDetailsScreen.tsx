@@ -60,7 +60,7 @@ import {
   VirginAtlanticBrowserPilot,
   virginAtlanticBrowserPilotEnabled,
 } from '../loyalty-accounts/virgin-atlantic/VirginAtlanticBrowserPilot';
-import { clearPartnerSession } from '../loyalty-accounts/partnerSession';
+import { clearOwnedPartnerStores } from '../loyalty-accounts/partnerSession';
 import {
   getPartnerIntegration,
   getProviderAutoSyncStatus,
@@ -508,7 +508,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       : account.providerId === 'emirates'
                         ? 'Emirates Skywards'
                         : account.providerId === 'british-airways' ? 'British Airways Club' : 'Air India';
-        const clearResult = await clearPartnerSession(account.providerId, authUser.id);
+        const clearResult = await clearOwnedPartnerStores(authUser.id, account.providerId);
         if (clearResult === 'unavailable') {
           setRemovalError(`Open the latest installed LibreMiles app to clear your ${providerLabel} session.`);
           return;

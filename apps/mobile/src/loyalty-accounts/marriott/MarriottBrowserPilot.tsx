@@ -436,7 +436,8 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
         {!error && !result && retryDelay === null && (
           <View style={[styles.webWrap, { borderTopColor: palette.border }]}>
             <PartnerWebView
-              ownerId={ownerId} partnerId="marriott"
+              ownerId={ownerId}
+              partnerId="marriott"
               ref={webRef}
               key={`${retryKey}-${attempt}`}
               source={{ uri: currentUri, method: 'GET' }}

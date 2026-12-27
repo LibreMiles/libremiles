@@ -554,7 +554,8 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
         {!error && !result && retryDelay === null && (
           <View style={[styles.webWrap, { borderTopColor: palette.border }]}>
             <PartnerWebView
-              ownerId={ownerId} partnerId="accor"
+              ownerId={ownerId}
+              partnerId="accor"
               ref={webRef}
               key={`${retryKey}-${attempt}`}
               source={{ uri: currentUri, method: 'GET' }}

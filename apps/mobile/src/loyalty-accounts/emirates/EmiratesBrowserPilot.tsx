@@ -250,7 +250,8 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
         )}
         {!error && !result && (
           <PartnerWebView
-            ownerId={ownerId} partnerId="emirates"
+            ownerId={ownerId}
+            partnerId="emirates"
             key={generation}
             containerStyle={[styles.webWrap, { borderTopColor: palette.border }]}
             incognito={privateSignIn}

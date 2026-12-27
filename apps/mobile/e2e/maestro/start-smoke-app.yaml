@@ -2,17 +2,19 @@ appId: org.libremiles.smoke
 ---
 - launchApp:
     clearState: true
-# These two emulator processes can leave a system ANR over the Welcome screen.
-# Match the whole title and only Android's Close app action beneath that title.
+# Android's launcher can leave its ANR dialog in front of the running app.
+# Only close that exact system dialog, never a LibreMiles or generic app ANR.
+# The AOSP image used by CI runs Launcher3/Quickstep; the Google APIs image ran
+# Pixel Launcher, so all three titles are recognised. Also match the Google SDK Setup process by its full name.
 - runFlow:
     when:
       visible:
-        text: "^(?:Pixel Launcher|com[.]google[.]android[.]googlesdksetup) isn't responding$"
+        text: "^(?:Pixel Launcher|Launcher3|Quickstep|com[.]google[.]android[.]googlesdksetup) isn't responding$"
     commands:
       - tapOn:
           id: "^android:id/aerr_close$"
           text: "^Close app$"
           below:
-            text: "^(?:Pixel Launcher|com[.]google[.]android[.]googlesdksetup) isn't responding$"
+            text: "^(?:Pixel Launcher|Launcher3|Quickstep|com[.]google[.]android[.]googlesdksetup) isn't responding$"
       - assertNotVisible:
-          text: "^(?:Pixel Launcher|com[.]google[.]android[.]googlesdksetup) isn't responding$"
+          text: "^(?:Pixel Launcher|Launcher3|Quickstep|com[.]google[.]android[.]googlesdksetup) isn't responding$"

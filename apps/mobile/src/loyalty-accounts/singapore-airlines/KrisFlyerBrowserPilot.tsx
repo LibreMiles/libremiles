@@ -446,7 +446,8 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
         {!error && !result && retryDelay === null && (
           <View style={[styles.webWrap, { borderTopColor: palette.border }]}>
             <PartnerWebView
-              ownerId={ownerId} partnerId="singapore-airlines"
+              ownerId={ownerId}
+              partnerId="singapore-airlines"
               ref={webRef}
               key={`${retryKey}-${attempt}`}
               source={{ uri: currentUri, method: 'GET' }}

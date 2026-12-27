@@ -480,7 +480,8 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
         {!error && !result && retryDelay === null && (
           <View style={[styles.webWrap, { borderTopColor: palette.border }]}>
             <PartnerWebView
-              ownerId={ownerId} partnerId="qatar-airways"
+              ownerId={ownerId}
+              partnerId="qatar-airways"
               ref={webRef}
               key={`${retryKey}-${attempt}`}
               source={{ uri: currentUri, method: 'GET' }}

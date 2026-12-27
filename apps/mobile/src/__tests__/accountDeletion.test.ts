@@ -115,6 +115,11 @@ test('a prepared status ticket is bound to the original UID; checking never rese
     status = code; reply = { deleted: true };
     assert.equal(await checkAccountDeletion(config, original, ticket, send), 'unknown');
   }
+  status = 403; reply = { code: 'invalid_status_ticket' };
+  assert.equal(await checkAccountDeletion(config, original, ticket, send), 'ticket_invalid');
+  reply = { code: 'invalid_status_ticket', deleted: true };
+  assert.equal(await checkAccountDeletion(config, original, ticket, send), 'unknown');
+  assert.equal(await checkAccountDeletion(config, original, null, send), 'unknown');
   status = 200; reply = { deleted: true, extra: true };
   assert.equal(await checkAccountDeletion(config, original, ticket, send), 'unknown');
 });

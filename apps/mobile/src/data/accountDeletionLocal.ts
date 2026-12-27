@@ -1,11 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import type { ProviderId, RewardAccount } from '../types/wallet';
-import { clearAndroidPartnerOwner, clearPartnerSession, hasPartnerSiteData } from '../loyalty-accounts/partnerSession';
+import { clearOwnedPartnerStores, hasPartnerSiteData } from '../loyalty-accounts/partnerSession';
 import { getPartnerIntegration } from '../loyalty-accounts/registry';
 import { clearLocalOwnerReportingPreference, eraseDeletedOwnerReportingPreference } from '../observability/syncReportingPreference';
 import { clearLocalOwnerCloudState, eraseDeletedOwnerCloudState } from './cloudWallet';
-import { getUserWalletStorageKey, LEGACY_UNOWNED_STORAGE_KEY, USER_STORAGE_KEY_PREFIX } from './walletStore';
+import { getUserWalletStorageKey } from './walletStore';
 
 const RECEIPT_PREFIX = 'libremiles.wallet.erasure.v1:';
 export function isErasablePartner(provider: unknown): provider is ProviderId {
@@ -36,7 +36,7 @@ export async function readDeviceErasures(): Promise<DeviceErasure[]> {
     const ownerId = key.slice(RECEIPT_PREFIX.length);
     if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(ownerId)) return null;
     // Presence of this owner-specific key is the confirmed receipt. If its
-    // provider list cannot be read, still fence hydration and do no cookie work.
+    // provider list cannot be read, owner-scoped receipts still fence hydration.
     const values: unknown = await AsyncStorage.getItem(key)
       .then((value) => JSON.parse(value ?? '[]')).catch(() => []);
     return { ownerId, providers: Array.isArray(values) ? values.filter(isErasablePartner) : [] };
@@ -45,8 +45,6 @@ export async function readDeviceErasures(): Promise<DeviceErasure[]> {
 
 export async function eraseDeviceWallet(
   receipt: DeviceErasure,
-  sameOwnerOrSignedOut: () => boolean,
-  allowLinkedPartnerCleanup = false,
 ): Promise<'cleared' | 'shared_signins_retained'> {
   const ownerKey = getUserWalletStorageKey(receipt.ownerId);
   const removes = await Promise.allSettled([
@@ -57,39 +55,19 @@ export async function eraseDeviceWallet(
   if (removes.some((r) => r.status === 'rejected')) {
     throw new Error('Could not finish clearing this device’s saved wallet');
   }
-  if (Platform.OS === 'android') {
-    // Native profiles are keyed by owner, including sessions from abandoned setup.
-    if (!await clearAndroidPartnerOwner(receipt.ownerId)) throw new Error('Could not clear saved Android partner sign-ins');
-    return 'cleared';
+  if (Platform.OS !== 'ios' && Platform.OS !== 'android') return 'cleared';
+  // Both immediate confirmation and receipt recovery prove the same exact UID.
+  // An abandoned sign-in has no Wallet row but does have a native owner binding.
+  // Never clear the old default store automatically, even for a linked partner.
+  if (await clearOwnedPartnerStores(receipt.ownerId) !== 'cleared') {
+    throw new Error('Could not finish removing private partner sign-ins on this device');
   }
-  if (Platform.OS !== 'ios') return 'cleared';
-  if (!sameOwnerOrSignedOut()) return 'shared_signins_retained';
-
-  // The existing iOS WebView store partitions by partner domain, not by
-  // LibreMiles user. Don't clear a shared domain when this device has another
-  // owner's wallet (or an older unowned wallet); no other wallet is read.
-  const keys = await AsyncStorage.getAllKeys();
-  if (keys.some((key) => key === LEGACY_UNOWNED_STORAGE_KEY ||
-      (key.startsWith(USER_STORAGE_KEY_PREFIX) && key !== ownerKey))) return 'shared_signins_retained';
-  // An old receipt does not prove who last used a shared WebView store.
-  // Only the uninterrupted, just-confirmed deletion can clear linked providers.
-  if (allowLinkedPartnerCleanup) {
-    for (const provider of receipt.providers) {
-      if (!sameOwnerOrSignedOut()) return 'shared_signins_retained';
-      if (await clearPartnerSession(provider) !== 'cleared') {
-        throw new Error('Could not clear a saved partner sign-in on this device');
-      }
-    }
-  }
-  if (!sameOwnerOrSignedOut()) return 'shared_signins_retained';
-  // Unknown/unlinked site data cannot be attributed to the deleted owner.
-  // Never erase it just because the app has no saved account for that partner.
-  return (await hasPartnerSiteData()) === false ? 'cleared' : 'shared_signins_retained';
+  return Platform.OS === 'android' || (await hasPartnerSiteData()) === false ? 'cleared' : 'shared_signins_retained';
 }
 
 export async function eraseUnconfirmedDeviceWallet(ownerId: string): Promise<void> {
   // Caller requires explicit device-only consent while signed out. Cloud
-  // deletion isn't proven: don't revoke Auth, touch WebKit, or retire the UID.
+  // deletion isn't proven: don’t revoke Auth, alter browser profiles, or retire the UID.
   const results = await Promise.allSettled([
     clearLocalOwnerCloudState(AsyncStorage, ownerId),
     clearLocalOwnerReportingPreference(ownerId),

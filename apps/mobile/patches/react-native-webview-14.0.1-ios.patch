@@ -63,7 +63,25 @@
  
  static NSTimer *keyboardTimer;
  static NSString *const HistoryShimName = @"ReactNativeHistoryShim";
-@@ -459,11 +465,22 @@
+@@ -420,6 +426,17 @@
+ }
+ #endif //Target_OS_OSX
+ 
++#if TARGET_OS_IOS && defined(RCT_NEW_ARCH_ENABLED)
++- (void)setLibreMilesPartnerBinding:(NSString *)binding
++{
++  if ([_libreMilesPartnerBinding isEqualToString:binding]) return;
++  // A WKWebView cannot change its data store. Never apply a new source to the
++  // old browser, even if Fabric updates this host in place instead of remounting.
++  if (_webView != nil) [self destroyWebView];
++  _libreMilesPartnerBinding = [binding copy];
++}
++#endif
++
+ - (WKWebViewConfiguration *)setUpWkWebViewConfig
+ {
+   WKWebViewConfiguration *wkWebViewConfig = [WKWebViewConfiguration new];
+@@ -459,11 +476,22 @@
    if (_prefsUsed) {
      wkWebViewConfig.preferences = prefs;
    }
@@ -86,7 +104,7 @@
    if(self.useSharedProcessPool) {
      wkWebViewConfig.processPool = [[RNCWKProcessPoolManager sharedManager] sharedProcessPool];
    }
-@@ -516,6 +533,11 @@
+@@ -516,6 +544,11 @@
  {
    if (self.window != nil && _webView == nil) {
      WKWebViewConfiguration *wkWebViewConfig = [self setUpWkWebViewConfig];
@@ -98,7 +116,7 @@
      _webView = [[RNCWKWebView alloc] initWithFrame:self.bounds configuration: wkWebViewConfig];
      [self setBackgroundColor: _savedBackgroundColor];
  #if !TARGET_OS_OSX
-@@ -628,6 +650,11 @@
+@@ -628,6 +661,11 @@
  #endif
  {
    if (_webView) {
@@ -110,7 +128,7 @@
      [_webView.configuration.userContentController removeScriptMessageHandlerForName:HistoryShimName];
      [_webView.configuration.userContentController removeScriptMessageHandlerForName:MessageHandlerName];
      [_webView removeObserver:self forKeyPath:@"estimatedProgress"];
-@@ -1838,6 +1865,10 @@
+@@ -1838,6 +1876,10 @@
  }
  
  - (void)syncCookiesToWebView:(void (^)(void))completion {

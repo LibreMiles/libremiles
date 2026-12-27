@@ -1,14 +1,10 @@
 name: Kanban - sync project board status
 
 on:
-  issues:
-    types: [opened, reopened, closed, assigned, unassigned, labeled, unlabeled]
-  pull_request:
-    types: [opened, reopened, closed, ready_for_review, converted_to_draft, synchronize, labeled, unlabeled]
-  pull_request_review:
-    types: [submitted]
+  # Scheduled reconciliation only: no per-PR runs (fork PRs get no secrets,
+  # so event runs fail there). Board lags at most 6 hours.
   schedule:
-    - cron: "30 3 * * *" # daily reconciliation 09:00 IST
+    - cron: "30 */6 * * *" # every 6 hours
   workflow_dispatch:
     inputs:
       reconcile:

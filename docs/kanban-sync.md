@@ -4,8 +4,7 @@ Board: https://github.com/orgs/LibreMiles/projects/1
 
 ```mermaid
 flowchart TD
-  Event[Issue / PR / review event] --> Sync[Kanban sync workflow]
-  Daily[Daily reconciliation] --> Sync
+  Reconcile[Reconciliation every 6 hours] --> Sync[Kanban sync workflow]
   Sync --> Rules{Status rules}
   Rules -->|merged / closed issue| Done
   Rules -->|closed unmerged PR| Archive

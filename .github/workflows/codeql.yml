@@ -1,0 +1,63 @@
+# CodeQL advanced setup.
+#
+# Why not default setup: default setup never scans pull requests from forks,
+# but the main ruleset's code_scanning rule waits for a CodeQL result, so
+# every fork PR blocked forever on "Code scanning is waiting for results"
+# (PR #78). A pull_request workflow runs for fork PRs too, and GitHub accepts
+# its SARIF upload on public repositories even with the fork's read-only
+# token. First-time contributors still need a maintainer to approve the run.
+#
+# Never change pull_request to pull_request_target: that would run fork code
+# with a write token and secrets.
+#
+# Default setup must stay disabled in Settings -> Code security, or GitHub
+# rejects uploads from this workflow.
+name: Security - CodeQL code scanning
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  # The merge queue's temporary ref needs a result too, or queued entries
+  # wait for code scanning that never reports.
+  merge_group:
+  schedule:
+    # Weekly rescan of main so new queries are applied to existing code.
+    - cron: '27 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, python]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@1ae25a2e63a270ed588caaa7e9f2d4e9e29179c2 # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@1ae25a2e63a270ed588caaa7e9f2d4e9e29179c2 # v4
+        with:
+          category: /language:${{ matrix.language }}

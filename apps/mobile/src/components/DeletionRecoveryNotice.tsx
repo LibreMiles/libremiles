@@ -10,7 +10,7 @@ export function DeletionRecoveryNotice() {
   const subject = authUser ? 'The LibreMiles account from the deletion request' : 'Your LibreMiles account';
   const messages = {
     deleted: subject + ' was deleted. Its saved wallet data was removed from this device.',
-    shared_signins_retained: subject + ' was deleted and its saved wallet data was removed from this device. Shared or unlinked partner sign-ins may remain. Sign out on the provider’s site before linking it again.',
+    shared_signins_retained: subject + ' was deleted and its saved wallet data was removed from this device. Old shared partner sign-ins may remain. Clearing them in Profile affects everyone who used those old sign-ins on this device.',
     cleanup_pending: subject + ' was deleted, but some saved data on this device may remain. Retry local cleanup to finish removing it.',
     storage_unavailable: 'This device couldn’t read its saved cleanup records. Retry before signing in. No account data has been cleared.',
     unconfirmed: 'This device couldn’t confirm whether the requested account was deleted. Check its status without sending another deletion request.',

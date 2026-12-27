@@ -1,3 +1,9 @@
+# Even --ignore-scripts builds must not silently ship the upstream default store.
+webview = File.expand_path('../../../node_modules/react-native-webview/apple/RNCWebViewImpl.m', __dir__)
+unless File.file?(webview) && File.read(webview).include?('NSClassFromString(@"LMPartnerStoreResolver")')
+  raise 'LibreMiles iOS WebView isolation patch missing. Run npm ci in apps/mobile before pod install.'
+end
+
 Pod::Spec.new do |s|
   s.name = 'PartnerSession'
   s.version = '1.0.0'

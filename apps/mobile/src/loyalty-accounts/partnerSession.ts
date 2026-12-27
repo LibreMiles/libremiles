@@ -3,37 +3,33 @@ import { requireOptionalNativeModule } from 'expo';
 import type { ProviderId } from '../types/wallet';
 
 interface PartnerSessionNativeModule {
-  clear(): Promise<boolean>;
+  preparePartnerStore?(ownerId: string, providerId: string): Promise<string>;
+  clearOwnerPartnerStore?(ownerId: string, providerId: string): Promise<boolean>;
+  clearOwnerPartnerStores?(ownerId: string): Promise<boolean>;
   hasPartnerData?(): Promise<boolean>;
   clearLegacyPartnerSignIns?(): Promise<boolean>;
-  clearProvider?(providerId: string): Promise<boolean>;
 }
 
 const partnerSessionModule = requireOptionalNativeModule<PartnerSessionNativeModule>('PartnerSession');
 
 export type PartnerSessionClearResult = 'cleared' | 'unavailable' | 'failed';
 
-/**
- * Clears WebView site data and cookies for an allowlisted synced partner domain
- * inside the app-local iOS WKWebsiteDataStore without reading or exposing values to JS.
- */
-export async function clearPartnerSession(providerId: ProviderId): Promise<PartnerSessionClearResult> {
-  if (!partnerSessionModule) {
-    return 'unavailable';
-  }
+/** Never substitute a shared store when running in Expo Go or an older binary. */
+export async function preparePartnerStore(ownerId: string, providerId: ProviderId): Promise<string | null> {
   try {
-    if (typeof partnerSessionModule.clearProvider === 'function') {
-      const cleared = await partnerSessionModule.clearProvider(providerId);
-      return cleared ? 'cleared' : 'failed';
-    }
-    if (providerId === 'air-india') {
-      const cleared = await partnerSessionModule.clear();
-      return cleared ? 'cleared' : 'failed';
-    }
-    return 'unavailable';
-  } catch {
-    return 'failed';
-  }
+    const id = await partnerSessionModule?.preparePartnerStore?.(ownerId, providerId);
+    return typeof id === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id : null;
+  } catch { return null; }
+}
+
+/** Unlink only this provider, or clear all isolated stores for a confirmed deleted UID. */
+export async function clearOwnedPartnerStores(ownerId: string, providerId?: ProviderId): Promise<PartnerSessionClearResult> {
+  try {
+    const ok = providerId !== undefined
+      ? await partnerSessionModule?.clearOwnerPartnerStore?.(ownerId, providerId)
+      : await partnerSessionModule?.clearOwnerPartnerStores?.(ownerId);
+    return ok === undefined ? 'unavailable' : ok ? 'cleared' : 'failed';
+  } catch { return 'failed'; }
 }
 
 export function canClearLegacyPartnerSignIns(): boolean {

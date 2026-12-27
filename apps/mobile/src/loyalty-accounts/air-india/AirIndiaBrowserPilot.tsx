@@ -3,7 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { WebView } from 'react-native-webview';
+import type { WebView } from 'react-native-webview';
+import { PartnerWebView } from '../PartnerWebView';
 import { PartnerSyncResultModal } from '../../components/PartnerSyncResultModal';
 import type { PartnerSyncAttempt } from '../../observability/syncStatusEmit';
 import { useWallet } from '../../state/WalletContext';
@@ -495,7 +496,9 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
         )}
         {!error && !result && retryDelay === null && (
           <View style={[styles.webWrap, { borderTopColor: palette.border }]}>
-            <WebView
+            <PartnerWebView
+              ownerId={ownerId}
+              partnerId="air-india"
               ref={webRef}
               key={`${retryKey}-${attempt}`}
               source={{ uri: currentUri, method: 'GET' }}

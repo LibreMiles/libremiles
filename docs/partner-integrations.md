@@ -53,7 +53,7 @@ The British Airways Club pilot opens `https://www.britishairways.com/nx/b/custom
 - [`registry.ts`](../apps/mobile/src/loyalty-accounts/registry.ts) — `getPartnerIntegration` and the **Sync supported** / **Auto-sync coming soon** labels.
 - [`authHandoff.ts`](../apps/mobile/src/loyalty-accounts/authHandoff.ts) — pauses automation on visible sign-in or OTP until **Continue**. After Continue, the loaded account page is re-stamped so the first capture is kept even if the WebView applies the resumed start script late. The partner window then shows a success or failure result sheet with the captured balance, and with tier and expiry when those fields were saved. Failure keeps the actual error message, **Try again**, and **Close**.
 - [`portalLauncher.ts`](../apps/mobile/src/loyalty-accounts/portalLauncher.ts) — HTTPS and host checks.
-- [`partnerSession.ts`](../apps/mobile/src/loyalty-accounts/partnerSession.ts) — iOS domain-scoped session clearing on account removal. The native module returns only a boolean; it does not expose cookie values to JavaScript.
+- [`partnerSession.ts`](../apps/mobile/src/loyalty-accounts/partnerSession.ts) — opens or retires device-local iOS profiles. JavaScript receives only an opaque binding or a cleanup result, never cookies or web storage.
 
 Summary extraction stays on each partner’s verified account routes. Sign-in hosts and login paths are navigation only.
 
@@ -69,13 +69,21 @@ Summary extraction stays on each partner’s verified account routes. Sign-in ho
 | Emirates | `www.emirates.com/in/english/skywards/account/my-profile/personal-details/` | `https://accounts.emirates.com`, plus first-party `*.emirates.com` and `https://emirates.okta-emea.com` SSO hops. Extraction stays on the personal-details route. |
 | British Airways | `www.britishairways.com/nx/b/customerhub/en/gbr/your-account/` | `https://accounts.britishairways.com`, plus first-party `*.britishairways.com` hops and observed hCaptcha subframes. Extraction stays on the GBR Your account route. |
 
+## Private sign-ins on iOS 17+
+
+Each LibreMiles Auth UID and provider gets a separate, persistent WebKit website data store on this device. Signing out closes the view; signing back into the *same LibreMiles account* can resume that partner session if the partner still accepts it. A new UID, even for the same email, starts fresh. An Emirates private retry uses a separate ephemeral store. Google OAuth, Safari, and Android are not part of this change.
+
+On upgrade, everyone signs in again on their first partner visit. The app does not read, import or assign cookies from the old shared store. Only the separate **Clear old shared partner sign-ins** action clears old sessions, after consent. Unlinking a partner retires only that UID/provider; confirmed account deletion also covers abandoned sign-ins for that UID. The device records retirement before asking WebKit to remove the store. If removal is busy or fails, the old binding cannot be reopened; removal retries on a later launch/foreground or explicit retry.
+
+The mobile package postinstall applies a version-checked iOS-only patch to the pinned React Native WebView. The pod refuses an unpatched installation. The adapter must never load its source before a native binding exists. Expo Go and older clients without the native module cannot open these private partner sign-ins.
+
 ## Add or change an adapter
 
 1. Add `apps/mobile/src/loyalty-accounts/<partner-id>/` and register it in [`registry.ts`](../apps/mobile/src/loyalty-accounts/registry.ts). Keep `automaticSyncAvailable: false` until the path is verified.
 2. Allow only exact HTTPS first-party origins and verified summary routes. Reject lookalike hosts. Do not guess third-party hosts or auto-click auth controls.
 3. Wire [`authHandoff.ts`](../apps/mobile/src/loyalty-accounts/authHandoff.ts) so visible sign-in or OTP challenges pause automation until the member presses **Continue**. Keep reloads paused and reject stale document messages so a late response from an earlier page cannot complete a new attempt.
 4. Hash member identity locally with SHA-256, scoped per owner and provider. Reject mismatches. Preserve the last good balance, tier, expiry precision, and observation time on failure.
-5. On iOS, add the canonical `ProviderId` to exact root-domain mapping in [`PartnerWebsiteData.swift`](../apps/mobile/modules/partner-session/ios/PartnerWebsiteData.swift). Never read, export, or return cookie or session values to JavaScript; return only a boolean confirmation. Add the new provider and lookalike-domain assertions to [`test-partner-session.swift`](../apps/mobile/scripts/test-partner-session.swift). Wire `clearPartnerSession(account.providerId)` from [`partnerSession.ts`](../apps/mobile/src/loyalty-accounts/partnerSession.ts) into **Remove** in [`AccountDetailsScreen.tsx`](../apps/mobile/src/screens/AccountDetailsScreen.tsx), and update the confirmation copy. Rebuild the native iOS app (`make mobile-ios` for Simulator, `make mobile-ios-install` for device) after native changes.
+5. On iOS, render [PartnerWebView](../apps/mobile/src/loyalty-accounts/PartnerWebView.tsx) with the captured LibreMiles Auth UID and canonical provider ID. The native allowlist is in [PartnerWebsiteData.swift](../apps/mobile/modules/partner-session/ios/PartnerWebsiteData.swift); update its domain fixtures as needed. Account removal calls `clearOwnedPartnerStores(ownerId, providerId)`. Do not use the legacy clear action to unlink. Rebuild the native iOS app after native changes.
 6. Add synthetic parser, handoff, origin-gate, and persistence tests. Run `make mobile-typecheck` and `make mobile-test-unit`.
 
 A member login does not by itself authorize automated access. Without a documented interface or provider approval, ship manual entry or the official sign-in handoff only.

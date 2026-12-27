@@ -20,11 +20,6 @@ public final class PartnerSessionModule: Module {
     OnCreate { Task { @MainActor in _ = try? await PartnerStoreRegistry.shared.retry() } }
     OnAppEntersForeground { Task { @MainActor in _ = try? await PartnerStoreRegistry.shared.retry() } }
 
-    // Legacy Air India clear kept for backward compatibility.
-    AsyncFunction("clear") { () async -> Bool in
-      await PartnerWebsiteData.clear(in: .default())
-    }
-
     AsyncFunction("hasPartnerData") { () async -> Bool in
       await PartnerWebsiteData.hasPartnerData(in: .default())
     }
@@ -34,9 +29,5 @@ public final class PartnerSessionModule: Module {
       await PartnerWebsiteData.clearLegacyPartnerSignIns(in: .default())
     }
 
-    // Allowlisted per-provider domain clearing; returns false for unknown providers.
-    AsyncFunction("clearProvider") { (providerId: String) async -> Bool in
-      await PartnerWebsiteData.clear(providerId: providerId, in: .default())
-    }
   }
 }

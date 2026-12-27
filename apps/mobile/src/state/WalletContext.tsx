@@ -1469,7 +1469,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     }
   }, [getDeletionOperation]);
 
-  const finishDeviceErasure = useCallback(async (receipt: DeviceErasure, nativeEpoch?: number): Promise<AccountDeletionNotice> => {
+  const finishDeviceErasure = useCallback(async (receipt: DeviceErasure): Promise<AccountDeletionNotice> => {
     const ownerId = receipt.ownerId;
     const sameOwnerOrSignedOut = () =>
       (!authUserRef.current || authUserRef.current.id === ownerId) &&
@@ -1480,8 +1480,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         // Writes for this exact owner have been fenced; let earlier writes
         // finish before removing the owner's wallet storage.
         await coordinatorRef.current.flushWrites();
-        return eraseDeviceWallet(receipt, () => sameOwnerOrSignedOut() &&
-          (nativeEpoch === undefined || sessionEpochRef.current === nativeEpoch), nativeEpoch !== undefined);
+        return eraseDeviceWallet(receipt);
       })(),
     ]);
     if (signedOut.status !== 'fulfilled' || !signedOut.value || wallet.status !== 'fulfilled') {
@@ -1547,13 +1546,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         }
       }
       serverConfirmed = true;
-      // Native sessions are shared across LibreMiles users. Only the original
-      // uninterrupted foreground operation may clear linked domains. Publishing
-      // A's local sign-out below causes exactly one expected epoch transition.
-      const nativeEpoch = getDeletionOperation(intent) === operation && authUserRef.current?.id === ownerId
-        ? sessionEpochRef.current + 1 : undefined;
       await promoteConfirmedErasure(receipt);
-      const notice = await finishDeviceErasure(receipt, nativeEpoch);
+      const notice = await finishDeviceErasure(receipt);
 
       if (mountedRef.current) setAccountDeletionNotice(notice);
       return 'deleted';

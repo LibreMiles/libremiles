@@ -49,9 +49,7 @@ test('disclosure and Cancel do not request permanent deletion', async () => {
     ),
   ).toBeVisible();
   expect(
-    rtl.screen.getByText(
-      /sign-ins you started without linking a loyalty account/,
-    ),
+    rtl.screen.getByText(/including unfinished sign-ins. Old shared sign-ins/),
   ).toBeVisible();
   await user.press(btn('Continue'));
   expect(rtl.screen.getByText(intent.email)).toBeVisible();

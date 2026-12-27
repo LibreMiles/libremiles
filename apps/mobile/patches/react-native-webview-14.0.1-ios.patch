@@ -56,7 +56,7 @@
  #import "objc/runtime.h"
 +
 +#if TARGET_OS_IOS
-+@protocol LMPartnerStoreResolving
++@protocol LMPartnerStoreResolving <NSObject>
 ++ (WKWebsiteDataStore *)storeForBinding:(NSString *)binding privateSession:(BOOL)privateSession;
 +@end
 +#endif

@@ -24,7 +24,7 @@ flowchart TD
 
 - **Docker Desktop**, or another Docker runtime the Supabase CLI can use. The local stack is a set of containers.
 - **Node.js 24** and npm. The [mobile workflow](../.github/workflows/mobile.yml) uses Node.js 24. `npx` runs the Supabase CLI; a global install is optional.
-- **Xcode** with an iOS Simulator runtime for `make mobile-ios`. A USB device install also needs CocoaPods, Developer Mode, and an Apple Development signing identity.
+- **Xcode** with an iOS 17 or newer Simulator runtime for `make mobile-ios`. A USB device install also needs CocoaPods, Developer Mode, and an Apple Development signing identity.
 - **Android Studio** with a configured emulator for `make mobile-android`.
 
 ## Quick start

@@ -6,7 +6,7 @@ Pod::Spec.new do |s|
   s.author = 'LibreMiles'
   s.license = { :type => 'Local' }
   s.source = { :path => '.' }
-  s.platform = :ios, '16.4'
+  s.platform = :ios, '17.0'
   s.swift_version = '5.9'
   s.static_framework = true
   s.source_files = '*.swift'

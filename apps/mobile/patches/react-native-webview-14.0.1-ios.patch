@@ -1,0 +1,123 @@
+--- a/apple/RNCWebViewImpl.h
++++ b/apple/RNCWebViewImpl.h
+@@ -92,6 +92,9 @@
+ @property (nonatomic, assign) BOOL removeIosKeyboardObserver;
+ @property (nonatomic, assign) BOOL allowsBackForwardNavigationGestures;
+ @property (nonatomic, assign) BOOL incognito;
++#if TARGET_OS_IOS
++@property (nonatomic, copy) NSString *libreMilesPartnerBinding;
++#endif
+ @property (nonatomic, assign) BOOL useSharedProcessPool;
+ @property (nonatomic, copy) NSString * _Nullable userAgent;
+ @property (nonatomic, copy) NSString * _Nullable applicationNameForUserAgent;
+--- a/apple/RNCWebView.mm
++++ b/apple/RNCWebView.mm
+@@ -77,6 +77,10 @@
+ - (void)prepareForRecycle {
+     [super prepareForRecycle];
+     [_view destroyWebView];
++#if TARGET_OS_IOS
++    _view.libreMilesPartnerBinding = nil;
++    _view.source = nil;
++#endif
+ }
+ #endif // !TARGET_OS_OSX
+ 
+@@ -278,6 +282,12 @@
+ {
+     const auto &oldViewProps = *std::static_pointer_cast<RNCWebViewProps const>(_props);
+     const auto &newViewProps = *std::static_pointer_cast<RNCWebViewProps const>(props);
++
++#if TARGET_OS_IOS
++    // A nativeID is local Fabric metadata; never send an owner/binding in a URL,
++    // request header, user agent or injected script. Bind before source is applied.
++    _view.libreMilesPartnerBinding = RCTNSStringFromString(newViewProps.nativeId);
++#endif
+ 
+ #define REMAP_WEBVIEW_PROP(name)                    \
+     if (oldViewProps.name != newViewProps.name) {   \
+@@ -324,7 +334,11 @@
+     REMAP_WEBVIEW_PROP(bounces)
+     REMAP_WEBVIEW_PROP(useSharedProcessPool)
+     REMAP_WEBVIEW_STRING_PROP(userAgent)
++#if TARGET_OS_IOS
++    _view.sharedCookiesEnabled = NO;
++#else
+     REMAP_WEBVIEW_PROP(sharedCookiesEnabled)
++#endif
+     #if !TARGET_OS_OSX
+     REMAP_WEBVIEW_PROP(decelerationRate)
+     #endif // !TARGET_OS_OSX
+--- a/apple/RNCWebViewImpl.m
++++ b/apple/RNCWebViewImpl.m
+@@ -16,6 +16,12 @@
+ #endif // !TARGET_OS_OSX
+ 
+ #import "objc/runtime.h"
++
++#if TARGET_OS_IOS
++@protocol LMPartnerStoreResolving
+++ (WKWebsiteDataStore *)storeForBinding:(NSString *)binding privateSession:(BOOL)privateSession;
++@end
++#endif
+ 
+ static NSTimer *keyboardTimer;
+ static NSString *const HistoryShimName = @"ReactNativeHistoryShim";
+@@ -459,11 +465,22 @@
+   if (_prefsUsed) {
+     wkWebViewConfig.preferences = prefs;
+   }
++#if TARGET_OS_IOS
++  NSString *prefix = @"libremiles-partner:";
++  Class<LMPartnerStoreResolving> resolver = (Class<LMPartnerStoreResolving>)NSClassFromString(@"LMPartnerStoreResolver");
++  if (![_libreMilesPartnerBinding hasPrefix:prefix] || ![resolver respondsToSelector:@selector(storeForBinding:privateSession:)]) {
++    return nil;
++  }
++  WKWebsiteDataStore *owned = [resolver storeForBinding:[_libreMilesPartnerBinding substringFromIndex:prefix.length] privateSession:_incognito];
++  if (!owned) return nil;
++  wkWebViewConfig.websiteDataStore = owned;
++#else
+   if (_incognito) {
+     wkWebViewConfig.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
+   } else if (_cacheEnabled) {
+     wkWebViewConfig.websiteDataStore = [WKWebsiteDataStore defaultDataStore];
+   }
++#endif
+   if(self.useSharedProcessPool) {
+     wkWebViewConfig.processPool = [[RNCWKProcessPoolManager sharedManager] sharedProcessPool];
+   }
+@@ -516,6 +533,11 @@
+ {
+   if (self.window != nil && _webView == nil) {
+     WKWebViewConfiguration *wkWebViewConfig = [self setUpWkWebViewConfig];
++    if (!wkWebViewConfig) {
++      if (_onLoadingError) _onLoadingError(@{@"domain": @"LibreMilesPartnerStore", @"code": @(-1),
++        @"description": @"Could not open the private partner sign-in.", @"url": @"", @"loading": @NO});
++      return;
++    }
+     _webView = [[RNCWKWebView alloc] initWithFrame:self.bounds configuration: wkWebViewConfig];
+     [self setBackgroundColor: _savedBackgroundColor];
+ #if !TARGET_OS_OSX
+@@ -628,6 +650,11 @@
+ #endif
+ {
+   if (_webView) {
++#if TARGET_OS_IOS
++    [_webView stopLoading];
++    _webView.navigationDelegate = nil;
++    _webView.UIDelegate = nil;
++#endif
+     [_webView.configuration.userContentController removeScriptMessageHandlerForName:HistoryShimName];
+     [_webView.configuration.userContentController removeScriptMessageHandlerForName:MessageHandlerName];
+     [_webView removeObserver:self forKeyPath:@"estimatedProgress"];
+@@ -1838,6 +1865,10 @@
+ }
+ 
+ - (void)syncCookiesToWebView:(void (^)(void))completion {
++  if (!_sharedCookiesEnabled) {
++    if (completion) completion();
++    return;
++  }
+   NSArray<NSHTTPCookie *> *cookies = [[NSHTTPCookieStorage sharedHTTPCookieStorage] cookies];
+   [self writeCookiesToWebView:cookies completion:completion];
+ }

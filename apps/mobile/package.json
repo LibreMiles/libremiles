@@ -12,7 +12,8 @@
     "test": "node scripts/test-unit.cjs",
     "test:component": "jest --ci --runInBand",
     "lint": "biome lint src tests scripts/test-unit.cjs jest.config.cjs",
-    "format:check": "biome format tests/component scripts/test-unit.cjs jest.config.cjs tsconfig.unit.json biome.json"
+    "format:check": "biome format tests/component scripts/test-unit.cjs jest.config.cjs tsconfig.unit.json biome.json",
+    "postinstall": "node scripts/install-ios-webview-patch.cjs"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.3",

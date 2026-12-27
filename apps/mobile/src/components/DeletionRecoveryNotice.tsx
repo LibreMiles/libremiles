@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useWallet } from '../state/WalletContext';
 
 export function DeletionRecoveryNotice() {
@@ -15,7 +15,10 @@ export function DeletionRecoveryNotice() {
     storage_unavailable: 'This device couldn’t read its saved cleanup records. Retry before signing in. No account data has been cleared.',
     unconfirmed: 'This device couldn’t confirm whether the requested account was deleted. Check its status without sending another deletion request.',
     still_exists: 'At the last check, the account from the deletion request still existed. Its wallet was not cleared. Check again or start a new request from that account.',
-    local_only: 'The requested wallet’s saved data was removed from this device only. Cloud account deletion is still unconfirmed. Partner sign-ins haven’t changed. If deletion is confirmed later, LibreMiles can finish clearing that account’s private partner sign-ins on this device.',
+    local_only: 'The requested wallet’s saved data was removed from this device only. Cloud account deletion is still unconfirmed. Partner sign-ins haven’t changed. ' +
+      (Platform.OS === 'ios'
+        ? 'If deletion is confirmed later, LibreMiles can finish clearing that account’s private partner sign-ins on this device.'
+        : 'To end a remaining partner sign-in, sign out on the provider’s own page.'),
     local_only_still_exists: 'The saved wallet was removed from this device. At the last check, the cloud account still existed. Check again if you need to confirm its current status.',
     local_only_status_unavailable: 'The saved wallet was removed from this device. The deletion status check is no longer valid, so cloud deletion could not be confirmed. Partner sign-ins were not changed.',
   };

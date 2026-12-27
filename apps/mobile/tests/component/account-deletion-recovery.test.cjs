@@ -33,7 +33,7 @@ jest.mock('../../src/loyalty-accounts/partnerSession', () => ({
 
 const React = require('react');
 const rtl = require('@testing-library/react-native');
-const { Text } = require('react-native');
+const { Platform, Text } = require('react-native');
 const storage = require('@react-native-async-storage/async-storage');
 const secure = require('expo-secure-store');
 const { getSupabaseClient } = require('../../src/auth/supabase');
@@ -331,3 +331,32 @@ test('a reopened same UID is never fenced by a local-only marker while status st
   expect(clearOwnedPartnerStores.mock.calls).toEqual([[a]]);
   expect(await readDeletionTicket(a)).toBeNull();
 });
+
+test.each(['ios', 'android'])(
+  'device-only notice accurately describes future cleanup on %s',
+  async (os) => {
+    const previousPlatform = Platform.OS;
+    Platform.OS = os;
+    try {
+      await seedCheck(a, true);
+      await open();
+      const notice = await rtl.screen.findByText(
+        /Cloud account deletion is still unconfirmed/,
+      );
+      expect(notice).toHaveTextContent(/Partner sign-ins haven’t changed/);
+      if (os === 'ios') {
+        expect(notice).toHaveTextContent(
+          /finish clearing that account’s private partner sign-ins/,
+        );
+      } else {
+        expect(notice).not.toHaveTextContent(
+          /finish clearing|private partner sign-ins/,
+        );
+        expect(notice).toHaveTextContent(/sign out on the provider’s own page/);
+      }
+      expect(clearOwnedPartnerStores).not.toHaveBeenCalled();
+    } finally {
+      Platform.OS = previousPlatform;
+    }
+  },
+);

@@ -1,5 +1,6 @@
 jest.mock('../../src/state/WalletContext', () => ({ useWallet: jest.fn() }));
 jest.mock('../../src/loyalty-accounts/partnerSession', () => ({
+  supportsPartnerBrowser: () => true,
   preparePartnerStore: jest.fn(),
 }));
 jest.mock('react-native-webview', () => {

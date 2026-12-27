@@ -18,6 +18,12 @@ case "$scenario" in
   all|guest-light|guest-dark|wallet|wallet-add|wallet-restore|partner-synthetic|partner-matrix) ;;
   *) echo 'NATIVE_SMOKE_SCENARIO must be guest-light, guest-dark, wallet, wallet-add, wallet-restore, partner-synthetic, partner-matrix, or all.' >&2; exit 2 ;;
 esac
+build_id="$root/apps/mobile/e2e/android-smoke-build-id.mjs"
+variant="$(node "$build_id" variant "$scenario")"
+if [[ "$phase" != local && "$variant" != stock ]]; then
+  echo 'Partner fixture APKs may only run as separate local smoke scenarios.' >&2
+  exit 2
+fi
 app_id=org.libremiles.smoke
 api="${DISPOSABLE_SUPABASE_URL:?Use supabase/tests/with-local-stack.sh}"
 key="${DISPOSABLE_SUPABASE_PUBLISHABLE_KEY:?Use supabase/tests/with-local-stack.sh}"
@@ -95,15 +101,7 @@ cleanup() {
 trap cleanup EXIT
 
 fixture_fingerprint() {
-  node --input-type=module - "$abi" "$1" <<'JS'
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-const { DB_TEST_PROJECT, DISPOSABLE_SUPABASE_URL, DISPOSABLE_SUPABASE_PUBLISHABLE_KEY } = process.env;
-const config = [process.argv[2], DB_TEST_PROJECT, DISPOSABLE_SUPABASE_URL, DISPOSABLE_SUPABASE_PUBLISHABLE_KEY];
-const digest = createHash('sha256').update(JSON.stringify(config));
-for await (const bytes of createReadStream(process.argv[3])) digest.update(bytes);
-process.stdout.write(digest.digest('hex'));
-JS
+  node "$build_id" fingerprint "$abi" "$variant" "$1"
 }
 
 build_apk() {
@@ -116,6 +114,8 @@ build_apk() {
     unset EXPO_PUBLIC_SENTRY_DSN SENTRY_AUTH_TOKEN
     export EXPO_NO_DOTENV=1 EXPO_NO_TELEMETRY=1 SENTRY_DISABLE_AUTO_UPLOAD=true CI=true
     export EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true EXPO_PUBLIC_DEBUG_MODE=false
+    unset EXPO_PUBLIC_ANDROID_PARTNER_SYNC_PROVIDERS EXPO_PUBLIC_ANDROID_PARTNER_SMOKE
+    if [[ "$variant" == partner-fixtures ]]; then export EXPO_PUBLIC_ANDROID_PARTNER_SMOKE=true; fi
     export EXPO_PUBLIC_SUPABASE_URL="${api/127.0.0.1/10.0.2.2}"
     export EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$key"
     node -e 'const fs = require("node:fs"); const config = require("./app.json"); config.expo.android.package = "org.libremiles.smoke"; config.expo.scheme = "libremiles-smoke"; fs.writeFileSync("app.json", JSON.stringify(config));'
@@ -157,7 +157,7 @@ case "$phase" in
     apk="$DB_TEST_WORKDIR/android-smoke.apk"
     [[ "$abi" == "$NATIVE_SMOKE_ABI" && -s "$apk" && -s "$DB_TEST_WORKDIR/android-smoke-build-id" ]] \
       && [[ "$(cat "$DB_TEST_WORKDIR/android-smoke-build-id")" == "$(fixture_fingerprint "$apk")" ]] || {
-      echo 'The prebuilt smoke APK does not match this emulator ABI and disposable backend.' >&2; exit 2;
+      echo 'The prebuilt smoke APK does not match this build variant, emulator ABI, and disposable backend.' >&2; exit 2;
     }
     ;;
   local) build_apk ;;

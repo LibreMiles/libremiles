@@ -1,5 +1,6 @@
 jest.mock('react-native-webview', () => ({ WebView: jest.fn(() => null) }));
 jest.mock('../../src/loyalty-accounts/partnerSession', () => ({
+  supportsPartnerBrowser: () => true,
   preparePartnerStore: jest
     .fn()
     .mockResolvedValue('12345678-1234-1234-1234-123456789012'),

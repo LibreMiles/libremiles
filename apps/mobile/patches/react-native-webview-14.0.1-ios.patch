@@ -22,7 +22,7 @@
 +#endif
  }
  #endif // !TARGET_OS_OSX
- 
+
 @@ -278,6 +282,12 @@
  {
      const auto &oldViewProps = *std::static_pointer_cast<RNCWebViewProps const>(_props);
@@ -33,7 +33,7 @@
 +    // request header, user agent or injected script. Bind before source is applied.
 +    _view.libreMilesPartnerBinding = RCTNSStringFromString(newViewProps.nativeId);
 +#endif
- 
+
  #define REMAP_WEBVIEW_PROP(name)                    \
      if (oldViewProps.name != newViewProps.name) {   \
 @@ -324,7 +334,11 @@
@@ -52,7 +52,7 @@
 +++ b/apple/RNCWebViewImpl.m
 @@ -16,6 +16,12 @@
  #endif // !TARGET_OS_OSX
- 
+
  #import "objc/runtime.h"
 +
 +#if TARGET_OS_IOS
@@ -60,13 +60,13 @@
 ++ (WKWebsiteDataStore *)storeForBinding:(NSString *)binding privateSession:(BOOL)privateSession;
 +@end
 +#endif
- 
+
  static NSTimer *keyboardTimer;
  static NSString *const HistoryShimName = @"ReactNativeHistoryShim";
 @@ -420,6 +426,17 @@
  }
  #endif //Target_OS_OSX
- 
+
 +#if TARGET_OS_IOS && defined(RCT_NEW_ARCH_ENABLED)
 +- (void)setLibreMilesPartnerBinding:(NSString *)binding
 +{
@@ -130,7 +130,7 @@
      [_webView removeObserver:self forKeyPath:@"estimatedProgress"];
 @@ -1838,6 +1876,10 @@
  }
- 
+
  - (void)syncCookiesToWebView:(void (^)(void))completion {
 +  if (!_sharedCookiesEnabled) {
 +    if (completion) completion();

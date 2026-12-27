@@ -15,6 +15,7 @@ final class PartnerStoreRegistry: NSObject {
   private let fileManager = FileManager.default
   private var deletingOwners = Set<UUID>()
   private var removals: [UUID: Task<Bool, Never>] = [:]
+  private lazy var enumerationBootstrap = WKWebsiteDataStore.nonPersistent()
 
   private func ledgerURL() throws -> URL {
     let parent = try fileManager.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
@@ -104,6 +105,10 @@ final class PartnerStoreRegistry: NSObject {
           defer { self.removals.removeValue(forKey: id) }
           do {
             // If a crash occurred between WebKit deletion and saving, absence is success.
+            // On cold process launch iOS 26.5 can crash when enumeration is the
+            // first WebKit call. Initialize a private store on the main actor first;
+            // this opens no website and never touches the default or another owner.
+            _ = self.enumerationBootstrap.isPersistent
             if await WKWebsiteDataStore.allDataStoreIdentifiers.contains(id) {
               try await WKWebsiteDataStore.remove(forIdentifier: id)
             }

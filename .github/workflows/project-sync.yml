@@ -1,8 +1,11 @@
 name: Kanban - sync project board status
 
 on:
-  # Scheduled reconciliation only: no per-PR runs (fork PRs get no secrets,
-  # so event runs fail there). Board lags at most 6 hours.
+  # Issue events are safe (secrets available, no fork code runs). No per-PR
+  # runs: fork PRs get no secrets, so event runs fail there; PR state is
+  # reconciled on the schedule instead (board lags at most 6 hours for PRs).
+  issues:
+    types: [opened, reopened, closed, assigned, unassigned, labeled, unlabeled]
   schedule:
     - cron: "30 */6 * * *" # every 6 hours
   workflow_dispatch:

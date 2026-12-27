@@ -50,7 +50,7 @@ test('disclosure and Cancel do not request permanent deletion', async () => {
   ).toBeVisible();
   expect(
     rtl.screen.getByText(
-      /including ones you never linked, unless another LibreMiles account has used this device/,
+      /sign-ins you started without linking a loyalty account/,
     ),
   ).toBeVisible();
   await user.press(btn('Continue'));

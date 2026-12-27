@@ -14,6 +14,8 @@ import { floatingTabBarClearance } from '../components/BottomTabBar';
 import { WalletPrivacyModal } from '../components/WalletPrivacyModal';
 import { DeletionRecoveryNotice } from '../components/DeletionRecoveryNotice';
 import { AccountDeletionModal } from '../components/AccountDeletionModal';
+import { LegacyPartnerSignOutModal } from '../components/LegacyPartnerSignOutModal';
+import { canClearLegacyPartnerSignIns } from '../loyalty-accounts/partnerSession';
 import type { AccountDeletionIntent } from '../auth/accountDeletion';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -62,11 +64,14 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
     cloudSync,
   } = useWallet();
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [legacySignOutOwner, setLegacySignOutOwner] = useState<string | null>(null);
   const [deletionIntent, setDeletionIntent] = useState<AccountDeletionIntent | null>(null);
   const [deletionOpenError, setDeletionOpenError] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const owner = !isGuestMode ? authUser?.id : undefined;
   const [editorOwner, setEditorOwner] = useState<string | null>(null);
+
+  useEffect(() => { setLegacySignOutOwner(null); }, [owner]);
 
   useEffect(() => {
     let active = true;
@@ -539,6 +544,25 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
                   </View>
                   <ChevronRightIcon color={palette.dim} size={16} />
                 </Pressable>
+                {owner && canClearLegacyPartnerSignIns() ? (
+                  <Pressable
+                    onPress={() => setLegacySignOutOwner(owner)}
+                    disabled={authBusy}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear old shared partner sign-ins"
+                    accessibilityState={{ disabled: authBusy }}
+                    style={styles.itemRow}
+                  >
+                    <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
+                      <ShieldCheckIcon color={palette.accent} size={18} />
+                    </View>
+                    <View style={styles.itemCenter}>
+                      <Text style={[styles.itemTitle, { color: palette.ink }]}>Clear old shared partner sign-ins</Text>
+                      <Text style={[styles.itemSub, { color: palette.dim }]}>On this iPhone only</Text>
+                    </View>
+                    <ChevronRightIcon color={palette.dim} size={16} />
+                  </Pressable>
+                ) : null}
               </View>
 
             </>
@@ -612,6 +636,9 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
         </ScrollView>
       </Animated.View>
       <WalletPrivacyModal visible={privacyOpen} onClose={() => setPrivacyOpen(false)} />
+      {legacySignOutOwner && legacySignOutOwner === owner ? (
+        <LegacyPartnerSignOutModal onClose={() => setLegacySignOutOwner(null)} />
+      ) : null}
       {deletionIntent && authUser?.id === deletionIntent.ownerId ? (
         <AccountDeletionModal intent={deletionIntent} onClose={() => setDeletionIntent(null)} />
       ) : null}

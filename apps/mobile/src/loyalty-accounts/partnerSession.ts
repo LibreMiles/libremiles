@@ -1,9 +1,11 @@
+import { Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
 import type { ProviderId } from '../types/wallet';
 
 interface PartnerSessionNativeModule {
   clear(): Promise<boolean>;
   hasPartnerData?(): Promise<boolean>;
+  clearLegacyPartnerSignIns?(): Promise<boolean>;
   clearProvider?(providerId: string): Promise<boolean>;
 }
 
@@ -29,6 +31,22 @@ export async function clearPartnerSession(providerId: ProviderId): Promise<Partn
       return cleared ? 'cleared' : 'failed';
     }
     return 'unavailable';
+  } catch {
+    return 'failed';
+  }
+}
+
+export function canClearLegacyPartnerSignIns(): boolean {
+  return Platform.OS === 'ios' && typeof partnerSessionModule?.clearLegacyPartnerSignIns === 'function';
+}
+
+/** Use only after explicit consent that the old iOS store is shared. */
+export async function clearLegacyPartnerSignIns(): Promise<PartnerSessionClearResult> {
+  if (Platform.OS !== 'ios' || typeof partnerSessionModule?.clearLegacyPartnerSignIns !== 'function') {
+    return 'unavailable';
+  }
+  try {
+    return (await partnerSessionModule.clearLegacyPartnerSignIns()) ? 'cleared' : 'failed';
   } catch {
     return 'failed';
   }

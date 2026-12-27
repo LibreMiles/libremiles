@@ -14,6 +14,11 @@ public final class PartnerSessionModule: Module {
       await PartnerWebsiteData.hasPartnerData(in: .default())
     }
 
+    // Separate, explicit settings action. Never act on isolated profile stores.
+    AsyncFunction("clearLegacyPartnerSignIns") { () async -> Bool in
+      await PartnerWebsiteData.clearLegacyPartnerSignIns(in: .default())
+    }
+
     // Allowlisted per-provider domain clearing; returns false for unknown providers.
     AsyncFunction("clearProvider") { (providerId: String) async -> Bool in
       await PartnerWebsiteData.clear(providerId: providerId, in: .default())

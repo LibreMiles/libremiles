@@ -6,6 +6,7 @@ import { createSessionPublication } from '../auth/sessionPublication';
 import {
   type AccountDeletionIntent,
   type AccountDeletionNotice,
+  type AccountDeletionStatus,
   type AccountDeletionResult,
   requestAccountDeletion, prepareAccountDeletion, checkAccountDeletion,
 } from '../auth/accountDeletion';
@@ -47,7 +48,7 @@ import {
   eraseUnconfirmedDeviceWallet,
 } from '../data/accountDeletionLocal';
 import {
-  type DeletionCheck, rememberDeletionCheck, readDeletionChecks, readDeletionTicket, forgetDeletionCheck,
+  type DeletionCheck, rememberDeletionCheck, rememberLocalWalletRemoval, readDeletionChecks, readDeletionTicket, forgetDeletionCheck,
 } from '../data/accountDeletionJournal';
 import { installDebugErrorHandler, recordDebugError, recordDebugEvent } from '../utils/debugLog';
 import { AccorSummary, applyAccorSync, ApplyAccorSyncOptions } from '../loyalty-accounts/accor/sync';
@@ -216,6 +217,7 @@ interface WalletContextValue {
   verifyAccountDeletionIdentity: (intent: AccountDeletionIntent) => Promise<'verified' | 'cancelled' | 'wrong_account' | 'unavailable'>;
   permanentlyDeleteAccount: (intent: AccountDeletionIntent) => Promise<AccountDeletionResult>;
   accountDeletionNotice: AccountDeletionNotice | null;
+  checkingDeletionStatus: boolean;
   retryAccountDeletionCleanup: () => Promise<void>;
   canEraseUnconfirmedLocal: boolean;
   eraseUnconfirmedLocal: () => Promise<void>;
@@ -229,6 +231,23 @@ const WalletContext = createContext<WalletContextValue | null>(null);
 type DeletionSession = { ownerId: string; sessionId: string };
 type DeletionOperation = { intent: AccountDeletionIntent; origin: DeletionSession; grant?: DeletionReauthGrant };
 
+function pendingDeletionNotice(check: DeletionCheck, status: AccountDeletionStatus = 'unknown'): AccountDeletionNotice {
+  if (check.localWalletRemoved) {
+    if (status === 'exists') return 'local_only_still_exists';
+    if (status === 'ticket_invalid') return 'local_only_status_unavailable';
+    return 'local_only';
+  }
+  return status === 'exists' ? 'still_exists' : 'unconfirmed';
+}
+
+function mostUrgentDeletionNotice(notices: AccountDeletionNotice[]): AccountDeletionNotice | null {
+  const priority: AccountDeletionNotice[] = [
+    'cleanup_pending', 'unconfirmed', 'still_exists', 'local_only', 'local_only_still_exists',
+    'local_only_status_unavailable', 'shared_signins_retained', 'deleted',
+  ];
+  return priority.find((notice) => notices.includes(notice)) ?? null;
+}
+
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
   const [authUser, setAuthUser] = useState<AuthSessionUser | null>(null);
@@ -236,6 +255,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [accountDeletionNotice, setAccountDeletionNotice] = useState<AccountDeletionNotice | null>(null);
+  const [checkingDeletionStatus, setCheckingDeletionStatus] = useState(false);
 
   const [isGuestMode, setIsGuestMode] = useState(false);
   const [walletState, setWalletState] = useState<PersistedWalletState | null>(null);
@@ -265,6 +285,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const deletingOwnerRef = useRef<string | null>(null);
   const deletedOwnersRef = useRef(new Set<string>());
   const pendingChecksRef = useRef(new Map<string, DeletionCheck>());
+  const deletionRecoveryActiveRef = useRef(false);
+  const settlingDeletionOwnersRef = useRef(new Set<string>());
   const pendingDeviceErasuresRef = useRef(new Map<string, DeviceErasure>());
   const receiptsReadyRef = useRef(false);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
@@ -570,19 +592,24 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       }
       // Read-only recovery runs before SDK restore: never flash a cached wallet
       // whose deletion the server has already confirmed. Other UIDs are not fenced.
-      const states = await Promise.all(checks.map(async (check) => {
+      const notices = await Promise.all(checks.map(async (check): Promise<AccountDeletionNotice | null> => {
         const id = check.receipt.ownerId;
         pendingChecksRef.current.set(id, check);
-        if (deletedOwnersRef.current.has(id)) return 'deleted';
+        if (deletedOwnersRef.current.has(id)) return null;
+        // This wallet was already removed while signed out. Recheck the ticket
+        // after auth restore, not in its critical path for every account.
+        if (check.localWalletRemoved) return 'local_only';
         const status = await checkDeletion(check);
-        if (active && status === 'deleted') await promoteConfirmedErasure(check.receipt);
-        return status;
+        if (active && status === 'deleted') {
+          await promoteConfirmedErasure(check.receipt);
+          return null;
+        }
+        return pendingDeletionNotice(check, status);
       }));
       if (!active) return null;
       receiptsReadyRef.current = true;
-      if (!states.length && !pendingDeviceErasuresRef.current.size) setAccountDeletionNotice(null);
-      if (pendingDeviceErasuresRef.current.size) setAccountDeletionNotice('cleanup_pending');
-      else if (states.length) setAccountDeletionNotice(states.includes('unknown') ? 'unconfirmed' : 'still_exists');
+      setAccountDeletionNotice(pendingDeviceErasuresRef.current.size
+        ? 'cleanup_pending' : mostUrgentDeletionNotice(notices.filter((notice) => notice !== null)));
       // Load confirmed device erasure fences before a persisted SDK session
       // can trigger Wallet hydration or a foreground cloud restore.
       completeRestore = authPublication.beginRead();
@@ -1469,7 +1496,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     }
   }, [getDeletionOperation]);
 
-  const finishDeviceErasure = useCallback(async (receipt: DeviceErasure, nativeEpoch?: number): Promise<AccountDeletionNotice> => {
+  const finishDeviceErasure = useCallback(async (receipt: DeviceErasure): Promise<AccountDeletionNotice> => {
     const ownerId = receipt.ownerId;
     const sameOwnerOrSignedOut = () =>
       (!authUserRef.current || authUserRef.current.id === ownerId) &&
@@ -1480,8 +1507,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         // Writes for this exact owner have been fenced; let earlier writes
         // finish before removing the owner's wallet storage.
         await coordinatorRef.current.flushWrites();
-        return eraseDeviceWallet(receipt, () => sameOwnerOrSignedOut() &&
-          (nativeEpoch === undefined || sessionEpochRef.current === nativeEpoch), nativeEpoch !== undefined);
+        return eraseDeviceWallet(receipt);
       })(),
     ]);
     if (signedOut.status !== 'fulfilled' || !signedOut.value || wallet.status !== 'fulfilled') {
@@ -1508,6 +1534,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     const { client } = getSupabaseClient();
     if (!client || !config.ok) return 'unavailable';
     const ownerId = intent.ownerId;
+    if (settlingDeletionOwnersRef.current.has(ownerId)) return 'unavailable';
     authBusyRef.current = true;
     deletingOwnerRef.current = ownerId;
     coordinatorRef.current.pauseWritesForDeletion(ownerId);
@@ -1547,13 +1574,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         }
       }
       serverConfirmed = true;
-      // Native sessions are shared across LibreMiles users. Only the original
-      // uninterrupted foreground operation may clear linked domains. Publishing
-      // A's local sign-out below causes exactly one expected epoch transition.
-      const nativeEpoch = getDeletionOperation(intent) === operation && authUserRef.current?.id === ownerId
-        ? sessionEpochRef.current + 1 : undefined;
       await promoteConfirmedErasure(receipt);
-      const notice = await finishDeviceErasure(receipt, nativeEpoch);
+      const notice = await finishDeviceErasure(receipt);
 
       if (mountedRef.current) setAccountDeletionNotice(notice);
       return 'deleted';
@@ -1575,27 +1597,71 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, [checkDeletion, finishDeviceErasure, getDeletionOperation, promoteConfirmedErasure]);
 
   const recoverDeletion = useCallback(async (recheck: boolean) => {
-    if (authBusyRef.current || (!pendingChecksRef.current.size && !pendingDeviceErasuresRef.current.size)) return;
-    authBusyRef.current = true;
-    setAuthBusy(true);
+    if (deletionRecoveryActiveRef.current || authBusyRef.current ||
+        (!pendingChecksRef.current.size && !pendingDeviceErasuresRef.current.size)) return;
+    deletionRecoveryActiveRef.current = true;
+    setCheckingDeletionStatus(true);
     try {
-      let notice: AccountDeletionNotice = 'deleted';
-      for (const check of pendingChecksRef.current.values()) {
-        if (pendingDeviceErasuresRef.current.has(check.receipt.ownerId)) continue;
-        if (!recheck) { notice = 'unconfirmed'; continue; }
+      const notices: AccountDeletionNotice[] = [];
+      const seen = new Set<DeletionCheck>();
+      for (const check of [...pendingChecksRef.current.values()]) {
+        const id = check.receipt.ownerId;
+        if (pendingDeviceErasuresRef.current.has(id)) continue;
+        seen.add(check);
+        if (!recheck && !check.localWalletRemoved) {
+          notices.push(pendingDeletionNotice(check));
+          continue;
+        }
+        if (deletingOwnerRef.current === id || settlingDeletionOwnersRef.current.has(id)) continue;
         const status = await checkDeletion(check);
-        if (status === 'deleted') await promoteConfirmedErasure(check.receipt);
-        else if (status === 'unknown' || notice === 'unconfirmed') notice = 'unconfirmed';
-        else notice = 'still_exists';
+        if (!mountedRef.current) return;
+        // A new explicitly confirmed request or a device-only removal may
+        // overlap this read. Never apply its result to a newer locator.
+        if (pendingChecksRef.current.get(id) !== check || deletingOwnerRef.current === id ||
+            settlingDeletionOwnersRef.current.has(id)) continue;
+        settlingDeletionOwnersRef.current.add(id);
+        try {
+          if (status === 'deleted') await promoteConfirmedErasure(check.receipt);
+          else if (status === 'ticket_invalid' && check.localWalletRemoved) {
+            // Exact rejection by the pinned status endpoint is not deletion
+            // proof. No WebKit action and no second destructive request.
+            try {
+              await forgetDeletionCheck(id);
+              pendingChecksRef.current.delete(id);
+              notices.push('local_only_status_unavailable');
+            } catch {
+              notices.push('local_only');
+            }
+          } else notices.push(pendingDeletionNotice(check, status));
+        } finally {
+          settlingDeletionOwnersRef.current.delete(id);
+        }
       }
-      for (const receipt of pendingDeviceErasuresRef.current.values()) {
-        const result = await finishDeviceErasure(receipt);
-        if (result === 'cleanup_pending' || (result === 'shared_signins_retained' && notice === 'deleted')) notice = result;
+      for (const receipt of [...pendingDeviceErasuresRef.current.values()]) {
+        // The original foreground operation finalizes its own receipt.
+        if (deletingOwnerRef.current !== receipt.ownerId) notices.push(await finishDeviceErasure(receipt));
       }
-      if (mountedRef.current) setAccountDeletionNotice(notice);
+      // A foreground request may have added a check while background
+      // recovery was waiting for a different owner's status.
+      for (const check of pendingChecksRef.current.values()) {
+        if (!seen.has(check) && !pendingDeviceErasuresRef.current.has(check.receipt.ownerId)) {
+          notices.push(pendingDeletionNotice(check));
+        }
+      }
+      if (mountedRef.current && !deletingOwnerRef.current) {
+        const notice = mostUrgentDeletionNotice(notices);
+        const hasOtherPendingCheck = [...pendingChecksRef.current.values()].some((check) => !check.localWalletRemoved);
+        if (notice) setAccountDeletionNotice((previous) => {
+          // A background recheck of a device-only receipt didn't recheck a
+          // separate, ordinary request. Preserve its last known status.
+          if (!recheck && hasOtherPendingCheck && notice !== 'cleanup_pending' &&
+              (previous === 'unconfirmed' || previous === 'still_exists')) return previous;
+          return notice;
+        });
+      }
     } finally {
-      authBusyRef.current = false;
-      if (mountedRef.current) setAuthBusy(false);
+      deletionRecoveryActiveRef.current = false;
+      if (mountedRef.current) setCheckingDeletionStatus(false);
     }
   }, [checkDeletion, finishDeviceErasure, promoteConfirmedErasure]);
   const retryAccountDeletionCleanup = useCallback(async () => {
@@ -1607,20 +1673,36 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     await recoverDeletion(true);
   }, [recoverDeletion]);
 
-  // Auth restore is complete: now it is safe to decide whether shared native
-  // data can be touched. A different signed-in owner never blocks scoped erasure.
+  // Resume confirmed local erasures, and recheck device-only receipts at launch
+  // and on foregrounding. Network status reads don't take the global auth lock.
   useEffect(() => {
-    if (authHydrated && pendingDeviceErasuresRef.current.size) void recoverDeletion(false);
+    if (!authHydrated) return;
+    const recheckLocalWalletRemovals = () => {
+      if (!receiptsReadyRef.current) return;
+      if (pendingDeviceErasuresRef.current.size ||
+          [...pendingChecksRef.current.values()].some((check) => check.localWalletRemoved)) {
+        void recoverDeletion(false);
+      }
+    };
+    recheckLocalWalletRemovals();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') recheckLocalWalletRemovals();
+    });
+    return () => subscription.remove();
   }, [authHydrated, recoverDeletion]);
 
-  const canEraseUnconfirmedLocal = !authUser && pendingChecksRef.current.size === 1 &&
-    !pendingDeviceErasuresRef.current.size && accountDeletionNotice === 'unconfirmed';
+  const canEraseUnconfirmedLocal = !authUser && !pendingDeviceErasuresRef.current.size &&
+    accountDeletionNotice === 'unconfirmed' &&
+    [...pendingChecksRef.current.values()].filter((check) => !check.localWalletRemoved).length === 1;
   const eraseUnconfirmedLocal = useCallback(async () => {
     if (authBusyRef.current || authUserRef.current || !canEraseUnconfirmedLocal ||
-        pendingChecksRef.current.size !== 1 || pendingDeviceErasuresRef.current.size) return;
-    const check = [...pendingChecksRef.current.values()][0];
-    if (!check) return;
+        pendingDeviceErasuresRef.current.size) return;
+    const checks = [...pendingChecksRef.current.values()].filter((check) => !check.localWalletRemoved);
+    const [check] = checks;
+    if (checks.length !== 1 || !check) return;
     const id = check.receipt.ownerId;
+    if (settlingDeletionOwnersRef.current.has(id)) return;
+    settlingDeletionOwnersRef.current.add(id);
     authBusyRef.current = true;
     setAuthBusy(true);
     try {
@@ -1631,13 +1713,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       await coordinatorRef.current.flushWrites();
       if (authUserRef.current) return;
       await eraseUnconfirmedDeviceWallet(id);
-      await forgetDeletionCheck(id);
-      pendingChecksRef.current.delete(id);
+      pendingChecksRef.current.set(id, await rememberLocalWalletRemoval(check));
       if (mountedRef.current) setAccountDeletionNotice('local_only');
     } catch {
       if (mountedRef.current) setAccountDeletionNotice('unconfirmed');
     } finally {
       coordinatorRef.current.resumeWritesAfterDeletionAttempt(id);
+      settlingDeletionOwnersRef.current.delete(id);
       authBusyRef.current = false;
       if (mountedRef.current) setAuthBusy(false);
     }
@@ -1815,6 +1897,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     verifyAccountDeletionIdentity,
     permanentlyDeleteAccount,
     accountDeletionNotice,
+    checkingDeletionStatus,
     retryAccountDeletionCleanup, canEraseUnconfirmedLocal, eraseUnconfirmedLocal,
     cloudSync,
   };

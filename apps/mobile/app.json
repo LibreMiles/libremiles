@@ -14,6 +14,7 @@
     },
     "ios": {
       "supportsTablet": false,
+      "deploymentTarget": "17.0",
       "bundleIdentifier": "org.libremiles.app",
       "icon": {
         "light": "./assets/expo/icon.png",

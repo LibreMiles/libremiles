@@ -3,7 +3,8 @@ import { partnerPilotStyles as styles } from '../partnerPilotStyles';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { WebView } from 'react-native-webview';
+import type { WebView } from 'react-native-webview';
+import { PartnerWebView } from '../PartnerWebView';
 import { PartnerSyncResultModal } from '../../components/PartnerSyncResultModal';
 import type { PartnerSyncAttempt } from '../../observability/syncStatusEmit';
 import { useWallet } from '../../state/WalletContext';
@@ -247,7 +248,9 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
           </Text>
         )}
         {!error && !result && (
-          <WebView<unknown>
+          <PartnerWebView
+            ownerId={ownerId}
+            partnerId="emirates"
             key={generation}
             containerStyle={[styles.webWrap, { borderTopColor: palette.border }]}
             incognito={privateSignIn}

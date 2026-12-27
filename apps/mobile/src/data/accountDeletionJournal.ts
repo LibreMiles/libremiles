@@ -9,7 +9,13 @@ const secureKey = (ownerId: string) => 'libremiles.delete-check.' + ownerId;
 const secureOptions = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 const validId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
-export type DeletionCheck = { receipt: DeviceErasure; endpoint: string };
+export type DeletionCheck = { receipt: DeviceErasure; endpoint: string; localWalletRemoved?: true };
+
+function writeLocator({ receipt, endpoint, localWalletRemoved }: DeletionCheck) {
+  return AsyncStorage.setItem(prefix + receipt.ownerId, JSON.stringify({
+    endpoint, providers: receipt.providers, ...(localWalletRemoved ? { localWalletRemoved: true } : {}),
+  }));
+}
 
 async function setTicket(id: string, value: string | null) {
   const key = secureKey(id);
@@ -27,12 +33,21 @@ export async function readDeletionTicket(id: string) {
   return Platform.OS === 'web' ? window.localStorage.getItem(key) : SecureStore.getItemAsync(key, secureOptions);
 }
 
-export async function rememberDeletionCheck({ receipt, endpoint }: DeletionCheck, ticket: string) {
+export async function rememberDeletionCheck(check: DeletionCheck, ticket: string) {
+  const { receipt } = check;
   if (!ticketMatchesOwner(ticket, receipt.ownerId)) throw Error('Cannot save mismatched deletion check');
   // Write the discoverable locator first, then the secret. A crash between
   // writes has not sent a DELETE; a later check cannot falsely infer deletion.
-  await AsyncStorage.setItem(prefix + receipt.ownerId, JSON.stringify({ endpoint, providers: receipt.providers }));
+  await writeLocator(check);
   await setTicket(receipt.ownerId, ticket);
+}
+
+// This marks a completed device-only Wallet removal. Preserve the original
+// SecureStore ticket: only later read-only proof can retire the owner's WebKit stores.
+export async function rememberLocalWalletRemoval(check: DeletionCheck): Promise<DeletionCheck> {
+  const marked: DeletionCheck = { ...check, localWalletRemoved: true };
+  await writeLocator(marked);
+  return marked;
 }
 
 export async function readDeletionChecks(): Promise<DeletionCheck[]> {
@@ -47,7 +62,10 @@ export async function readDeletionChecks(): Promise<DeletionCheck[]> {
       || !('providers' in raw) || !Array.isArray(raw.providers)) continue;
     // Provider IDs on disk are untrusted; the native module enforces its
     // allowlist. Do not treat this locator as a confirmed erasure receipt.
-    checks.push({ endpoint: raw.endpoint, receipt: { ownerId, providers: raw.providers.filter(isErasablePartner) } });
+    checks.push({
+      endpoint: raw.endpoint, receipt: { ownerId, providers: raw.providers.filter(isErasablePartner) },
+      ...('localWalletRemoved' in raw && raw.localWalletRemoved === true ? { localWalletRemoved: true } : {}),
+    });
   }
   return checks;
 }

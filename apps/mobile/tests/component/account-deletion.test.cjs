@@ -3,6 +3,7 @@ jest.mock('../../src/state/WalletContext', () => ({ useWallet: jest.fn() }));
 const React = require('react');
 const rtl = require('@testing-library/react-native');
 const { act, render, userEvent } = rtl;
+const { Platform } = require('react-native');
 const { SafeAreaProvider } = require('react-native-safe-area-context');
 const {
   AccountDeletionModal,
@@ -49,9 +50,7 @@ test('disclosure and Cancel do not request permanent deletion', async () => {
     ),
   ).toBeVisible();
   expect(
-    rtl.screen.getByText(
-      /sign-ins you started without linking a loyalty account/,
-    ),
+    rtl.screen.getByText(/including unfinished sign-ins. Old shared sign-ins/),
   ).toBeVisible();
   await user.press(btn('Continue'));
   expect(rtl.screen.getByText(intent.email)).toBeVisible();
@@ -61,6 +60,25 @@ test('disclosure and Cancel do not request permanent deletion', async () => {
   expect(endAccountDeletion).toHaveBeenCalledWith(intent);
   expect(request).not.toHaveBeenCalled();
 });
+
+test.each(['android', 'web'])(
+  'discloses same-device partner sign-ins may remain on %s',
+  async (os) => {
+    const platform = Platform.OS;
+    Platform.OS = os;
+    try {
+      await open(jest.fn());
+      expect(
+        rtl.screen.getByText(/Partner sign-ins on this device may remain/),
+      ).toHaveTextContent(/sign out on the provider’s own page/);
+      expect(
+        rtl.screen.queryByText(/Your private partner sign-ins/),
+      ).not.toBeOnTheScreen();
+    } finally {
+      Platform.OS = platform;
+    }
+  },
+);
 
 test('reauthentication is same-account UX and never submits automatically', async () => {
   const request = jest

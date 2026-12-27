@@ -7,7 +7,10 @@ export type AccountDeletionResult =
   | 'unavailable';
 
 export type AccountDeletionNotice = 'deleted' | 'cleanup_pending' | 'storage_unavailable'
-  | 'shared_signins_retained' | 'unconfirmed' | 'still_exists' | 'local_only';
+  | 'shared_signins_retained' | 'unconfirmed' | 'still_exists'
+  | 'local_only' | 'local_only_still_exists' | 'local_only_status_unavailable';
+
+export type AccountDeletionStatus = 'deleted' | 'exists' | 'unknown' | 'ticket_invalid';
 
 export interface AccountDeletionIntent {
   readonly ownerId: string;
@@ -74,10 +77,14 @@ export async function prepareAccountDeletion(endpoint: DeleteEndpoint, token: st
 // A ticket can only read the state of its originally verified UID. Looking at
 // the unsigned local fields (or at a 401, expired ticket or generic 404) never
 // establishes deletion. Only the exact server response does.
-export async function checkAccountDeletion(endpoint: DeleteEndpoint, ownerId: string, ticket: string | null, send = fetch) {
+export async function checkAccountDeletion(endpoint: DeleteEndpoint, ownerId: string, ticket: string | null, send = fetch): Promise<AccountDeletionStatus> {
   if (!ticketMatchesOwner(ticket, ownerId)) return 'unknown';
   const { status, payload } = await call(endpoint, { status: ticket }, undefined, send, 6500);
-  if (status !== 200 || !payload || Object.keys(payload).length !== 1) return 'unknown';
+  if (!payload || Object.keys(payload).length !== 1) return 'unknown';
+  // The exact status-endpoint rejection means this ticket can't establish
+  // anything further (e.g. expiration/key rotation), not that its owner is gone.
+  if (status === 403 && payload.code === 'invalid_status_ticket') return 'ticket_invalid';
+  if (status !== 200) return 'unknown';
   return payload.deleted === true ? 'deleted' : payload.deleted === false ? 'exists' : 'unknown';
 }
 

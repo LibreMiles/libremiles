@@ -31,14 +31,17 @@ const email = 'dev@libremiles.local';
 const localId = 'synthetic-wallet-row';
 const now = '2026-12-25T09:00:00Z';
 const uidWalletKey = (id) => 'libremiles.wallet.user.v1:' + id;
+const locatorKey = 'libremiles.wallet.deletion-check.v1:' + owner;
+const ticketKey = 'libremiles.delete-check.' + owner;
 const cloudKey = 'libremiles.wallet.cloud.v1:' + owner;
 const reportingKey = 'libremiles:community-sync:v1:' + owner;
 const legacyKey = 'libremiles.wallet.state.v1';
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
-const modes = new Set(['success', 'unconfirmed', 'still-exists', 'cleanup-error', 'lost-response', 'signed-in-retry', 'confirmed-retry', 'local-only', 'journal-failure', 'read-failure']);
+const modes = new Set(['success', 'unconfirmed', 'still-exists', 'cleanup-error', 'lost-response', 'signed-in-retry', 'confirmed-retry', 'local-only', 'local-only-committed', 'journal-failure', 'read-failure']);
 const outcome = process.argv[4]?.replace(/^--/, '') ?? 'success';
 assert(modes.has(outcome), 'Unknown deletion scenario');
-const noProof = ['unconfirmed', 'still-exists', 'local-only'].includes(outcome);
+const localOnly = outcome === 'local-only' || outcome === 'local-only-committed';
+const noProof = localOnly || ['unconfirmed', 'still-exists'].includes(outcome);
 const requireReauth = !noProof && outcome !== 'journal-failure';
 const interrupted = outcome === 'lost-response' || outcome === 'signed-in-retry';
 const otherCloud = 'libremiles.wallet.cloud.v1:' + other;
@@ -103,7 +106,10 @@ try {
   const preparations = [];
   const statusReads = [];
   let serverDeleted = false;
-  let statusUnavailable = ['unconfirmed', 'signed-in-retry', 'local-only'].includes(outcome);
+  let statusUnavailable = localOnly || ['unconfirmed', 'signed-in-retry'].includes(outcome);
+  let holdStatus = false;
+  let releaseStatus;
+  const heldStatus = new Promise((resolve) => { releaseStatus = resolve; });
   const tickets = new Set();
   // Hold the response in the transport so closing the page really interrupts
   // the JS process after the mock server commits, not after a cleanup callback.
@@ -133,7 +139,7 @@ try {
     const bearer = req.headers().authorization;
     const session = issued.find((item) => 'Bearer ' + item.access_token === bearer);
     if (url.pathname === '/auth/v1/token') {
-      const userId = serverDeleted ? newOwnerSameEmail : issued.length === 1 ? other : owner;
+      const userId = serverDeleted ? newOwnerSameEmail : !localOnly && issued.length === 1 ? other : owner;
       return reply(issueSession(userId));
     }
     if (url.pathname === '/auth/v1/user') return session && !(serverDeleted && session.user.id === owner)
@@ -156,6 +162,7 @@ try {
         assert.ok(tickets.has(data.status), 'Status request must use a previously issued receipt');
         assert.equal(bearer, undefined, 'Read-only recovery must work without a surviving user session');
         statusReads.push(data.status);
+        if (holdStatus) await heldStatus;
         return statusUnavailable ? reply({ code: 'unavailable' }, 503) : reply({ deleted: serverDeleted });
       }
       assert.equal(session?.user.id, owner);
@@ -171,7 +178,15 @@ try {
       assert.deepEqual(data, { confirm: true });
       assert.ok(tickets.size, 'Deletion must not be sent before a recovery ticket is issued');
       deletions.push(bearer);
-      if (noProof) return reply({ code: 'delete_unconfirmed' }, 502);
+      if (noProof) {
+        // The destructive confirmation reached the backend, but the client
+        // can't distinguish an actual commit from a failure yet.
+        if (outcome === 'local-only-committed') {
+          serverDeleted = true;
+          return route.abort('failed');
+        }
+        return reply({ code: 'delete_unconfirmed' }, 502);
+      }
       assert.equal(session, issued[2], 'Final tap must use the fresh same-account JWT');
       serverDeleted = true;
       if (interrupted) {
@@ -213,7 +228,7 @@ try {
     try { return JSON.parse(localStorage.getItem(key))?.access_token === token; } catch { return false; }
   }), issued[0].access_token);
   assert.ok(authKey, 'Fixture could not locate the original SDK session');
-  async function restartWithOtherOwner() {
+  async function restartWithOtherOwner(timeout = 9000) {
     await page.close();
     releaseResponse(); // No-op if the original request already completed.
     const restored = issueSession(other);
@@ -221,7 +236,7 @@ try {
     page = await context.newPage();
     page.setDefaultTimeout(9000);
     await page.goto(origin);
-    await page.getByText('Different owner’s wallet', { exact: true }).waitFor();
+    await page.getByText('Different owner’s wallet', { exact: true }).waitFor({ timeout });
   }
   await page.getByRole('tab', { name: 'Profile', exact: true }).click();
   const danger = () => button('Permanently delete LibreMiles account').click();
@@ -252,7 +267,7 @@ try {
     assert.equal((await keys())[reportingKey], 'on');
     assert.equal(await page.getByText(/your LibreMiles account was deleted/i).count(), 0);
     assert.ok(statusReads.length > 0, 'Ambiguous response must trigger a read-only status check');
-    if (outcome === 'local-only') {
+    if (localOnly) {
       assert.equal(await button('Remove this wallet from this device only').count(), 0);
       await button('Cancel').click();
       await button('Sign out').click();
@@ -264,11 +279,46 @@ try {
       await button('Confirm removal from this device only').click();
       await page.getByText(/Cloud account deletion is still unconfirmed/i).waitFor();
       assert.equal(deletions.length, 1, 'Local-only consent must not retry the server deletion');
-      assert.equal(serverDeleted, false);
+      assert.equal(serverDeleted, outcome === 'local-only-committed');
       const saved = await keys();
       for (const key of [uidWalletKey(owner), cloudKey, reportingKey]) assert.equal(saved[key], null, key);
       for (const key of [uidWalletKey(other), otherCloud, otherReporting, legacyKey]) assert.ok(saved[key], key);
-      console.log('Signed-out, separately confirmed device-only removal preserves the other owner and never claims cloud deletion.');
+      const proof = () => page.evaluate(([locator, ticket]) => ({
+        removed: JSON.parse(localStorage.getItem(locator) ?? '{}').localWalletRemoved,
+        ticket: localStorage.getItem(ticket),
+      }), [locatorKey, ticketKey]);
+      assert.deepEqual(await proof(), { removed: true, ticket: [...tickets][0] });
+      assert.equal(await button('Remove this wallet from this device only').count(), 0);
+      if (outcome === 'local-only-committed') {
+        holdStatus = true;
+        // The new owner reaches Wallet while the historical network read
+        // remains unresolved; original capability and sign-in are distinct.
+        await restartWithOtherOwner(4000);
+        assert.deepEqual(await proof(), { removed: true, ticket: [...tickets][0] });
+        releaseStatus();
+        holdStatus = false;
+        await page.getByRole('tab', { name: 'Profile', exact: true }).click();
+        await button('Check deletion status').waitFor();
+        statusUnavailable = false;
+        await button('Check deletion status').click();
+        await page.getByText(/account from the deletion request was deleted/i).waitFor();
+        assert.deepEqual(await proof(), { removed: undefined, ticket: null });
+        assert.equal(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)).user.id, authKey), other);
+        for (const key of [uidWalletKey(other), otherCloud, otherReporting, legacyKey]) assert.ok((await keys())[key], key);
+      } else {
+        await page.reload();
+        await page.getByText(/Cloud account deletion is still unconfirmed/i).waitFor();
+        await button('Check deletion status').waitFor();
+        statusUnavailable = false;
+        await button('Check deletion status').click();
+        await page.getByText(/cloud account still existed/i).waitFor();
+        assert.deepEqual(await proof(), { removed: true, ticket: [...tickets][0] });
+        await button('Continue with Local Dev Auth').click();
+        await page.getByText('Synthetic HDFC only', { exact: true }).waitFor();
+        assert.equal(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)).user.id, authKey), owner);
+      }
+      assert.equal(deletions.length, 1, 'All recovery after device-only removal must stay read-only');
+      console.log(outcome + ': device-only removal confirmation survived restart, isolated owner data, and retained only the original read-only status proof until resolution.');
     } else {
       console.log(outcome + ': unconfirmed deletion preserves the original wallet and does not announce success.');
     }

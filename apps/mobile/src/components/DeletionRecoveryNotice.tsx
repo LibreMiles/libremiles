@@ -1,26 +1,33 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useWallet } from '../state/WalletContext';
 
 export function DeletionRecoveryNotice() {
-  const { accountDeletionNotice: notice, authUser, authBusy, retryAccountDeletionCleanup,
+  const { accountDeletionNotice: notice, authUser, authBusy, checkingDeletionStatus, retryAccountDeletionCleanup,
     canEraseUnconfirmedLocal, eraseUnconfirmedLocal, palette } = useWallet();
   const [confirmLocal, setConfirmLocal] = useState(false);
   if (!notice) return null;
   const subject = authUser ? 'The LibreMiles account from the deletion request' : 'Your LibreMiles account';
   const messages = {
     deleted: subject + ' was deleted. Its saved wallet data was removed from this device.',
-    shared_signins_retained: subject + ' was deleted and its saved wallet data was removed from this device. Shared or unlinked partner sign-ins may remain. Sign out on the provider’s site before linking it again.',
+    shared_signins_retained: subject + ' was deleted and its saved wallet data was removed from this device. Old shared partner sign-ins may remain. Clearing them in Profile affects everyone who used those old sign-ins on this device.',
     cleanup_pending: subject + ' was deleted, but some saved data on this device may remain. Retry local cleanup to finish removing it.',
     storage_unavailable: 'This device couldn’t read its saved cleanup records. Retry before signing in. No account data has been cleared.',
     unconfirmed: 'This device couldn’t confirm whether the requested account was deleted. Check its status without sending another deletion request.',
     still_exists: 'At the last check, the account from the deletion request still existed. Its wallet was not cleared. Check again or start a new request from that account.',
-    local_only: 'The requested wallet’s saved data was removed from this device only. Cloud account deletion is still unconfirmed. Partner sign-ins were not changed.',
+    local_only: 'The requested wallet’s saved data was removed from this device only. Cloud account deletion is still unconfirmed. Partner sign-ins haven’t changed. ' +
+      (Platform.OS === 'ios'
+        ? 'If deletion is confirmed later, LibreMiles can finish clearing that account’s private partner sign-ins on this device.'
+        : 'To end a remaining partner sign-in, sign out on the provider’s own page.'),
+    local_only_still_exists: 'The saved wallet was removed from this device. At the last check, the cloud account still existed. Check again if you need to confirm its current status.',
+    local_only_status_unavailable: 'The saved wallet was removed from this device. The deletion status check is no longer valid, so cloud deletion could not be confirmed. Partner sign-ins were not changed.',
   };
-  const check = notice === 'unconfirmed' || notice === 'still_exists';
+  const check = notice === 'unconfirmed' || notice === 'still_exists' ||
+    notice === 'local_only' || notice === 'local_only_still_exists';
   const retry = check || notice === 'cleanup_pending' || notice === 'storage_unavailable';
+  const busy = authBusy || checkingDeletionStatus;
   const button = (title: string, press: () => void, danger = false) => (
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled: authBusy }} disabled={authBusy}
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy}
       onPress={press} style={[styles.button, { borderColor: palette.border }]}>
       <Text style={{ color: danger ? palette.warning : palette.accent }}>{title}</Text>
     </Pressable>

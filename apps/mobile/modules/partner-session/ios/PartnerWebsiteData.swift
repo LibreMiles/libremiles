@@ -34,47 +34,52 @@ enum PartnerWebsiteData {
     return host == emiratesOktaHost || host == "." + emiratesOktaHost
   }
 
+  private static func matchesAnyPartner(_ domain: String) -> Bool {
+    allowedPartnerDomains.contains { matchesProvider(domain, providerId: $0.key, root: $0.value) }
+  }
+
   // Only a bit crosses the bridge. A leftover record can be from a pilot
   // abandoned before a wallet account was saved, or from another owner.
   static func hasPartnerData(in store: WKWebsiteDataStore) async -> Bool {
-    func isPartner(_ domain: String) -> Bool {
-      allowedPartnerDomains.contains { matchesProvider(domain, providerId: $0.key, root: $0.value) }
-    }
-    let records = await store.dataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes())
-    if records.contains(where: { isPartner($0.displayName) }) { return true }
-    return await store.httpCookieStore.allCookies().contains(where: { isPartner($0.domain) })
+    await hasMatchingData(in: store, matching: matchesAnyPartner)
+  }
+
+  // This is for the explicit shared-store settings action, not account deletion.
+  // The native entry point supplies only the app's legacy default store.
+  static func clearLegacyPartnerSignIns(in store: WKWebsiteDataStore) async -> Bool {
+    await clearMatchingData(in: store, matching: matchesAnyPartner)
   }
 
   static func clear(providerId: String, in store: WKWebsiteDataStore) async -> Bool {
     guard let root = allowedPartnerDomains[providerId] else {
       return false
     }
-    return await clear(providerId: providerId, rootDomain: root, in: store)
+    return await clearMatchingData(in: store) {
+      matchesProvider($0, providerId: providerId, root: root)
+    }
   }
 
   // Use the same app-local data store as the non-incognito partner WKWebView.
   static func clear(in store: WKWebsiteDataStore) async -> Bool {
-    await clear(providerId: "air-india", rootDomain: "airindia.com", in: store)
+    await clear(providerId: "air-india", in: store)
   }
 
-  private static func clear(providerId: String, rootDomain: String, in store: WKWebsiteDataStore) async -> Bool {
+  private static func hasMatchingData(in store: WKWebsiteDataStore, matching: (String) -> Bool) async -> Bool {
+    let records = await store.dataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes())
+    if records.contains(where: { matching($0.displayName) }) { return true }
+    return await store.httpCookieStore.allCookies().contains(where: { matching($0.domain) })
+  }
+
+  private static func clearMatchingData(in store: WKWebsiteDataStore, matching: (String) -> Bool) async -> Bool {
     let types = WKWebsiteDataStore.allWebsiteDataTypes()
-    let records = await store.dataRecords(ofTypes: types).filter {
-      matchesProvider($0.displayName, providerId: providerId, root: rootDomain)
-    }
+    let records = await store.dataRecords(ofTypes: types).filter { matching($0.displayName) }
     if !records.isEmpty {
       await store.removeData(ofTypes: types, for: records)
     }
     let cookies = store.httpCookieStore
-    for cookie in await cookies.allCookies() where matchesProvider(cookie.domain, providerId: providerId, root: rootDomain) {
+    for cookie in await cookies.allCookies() where matching(cookie.domain) {
       await cookies.deleteCookie(cookie)
     }
-    let recordsRemain = await store.dataRecords(ofTypes: types).contains {
-      matchesProvider($0.displayName, providerId: providerId, root: rootDomain)
-    }
-    let cookiesRemain = await cookies.allCookies().contains {
-      matchesProvider($0.domain, providerId: providerId, root: rootDomain)
-    }
-    return !recordsRemain && !cookiesRemain
+    return !(await hasMatchingData(in: store, matching: matching))
   }
 }

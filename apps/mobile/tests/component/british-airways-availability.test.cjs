@@ -1,4 +1,9 @@
 jest.mock('react-native-webview', () => ({ WebView: jest.fn(() => null) }));
+jest.mock('../../src/loyalty-accounts/partnerSession', () => ({
+  preparePartnerStore: jest
+    .fn()
+    .mockResolvedValue('12345678-1234-1234-1234-123456789012'),
+}));
 jest.mock('../../src/state/WalletContext', () => ({ useWallet: jest.fn() }));
 
 const React = require('react');

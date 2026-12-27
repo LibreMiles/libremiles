@@ -117,8 +117,7 @@ fixture_fingerprint() {
 build_apk() {
   build="$(mktemp -d "${TMPDIR:-/tmp}/libremiles-android-smoke.XXXXXX")"
   # Work from a throwaway copy. Do not build from existing native folders or dotenv files.
-  rsync -a --exclude='node_modules' --exclude='android' --exclude='ios' --exclude='.expo' \
-    --exclude='.env*' "$root/apps/mobile/" "$build/"
+  bash "$root/apps/mobile/e2e/copy-smoke-source.sh" "$build"
   (
     cd "$build"
     unset EXPO_PUBLIC_SENTRY_DSN SENTRY_AUTH_TOKEN

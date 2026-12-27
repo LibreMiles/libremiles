@@ -83,7 +83,7 @@ const IsolatedAndroidBrowser = forwardRef<Browser, PartnerWebViewProps>(function
   );
 });
 
-const OwnedView = forwardRef<Browser, PartnerWebViewProps>(function IsolatedIOSBrowser(
+const IsolatedIOSBrowser = forwardRef<Browser, PartnerWebViewProps>(function IsolatedIOSBrowser(
   { ownerId, partnerId, ...props }, ref,
 ) {
   const [binding, setBinding] = useState<string | null | undefined>();

@@ -39,17 +39,26 @@ export async function clearOwnedPartnerStores(ownerId: string, providerId?: Prov
       if (providerId === undefined) {
         // An older/manual-only Android build without this method cannot have
         // created profiles. A real native failure, by contrast, keeps the receipt.
-        return (await partnerSessionModule?.clearAndroidOwner?.(ownerId) ?? true) ? 'cleared' : 'failed';
+        if (typeof partnerSessionModule?.clearAndroidOwner !== 'function') {
+          // A profile-capable installation missing its erase method cannot
+          // prove cleanup; only truly older/Expo Go builds may skip it.
+          return typeof partnerSessionModule?.bindAndroidProfile === 'function' ? 'unavailable' : 'cleared';
+        }
+        return (await partnerSessionModule.clearAndroidOwner(ownerId)) === true ? 'cleared' : 'failed';
       }
-      const result = await partnerSessionModule?.clearAndroidProfile?.(ownerId, providerId);
+      if (typeof partnerSessionModule?.clearAndroidProfile !== 'function') return 'unavailable';
+      const result = await partnerSessionModule.clearAndroidProfile(ownerId, providerId);
       // Chromium may only remove the files on restart. 'retired' confirms the
       // old profile no longer binds, so a new partner setup won't reuse it.
-      return result === undefined ? 'unavailable' : result === 'failed' ? 'failed' : 'cleared';
+      return result === 'cleared' || result === 'retired' ? 'cleared' : 'failed';
     }
-    const ok = providerId !== undefined
-      ? await partnerSessionModule?.clearOwnerPartnerStore?.(ownerId, providerId)
-      : await partnerSessionModule?.clearOwnerPartnerStores?.(ownerId);
-    return ok === undefined ? 'unavailable' : ok ? 'cleared' : 'failed';
+    if (Platform.OS !== 'ios') return 'unavailable';
+    if (providerId !== undefined) {
+      if (typeof partnerSessionModule?.clearOwnerPartnerStore !== 'function') return 'unavailable';
+      return (await partnerSessionModule.clearOwnerPartnerStore(ownerId, providerId)) === true ? 'cleared' : 'failed';
+    }
+    if (typeof partnerSessionModule?.clearOwnerPartnerStores !== 'function') return 'unavailable';
+    return (await partnerSessionModule.clearOwnerPartnerStores(ownerId)) === true ? 'cleared' : 'failed';
   } catch { return 'failed'; }
 }
 

@@ -100,6 +100,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
+fixture_expiry() {
+  node -p 'new Date(Date.now() + 30 * 86400000).toISOString().slice(0,10)'
+}
+
 fixture_fingerprint() {
   node "$build_id" fingerprint "$abi" "$variant" "$1"
 }
@@ -151,6 +155,7 @@ case "$phase" in
     build_apk
     cp "$apk" "$DB_TEST_WORKDIR/android-smoke.apk"
     fixture_fingerprint "$DB_TEST_WORKDIR/android-smoke.apk" > "$DB_TEST_WORKDIR/android-smoke-build-id"
+    fixture_expiry > "$DB_TEST_WORKDIR/android-smoke-expiry"
     exit 0
     ;;
   run)
@@ -173,7 +178,13 @@ probe_device install "$apk"
 installed=true
 
 flow_dir="$root/apps/mobile/e2e/maestro"
-expiry_date="$(node -p 'new Date(Date.now() + 30 * 86400000).toISOString().slice(0,10)')"
+if [[ "$phase" == run ]]; then
+  # The add and restore lanes (and restore retries) share this exact date and stack.
+  expiry_date="$(cat "$DB_TEST_WORKDIR/android-smoke-expiry")"
+else
+  expiry_date="$(fixture_expiry)"
+fi
+[[ "$expiry_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
 # Wait briefly only for an already-selected disposable emulator to reconnect.
 wait_for_emulator() {
   local stable=0 attempt
@@ -300,7 +311,12 @@ run_selected_scenario() {
     guest-dark) run_flow guest guest-dark dark ;;
     partner-synthetic) run_flow partner-synthetic partner-synthetic ;;
     partner-matrix) run_flow partner-synthetic-matrix partner-matrix ;;
-    wallet-add) run_flow wallet-add wallet-add ;;
+    wallet-add)
+      run_flow wallet-add wallet-add
+      # Keep the app alive until its queued write has reached Supabase. The
+      # restore emulator cannot recover writes from an uninstalled app.
+      node "$root/apps/mobile/e2e/wait-wallet-upload.mjs" "$expiry_date"
+      ;;
     wallet-restore)
       # The add flow ran on an earlier emulator; wait for its write to reach the
       # disposable stack before clearing app data and restoring.

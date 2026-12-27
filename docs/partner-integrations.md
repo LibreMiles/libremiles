@@ -77,7 +77,7 @@ On upgrade, everyone signs in again on their first partner visit. The app does n
 
 The mobile package postinstall applies a version-checked iOS-only patch to the pinned React Native WebView. The pod refuses an unpatched installation. The adapter must never load its source before a native binding exists. Expo Go and older clients without the native module cannot open these private partner sign-ins.
 
-Run the [native iOS regression](../apps/mobile/tests/native/partner-store/README.md) on a disposable simulator to test actual WebKit cookies/storage across two synthetic users, relaunch and deferred deletion. Component tests separately verify that all nine pilot entry points supply their owner and provider without changing navigation/message handlers.
+Run `bash apps/mobile/tests/native/partner-store/run-ios-partner-store-regression.sh` from the repository root on an Apple Silicon Mac. It creates its own disposable simulator and tests actual WebKit cookies and storage across two synthetic users, relaunch and deferred deletion. Component tests separately verify that all nine pilot entry points supply their owner and provider without changing navigation/message handlers.
 
 ## Add or change an adapter
 
@@ -85,7 +85,7 @@ Run the [native iOS regression](../apps/mobile/tests/native/partner-store/README
 2. Allow only exact HTTPS first-party origins and verified summary routes. Reject lookalike hosts. Do not guess third-party hosts or auto-click auth controls.
 3. Wire [`authHandoff.ts`](../apps/mobile/src/loyalty-accounts/authHandoff.ts) so visible sign-in or OTP challenges pause automation until the member presses **Continue**. Keep reloads paused and reject stale document messages so a late response from an earlier page cannot complete a new attempt.
 4. Hash member identity locally with SHA-256, scoped per owner and provider. Reject mismatches. Preserve the last good balance, tier, expiry precision, and observation time on failure.
-5. On iOS, render [PartnerWebView](../apps/mobile/src/loyalty-accounts/PartnerWebView.tsx) with the captured LibreMiles Auth UID and canonical provider ID. The native allowlist is in [PartnerWebsiteData.swift](../apps/mobile/modules/partner-session/ios/PartnerWebsiteData.swift); update its domain fixtures as needed. Account removal calls `clearOwnedPartnerStores(ownerId, providerId)`. Do not use the legacy clear action to unlink. Rebuild the native iOS app after native changes.
+5. On iOS, render `PartnerWebView` with the captured LibreMiles Auth UID and canonical provider ID. The native allowlist is in [PartnerWebsiteData.swift](../apps/mobile/modules/partner-session/ios/PartnerWebsiteData.swift); update its domain fixtures as needed. Account removal calls `clearOwnedPartnerStores(ownerId, providerId)`. Do not use the legacy clear action to unlink. Rebuild the native iOS app after native changes.
 6. Add synthetic parser, handoff, origin-gate, and persistence tests. Run `make mobile-typecheck` and `make mobile-test-unit`.
 
 A member login does not by itself authorize automated access. Without a documented interface or provider approval, ship manual entry or the official sign-in handoff only.

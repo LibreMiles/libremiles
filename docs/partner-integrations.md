@@ -77,6 +77,8 @@ On upgrade, everyone signs in again on their first partner visit. The app does n
 
 The mobile package postinstall applies a version-checked iOS-only patch to the pinned React Native WebView. The pod refuses an unpatched installation. The adapter must never load its source before a native binding exists. Expo Go and older clients without the native module cannot open these private partner sign-ins.
 
+Run the [native iOS regression](../apps/mobile/tests/native/partner-store/README.md) on a disposable simulator to test actual WebKit cookies/storage across two synthetic users, relaunch and deferred deletion. Component tests separately verify that all nine pilot entry points supply their owner and provider without changing navigation/message handlers.
+
 ## Add or change an adapter
 
 1. Add `apps/mobile/src/loyalty-accounts/<partner-id>/` and register it in [`registry.ts`](../apps/mobile/src/loyalty-accounts/registry.ts). Keep `automaticSyncAvailable: false` until the path is verified.

@@ -21,7 +21,7 @@ const OwnedView = forwardRef<WebView<unknown>, Props>(function OwnedView(
 
   if (binding === undefined) return <ActivityIndicator accessibilityLabel="Preparing private partner sign-in" />;
   if (binding === null) return (
-    <Text accessibilityRole="alert">Private partner sign-in couldn’t open. Use the latest installed LibreMiles app and try again.</Text>
+    <Text accessibilityRole="alert">Private partner sign-in couldn’t open right now. Close this screen and try again later.</Text>
   );
   // nativeID stays in Fabric metadata; never put this opaque value in a URL/header/script.
   return <WebView<unknown> {...props} ref={ref} nativeID={`libremiles-partner:${binding}`}

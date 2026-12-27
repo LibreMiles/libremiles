@@ -91,8 +91,9 @@ test('missing native support refuses source; private retry still requires a vali
     .mockResolvedValueOnce('emirates-id');
   const app = await render(view('A', 'emirates'));
   expect(
-    rtl.screen.getByText(/Private partner sign-in couldn’t open/),
+    rtl.screen.getByText(/Private partner sign-in couldn’t open right now/),
   ).toBeTruthy();
+  expect(rtl.screen.queryByText(/latest installed/)).toBeNull();
   expect(rtl.screen.queryByTestId('native-browser')).toBeNull();
   await app.rerender(view('A', 'emirates', { incognito: true }));
   expect(rtl.screen.getByTestId('native-browser').props).toMatchObject({

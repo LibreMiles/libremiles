@@ -19,9 +19,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  # The merge queue's temporary ref needs a result too, or queued entries
-  # wait for code scanning that never reports.
-  merge_group:
+  # No merge_group trigger: the code_scanning rule is satisfied by the PR
+  # result, and the queue deletes its temporary ref on merge, which makes
+  # merge_group SARIF uploads fail with "ref not found" (run 52138526665).
   schedule:
     # Weekly rescan of main so new queries are applied to existing code.
     - cron: '27 3 * * 1'

@@ -12,7 +12,7 @@ SUPABASE ?= npx supabase
 NAME ?=
 DB_URL ?=
 
-.PHONY: help website docs-install docs-build docs-test docs-serve mobile-install mobile-port-free mobile-ios mobile-ios-install mobile-android mobile-android-native mobile-android-install mobile-web mobile-typecheck mobile-test-unit \
+.PHONY: help website docs-install docs-build docs-test docs-serve mobile-install mobile-port-free mobile-ios mobile-ios-install mobile-android mobile-android-native mobile-android-install mobile-two-device-sync mobile-web mobile-typecheck mobile-test-unit \
 	sb-start sb-up sb-stop sb-restart sb-status sb-reset sb-push sb-migration-new sb-diff sb-login db-test db-test-integration mobile-lint mobile-format-check mobile-test-component
 
 help:
@@ -23,6 +23,7 @@ help:
 	@echo "make mobile-android    Start or reuse an Android emulator and open LibreMiles in Expo Go"
 	@echo "make mobile-android-native Build and open the native dev app on a running emulator (Metro)"
 	@echo "make mobile-android-install Install standalone QA app on a USB Android phone using .env.android"
+	@echo "make mobile-two-device-sync Verify Wallet sync across fresh synthetic iOS and Android devices"
 	@echo "Set ANDROID_SERIAL to select a specific device from adb devices -l."
 	@echo "make mobile-web        Open the Expo web preview"
 	@echo "make mobile-typecheck  Check mobile TypeScript"
@@ -112,6 +113,9 @@ mobile-ios-install:
 	fi
 	# USB test installs do not need Sentry build artifact uploads.
 	SENTRY_DISABLE_AUTO_UPLOAD="$${SENTRY_DISABLE_AUTO_UPLOAD:-true}" node $(MOBILE_DIR)/scripts/install-ios-device.cjs
+
+mobile-two-device-sync:
+	@python3 apps/mobile/e2e/two-device/run.py
 
 mobile-android:
 	node $(MOBILE_DIR)/scripts/ensure-android-emulator.cjs

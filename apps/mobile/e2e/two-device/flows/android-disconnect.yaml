@@ -1,0 +1,33 @@
+appId: org.libremiles.smoke
+name: Android device-only disconnect
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: wallet-sheet-handle
+    timeout: 35000
+- runFlow:
+    when:
+      notVisible:
+        id: wallet-account-row
+    commands:
+      - tapOn:
+          id: wallet-sheet-handle
+- extendedWaitUntil:
+    visible:
+      id: wallet-account-row
+    timeout: 20000
+- tapOn:
+    id: wallet-account-row
+    text: '^British Airways Club,.*$'
+- tapOn:
+    id: details-sheet-handle
+- scrollUntilVisible:
+    direction: DOWN
+    element: '^Disconnect on this device$'
+- tapOn: '^Disconnect on this device$'
+- tapOn: '^Disconnect this device$'
+- extendedWaitUntil:
+    visible: '^Link on this device$'
+    timeout: 20000
+- takeScreenshot: android-disconnected

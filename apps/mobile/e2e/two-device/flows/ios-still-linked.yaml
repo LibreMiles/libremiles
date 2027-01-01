@@ -1,0 +1,25 @@
+appId: org.libremiles.smoke
+name: iOS remains linked after Android device-only disconnect
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: wallet-sheet-handle
+    timeout: 35000
+- runFlow:
+    when:
+      notVisible:
+        id: wallet-account-row
+    commands:
+      - tapOn:
+          id: wallet-sheet-handle
+- extendedWaitUntil:
+    visible:
+      id: wallet-account-row
+    timeout: 20000
+- tapOn:
+    id: wallet-account-row
+    text: '^British Airways Club,.*$'
+- assertVisible: '^Sync now$'
+- assertNotVisible: '^Link on this device$'
+- takeScreenshot: ios-still-linked

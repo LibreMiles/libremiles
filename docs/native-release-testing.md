@@ -26,28 +26,28 @@ bash supabase/tests/with-local-stack.sh bash apps/mobile/e2e/android-smoke.sh
 ```
 Use `NATIVE_SMOKE_SCENARIO=wallet` locally to run add and restore against one disposable Supabase fixture. The same disposable emulator clears the smoke app’s data before restore; there is no standalone local restore against a new empty fixture.
 
-## Combined two-device Link fixture plan
+## Local two-device Wallet sync (iOS ↔ Android)
 
-This plan is for independent iOS and Android sessions attaching to the same owner-scoped Wallet row. It is not a live-partner pass, and it must not reuse Ashish’s running emulator, a hosted Supabase project, or live credentials.
+Run **`make mobile-two-device-sync`** from the repo root on an Apple silicon Mac. This is a local regression test, not a hosted CI or release gate. It uses a synthetic British Airways membership, not live partner credentials or an actual Google login.
 
-Prerequisites before any native two-device run:
+Prerequisites: Node 24, JDK 17, Xcode with an installed iPhone runtime (iOS 17+), CocoaPods, Android SDK command-line/build tools, the AOSP Android 15 ARM64 image (`system-images;android-35;default;arm64-v8a`), a running Docker-compatible engine, and Maestro CLI 2.14.0. Allow time and disk space for **two native Release-mode builds**. Run `python3 apps/mobile/e2e/two-device/run.py --preflight` to check installed tooling, or `--plan` to see the sequence without starting anything.
 
-- A disposable Supabase stack from `supabase/tests/with-local-stack.sh`, never `supabase_db_milesapp`.
-- A dedicated Android emulator serial that is not the currently running `emulator-5554`.
-- An explicit iOS simulator UDID that is not an already booted user device, plus an unused Metro port. `make mobile-ios` must not run on occupied port 8091 or pick an active user device.
-- Synthetic partner fixtures only. Each device signs in independently. No copied cookies, sessions, or membership keys.
+The command creates its own loopback Supabase project, iPhone simulator and headless Android AVD. It never picks an existing simulator, chooses emulator-5554, requires Metro, or resets a developer Wallet. It builds the smoke application once per platform with independent local partner storage, reuses the two builds across the sequence, and removes its own disposable resources on exit. Old builds cannot be reused across different fixture endpoints and keys. Both devices sign in as the same **LibreMiles** test user; each must establish its **own partner** session.
 
-Sequence:
+| Stage | Expected result |
+| --- | --- |
+| 1. iOS connects | One enrolled British Airways row with 14,500 Avios. |
+| 2. Android restores and tries a different membership | Sees 14,500 read-only, needs its own sign-in, and is refused. No row, history or expiry change. |
+| 3. Android signs in with the matching membership | Links to the original row, now 15,600; the original observation remains. |
+| 4–5. iOS refreshes; Android reopens the Wallet | iOS writes 14,600; Android shows it on the same row. |
+| 6–7. Android refreshes; iOS reopens the Wallet | Android writes 15,700; iOS shows it on the same row. |
+| 8–9. Android disconnects locally; iOS opens details | Android returns to **Link on this device**; iOS still has **Sync now**. Cloud row and history stay unchanged. |
 
-1. On the original device, connect one synthetic partner membership, save the fresh observation, and confirm the cloud row exists with history.
-2. Restore that Wallet on the second device. The copy stays view-only until **Link on this device**.
-3. On the second device, sign in independently with the same synthetic membership and link. Confirm one row, preserved history, and no copied session.
-4. Repeat with a different synthetic membership. The server match must refuse, the restored row stays view-only, and no new row is created.
-5. Refresh the current balance from each linked device and confirm both sessions reflush the same canonical row.
-6. Confirm history from the original observation remains after the second-device link and later refreshes.
-7. **Disconnect on this device** on one session. The cloud row and the other profile stay intact. All-device Remove remains a separate action.
+Read **`[n/9]`** in the terminal for the active stage, elapsed time and remaining queue. The printed private results directory contains `run.json` (tested revision, dirty flag and build/device/test phase), `status.json` (stage queue), one small JUnit verdict per attempted stage and only allowlisted checkpoint data. A pass requires both the correct Maestro device report **and** the corresponding cloud assertion. The first failure stops the run and leaves subsequent stages queued. Raw native logs, token responses, view hierarchies and app binaries are not retained. To investigate locally, set `TWO_DEVICE_INSPECT_SECONDS=180` (maximum 300). A failed UI phase pauses without replaying any write. If only a read-only cloud assertion failed, the terminal shows how to retry that check once on the same private fixture. The report marks the retry. This does not test other partners, physical phones, live sign-in, background push or hosted sync.
 
-Do not start this native batch while the existing emulator, Metro session, or developer database would have to be restarted or cleared.
+**Implementation follow-up, not a sync failure:** the initial and full Wallet writers (`mapInitialAccountArgs` and `deterministicChildUuid` in `apps/mobile/src/data/partnerBalanceObservation.ts`) derive expiry child IDs differently. The British Airways expiry update (`apps/mobile/src/data/cloudWallet.ts`) can retire the initial expiry and leave one active expiry for the same date. The full-write SQL (`supabase/migrations/20261225100000_wallet_coming_soon_providers.sql`) also advances revision and update time on replayed history rows. A future optimization could preserve that child ID and skip no-op updates. The test still fails for duplicate active expiries, a wrong date or amount, rewritten historical observations, or any cloud change after a rejected link or local disconnect.
+
+## Additional local Android scenarios
 
 The optional `partner-synthetic` scenario checks Emirates connect, retained refresh, unlink, and fresh reconnect. The optional `partner-matrix` scenario prints a live allowlisted progress line such as `[2/9] IndiGo — Connect` from that run’s Maestro debug log, then a concise pass, fail, or interrupted outcome. It runs the real Android UI and existing observers against network-blocked synthetic pages for each of the nine adapters. It checks the explicit sign-in handoff, saved balance and tier, saved-session refresh, expiry when the adapter captures it, interactive fallback after the synthetic session expires, confirmed unlink, and a fresh reconnect that cannot reuse the retired profile. For IndiGo and Qatar it also checks that a permitted synthetic child frame loads but its URL cannot replace the main page. These cases require the dedicated smoke APK and disposable Supabase. Run the partner scenarios separately from the default guest and Wallet release gate; they do not contact live partners, establish access permission, or verify a real member’s login.
 

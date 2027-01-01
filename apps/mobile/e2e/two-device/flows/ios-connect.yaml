@@ -1,0 +1,53 @@
+appId: org.libremiles.smoke
+name: iOS original British Airways connect and cloud enrollment
+---
+- runFlow: ../../maestro/start-smoke-app.yaml
+- runFlow:
+    when:
+      visible:
+        id: welcome-local-auth
+    commands:
+      - tapOn:
+          id: welcome-local-auth
+- extendedWaitUntil:
+    visible:
+      id: wallet-first-add
+    timeout: 35000
+- tapOn:
+    id: wallet-first-add
+- tapOn:
+    id: provider-search
+- inputText: British Airways
+- extendedWaitUntil:
+    visible:
+      id: provider-add-british-airways
+    timeout: 10000
+- tapOn:
+    id: provider-add-british-airways
+- tapOn: '^Connect British Airways Club$'
+- extendedWaitUntil:
+    visible: 'Start synthetic sign-in'
+    timeout: 25000
+- tapOn: 'Start synthetic sign-in'
+- assertNotVisible: '^Balance updated$'
+- tapOn: "^I've signed in — continue$"
+- extendedWaitUntil:
+    visible: '^Balance updated$'
+    timeout: 30000
+- assertVisible: '^14,500(?: .*)?$'
+- assertVisible: '^(?:Membership tier )?Silver$'
+- assertVisible:
+    id: partner-sync-expiry
+    text: '^Points expiry · 7 Nov 2030$'
+- takeScreenshot: ios-connect
+- tapOn: '^Done$'
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: wallet-account-row
+      text: '^British Airways Club,.*14,500.*$'
+- tapOn:
+    id: wallet-account-row
+    text: '^British Airways Club,.*14,500.*$'
+- assertVisible: '^Sync now$'
+- takeScreenshot: ios-connected-details

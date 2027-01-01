@@ -20,6 +20,10 @@ public final class PartnerSessionModule: Module {
     OnCreate { Task { @MainActor in _ = try? await PartnerStoreRegistry.shared.retry() } }
     OnAppEntersForeground { Task { @MainActor in _ = try? await PartnerStoreRegistry.shared.retry() } }
 
+    Function("isIOSSmokeBuild") {
+      Bundle.main.bundleIdentifier == "org.libremiles.smoke"
+    }
+
     AsyncFunction("hasPartnerData") { () async -> Bool in
       await PartnerWebsiteData.hasPartnerData(in: .default())
     }

@@ -153,7 +153,8 @@ async function pullToRefresh(testID) {
 
 test('pulling down in a published article shows the latest revision', async () => {
   const updated = { ...published, title: 'Updated published story' };
-  const latest = jest.fn()
+  const latest = jest
+    .fn()
     .mockResolvedValueOnce([published])
     .mockResolvedValueOnce([updated])
     .mockRejectedValueOnce(new Error('Offline'));
@@ -165,14 +166,21 @@ test('pulling down in a published article shows the latest revision', async () =
   expect(await rtl.screen.findByText(updated.title)).toBeVisible();
 
   await pullToRefresh('feed-pull-to-refresh');
-  expect(await rtl.screen.findByText('Couldn’t refresh this story. Pull down to try again.')).toBeVisible();
+  expect(
+    await rtl.screen.findByText(
+      'Couldn’t refresh this story. Pull down to try again.',
+    ),
+  ).toBeVisible();
   expect(rtl.screen.getByText(updated.title)).toBeVisible();
   expect(latest).toHaveBeenCalledTimes(3);
 });
 
 test('pulling down in the editor queue reloads drafts', async () => {
   const revised = { ...draft, title: 'Updated queue draft' };
-  const drafts = jest.fn().mockResolvedValueOnce([draft]).mockResolvedValueOnce([revised]);
+  const drafts = jest
+    .fn()
+    .mockResolvedValueOnce([draft])
+    .mockResolvedValueOnce([revised]);
   liveConnection.mockReturnValue({ drafts });
 
   await setup(FeedEditorScreen, { owner, onClose: jest.fn() });

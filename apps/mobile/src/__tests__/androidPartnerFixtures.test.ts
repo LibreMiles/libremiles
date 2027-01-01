@@ -133,7 +133,7 @@ class FixtureBrowser {
       removeItem: (name: string) => { store.delete(name); },
     });
 
-    for (const match of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+    for (const match of html.matchAll(/<script>([\s\S]*?)<\/script>/gi)) {
       vm.runInNewContext(match[1]!, {
         document,
         window: { innerHeight: 800, addEventListener() {} },
@@ -147,7 +147,7 @@ class FixtureBrowser {
     this.cookie = document.cookie;
 
     const fixture = nodes.get('fixture');
-    const markup = html.replace(/<script>[\s\S]*?<\/script>/g, '');
+    const markup = html.replace(/<script>[\s\S]*?<\/script>/gi, '');
     const visible = [
       fixture?.innerHTML || markup,
       ...[...nodes.values()].map((node) => `${node.hidden ? '' : node.innerHTML} ${node.hidden ? '' : node.textContent}`),

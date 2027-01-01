@@ -426,16 +426,20 @@ export function upsertPersonalAccount(
   };
 }
 
+export function resolveManualProgram(input: Pick<ManualAccountInput, 'programName' | 'providerId' | 'category'>) {
+  const inferred = inferProviderAndCategory(input.programName);
+  return {
+    providerId: input.providerId && input.providerId !== 'custom' ? input.providerId : inferred.providerId,
+    category: input.category && input.category !== 'other' ? input.category : inferred.category,
+  };
+}
+
 export function applySaveManualAccount(
   prevState: PersistedWalletState,
   input: ManualAccountInput,
   nowIso: string = new Date().toISOString()
 ): { nextState: PersistedWalletState; saved: RewardAccount } {
-  const inferred = inferProviderAndCategory(input.programName);
-  const providerId =
-    input.providerId && input.providerId !== 'custom' ? input.providerId : inferred.providerId;
-  const category =
-    input.category && input.category !== 'other' ? input.category : inferred.category;
+  const { providerId, category } = resolveManualProgram(input);
 
   const result = upsertPersonalAccount(
     prevState.personalAccounts,

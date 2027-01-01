@@ -321,17 +321,31 @@ test('guest Wallet details show sample membership, status and provider-specific 
       if (memberId === '8227195046') {
         const monthWindow = rtl.screen.getByText('0');
         expect(monthWindow).toBeOnTheScreen();
-        expect(monthWindow.parent).toHaveStyle({ borderStyle: 'dashed', minHeight: 46, justifyContent: 'center' });
+        expect(monthWindow.parent).toHaveStyle({
+          borderStyle: 'dashed',
+          minHeight: 46,
+          justifyContent: 'center',
+        });
         expect(rtl.within(monthWindow.parent).queryByText('*')).toBeNull();
-        expect(rtl.within(monthWindow.parent).getByText('DAYS LEFT')).toBeOnTheScreen();
+        expect(
+          rtl.within(monthWindow.parent).getByText('DAYS LEFT'),
+        ).toBeOnTheScreen();
         expect(rtl.within(monthWindow.parent).queryByText('—')).toBeNull();
         expect(rtl.screen.queryByText('TODAY')).toBeNull();
-        await rtl.fireEvent.press(rtl.screen.getByRole('button', {
-          name: 'Singapore KrisFlyer, 4,500 miles, Dec 2026, open expiry details',
-        }));
-        const dialog = rtl.within(rtl.screen.getByTestId('expiry-details-dialog'));
-        expect(dialog.getByText('0–14 possible days remaining')).toBeOnTheScreen();
-        expect(dialog.getByText(/The reported month has started/)).toBeOnTheScreen();
+        await rtl.fireEvent.press(
+          rtl.screen.getByRole('button', {
+            name: 'Singapore KrisFlyer, 4,500 miles, Dec 2026, open expiry details',
+          }),
+        );
+        const dialog = rtl.within(
+          rtl.screen.getByTestId('expiry-details-dialog'),
+        );
+        expect(
+          dialog.getByText('0–14 possible days remaining'),
+        ).toBeOnTheScreen();
+        expect(
+          dialog.getByText(/The reported month has started/),
+        ).toBeOnTheScreen();
         await rtl.fireEvent.press(dialog.getByRole('button', { name: 'Done' }));
       }
       if (memberId === '638407295') {
@@ -353,17 +367,31 @@ test('guest Wallet details show sample membership, status and provider-specific 
     });
     const countdown = rtl.within(monthOnlyRow).getByText('685');
     expect(countdown).toBeOnTheScreen();
-    expect(countdown.parent).toHaveStyle({ borderStyle: 'dashed', minHeight: 46 });
+    expect(countdown.parent).toHaveStyle({
+      borderStyle: 'dashed',
+      minHeight: 46,
+    });
     expect(rtl.within(countdown.parent).queryByText('*')).toBeNull();
     expect(rtl.within(monthOnlyRow).getByText('DAYS LEFT')).toBeOnTheScreen();
     await rtl.fireEvent.press(monthOnlyRow);
-    const expiryDialog = () => rtl.within(rtl.screen.getByTestId('expiry-details-dialog'));
+    const expiryDialog = () =>
+      rtl.within(rtl.screen.getByTestId('expiry-details-dialog'));
     expect(expiryDialog().getByText('Nov 2028')).toBeOnTheScreen();
-    expect(expiryDialog().getByText('Today (demo): 17 Dec 2026')).toBeOnTheScreen();
+    expect(
+      expiryDialog().getByText('Today (demo): 17 Dec 2026'),
+    ).toBeOnTheScreen();
     expect(expiryDialog().getByText(/Exact day unknown/)).toBeOnTheScreen();
-    expect(expiryDialog().getByText('685–714 possible days remaining')).toBeOnTheScreen();
-    expect(expiryDialog().getByText(/The countdown is to 1 Nov 2028, the earliest possible date/)).toBeOnTheScreen();
-    await rtl.fireEvent.press(expiryDialog().getByRole('button', { name: 'Done' }));
+    expect(
+      expiryDialog().getByText('685–714 possible days remaining'),
+    ).toBeOnTheScreen();
+    expect(
+      expiryDialog().getByText(
+        /The countdown is to 1 Nov 2028, the earliest possible date/,
+      ),
+    ).toBeOnTheScreen();
+    await rtl.fireEvent.press(
+      expiryDialog().getByRole('button', { name: 'Done' }),
+    );
     expect(rtl.screen.queryByTestId('expiry-details-dialog')).toBeNull();
 
     const exactRow = rtl.screen.getByRole('button', {
@@ -374,7 +402,9 @@ test('guest Wallet details show sample membership, status and provider-specific 
     await rtl.fireEvent.press(exactRow);
     expect(expiryDialog().getByText('30 Nov 2028')).toBeOnTheScreen();
     expect(expiryDialog().queryByText(/Exact day unknown/)).toBeNull();
-    await rtl.fireEvent.press(expiryDialog().getByRole('button', { name: 'View account' }));
+    await rtl.fireEvent.press(
+      expiryDialog().getByRole('button', { name: 'View account' }),
+    );
     expect(rtl.screen.getByText('Membership tier')).toBeOnTheScreen();
     expect(rtl.screen.queryByText(/Date not set/)).toBeNull();
     expect(rpc).not.toHaveBeenCalled();
@@ -391,6 +421,48 @@ test('an unsynced catalog program opens manual entry directly', async () => {
   expect(rtl.screen.getByTestId('manual-program-name').props.value).toBe(
     'Hilton Honors',
   );
+});
+
+test('the manual editor has visible Back navigation when its account disappears', async () => {
+  const state = createDefaultUserWalletState(owner.id);
+  const account = {
+    id: 'manual-edit-removed',
+    programName: 'Sample manual',
+    providerId: 'custom',
+    category: 'other',
+    source: 'manual',
+    balance: 100,
+    unit: 'points',
+    expiryDate: null,
+    expiryConfirmed: false,
+    syncStatus: 'manual',
+    statusText: 'Manual',
+    updatedAt: '2026-01-02T00:00:00.000Z',
+  };
+  await storage.setItem(
+    key,
+    JSON.stringify({ ...state, personalAccounts: [account] }),
+  );
+  let wallet;
+  await mount((value) => {
+    wallet = value;
+  });
+  await press('wallet-account-row');
+  await press('account-edit-manual');
+
+  await rtl.act(async () => {
+    expect(wallet.removePersonalAccount(owner.id, account.id, 'manual')).toBe(
+      true,
+    );
+  });
+  expect(rtl.screen.getByRole('alert')).toHaveTextContent(
+    'This account is no longer in your Wallet.',
+  );
+  expect(rtl.screen.queryByTestId('manual-save')).toBeNull();
+  await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: 'Back' }));
+  expect(
+    rtl.screen.queryByText('This account is no longer in your Wallet.'),
+  ).toBeNull();
 });
 
 test('a synced account cannot be manually edited or duplicated from custom setup', async () => {
@@ -448,7 +520,7 @@ test('a synced account cannot be manually edited or duplicated from custom setup
   await change('provider-search', 'Qatar');
   expect(rtl.screen.queryByTestId('provider-add-qatar-airways')).toBeNull();
   await press('provider-custom-manual');
-  await change('manual-program-name', existing.programName);
+  await change('manual-program-name', 'Qatar Airways');
   await change('manual-balance', '42');
   await press('manual-save');
   expect(rtl.screen.getByText(/already in your Wallet/)).toBeOnTheScreen();

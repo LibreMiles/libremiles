@@ -291,6 +291,9 @@ export function BritishAirwaysBrowserPilot({
             onContentProcessDidTerminate={() => {
               if (isCurrent(generation) && !saving.current) fail('The British Airways page closed. Try again.');
             }}
+            onRenderProcessGone={() => {
+              if (isCurrent(generation) && !saving.current) fail('The British Airways page closed. Try again.');
+            }}
             renderError={() => <View />}
           />
         )}

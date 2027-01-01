@@ -152,8 +152,16 @@ export function ManualEntryScreen({
     onClose();
   };
 
-  if (sessionKind !== 'authenticated' || (accountId && existingAccount?.source !== 'manual')) {
-    return null;
+  if (sessionKind !== 'authenticated') return null;
+  if (accountId && existingAccount?.source !== 'manual') {
+    return (
+      <View style={[styles.container, { backgroundColor: palette.surface }]}>
+        <ContinuousHeader topInset={insets.top} title="Edit balance" backLabel="Back" onBack={onBack} />
+        <Text accessibilityRole="alert" style={{ color: palette.dim, padding: 20 }}>
+          {existingAccount ? 'Synced balances can’t be edited manually.' : 'This account is no longer in your Wallet.'}
+        </Text>
+      </View>
+    );
   }
 
   return (

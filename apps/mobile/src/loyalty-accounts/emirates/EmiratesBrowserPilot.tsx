@@ -296,6 +296,9 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
             onContentProcessDidTerminate={() => {
               if (isCurrent(generation) && !saving.current) fail('The Emirates page closed. Try again.');
             }}
+            onRenderProcessGone={() => {
+              if (isCurrent(generation) && !saving.current) fail('The Emirates page closed. Try again.');
+            }}
             renderError={() => <View />}
           />
         )}

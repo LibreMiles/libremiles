@@ -151,8 +151,12 @@ async function main([mode, portText = '8091']) {
         'src',
         'assets',
         'modules',
+        'scripts/install-ios-webview-patch.cjs',
+        'patches/react-native-webview-14.0.1-ios.patch',
       ]) {
-        fs.cpSync(path.join(mobile, name), path.join(project, name), {
+        const destination = path.join(project, name);
+        fs.mkdirSync(path.dirname(destination), { recursive: true });
+        fs.cpSync(path.join(mobile, name), destination, {
           recursive: true,
           filter: (entry) =>
             !['build', '.gradle', 'node_modules'].includes(path.basename(entry)) &&

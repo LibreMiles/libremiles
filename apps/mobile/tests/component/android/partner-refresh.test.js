@@ -17,7 +17,10 @@ const { SafeAreaProvider } = require('react-native-safe-area-context');
 const { useWallet } = require('../../../src/state/WalletContext');
 const { DEMO_ACCOUNTS } = require('../../../src/data/fixtures');
 const { LIGHT_THEME, DARK_THEME } = require('../../../src/theme/tokens');
-const { formatHistoryTimestamp, formatRelativeSyncTime } = require('../../../src/utils/dates');
+const {
+  formatHistoryTimestamp,
+  formatRelativeSyncTime,
+} = require('../../../src/utils/dates');
 const {
   AccountDetailsScreen,
 } = require('../../../src/screens/AccountDetailsScreen');
@@ -132,7 +135,9 @@ test.each(programs)(
       membershipEnrolled: true,
       updatedAt: '2026-01-02T00:00:00.000Z',
     });
-    expect(rtl.screen.getByRole('button', { name: 'Sync now' })).toBeOnTheScreen();
+    expect(
+      rtl.screen.getByRole('button', { name: 'Sync now' }),
+    ).toBeOnTheScreen();
   },
 );
 
@@ -154,35 +159,48 @@ test('Sync now opens the existing IndiGo sign-in for the restored account on dem
   });
 
   expect(rtl.screen.queryByText('Sync IndiGo')).toBeNull();
-  await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: 'Sync now' }));
+  await rtl.fireEvent.press(
+    rtl.screen.getByRole('button', { name: 'Sync now' }),
+  );
   expect(rtl.screen.getByText('Sync IndiGo')).toBeOnTheScreen();
 
   await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: 'Close' }));
   expect(rtl.screen.queryByText('Sync IndiGo')).toBeNull();
-  expect(rtl.screen.getByRole('button', { name: 'Sync now' })).toBeOnTheScreen();
+  expect(
+    rtl.screen.getByRole('button', { name: 'Sync now' }),
+  ).toBeOnTheScreen();
 });
 
 test('pulling down on account details refreshes the Wallet without opening the partner', async () => {
   let resolveSync;
-  const syncNow = jest.fn(() => new Promise((resolve) => { resolveSync = resolve; }));
-  await renderAccount({
-    id: 'cloud-indigo',
-    providerId: 'indigo',
-    programName: 'IndiGo BluChip',
-    category: 'airline',
-    source: 'synced',
-    balance: 10783,
-    unit: 'BluChips',
-    expiryDate: null,
-    syncStatus: 'stale',
-    statusText: 'Cloud copy · View only here',
-    membershipEnrolled: true,
-    updatedAt: '2026-01-02T00:00:00.000Z',
-    lastSyncedAt: '2026-01-01T00:00:00.000Z',
-  }, { syncNow, syncing: false });
+  const syncNow = jest.fn(
+    () =>
+      new Promise((resolve) => {
+        resolveSync = resolve;
+      }),
+  );
+  await renderAccount(
+    {
+      id: 'cloud-indigo',
+      providerId: 'indigo',
+      programName: 'IndiGo BluChip',
+      category: 'airline',
+      source: 'synced',
+      balance: 10783,
+      unit: 'BluChips',
+      expiryDate: null,
+      syncStatus: 'stale',
+      statusText: 'Cloud copy · View only here',
+      membershipEnrolled: true,
+      updatedAt: '2026-01-02T00:00:00.000Z',
+      lastSyncedAt: '2026-01-01T00:00:00.000Z',
+    },
+    { syncNow, syncing: false },
+  );
 
   const [scroll] = rtl.screen.container.queryAll(
-    (element) => element.props.refreshControl?.props.testID === 'wallet-pull-to-refresh',
+    (element) =>
+      element.props.refreshControl?.props.testID === 'wallet-pull-to-refresh',
   );
   const refresh = () => scroll.props.refreshControl.props.onRefresh();
   await rtl.act(refresh);
@@ -191,7 +209,9 @@ test('pulling down on account details refreshes the Wallet without opening the p
   expect(rtl.screen.queryByText('Sync IndiGo')).toBeNull();
 
   await rtl.act(async () => resolveSync(true));
-  expect(rtl.screen.getByRole('button', { name: 'Sync now' })).toBeOnTheScreen();
+  expect(
+    rtl.screen.getByRole('button', { name: 'Sync now' }),
+  ).toBeOnTheScreen();
 });
 
 test('balance history shows the sync age and opens the exact details for the tapped entry', async () => {
@@ -220,18 +240,28 @@ test('balance history shows the sync age and opens the exact details for the tap
     ],
   });
 
-  const latest = rtl.screen.getByRole('button', { name: '10,783 BluChips, Synced 5 mins ago, No change' });
+  const latest = rtl.screen.getByRole('button', {
+    name: '10,783 BluChips, Synced 5 mins ago, No change',
+  });
   expect(rtl.within(latest).getByText('Synced 5 mins ago')).toBeOnTheScreen();
   await rtl.fireEvent.press(latest);
-  const popupHeader = () => rtl.screen.getByRole('header', { name: 'Balance history entry, IndiGo BluChip' });
-  const popup = () => rtl.within(rtl.screen.getByTestId('balance-history-dialog'));
+  const popupHeader = () =>
+    rtl.screen.getByRole('header', {
+      name: 'Balance history entry, IndiGo BluChip',
+    });
+  const popup = () =>
+    rtl.within(rtl.screen.getByTestId('balance-history-dialog'));
   const latestPopup = popup();
   expect(popupHeader()).toBeOnTheScreen();
   const exactTime = formatHistoryTimestamp(syncedAt);
-  expect(exactTime).toMatch(/, \d{2}:\d{2}:\d{2} (?:[^()]+ \()?UTC(?:[+−]\d{2}:\d{2})?\)?$/);
+  expect(exactTime).toMatch(
+    /, \d{2}:\d{2}:\d{2} (?:[^()]+ \()?UTC(?:[+−]\d{2}:\d{2})?\)?$/,
+  );
   expect(latestPopup.getByText(exactTime)).toBeOnTheScreen();
   expect(latestPopup.getByText('Synced 5 mins ago')).toBeOnTheScreen();
-  const previous = rtl.screen.getByLabelText('Previous balance, 10,783 BluChips');
+  const previous = rtl.screen.getByLabelText(
+    'Previous balance, 10,783 BluChips',
+  );
   const unchanged = rtl.screen.getByLabelText('New balance, 10,783 BluChips');
   for (const tile of [previous, unchanged]) {
     expect(tile).toHaveStyle({ backgroundColor: LIGHT_THEME.surfaceSoft });
@@ -242,60 +272,106 @@ test('balance history shows the sync age and opens the exact details for the tap
   expect(rtl.screen.queryByLabelText('0.0%')).toBeNull();
 
   await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: 'Done' }));
-  expect(rtl.screen.queryByRole('header', { name: 'Balance history entry, IndiGo BluChip' })).toBeNull();
+  expect(
+    rtl.screen.queryByRole('header', {
+      name: 'Balance history entry, IndiGo BluChip',
+    }),
+  ).toBeNull();
 
-  const open = (name) => rtl.fireEvent.press(rtl.screen.getByRole('button', { name }));
+  const open = (name) =>
+    rtl.fireEvent.press(rtl.screen.getByRole('button', { name }));
   const close = () => open('Done');
 
   await open(/11,000 BluChips, Synced .*, \+1,000/);
-  expect(rtl.screen.getByLabelText('Previous balance, 10,000 BluChips')).toBeOnTheScreen();
+  expect(
+    rtl.screen.getByLabelText('Previous balance, 10,000 BluChips'),
+  ).toBeOnTheScreen();
   expect(rtl.screen.getByLabelText('+1,000')).toBeOnTheScreen();
   expect(rtl.screen.getByLabelText('+10.0%')).toBeOnTheScreen();
   const gained = rtl.screen.getByLabelText('New balance, 11,000 BluChips');
-  expect(rtl.within(gained).getByText('11,000')).toHaveStyle({ color: LIGHT_THEME.accent });
+  expect(rtl.within(gained).getByText('11,000')).toHaveStyle({
+    color: LIGHT_THEME.accent,
+  });
   await close();
 
   await open(/10,783 BluChips, Synced .*, -217/);
-  expect(rtl.screen.getByLabelText('Previous balance, 11,000 BluChips')).toBeOnTheScreen();
+  expect(
+    rtl.screen.getByLabelText('Previous balance, 11,000 BluChips'),
+  ).toBeOnTheScreen();
   const decreased = rtl.screen.getByLabelText('New balance, 10,783 BluChips');
-  expect(rtl.within(decreased).getByText('10,783')).toHaveStyle({ color: LIGHT_THEME.warning });
+  expect(rtl.within(decreased).getByText('10,783')).toHaveStyle({
+    color: LIGHT_THEME.warning,
+  });
   await close();
 
   await open(/10,000 BluChips, Synced .*, First record/);
   const dateOnlyPopup = popup();
-  expect(dateOnlyPopup.getByText('1 Jan 2026 · Time not recorded')).toBeOnTheScreen();
-  expect(dateOnlyPopup.getByText(formatRelativeSyncTime('2026-01-01'))).toBeOnTheScreen();
+  expect(
+    dateOnlyPopup.getByText('1 Jan 2026 · Time not recorded'),
+  ).toBeOnTheScreen();
+  expect(
+    dateOnlyPopup.getByText(formatRelativeSyncTime('2026-01-01')),
+  ).toBeOnTheScreen();
   const firstRecordPill = dateOnlyPopup.getByLabelText('First record');
-  expect(rtl.within(firstRecordPill).getByText('First record')).toBeOnTheScreen();
-  expect(rtl.screen.getByLabelText('Recorded balance, 10,000 BluChips')).toBeOnTheScreen();
+  expect(
+    rtl.within(firstRecordPill).getByText('First record'),
+  ).toBeOnTheScreen();
+  expect(
+    rtl.screen.getByLabelText('Recorded balance, 10,000 BluChips'),
+  ).toBeOnTheScreen();
   expect(rtl.screen.queryByLabelText(/^Previous balance,/)).toBeNull();
 });
 
-test.each([LIGHT_THEME, DARK_THEME])('guest Qatar balance history shows different colors by year in $mode mode', async (palette) => {
-  const qatar = DEMO_ACCOUNTS.find((account) => account.id === 'demo-qatar');
-  await renderAccount(qatar, undefined, {
-    palette, resolvedTheme: palette.mode, isGuestMode: true, sessionKind: 'guest', authUser: null,
-  });
+test.each([LIGHT_THEME, DARK_THEME])(
+  'guest Qatar balance history shows different colors by year in $mode mode',
+  async (palette) => {
+    const qatar = DEMO_ACCOUNTS.find((account) => account.id === 'demo-qatar');
+    await renderAccount(qatar, undefined, {
+      palette,
+      resolvedTheme: palette.mode,
+      isGuestMode: true,
+      sessionKind: 'guest',
+      authUser: null,
+    });
 
-  const yearHeadings = rtl.screen.getAllByRole('header', { name: /^\d{4}$/ });
-  expect(yearHeadings).toHaveLength(2);
-  expect(yearHeadings[0]).toHaveTextContent('2026');
-  expect(yearHeadings[1]).toHaveTextContent('2025');
-  const historyMonth = (name, month) =>
-    rtl.within(rtl.screen.getByRole('button', { name })).getByText(month);
-  expect(historyMonth(/^74,600 Avios,/, 'NOV')).toHaveStyle({ color: palette.historyYearMonthColors[1] });
-  expect(historyMonth(/^58,400 Avios,/, 'JAN')).toHaveStyle({ color: palette.historyYearMonthColors[1] });
-  expect(historyMonth(/^52,000 Avios,/, 'DEC')).toHaveStyle({ color: palette.historyYearMonthColors[0] });
+    const yearHeadings = rtl.screen.getAllByRole('header', { name: /^\d{4}$/ });
+    expect(yearHeadings).toHaveLength(2);
+    expect(yearHeadings[0]).toHaveTextContent('2026');
+    expect(yearHeadings[1]).toHaveTextContent('2025');
+    const historyMonth = (name, month) =>
+      rtl.within(rtl.screen.getByRole('button', { name })).getByText(month);
+    expect(historyMonth(/^74,600 Avios,/, 'NOV')).toHaveStyle({
+      color: palette.historyYearMonthColors[1],
+    });
+    expect(historyMonth(/^58,400 Avios,/, 'JAN')).toHaveStyle({
+      color: palette.historyYearMonthColors[1],
+    });
+    expect(historyMonth(/^52,000 Avios,/, 'DEC')).toHaveStyle({
+      color: palette.historyYearMonthColors[0],
+    });
 
-  await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: /58,400 Avios, .*\+6,400/ }));
-  const dialog = rtl.within(rtl.screen.getByTestId('balance-history-dialog'));
-  expect(dialog.getByLabelText('Previous balance, 52,000 Avios')).toBeOnTheScreen();
-  expect(dialog.getByLabelText('New balance, 58,400 Avios')).toBeOnTheScreen();
-});
+    await rtl.fireEvent.press(
+      rtl.screen.getByRole('button', { name: /58,400 Avios, .*\+6,400/ }),
+    );
+    const dialog = rtl.within(rtl.screen.getByTestId('balance-history-dialog'));
+    expect(
+      dialog.getByLabelText('Previous balance, 52,000 Avios'),
+    ).toBeOnTheScreen();
+    expect(
+      dialog.getByLabelText('New balance, 58,400 Avios'),
+    ).toBeOnTheScreen();
+  },
+);
 
 test('guest Air India still shows a year heading for a single year', async () => {
-  const airIndia = DEMO_ACCOUNTS.find((account) => account.id === 'demo-air-india');
-  await renderAccount(airIndia, undefined, { isGuestMode: true, sessionKind: 'guest', authUser: null });
+  const airIndia = DEMO_ACCOUNTS.find(
+    (account) => account.id === 'demo-air-india',
+  );
+  await renderAccount(airIndia, undefined, {
+    isGuestMode: true,
+    sessionKind: 'guest',
+    authUser: null,
+  });
   const years = rtl.screen.getAllByRole('header', { name: /^\d{4}$/ });
   expect(years).toHaveLength(1);
   expect(years[0]).toHaveTextContent('2026');

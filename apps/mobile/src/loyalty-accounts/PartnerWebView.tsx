@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   findNodeHandle,
   Platform,
+  Pressable,
   Text,
   View,
 } from 'react-native';
@@ -28,8 +29,22 @@ type PartnerWebViewProps = Omit<WebViewProps, 'onMessage'> & {
 type Browser = React.ComponentRef<typeof WebView>;
 
 const IsolatedAndroidBrowser = forwardRef<Browser, PartnerWebViewProps>(
-  function IsolatedAndroidBrowser(
-    { ownerId, partnerId, onMessage, ...props },
+  function IsolatedAndroidBrowser(props, ref) {
+    const [attempt, setAttempt] = useState(0);
+    return (
+      <AndroidBrowserAttempt
+        key={attempt}
+        {...props}
+        onRetryRenderer={() => setAttempt((previous) => previous + 1)}
+        ref={ref}
+      />
+    );
+  },
+);
+
+const AndroidBrowserAttempt = forwardRef<Browser, PartnerWebViewProps & { onRetryRenderer: () => void }>(
+  function AndroidBrowserAttempt(
+    { ownerId, partnerId, onMessage, onRetryRenderer, ...props },
     forwarded,
   ) {
     const { palette } = useWallet();
@@ -55,7 +70,7 @@ const IsolatedAndroidBrowser = forwardRef<Browser, PartnerWebViewProps>(
     }, [partnerId]);
     const [laidOut, setLaidOut] = useState(false);
     const [result, setResult] = useState<
-      'initializing' | 'ready' | 'unavailable'
+      'initializing' | 'ready' | 'unavailable' | 'renderer-exited'
     >('initializing');
 
     useEffect(() => {
@@ -87,7 +102,16 @@ const IsolatedAndroidBrowser = forwardRef<Browser, PartnerWebViewProps>(
         style={{ flex: 1, paddingBottom: keyboardOverlap }}
         onLayout={() => setLaidOut(true)}
       >
-        {result === 'unavailable' ? (
+        {result === 'renderer-exited' ? (
+          <View style={{ padding: 16, gap: 12 }}>
+            <Text accessibilityRole="alert" style={{ color: palette.ink }}>
+              The partner sign-in page closed unexpectedly.
+            </Text>
+            <Pressable accessibilityRole="button" onPress={onRetryRenderer} style={{ alignSelf: 'flex-start', paddingVertical: 10 }}>
+              <Text style={{ color: palette.accent }}>Retry partner sign-in</Text>
+            </Pressable>
+          </View>
+        ) : result === 'unavailable' ? (
           <Text
             accessibilityRole="alert"
             style={{ color: palette.ink, padding: 16 }}
@@ -125,9 +149,12 @@ const IsolatedAndroidBrowser = forwardRef<Browser, PartnerWebViewProps>(
                     }
                   : undefined
               }
-              onRenderProcessGone={
-                props.onRenderProcessGone ?? (() => setResult('unavailable'))
-              }
+              onRenderProcessGone={(event) => {
+                // The old WebView is unusable. A retry mounts a fresh host and
+                // goes through owner/profile binding again before any load.
+                setResult('renderer-exited');
+                if (result === 'ready') props.onRenderProcessGone?.(event);
+              }}
             />
             {result === 'initializing' ? (
               <ActivityIndicator accessibilityLabel="Preparing secure sign-in" />

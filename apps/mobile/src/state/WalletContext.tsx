@@ -86,6 +86,7 @@ import { createSyncStatusSessionTracker, sendSyncStatusRpc, type PartnerSyncAtte
 import { getSyncReportingEnabled, getSyncReportingRevocationSignal } from '../observability/syncReportingPreference';
 import { APP_VERSION } from '../utils/appVersion';
 import { DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY } from '../data/fixtures';
+import { resolveManualProgram } from '../data/walletStore';
 import {
   applySaveManualAccount,
   createDeviceWalletCoordinator,
@@ -958,10 +959,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     }
     const accounts = coordinatorRef.current.getSnapshot().state?.personalAccounts;
     if (!accounts) return null;
+    const { providerId } = resolveManualProgram(input);
     if (input.id) {
       if (!accounts.some((a) => a.id === input.id && a.source === 'manual')) return null;
     } else if (accounts.some((a) =>
-      (input.providerId && input.providerId !== 'custom' && a.providerId === input.providerId) ||
+      (providerId !== 'custom' && a.providerId === providerId) ||
       a.programName.trim().toLowerCase() === input.programName.trim().toLowerCase()
     )) {
       // The Wallet may have restored an account while its add form was open.

@@ -39,12 +39,14 @@ test('make entry points build and install only on the selected serial, using syn
   const bin = path.join(tmp, 'bin');
   const tools = path.join(tmp, 'sdk/platform-tools');
   for (const dir of [bin, tools, path.join(mobile, 'scripts')]) fs.mkdirSync(dir, { recursive: true });
-  for (const file of ['run-android.cjs', 'public-env.cjs', 'restart-metro.cjs', 'ensure-android-emulator.cjs'])
+  for (const file of ['run-android.cjs', 'public-env.cjs', 'restart-metro.cjs', 'ensure-android-emulator.cjs', 'install-ios-webview-patch.cjs'])
     fs.copyFileSync(path.join(__dirname, file), path.join(mobile, 'scripts', file));
   fs.copyFileSync(path.join(__dirname, '../../../Makefile'), path.join(tmp, 'Makefile'));
   const write = (p, s) => fs.writeFileSync(p, s, { mode: 0o755 });
-  for (const dir of ['assets', 'src', 'modules/partner-session/android'])
+  for (const dir of ['assets', 'src', 'patches', 'modules/partner-session/android'])
     fs.mkdirSync(path.join(mobile, dir), { recursive: true });
+  const patch = 'patches/react-native-webview-14.0.1-ios.patch';
+  fs.copyFileSync(path.join(__dirname, '..', patch), path.join(mobile, patch));
   for (const file of [
     'App.tsx',
     'app.json',
@@ -80,6 +82,8 @@ test('make entry points build and install only on the selected serial, using syn
     `
     if (args[0]!=='ci' || fs.existsSync('.env') || fs.existsSync('.env.android') || fs.existsSync('android')) process.exit(3);
     if (!fs.existsSync('modules/partner-session/android')) process.exit(4);
+    if (!fs.existsSync('scripts/install-ios-webview-patch.cjs') ||
+        !fs.existsSync('patches/react-native-webview-14.0.1-ios.patch')) process.exit(5);
     fs.mkdirSync('node_modules/.bin',{recursive:true});
     fs.copyFileSync(${JSON.stringify(expo)},'node_modules/.bin/expo');
   `,

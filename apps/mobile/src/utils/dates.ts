@@ -88,7 +88,11 @@ export function formatHistoryTimestamp(raw: string): string {
   const minutes = String(local.getMinutes()).padStart(2, '0');
   const seconds = STRICT_ISO_TIMESTAMP_RE.exec(raw.trim())?.[4];
   const time = seconds === undefined ? `${hours}:${minutes}` : `${hours}:${minutes}:${seconds}`;
-  return `${formatDisplayDate(parsed.isoDate)}, ${time}`;
+  const offsetMinutes = -local.getTimezoneOffset();
+  const offsetHours = String(Math.floor(Math.abs(offsetMinutes) / 60)).padStart(2, '0');
+  const offsetRemainder = String(Math.abs(offsetMinutes) % 60).padStart(2, '0');
+  const timeZone = offsetMinutes === 0 ? 'UTC' : `UTC${offsetMinutes < 0 ? '−' : '+'}${offsetHours}:${offsetRemainder}`;
+  return `${formatDisplayDate(parsed.isoDate)}, ${time} ${timeZone}`;
 }
 
 export function formatDayMonth(isoDate: string): string {

@@ -1350,7 +1350,7 @@ test('relative sync time formats valid timestamps, preserves timestamp across en
   );
   assert.equal(
     formatWalletAccountStatus(DEMO_ACCOUNTS[0]!, baseMs),
-    'Synced 10:42'
+    'Synced 5 mins ago'
   );
 });
 

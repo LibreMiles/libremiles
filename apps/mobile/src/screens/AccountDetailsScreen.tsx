@@ -17,6 +17,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,7 +30,9 @@ import {
 } from '../components/PartnerHeroBackdrop';
 import { PortfolioOverviewCard } from '../components/PortfolioOverviewCard';
 import {
+  ArrowRightIcon,
   BadgeCheckIcon,
+  ChevronDownIcon,
   CheckCircleIcon,
   ChevronLeftIcon,
   ExpiriesTabIcon,
@@ -76,7 +79,8 @@ import type { PartnerSyncAttempt } from '../observability/syncStatusEmit';
 import { useWalletRefreshControl } from '../components/useWalletRefreshControl';
 import { useWallet } from '../state/WalletContext';
 import { supportsManualWallet } from '../data/addAccountDirectory';
-import { FONT_FAMILY } from '../theme/tokens';
+import { DEMO_WALLET_NOW_MS } from '../data/fixtures';
+import { FONT_FAMILY, type ThemePalette } from '../theme/tokens';
 import {
   daysBetweenCalendarDates,
   formatDisplayDate,
@@ -86,13 +90,14 @@ import {
   getMonthChip,
   parseSyncTimestamp,
 } from '../utils/dates';
-import { formatBalance, formatHistoryChange, formatWalletAccountStatus, NextExpiryItem, sortHistoryEntries } from '../utils/format';
+import { formatBalance, formatHistoryChange, formatWalletAccountStatus, type HistoryChangeDisplay, NextExpiryItem, sortHistoryEntries } from '../utils/format';
 import {
   CLOUD_COPY_LEGACY_NOTICE,
   CLOUD_COPY_VIEW_ONLY_NOTICE,
   WALLET_REMOVAL_NOTICE,
 } from '../utils/walletMessages';
 import { canLinkPartnerMembershipOnThisDevice } from '../loyalty-accounts/partnerMembershipLink';
+import { needsTextReflow } from '../utils/readableText';
 
 type HistoryRow = {
   balance: number;
@@ -108,6 +113,7 @@ interface AccountDetailsScreenProps {
 
 export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScreenProps) {
   const insets = useSafeAreaInsets();
+  const historyReflow = needsTextReflow(useWindowDimensions().fontScale);
   const {
     palette,
     resolvedTheme,
@@ -505,6 +511,13 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const selectedHistoryChange = selectedHistoryRow
     ? formatHistoryChange(selectedHistoryRow.balance, selectedHistoryRow.prevBalance)
     : null;
+  const selectedHistoryTone = selectedHistoryChange ? historyToneColors(selectedHistoryChange, palette) : null;
+  const isSamplePartner = isGuestMode && account.source === 'demo' && Boolean(partnerIntegration);
+  const hasPartnerHistory = isSyncedPartner || isSamplePartner;
+  const historyNowMs = isSamplePartner ? DEMO_WALLET_NOW_MS : nowMs;
+  const selectedHistoryTime = selectedHistoryRow
+    ? historyRelativeTime(selectedHistoryRow, hasPartnerHistory, historyNowMs)
+    : null;
   const canRemoveAccount =
     sessionKind === 'authenticated' && Boolean(authUser) &&
     (account.source === 'manual' || account.source === 'synced');
@@ -707,14 +720,14 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             <Text style={styles.backText}>Back</Text>
           </Pressable>
 
-          {activeSyncUser ? (
+          {activeSyncUser || isSamplePartner ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Sync now"
-              onPress={() => setPilotSession({
+              onPress={() => activeSyncUser ? setPilotSession({
                 userId: activeSyncUser.id,
                 attempt: beginPartnerSyncAttempt(activeSyncUser.id),
-              })}
+              }) : exitGuestToSignIn()}
               style={({ pressed }) => [styles.headerSyncBtn, pressed && { opacity: 0.78 }]}
             >
               <RefreshIcon color="#FFFFFF" size={14} />
@@ -800,8 +813,8 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                   {account.programName}
                 </Text>
                 <Text style={[styles.compactPartnerMeta, { color: palette.dim }]} numberOfLines={1}>
-                  {isRestoredPartnerCopy
-                    ? formatWalletAccountStatus(account)
+                  {hasPartnerHistory
+                    ? formatWalletAccountStatus(account, historyNowMs)
                     : `${account.statusText}${updatedLabel ? ` · ${updatedLabel}` : ''}`}
                 </Text>
               </View>
@@ -1246,25 +1259,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             {historyRows.map((row, idx) => {
               const date = parseSyncTimestamp(row.syncedAt)?.isoDate ?? row.date;
               const chip = date ? getMonthChip(date) : null;
-              const relativeTime = formatRelativeSyncTime(row.syncedAt ?? row.date, nowMs);
-              const isSyncedEntry = account.source === 'synced' && relativeTime !== null;
-              const timeLabel = (isSyncedEntry ? relativeTime : relativeTime?.replace(/^Synced /, 'Recorded '))
-                ?? 'Recorded earlier';
+              const { label: timeLabel, isSyncedEntry } = historyRelativeTime(row, hasPartnerHistory, historyNowMs);
               const change = formatHistoryChange(row.balance, row.prevBalance);
               const changeLabel = [change.primary, change.secondary].filter(Boolean).join(' ');
-              const deltaColor =
-                change.tone === 'up'
-                  ? palette.accent
-                  : change.tone === 'down'
-                    ? palette.warning
-                    : palette.dim;
-              const pillFill =
-                change.tone === 'up'
-                  ? palette.tint
-                  : change.tone === 'down'
-                    ? palette.warningTint
-                    : palette.surfaceSoft;
-              const stackedLabel = change.tone === 'first' || change.tone === 'flat';
               return (
                 <Pressable
                   key={`${row.syncedAt ?? row.date ?? 'prior'}-${idx}-${row.balance}`}
@@ -1297,42 +1294,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     </View>
                   </View>
 
-                  {change.primary ? (
-                    <View
-                      style={[
-                        styles.historyPill,
-                        { backgroundColor: pillFill },
-                      ]}
-                    >
-                      {change.tone === 'up' ? (
-                        <TrendingUpIcon color={deltaColor} size={13} />
-                      ) : change.tone === 'down' ? (
-                        <TrendingDownIcon color={deltaColor} size={13} />
-                      ) : null}
-                      <View style={[styles.historyPillText, stackedLabel && styles.historyPillTextCentered]}>
-                        <Text
-                          style={[
-                            styles.historyDelta,
-                            stackedLabel && styles.historyPillLabelCentered,
-                            { color: deltaColor },
-                          ]}
-                        >
-                          {change.primary}
-                        </Text>
-                        {change.secondary ? (
-                          <Text
-                            style={[
-                              styles.historyRightSub,
-                              stackedLabel && styles.historyPillLabelCentered,
-                              { color: deltaColor },
-                            ]}
-                          >
-                            {change.secondary}
-                          </Text>
-                        ) : null}
-                      </View>
-                    </View>
-                  ) : null}
+                  <HistoryChangePill change={change} palette={palette} />
                 </Pressable>
               );
             })}
@@ -1450,7 +1412,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       onClose={() => setShowTierInfo(false)}
     />
 
-    {selectedHistoryRow && selectedHistoryChange && (
+    {selectedHistoryRow && selectedHistoryChange && selectedHistoryTone && selectedHistoryTime && (
       <Modal transparent animationType="fade" onRequestClose={() => setHistorySelection(null)}>
         <View style={styles.modalBackdrop}>
           <Pressable
@@ -1464,26 +1426,60 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             style={[styles.confirmCard, styles.historyDialogCard, { backgroundColor: palette.surface, borderColor: palette.border }]}
           >
             <ScrollView contentContainerStyle={styles.historyDialogBody}>
-              <Text accessibilityRole="header" style={[styles.panelTitle, { color: palette.ink }]}>
-                Balance history entry
-              </Text>
-              <Text style={[styles.historyAmount, { color: palette.ink }]}>
-                {formatBalance(selectedHistoryRow.balance)} {account.unit}
-              </Text>
-              <Text style={[styles.statusBody, { color: palette.dim }]}>
-                {selectedHistoryRow.syncedAt
-                  ? formatHistoryTimestamp(selectedHistoryRow.syncedAt)
-                  : selectedHistoryRow.date
-                    ? formatDisplayDate(selectedHistoryRow.date)
-                    : 'Date unavailable'}
-              </Text>
-              <Text style={[styles.statusBody, { color: palette.dim }]}>
-                {[selectedHistoryChange.primary, selectedHistoryChange.secondary].filter(Boolean).join(' ')}
-              </Text>
-              {selectedHistoryRow.prevBalance !== null && (
-                <Text style={[styles.statusBody, { color: palette.dim }]}>
-                  Previous balance: {formatBalance(selectedHistoryRow.prevBalance)} {account.unit}
-                </Text>
+              <View style={styles.historyDialogHeader}>
+                <ProviderMark providerId={account.providerId} programName={account.programName} size={42} />
+                <View style={styles.historyInfo}>
+                  <Text
+                    accessibilityRole="header"
+                    accessibilityLabel={`Balance history entry, ${account.programName}`}
+                    style={[styles.panelTitle, { color: palette.ink }]}
+                  >
+                    {account.programName}
+                  </Text>
+                  <Text style={[styles.historyDateText, { color: palette.dim }]}>
+                    {historyAbsoluteTime(selectedHistoryRow)}
+                  </Text>
+                  <View style={styles.historyTiming}>
+                    {selectedHistoryTime.isSyncedEntry && <CheckCircleIcon color={palette.accent} size={13} />}
+                    <Text style={[styles.historyDateText, { color: palette.dim }]}>{selectedHistoryTime.label}</Text>
+                  </View>
+                </View>
+              </View>
+
+              <View style={[styles.historyComparison, historyReflow && styles.historyComparisonStack]}>
+                {selectedHistoryRow.prevBalance !== null && selectedHistoryChange.tone !== 'flat' && (
+                  <>
+                    <HistoryBalanceTile
+                      label="Previous balance"
+                      balance={selectedHistoryRow.prevBalance}
+                      unit={account.unit}
+                      fill={palette.surfaceSoft}
+                      color={palette.ink}
+                      palette={palette}
+                      reflow={historyReflow}
+                    />
+                    {historyReflow
+                      ? <ChevronDownIcon color={selectedHistoryTone.color} size={18} />
+                      : <ArrowRightIcon color={selectedHistoryTone.color} size={18} />}
+                  </>
+                )}
+                <HistoryBalanceTile
+                  label={selectedHistoryRow.prevBalance === null ? 'Recorded balance' : selectedHistoryChange.tone === 'flat' ? 'Balance' : 'New balance'}
+                  unchanged={selectedHistoryChange.tone === 'flat'}
+                  balance={selectedHistoryRow.balance}
+                  unit={account.unit}
+                  fill={selectedHistoryTone.fill}
+                  color={selectedHistoryChange.tone === 'up' || selectedHistoryChange.tone === 'down'
+                    ? selectedHistoryTone.color
+                    : palette.ink}
+                  palette={palette}
+                  reflow={historyReflow}
+                />
+              </View>
+              {selectedHistoryChange.tone !== 'flat' && (
+                <View style={styles.historyDialogChange}>
+                  <HistoryChangePill change={selectedHistoryChange} palette={palette} split />
+                </View>
               )}
             </ScrollView>
             <View style={styles.confirmActions}>
@@ -1641,6 +1637,110 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       </View>
     </Modal>
     </>
+  );
+}
+
+function historyRelativeTime(row: HistoryRow, syncedAccount: boolean, nowMs: number) {
+  const relativeTime = formatRelativeSyncTime(row.syncedAt ?? row.date, nowMs);
+  const isSyncedEntry = syncedAccount && relativeTime !== null;
+  const label = (isSyncedEntry ? relativeTime : relativeTime?.replace(/^Synced /, 'Recorded ')) ?? 'Recorded earlier';
+  return { label, isSyncedEntry };
+}
+
+function historyAbsoluteTime(row: HistoryRow): string {
+  const timestamp = parseSyncTimestamp(row.syncedAt ?? row.date);
+  if (timestamp?.kind === 'timestamp' && row.syncedAt) {
+    return formatHistoryTimestamp(row.syncedAt);
+  }
+  return timestamp ? `${formatDisplayDate(timestamp.isoDate)} · Time not recorded` : 'Date and time unavailable';
+}
+
+function historyToneColors(change: HistoryChangeDisplay, palette: ThemePalette) {
+  if (change.tone === 'up') return { color: palette.accent, fill: palette.tint };
+  if (change.tone === 'down') return { color: palette.warning, fill: palette.warningTint };
+  return { color: palette.dim, fill: palette.surfaceSoft };
+}
+
+function HistoryChangePill({ change, palette, split = false }: { change: HistoryChangeDisplay; palette: ThemePalette; split?: boolean }) {
+  const { color, fill } = historyToneColors(change, palette);
+  const stacked = change.tone === 'first' || change.tone === 'flat';
+  const amountPill = (
+    <View
+      accessible
+      accessibilityLabel={split ? change.primary : [change.primary, change.secondary].filter(Boolean).join(' ')}
+      style={[styles.historyPill, { backgroundColor: fill }]}
+    >
+      {change.tone === 'up' && <TrendingUpIcon color={color} size={13} />}
+      {change.tone === 'down' && <TrendingDownIcon color={color} size={13} />}
+      {split ? (
+        <Text style={[styles.historyDelta, { color }]}>
+          {change.primary}
+        </Text>
+      ) : (
+        <View style={[styles.historyPillText, stacked && styles.historyPillTextCentered]}>
+          <Text style={[styles.historyDelta, stacked && styles.historyPillLabelCentered, { color }]}>
+            {change.primary}
+          </Text>
+          {change.secondary && (
+            <Text style={[styles.historyRightSub, stacked && styles.historyPillLabelCentered, { color }]}>
+              {change.secondary}
+            </Text>
+          )}
+        </View>
+      )}
+    </View>
+  );
+
+  if (!split || !change.secondary) return amountPill;
+  return (
+    <View style={styles.historySplitPills}>
+      {amountPill}
+      <View accessible accessibilityLabel={change.secondary} style={[styles.historyPill, { backgroundColor: fill }]}>
+        <Text style={[styles.historyDelta, { color }]}>{change.secondary}</Text>
+      </View>
+    </View>
+  );
+}
+
+function HistoryBalanceTile({
+  label, balance, unit, fill, color, palette, reflow, unchanged = false,
+}: {
+  label: string;
+  balance: number;
+  unit: string;
+  fill: string;
+  color: string;
+  palette: ThemePalette;
+  reflow: boolean;
+  unchanged?: boolean;
+}) {
+  const amount = formatBalance(balance);
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${label}, ${amount} ${unit}${unchanged ? `, No change` : ''}`}
+      style={[
+        styles.historyBalanceTile,
+        reflow && styles.historyBalanceTileStack,
+        { backgroundColor: fill },
+      ]}
+    >
+      <View style={styles.historyBalanceHeading}>
+        <Text style={[styles.historyBalanceCaption, { color: palette.dim }]}>{label}</Text>
+        {unchanged && (
+          <Text style={[styles.historyBalanceCaption, { color: palette.dim }]}>No change</Text>
+        )}
+      </View>
+      <Text
+        adjustsFontSizeToFit={!reflow}
+        minimumFontScale={0.7}
+        numberOfLines={reflow ? undefined : 1}
+        style={[styles.historyBalanceValue, { color }]}
+      >
+        {amount}
+      </Text>
+      <Text style={[styles.historyBalanceCaption, { color: palette.dim }]}>{unit}</Text>
+    </View>
   );
 }
 
@@ -2030,7 +2130,51 @@ const styles = StyleSheet.create({
     maxHeight: '82%',
   },
   historyDialogBody: {
-    gap: 12,
+    gap: 16,
+  },
+  historyDialogHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+  },
+  historyComparison: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  historyComparisonStack: {
+    flexDirection: 'column',
+  },
+  historyBalanceTile: {
+    flex: 1,
+    minWidth: 0,
+    alignSelf: 'stretch',
+    justifyContent: 'center',
+    borderRadius: 16,
+    padding: 10,
+    gap: 3,
+  },
+  historyBalanceTileStack: {
+    flex: 0,
+  },
+  historyBalanceHeading: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  historyBalanceCaption: {
+    fontFamily: FONT_FAMILY.medium,
+    fontSize: 12,
+  },
+  historyBalanceValue: {
+    fontFamily: FONT_FAMILY.bold,
+    fontSize: 23,
+    letterSpacing: -0.6,
+    fontVariant: ['tabular-nums'],
+  },
+  historyDialogChange: {
+    alignItems: 'center',
   },
   confirmError: {
     fontSize: 13,
@@ -2125,6 +2269,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     flexShrink: 0,
+  },
+  historySplitPills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
   },
   historyPillText: {
     alignItems: 'flex-end',

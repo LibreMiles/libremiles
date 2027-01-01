@@ -1,6 +1,7 @@
 import { FeedItem, RewardAccount } from '../types/wallet';
 
 export const DEMO_REFERENCE_TODAY = '2026-12-17';
+export const DEMO_WALLET_NOW_MS = Date.parse(`${DEMO_REFERENCE_TODAY}T10:47:00Z`);
 
 export const DEMO_PORTFOLIO_ESTIMATE = {
   formattedValue: '₹1,42,800',
@@ -13,7 +14,7 @@ export const DEMO_PORTFOLIO_ESTIMATE = {
   note: 'Illustrative demo valuation across the 6 sample accounts. Real personal accounts keep balances strictly in their own program units unless a defined conversion method exists.',
 };
 
-export const DEMO_ACCOUNTS: RewardAccount[] = [
+const DEMO_ACCOUNT_FIXTURES: RewardAccount[] = [
   {
     id: 'demo-air-india',
     programName: 'Air India Maharaja Club',
@@ -119,8 +120,9 @@ export const DEMO_ACCOUNTS: RewardAccount[] = [
     expiryDate: null,
     expiryConfirmed: false,
     source: 'demo',
-    syncStatus: 'demo',
-    statusText: 'Demo integration',
+    syncStatus: 'synced',
+    statusText: 'Synced',
+    membershipTier: 'Blu 3',
     updatedAt: '2026-12-17T10:20:00',
     history: [4200, 6500, 8100, 9200, 10800, 12400],
     historyEntries: [
@@ -179,6 +181,19 @@ export const DEMO_ACCOUNTS: RewardAccount[] = [
     ],
   },
 ];
+
+// Use the same observation fields as a synced Wallet, with a fixed sample clock.
+export const DEMO_ACCOUNTS: RewardAccount[] = DEMO_ACCOUNT_FIXTURES.map((account) => {
+  const sampleTime = account.updatedAt.slice(11);
+  return {
+    ...account,
+    lastSyncedAt: `${account.updatedAt}Z`,
+    historyEntries: account.historyEntries?.map((entry) => ({
+      ...entry,
+      syncedAt: `${entry.date}T${sampleTime}Z`,
+    })),
+  };
+});
 
 export const FEED_ITEMS: FeedItem[] = [
   {

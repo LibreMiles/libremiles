@@ -16,7 +16,7 @@ const rtl = require('@testing-library/react-native');
 const { SafeAreaProvider } = require('react-native-safe-area-context');
 const { useWallet } = require('../../../src/state/WalletContext');
 const { LIGHT_THEME } = require('../../../src/theme/tokens');
-const { formatHistoryTimestamp } = require('../../../src/utils/dates');
+const { formatHistoryTimestamp, formatRelativeSyncTime } = require('../../../src/utils/dates');
 const {
   AccountDetailsScreen,
 } = require('../../../src/screens/AccountDetailsScreen');
@@ -211,7 +211,9 @@ test('balance history shows the sync age and opens the exact details for the tap
     lastSyncedAt: syncedAt,
     updatedAt: syncedAt,
     historyEntries: [
-      { balance: 10783, date: '2026-01-01' },
+      { balance: 10000, date: '2026-01-01' },
+      { balance: 11000, date: '2026-01-02' },
+      { balance: 10783, date: '2026-01-03' },
       { balance: 10783, date: syncedAt.slice(0, 10), syncedAt },
     ],
   });
@@ -219,16 +221,38 @@ test('balance history shows the sync age and opens the exact details for the tap
   const latest = rtl.screen.getByRole('button', { name: '10,783 BluChips, Synced 5 mins ago, No change' });
   expect(rtl.within(latest).getByText('Synced 5 mins ago')).toBeOnTheScreen();
   await rtl.fireEvent.press(latest);
-  expect(rtl.screen.getByRole('header', { name: 'Balance history entry' })).toBeOnTheScreen();
+  const popupHeader = () => rtl.screen.getByRole('header', { name: 'Balance history entry, IndiGo BluChip' });
+  const latestPopup = rtl.within(popupHeader().parent);
   const exactTime = formatHistoryTimestamp(syncedAt);
-  expect(exactTime).toMatch(/, \d{2}:\d{2}:\d{2}$/);
-  expect(rtl.screen.getByText(exactTime)).toBeOnTheScreen();
-  expect(rtl.screen.getByText('Previous balance: 10,783 BluChips')).toBeOnTheScreen();
+  expect(exactTime).toMatch(/, \d{2}:\d{2}:\d{2} UTC(?:[+−]\d{2}:\d{2})?$/);
+  expect(latestPopup.getByText(exactTime)).toBeOnTheScreen();
+  expect(latestPopup.getByText('Synced 5 mins ago')).toBeOnTheScreen();
+  expect(rtl.screen.getByLabelText('Balance, 10,783 BluChips, No change')).toBeOnTheScreen();
+  expect(rtl.screen.queryByLabelText(/^Previous balance,/)).toBeNull();
 
   await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: 'Done' }));
-  expect(rtl.screen.queryByRole('header', { name: 'Balance history entry' })).toBeNull();
+  expect(rtl.screen.queryByRole('header', { name: 'Balance history entry, IndiGo BluChip' })).toBeNull();
 
-  await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: /10,783 BluChips, Synced .*, First record/ }));
-  expect(rtl.screen.getByText('1 Jan 2026')).toBeOnTheScreen();
-  expect(rtl.screen.queryByText('Previous balance: 10,783 BluChips')).toBeNull();
+  const open = (name) => rtl.fireEvent.press(rtl.screen.getByRole('button', { name }));
+  const close = () => open('Done');
+
+  await open(/11,000 BluChips, Synced .*, \+1,000/);
+  expect(rtl.screen.getByLabelText('Previous balance, 10,000 BluChips')).toBeOnTheScreen();
+  expect(rtl.screen.getByLabelText('+1,000')).toBeOnTheScreen();
+  expect(rtl.screen.getByLabelText('+10.0%')).toBeOnTheScreen();
+  const gained = rtl.screen.getByLabelText('New balance, 11,000 BluChips');
+  expect(rtl.within(gained).getByText('11,000')).toHaveStyle({ color: LIGHT_THEME.accent });
+  await close();
+
+  await open(/10,783 BluChips, Synced .*, -217/);
+  expect(rtl.screen.getByLabelText('Previous balance, 11,000 BluChips')).toBeOnTheScreen();
+  const decreased = rtl.screen.getByLabelText('New balance, 10,783 BluChips');
+  expect(rtl.within(decreased).getByText('10,783')).toHaveStyle({ color: LIGHT_THEME.warning });
+  await close();
+
+  await open(/10,000 BluChips, Synced .*, First record/);
+  const dateOnlyPopup = rtl.within(popupHeader().parent);
+  expect(dateOnlyPopup.getByText('1 Jan 2026 · Time not recorded')).toBeOnTheScreen();
+  expect(dateOnlyPopup.getByText(formatRelativeSyncTime('2026-01-01'))).toBeOnTheScreen();
+  expect(rtl.screen.queryByLabelText(/^Previous balance,/)).toBeNull();
 });

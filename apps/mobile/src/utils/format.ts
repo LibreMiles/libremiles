@@ -9,6 +9,7 @@ import {
   parseSyncTimestamp,
   sanitizePointsExpiry,
 } from './dates';
+import { DEMO_WALLET_NOW_MS } from '../data/fixtures';
 import { CLOUD_COPY_VIEW_ONLY_STATUS } from './walletMessages';
 
 export const MAX_BALANCE_HISTORY_ENTRIES = 64;
@@ -127,9 +128,9 @@ export function formatWalletAccountStatus(
   if (account.source === 'synced' && account.statusText === CLOUD_COPY_VIEW_ONLY_STATUS) {
     return formatRelativeSyncTime(account.lastSyncedAt, nowMs) ?? 'Saved balance';
   }
-  if (account.source === 'synced' && account.syncStatus === 'synced') {
+  if ((account.source === 'synced' || account.source === 'demo') && account.syncStatus === 'synced') {
     const rawTimestamp = account.lastSyncedAt ?? account.updatedAt;
-    return formatRelativeSyncTime(rawTimestamp, nowMs, account.statusText) ?? account.statusText;
+    return formatRelativeSyncTime(rawTimestamp, account.source === 'demo' ? DEMO_WALLET_NOW_MS : nowMs, account.statusText) ?? account.statusText;
   }
   return account.statusText;
 }

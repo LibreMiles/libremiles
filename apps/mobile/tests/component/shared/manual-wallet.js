@@ -242,6 +242,7 @@ test('guest demo stays read-only', async () => {
   ).toBeOnTheScreen();
   expect(rtl.screen.queryByTestId('wallet-first-add')).toBeNull();
   const guestRow = rtl.screen.getAllByTestId('wallet-account-row')[0];
+  expect(guestRow.props.accessibilityLabel).toMatch(/Synced 5 mins ago/);
   await rtl.fireEvent.press(guestRow);
   expect(
     await rtl.screen.findByText('Read-only guest preview'),
@@ -249,6 +250,12 @@ test('guest demo stays read-only', async () => {
   expect(rtl.screen.queryByTestId('account-edit-manual')).toBeNull();
   expect(rtl.screen.queryByText('Remove account')).toBeNull();
   expect(rtl.screen.queryByText('Open official website')).toBeNull();
+  const historyRow = rtl.screen.getByRole('button', { name: /42,850 Points, Synced 5 mins ago/ });
+  await rtl.fireEvent.press(historyRow);
+  expect(rtl.screen.getByRole('header', { name: /Balance history entry, Air India/ })).toBeOnTheScreen();
+  await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: 'Done' }));
+  await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: 'Sync now' }));
+  expect(await rtl.screen.findByTestId('welcome-guest')).toBeOnTheScreen();
   expect(openBrowserAsync).not.toHaveBeenCalled();
 });
 

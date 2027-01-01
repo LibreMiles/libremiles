@@ -16,7 +16,7 @@ import { AppSettings, PendingWalletRemoval, RewardAccount } from '../types/walle
 import { parseCalendarDate } from '../utils/dates';
 
 export const WALLET_CLOUD_NOTICE =
-  'LibreMiles can keep a cloud copy of this account’s balances, tiers, expiry dates, balance history, and wallet profile. It does not upload loyalty passwords, OTPs, cookies, member IDs, session tokens, notes, provider matching keys, or Feed data.';
+  'LibreMiles can keep a cloud copy of this account’s balances, tiers, expiry dates, balance history, and wallet profile. It does not upload loyalty passwords, OTPs, cookies, member IDs, session tokens, notes, or Feed data. A linked membership may store a private verifier so another device can match the same membership. Restore never returns that verifier.';
 
 const CLOUD_KEY_PREFIX = 'libremiles.wallet.cloud.v1:';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,6 +46,7 @@ export interface CloudBalanceJob {
   tier: string | null;
   balance: number;
   expiryDate?: string;
+  pointsExpiry?: { amount: number; month: number; year: number };
   observedAt: string;
   enqueuedAt: string;
   attempts: number;
@@ -282,6 +283,8 @@ function sanitizeAccountForOutbox(account: RewardAccount): RewardAccount {
   // Never store private fields in the durable cloud outbox payload.
   const {
     syncMemberKey: _syncMemberKey,
+    enrolledMemberKey: _enrolledMemberKey,
+    membershipEnrolled: _membershipEnrolled,
     membershipId: _membershipId,
     batches,
     ...rest
@@ -516,6 +519,7 @@ export async function enqueueCloudBalanceObservation(
     tier?: string | null;
     balance: number;
     expiryDate?: string;
+    pointsExpiry?: { amount: number; month: number; year: number };
     observedAt: string;
     enqueuedAt: string;
     replaceTombstonedRemoteId?: boolean;
@@ -553,6 +557,7 @@ export async function enqueueCloudBalanceObservation(
       tier: input.tier ?? null,
       balance: input.balance,
       expiryDate: input.expiryDate,
+      pointsExpiry: input.pointsExpiry,
       observedAt: input.observedAt,
       enqueuedAt: input.enqueuedAt,
       attempts: 0,
@@ -862,7 +867,8 @@ function initialAccount(job: CloudBalanceJob): RewardAccount {
     balance: job.balance,
     unit: job.unit,
     expiryDate: job.expiryDate ?? null,
-    expiryConfirmed: Boolean(job.expiryDate),
+    expiryConfirmed: Boolean(job.expiryDate || job.pointsExpiry),
+    pointsExpiry: job.pointsExpiry,
     source: 'synced',
     syncStatus: 'synced',
     statusText: 'Synced',
@@ -1128,15 +1134,23 @@ export async function runCloudWallet(
             outcomes,
           };
         }
-        const expiry = (balanceJob.provider === 'british-airways' || balanceJob.provider === 'qatar-airways') &&
-          balanceJob.expiryDate &&
-          parseCalendarDate(balanceJob.expiryDate) ? balanceJob.expiryDate : undefined;
+        const expiry = balanceJob.expiryDate && parseCalendarDate(balanceJob.expiryDate)
+          ? balanceJob.expiryDate
+          : undefined;
+        const monthExpiry = balanceJob.pointsExpiry;
         const sameObservation = (account: CloudAccountRow | undefined): account is CloudAccountRow =>
           account?.balanceOrigin === 'partner' && !account.tombstoneAt &&
           account.balance === balanceJob.balance &&
           Date.parse(account.lastPartnerSyncAt ?? '') === Date.parse(balanceJob.observedAt);
+        const needsEnrichment = Boolean(
+          known && (
+            (balanceJob.tier && known.tier !== balanceJob.tier) ||
+            monthExpiry ||
+            expiry
+          )
+        );
 
-        if (expiry && known && (decision.applied || sameObservation(known))) {
+        if (needsEnrichment && known && (decision.applied || sameObservation(known))) {
           if (decision.applied) {
             const observed = await transport.writeAccount({
               p_owner_id: ownerId,
@@ -1150,10 +1164,16 @@ export async function runCloudWallet(
             }
           }
           const current = state.accounts[balanceJob.remoteAccountId];
-          const expiryAlreadySaved = state.expiries.some((row) =>
-            row.accountId === balanceJob.remoteAccountId && !row.tombstoneAt &&
-            row.expiresOn === expiry && row.amount === balanceJob.balance && row.confirmed);
-          if (sameObservation(current) && !expiryAlreadySaved) {
+          const expiryAlreadySaved = monthExpiry
+            ? state.expiries.some((row) =>
+              row.accountId === balanceJob.remoteAccountId && !row.tombstoneAt &&
+              row.expiryMonth === monthExpiry.month && row.expiryYear === monthExpiry.year &&
+              row.amount === monthExpiry.amount)
+            : Boolean(expiry) && state.expiries.some((row) =>
+              row.accountId === balanceJob.remoteAccountId && !row.tombstoneAt &&
+              row.expiresOn === expiry && row.amount === balanceJob.balance && row.confirmed);
+          const tierAlreadySaved = !balanceJob.tier || current?.tier === balanceJob.tier;
+          if (sameObservation(current) && (!expiryAlreadySaved || !tierAlreadySaved)) {
             const history = state.balanceHistory
               .filter((row) => row.accountId === current.id && !row.tombstoneAt)
               .sort((a, b) => a.ordinal - b.ordinal);
@@ -1161,7 +1181,13 @@ export async function runCloudWallet(
               return finishWithError(balanceJob, 'Cloud wallet has too many balance entries to update expiry safely.');
             }
             const expiryArgs = mapFullAccountWriteArgs(
-              { ...initialAccount(balanceJob), expiryDate: expiry, historyEntries: [] },
+              {
+                ...initialAccount(balanceJob),
+                expiryDate: expiry ?? null,
+                pointsExpiry: monthExpiry,
+                membershipTier: balanceJob.tier ?? undefined,
+                historyEntries: [],
+              },
               current.id,
               current.revision
             );

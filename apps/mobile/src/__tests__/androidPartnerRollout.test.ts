@@ -11,28 +11,26 @@ const all: ProviderId[] = [
   'air-india', 'indigo', 'accor', 'marriott', 'singapore-airlines', 'qatar-airways',
   'virgin-atlantic', 'emirates', 'british-airways',
 ];
-const authorized = { isolatedProfiles: true, smokePackage: false, fixtureRequested: false, authorizedProviders: all.join(',') };
+const native = { isolatedProfiles: true, smokePackage: false, fixtureRequested: false };
 
-test('Android partner sync requires both the native WebView feature and explicit partner rollout', () => {
+test('native Android offers every implemented adapter when isolated profiles exist', () => {
   for (const provider of all) {
-    assert.equal(androidPartnerAvailable(provider, authorized), true);
-    assert.equal(androidPartnerAvailable(provider, { ...authorized, authorizedProviders: '' }), false);
-    assert.equal(androidPartnerAvailable(provider, { ...authorized, isolatedProfiles: false }), false);
-    assert.equal(androidPartnerAvailable(provider, { ...authorized, authorizedProviders: `${provider}.invalid` }), false);
+    assert.equal(androidPartnerAvailable(provider, native), true);
+    assert.equal(androidPartnerAvailable(provider, { ...native, isolatedProfiles: false }), false);
   }
-  assert.equal(androidPartnerAvailable('hilton', { ...authorized, authorizedProviders: 'hilton' }), false);
+  assert.equal(androidPartnerAvailable('hilton', native), false);
 });
 
 test('partner fixtures only run on the isolated smoke package and never grants live access', () => {
-  const fixture = { ...authorized, fixtureRequested: true };
+  const fixture = { ...native, fixtureRequested: true };
   for (const provider of all) {
     assert.equal(androidPartnerAvailable(provider, fixture), false);
     assert.equal(androidPartnerAvailable(provider, { ...fixture, smokePackage: true }), true);
-    assert.equal(androidPartnerAvailable(provider, { ...authorized, smokePackage: true }), false);
+    assert.equal(androidPartnerAvailable(provider, { ...native, smokePackage: true }), false);
   }
 });
 
-test('every authorized adapter has credential-free documents only on HTTPS fixture routes', () => {
+test('every implemented adapter has credential-free documents only on HTTPS fixture routes', () => {
   for (const provider of all) {
     const pages = fixturePagesFor(provider);
     assert.ok(pages, provider);

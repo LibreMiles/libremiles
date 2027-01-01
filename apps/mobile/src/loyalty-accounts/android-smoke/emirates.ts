@@ -8,7 +8,7 @@ const header = `<!doctype html><meta name="viewport" content="width=device-width
 export const emiratesFixtures = {
   emirates: {
     [`${EMIRATES_SIGN_IN_ORIGIN}/`]: `${header}
-<button id="sign-in">Start synthetic sign-in</button>
+<button id="sign-in" aria-label="Start synthetic sign-in">Start synthetic sign-in</button>
 <script>
   document.getElementById('sign-in').addEventListener('click', () => {
     location.assign(${JSON.stringify(`${EMIRATES_PROFILE_URL}?synthetic-sign-in=1`)});
@@ -23,7 +23,11 @@ export const emiratesFixtures = {
     document.cookie = 'libremilesSynthetic=present; Secure; SameSite=Strict; Path=/; Max-Age=3600';
   }
   const previous = Number(localStorage.getItem('synthetic-emirates-balance'));
-  if (!previous || !document.cookie.includes('libremilesSynthetic=present')) {
+  if (!returning && previous >= 12440) {
+    localStorage.removeItem('synthetic-emirates-balance');
+    document.cookie = 'libremilesSynthetic=; Secure; SameSite=Strict; Path=/; Max-Age=0';
+  }
+  if (!previous || !document.cookie.includes('libremilesSynthetic=present') || (!returning && previous >= 12440)) {
     location.replace(${JSON.stringify(`${EMIRATES_SIGN_IN_ORIGIN}/`)});
   } else {
     const balance = previous + (sessionStorage.getItem('synthetic-emirates-visited') || returning ? 0 : 100);

@@ -19,6 +19,8 @@ name: Android nine-provider isolated partner fixture matrix
       INITIAL: '12,340'
       REFRESHED: '12,440'
       TIER: 'Gold'
+      EXPIRY: ''
+      REFRESHED_EXPIRY: ''
 - runFlow:
     file: partner-adapter-lifecycle.yaml
     env:
@@ -29,6 +31,8 @@ name: Android nine-provider isolated partner fixture matrix
       INITIAL: '11,200'
       REFRESHED: '11,300'
       TIER: 'Blu 2'
+      EXPIRY: '400 in Nov 2030'
+      REFRESHED_EXPIRY: '400 in Nov 2030'
 - runFlow:
     file: partner-adapter-lifecycle.yaml
     env:
@@ -39,6 +43,8 @@ name: Android nine-provider isolated partner fixture matrix
       INITIAL: '13,400'
       REFRESHED: '13,500'
       TIER: 'Gold'
+      EXPIRY: '7 Nov 2030'
+      REFRESHED_EXPIRY: '7 Nov 2030'
 - runFlow:
     file: partner-adapter-lifecycle.yaml
     env:
@@ -49,6 +55,8 @@ name: Android nine-provider isolated partner fixture matrix
       INITIAL: '14,500'
       REFRESHED: '14,600'
       TIER: 'Silver'
+      EXPIRY: '7 Nov 2030'
+      REFRESHED_EXPIRY: '7 Nov 2030'
 - runFlow:
     file: partner-adapter-lifecycle.yaml
     env:
@@ -59,6 +67,8 @@ name: Android nine-provider isolated partner fixture matrix
       INITIAL: '11,200'
       REFRESHED: '11,300'
       TIER: 'Gold'
+      EXPIRY: '400 in Nov 2030'
+      REFRESHED_EXPIRY: '400 in Nov 2030'
 - runFlow:
     file: partner-adapter-lifecycle.yaml
     env:
@@ -69,6 +79,8 @@ name: Android nine-provider isolated partner fixture matrix
       INITIAL: '11,200'
       REFRESHED: '11,300'
       TIER: 'Gold'
+      EXPIRY: '11,200 in Nov 2030'
+      REFRESHED_EXPIRY: '11,300 in Nov 2030'
 - runFlow:
     file: partner-adapter-lifecycle.yaml
     env:
@@ -79,6 +91,8 @@ name: Android nine-provider isolated partner fixture matrix
       INITIAL: '21,400'
       REFRESHED: '21,500'
       TIER: 'Gold Elite'
+      EXPIRY: '1,000 in Nov 2030'
+      REFRESHED_EXPIRY: '1,000 in Nov 2030'
 - runFlow:
     file: partner-adapter-lifecycle.yaml
     env:
@@ -89,6 +103,8 @@ name: Android nine-provider isolated partner fixture matrix
       INITIAL: '31,400'
       REFRESHED: '31,500'
       TIER: 'Elite Silver'
+      EXPIRY: '1,000 in Nov 2030'
+      REFRESHED_EXPIRY: '1,000 in Nov 2030'
 - runFlow:
     file: partner-adapter-lifecycle.yaml
     env:
@@ -99,3 +115,5 @@ name: Android nine-provider isolated partner fixture matrix
       INITIAL: '41,400'
       REFRESHED: '41,500'
       TIER: 'Gold'
+      EXPIRY: ''
+      REFRESHED_EXPIRY: ''

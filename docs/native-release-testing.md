@@ -12,7 +12,7 @@ Each emulator boot carries one flow. The signed-in Wallet job boots a separate e
 - The synthetic local-dev user signs in from an empty Wallet, adds a named Qatar account with a month-only expiry, verifies it after a cold relaunch, edits it to an exact date, and removes it with confirmation. The add flow then saves a custom account with an exact-day expiry.
 - The add lane polls the real local Auth/PostgREST API for the saved balance and exact date before uninstalling the app. In hosted CI, restore starts on a fresh emulator, reuses that exact stock APK, fixture and expiry, and checks both Wallet and Expiries. This separate add/restore sequence is reserved for the hosted harness.
 
-These checks do not cover Google OAuth, physical-device behavior, release signing, accessibility services, or live partner login. The default Android job is manual-first. The separate local partner scenarios below use synthetic pages and do not exercise live sign-ins. Screenshots are comparison evidence, not automated pixel matching. Each scenario and attempt keeps separate evidence, including JUnit results, Maestro debug logs, filtered launch logcat, crash logcat, and Linux process and memory snapshots, and each attempt uploads its own artifact. The step summary repeats that attempt's failure classification and JUnit failure line, so a red job names its cause without an artifact download. CI retries once only if the build completed but emulator launch/boot never reached the test, or ADB/Maestro explicitly lost the device; every other failure, including a failed `tapOn`, `scrollUntilVisible`, `extendedWaitUntil` or `assertVisible`, is reported without a retry. A Wallet add retry cleans up the first stack and rebuilds against a new empty fixture. A Wallet restore retry reuses the running fixture, because the account it restores has to survive. The local harness can separately retry a read-only guest flow after its disposable emulator reconnects. Startup dismisses only an allowlisted Android system ANR dialog (`Pixel Launcher`, `Launcher3`, `Quickstep` or `com.google.android.googlesdksetup`); it leaves LibreMiles ANRs and the app's normal assertions untouched.
+These checks do not cover Google OAuth, physical-device behavior, release signing, accessibility services, or live partner login. The default Android job covers guest and manual Wallet flows. The separate local partner scenarios below use synthetic pages and do not exercise live sign-ins. Screenshots are comparison evidence, not automated pixel matching. Each scenario and attempt keeps separate evidence, including JUnit results, Maestro debug logs, filtered launch logcat, crash logcat, and Linux process and memory snapshots, and each attempt uploads its own artifact. The step summary repeats that attempt's failure classification and JUnit failure line, so a red job names its cause without an artifact download. CI retries once only if the build completed but emulator launch/boot never reached the test, or ADB/Maestro explicitly lost the device; every other failure, including a failed `tapOn`, `scrollUntilVisible`, `extendedWaitUntil` or `assertVisible`, is reported without a retry. A Wallet add retry cleans up the first stack and rebuilds against a new empty fixture. A Wallet restore retry reuses the running fixture, because the account it restores has to survive. The local harness can separately retry a read-only guest flow after its disposable emulator reconnects. Startup dismisses only an allowlisted Android system ANR dialog (`Pixel Launcher`, `Launcher3`, `Quickstep` or `com.google.android.googlesdksetup`); it leaves LibreMiles ANRs and the app's normal assertions untouched.
 
 ## Run on a disposable local Android emulator
 
@@ -26,7 +26,30 @@ bash supabase/tests/with-local-stack.sh bash apps/mobile/e2e/android-smoke.sh
 ```
 Use `NATIVE_SMOKE_SCENARIO=wallet` locally to run add and restore against one disposable Supabase fixture. The same disposable emulator clears the smoke app’s data before restore; there is no standalone local restore against a new empty fixture.
 
-The optional `partner-synthetic` scenario checks Emirates connect, retained refresh, unlink, and fresh reconnect. The optional `partner-matrix` scenario runs the real Android UI and existing observers against network-blocked synthetic pages for each of the nine adapters. It checks the explicit sign-in handoff, saved balance and tier, refresh, and confirmed unlink. For IndiGo and Qatar it also checks that a permitted synthetic child frame loads but its URL cannot replace the main page. These cases require the dedicated smoke APK and disposable Supabase. Run the partner scenarios separately from the manual-first release gate; they do not contact live partners, establish access permission, or verify a real member’s login.
+## Combined two-device Link fixture plan
+
+This plan is for independent iOS and Android sessions attaching to the same owner-scoped Wallet row. It is not a live-partner pass, and it must not reuse Ashish’s running emulator, a hosted Supabase project, or live credentials.
+
+Prerequisites before any native two-device run:
+
+- A disposable Supabase stack from `supabase/tests/with-local-stack.sh`, never `supabase_db_milesapp`.
+- A dedicated Android emulator serial that is not the currently running `emulator-5554`.
+- An explicit iOS simulator UDID that is not an already booted user device, plus an unused Metro port. `make mobile-ios` must not run on occupied port 8091 or pick an active user device.
+- Synthetic partner fixtures only. Each device signs in independently. No copied cookies, sessions, or membership keys.
+
+Sequence:
+
+1. On the original device, connect one synthetic partner membership, save the fresh observation, and confirm the cloud row exists with history.
+2. Restore that Wallet on the second device. The copy stays view-only until **Link on this device**.
+3. On the second device, sign in independently with the same synthetic membership and link. Confirm one row, preserved history, and no copied session.
+4. Repeat with a different synthetic membership. The server match must refuse, the restored row stays view-only, and no new row is created.
+5. Refresh the current balance from each linked device and confirm both sessions reflush the same canonical row.
+6. Confirm history from the original observation remains after the second-device link and later refreshes.
+7. **Disconnect on this device** on one session. The cloud row and the other profile stay intact. All-device Remove remains a separate action.
+
+Do not start this native batch while the existing emulator, Metro session, or developer database would have to be restarted or cleared.
+
+The optional `partner-synthetic` scenario checks Emirates connect, retained refresh, unlink, and fresh reconnect. The optional `partner-matrix` scenario prints a live allowlisted progress line such as `[2/9] IndiGo — Connect` from that run’s Maestro debug log, then a concise pass, fail, or interrupted outcome. It runs the real Android UI and existing observers against network-blocked synthetic pages for each of the nine adapters. It checks the explicit sign-in handoff, saved balance and tier, saved-session refresh, expiry when the adapter captures it, interactive fallback after the synthetic session expires, confirmed unlink, and a fresh reconnect that cannot reuse the retired profile. For IndiGo and Qatar it also checks that a permitted synthetic child frame loads but its URL cannot replace the main page. These cases require the dedicated smoke APK and disposable Supabase. Run the partner scenarios separately from the default guest and Wallet release gate; they do not contact live partners, establish access permission, or verify a real member’s login.
 
 
 The command copies the app without dotenv files, prebuilds a release-mode APK signed for testing, and restricts local cleartext access to the emulator's host alias. It switches the smoke app appearance and clears the smoke app's data as part of the tests. It does not target the normal installed app. Do not distribute this APK or use the synthetic local login on hosted environments.

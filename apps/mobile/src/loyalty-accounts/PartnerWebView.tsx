@@ -4,7 +4,8 @@ import { WebView, type WebViewProps } from 'react-native-webview';
 import { useWallet } from '../state/WalletContext';
 import type { ProviderId } from '../types/wallet';
 import { androidPartnerNavigationFrame } from './androidPartnerRollout';
-import { bindAndroidPartnerProfile, observeAndroidPartnerMessages, preparePartnerStore, supportsPartnerBrowser } from './partnerSession';
+import { fixtureHtmlFor, fixtureRouteKey } from './android-smoke/fixtures';
+import { bindAndroidPartnerProfile, observeAndroidPartnerMessages, preparePartnerStore, supportsPartnerBrowser, usesIOSPartnerFixture } from './partnerSession';
 
 type PartnerWebViewProps = Omit<WebViewProps, 'onMessage'> & {
   ownerId: string;
@@ -59,6 +60,7 @@ const IsolatedAndroidBrowser = forwardRef<Browser, PartnerWebViewProps>(function
             ref={result === 'ready' ? forwarded : undefined}
             // No source, bridge callbacks, scripts, or site navigation before Android isolation succeeds.
             {...(result === 'ready' ? props : { javaScriptEnabled: false })}
+            importantForAccessibility="yes"
             incognito={false}
             sharedCookiesEnabled={false}
             allowFileAccess={false}
@@ -99,9 +101,34 @@ const IsolatedIOSBrowser = forwardRef<Browser, PartnerWebViewProps>(function Iso
   if (binding === null) return (
     <Text accessibilityRole="alert">Private partner sign-in couldn’t open right now. Close this screen and try again later.</Text>
   );
+  const fixtureMode = usesIOSPartnerFixture();
+  const initialUrl = typeof props.source === 'object' && props.source && 'uri' in props.source
+    ? String(props.source.uri ?? '')
+    : '';
+  const [fixtureUrl, setFixtureUrl] = useState(initialUrl);
+  const fixtureHtml = fixtureMode ? fixtureHtmlFor(partnerId, fixtureUrl) : null;
   // nativeID stays in Fabric metadata; never put this opaque value in a URL/header/script.
   return <WebView<unknown> {...props} ref={ref} nativeID={`libremiles-partner:${binding}`}
-    nativeConfig={undefined} sharedCookiesEnabled={false} useSharedProcessPool={false} />;
+    nativeConfig={undefined} sharedCookiesEnabled={false} useSharedProcessPool={false}
+    source={fixtureMode
+      ? {
+          html: fixtureHtml ?? '<!doctype html><title>Unavailable synthetic route</title><h1>Unavailable synthetic route</h1>',
+          baseUrl: fixtureUrl || initialUrl,
+        }
+      : props.source}
+    onShouldStartLoadWithRequest={fixtureMode
+      ? (request) => {
+          const allowed = props.onShouldStartLoadWithRequest?.(request) ?? true;
+          if (!allowed) return false;
+          const next = fixtureRouteKey(request.url);
+          if (next && fixtureHtmlFor(partnerId, next)) {
+            if (next !== fixtureRouteKey(fixtureUrl)) setFixtureUrl(next);
+            return false;
+          }
+          // Smoke fixtures never fall through to a live partner origin.
+          return request.url === 'about:blank';
+        }
+      : props.onShouldStartLoadWithRequest} />;
 });
 
 /** Never hand a browser to another account, even during the auth transition. */

@@ -10,6 +10,7 @@ interface PartnerSessionNativeModule {
   addListener?(event: 'partnerMessage', listener: (message: AndroidPartnerMessage) => void): { remove(): void };
   supportsAndroidProfiles?(): boolean;
   isAndroidSmokeBuild?(): boolean;
+  isIOSSmokeBuild?(): boolean;
   bindAndroidProfile?(tag: number, owner: string, provider: string, smokePages: string | null): Promise<'ready' | 'pending' | 'unavailable'>;
   clearAndroidProfile?(owner: string, provider: string): Promise<'cleared' | 'retired' | 'failed'>;
   clearAndroidOwner?(owner: string): Promise<boolean>;
@@ -96,7 +97,19 @@ export function usesAndroidPartnerFixture(): boolean {
   return isAndroidPartnerSmokeBuild() && process.env.EXPO_PUBLIC_ANDROID_PARTNER_SMOKE === 'true';
 }
 
-/** Android approval is per partner; the manual beta and Expo Go do not get live connectors. */
+export function isIOSPartnerSmokeBuild(): boolean {
+  return Platform.OS === 'ios' && partnerSessionModule?.isIOSSmokeBuild?.() === true;
+}
+
+export function usesIOSPartnerFixture(): boolean {
+  return isIOSPartnerSmokeBuild() && process.env.EXPO_PUBLIC_IOS_PARTNER_SMOKE === 'true';
+}
+
+export function usesPartnerFixture(): boolean {
+  return usesAndroidPartnerFixture() || usesIOSPartnerFixture();
+}
+
+/** Native Android offers the implemented adapters when isolated profiles exist. Expo Go stays manual. */
 export function supportsPartnerBrowser(provider: ProviderId): boolean {
   if (Platform.OS === 'ios') return true;
   if (Platform.OS !== 'android') return false;
@@ -105,7 +118,6 @@ export function supportsPartnerBrowser(provider: ProviderId): boolean {
       isolatedProfiles: partnerSessionModule?.supportsAndroidProfiles?.() === true,
       smokePackage: partnerSessionModule?.isAndroidSmokeBuild?.() === true,
       fixtureRequested: process.env.EXPO_PUBLIC_ANDROID_PARTNER_SMOKE === 'true',
-      authorizedProviders: process.env.EXPO_PUBLIC_ANDROID_PARTNER_SYNC_PROVIDERS ?? '',
     });
   } catch {
     return false;

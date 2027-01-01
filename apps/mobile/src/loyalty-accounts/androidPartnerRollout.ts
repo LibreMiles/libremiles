@@ -7,13 +7,13 @@ const ANDROID_ADAPTERS: ReadonlySet<ProviderId> = new Set([
 
 export function androidPartnerAvailable(
   provider: ProviderId,
-  capability: { isolatedProfiles: boolean; smokePackage: boolean; fixtureRequested: boolean; authorizedProviders: string },
+  capability: { isolatedProfiles: boolean; smokePackage: boolean; fixtureRequested: boolean },
 ): boolean {
   if (!capability.isolatedProfiles || !ANDROID_ADAPTERS.has(provider)) return false;
   // A smoke package never navigates to a live partner; ordinary builds never run fixture mode.
   if (capability.smokePackage) return capability.fixtureRequested;
   if (capability.fixtureRequested) return false;
-  return capability.authorizedProviders.split(',').some(value => value.trim() === provider);
+  return true;
 }
 
 /** Without a native decision lock RN WebView resumes with a main-page loadUrl. */

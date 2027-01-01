@@ -20,7 +20,7 @@ function accountFixture(
 <h1>Synthetic ${program} fixture</h1>
 <section id="login">
 <p>Sign in</p>
-<button id="start" type="button">Start synthetic sign-in</button>
+<button id="start" type="button" aria-label="Start synthetic sign-in">Start synthetic sign-in</button>
 <p id="ready" hidden>Synthetic sign-in complete. Use Continue in LibreMiles.</p>
 </section>
 <section id="summary" hidden>
@@ -34,12 +34,13 @@ ${expiryLabel ? `<p>1,000 ${expiryLabel} expire in November 2030</p>` : ''}
 <script>
   const storageKey = 'libremiles-synthetic-account-visit';
   const visit = Number(localStorage.getItem(storageKey) || '0');
-  if (visit > 0) {
+  if (visit > 0 && visit < 3) {
     localStorage.setItem(storageKey, String(visit + 1));
     document.getElementById('balance').textContent = String(${points} + (visit - 1) * 100);
     document.getElementById('login').hidden = true;
     document.getElementById('summary').hidden = false;
   } else {
+    if (visit >= 3) localStorage.removeItem(storageKey);
     document.getElementById('start').addEventListener('click', () => {
       localStorage.setItem(storageKey, '1');
       document.getElementById('start').hidden = true;

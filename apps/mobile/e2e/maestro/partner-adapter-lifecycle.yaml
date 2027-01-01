@@ -17,7 +17,7 @@ name: Android ${PROGRAM} uses the real isolated WebView, handoff and Wallet
     id: provider-preview-manual
 - tapOn: '^${CONNECT}$'
 - extendedWaitUntil:
-    visible: '^Start synthetic sign-in$'
+    visible: 'Start synthetic sign-in'
     timeout: 20000
 - assertVisible: "^I've signed in — continue$"
 # Probe presence is an assertion for these providers, not a reason to skip coverage.
@@ -39,7 +39,7 @@ name: Android ${PROGRAM} uses the real isolated WebView, handoff and Wallet
           timeout: 10000
       - assertVisible: '^Start synthetic sign-in$'
       - takeScreenshot: '${PARTNER}-trusted-child-rejected-main'
-- tapOn: '^Start synthetic sign-in$'
+- tapOn: 'Start synthetic sign-in'
 - assertNotVisible: '^Balance updated$'
 - tapOn: "^I've signed in — continue$"
 - extendedWaitUntil:
@@ -47,6 +47,13 @@ name: Android ${PROGRAM} uses the real isolated WebView, handoff and Wallet
     timeout: 25000
 - assertVisible: '^${INITIAL}(?: .*)?$'
 - assertVisible: '^${TIER}$'
+- runFlow:
+    when:
+      true: '${EXPIRY != ""}'
+    commands:
+      - assertVisible:
+          id: partner-sync-expiry
+          text: '^Points expiry · ${EXPIRY}$'
 - takeScreenshot: '${PARTNER}-connect'
 - tapOn: '^Done$'
 - scrollUntilVisible:
@@ -62,8 +69,37 @@ name: Android ${PROGRAM} uses the real isolated WebView, handoff and Wallet
     visible: '^Balance updated$'
     timeout: 25000
 - assertVisible: '^${REFRESHED}(?: .*)?$'
-- assertNotVisible: '^Start synthetic sign-in$'
+- assertNotVisible: 'Start synthetic sign-in'
+- runFlow:
+    when:
+      true: '${EXPIRY != ""}'
+    commands:
+      - assertVisible:
+          id: partner-sync-expiry
+          text: '^Points expiry · ${REFRESHED_EXPIRY}$'
 - takeScreenshot: '${PARTNER}-refresh'
+- tapOn: '^Done$'
+- tapOn: '^Sync now$'
+- extendedWaitUntil:
+    visible: 'Start synthetic sign-in'
+    timeout: 30000
+- tapOn: 'Start synthetic sign-in'
+- assertVisible: "^I've signed in — continue$"
+- assertNotVisible: '^Balance updated$'
+- tapOn: "^I've signed in — continue$"
+- extendedWaitUntil:
+    visible: '^Balance updated$'
+    timeout: 25000
+- assertVisible: '^${INITIAL}(?: .*)?$'
+- assertVisible: '^${TIER}$'
+- runFlow:
+    when:
+      true: '${EXPIRY != ""}'
+    commands:
+      - assertVisible:
+          id: partner-sync-expiry
+          text: '^Points expiry · ${EXPIRY}$'
+- takeScreenshot: '${PARTNER}-interactive-fallback'
 - tapOn: '^Done$'
 - scrollUntilVisible:
     direction: DOWN
@@ -74,3 +110,23 @@ name: Android ${PROGRAM} uses the real isolated WebView, handoff and Wallet
     visible:
       id: wallet-first-add
     timeout: 15000
+- tapOn:
+    id: wallet-first-add
+- tapOn:
+    id: provider-search
+- inputText: '${SEARCH}'
+- hideKeyboard
+- tapOn:
+    id: 'provider-add-${PARTNER}'
+- tapOn: '^${CONNECT}$'
+- extendedWaitUntil:
+    visible: 'Start synthetic sign-in'
+    timeout: 30000
+- tapOn: 'Start synthetic sign-in'
+- assertNotVisible: '^Balance updated$'
+- takeScreenshot: '${PARTNER}-reconnect'
+- back
+- tapOn: '^Back$'
+- tapOn: '^Back$'
+- assertVisible:
+    id: wallet-first-add

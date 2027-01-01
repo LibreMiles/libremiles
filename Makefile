@@ -146,7 +146,7 @@ db-test:
 	$(DB_TEST_NPM) test
 
 db-test-integration:
-	bash supabase/tests/with-local-stack.sh node supabase/tests/full-stack.mjs
+	bash supabase/tests/with-local-stack.sh bash -e -c 'node supabase/tests/full-stack.mjs && bash supabase/tests/run-wallet-membership-link.sh'
 
 sb-migration-new: ## Create a new migration: make sb-migration-new NAME=describe_change
 	@test -n "$(NAME)" || (echo "NAME is required. Example: make sb-migration-new NAME=add_profile_indexes" && exit 1)

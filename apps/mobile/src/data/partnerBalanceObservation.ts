@@ -267,6 +267,7 @@ export interface CloudAccountRow extends PartnerBalanceAccount {
   unit: string;
   revision: number;
   updatedAt: string | null;
+  membershipEnrolled?: boolean;
 }
 
 export interface CloudExpiryRow {
@@ -403,6 +404,7 @@ export function parseCloudSnapshot(
       tombstoneAt: typeof a.tombstone_at === 'string' ? a.tombstone_at : null,
       revision: rev,
       updatedAt: typeof a.updated_at === 'string' ? a.updated_at : null,
+      membershipEnrolled: a.membership_enrolled === true,
       history: [],
     });
   }
@@ -679,6 +681,7 @@ export function mergeCloudAccountIntoLocal(
     pointsExpiry,
     source: effectiveSource,
     syncMemberKey: local?.syncMemberKey,
+    membershipEnrolled: remote.membershipEnrolled === true,
     membershipId: local?.membershipId,
     membershipTier: remote.tier ?? local?.membershipTier,
     syncStatus,

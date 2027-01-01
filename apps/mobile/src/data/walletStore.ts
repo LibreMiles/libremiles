@@ -140,6 +140,7 @@ function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
     membershipTier,
     lastSyncedAt,
     historyEntries,
+    membershipEnrolled: acc.membershipEnrolled === true ? true : undefined,
   };
 }
 

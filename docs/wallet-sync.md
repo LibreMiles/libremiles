@@ -22,7 +22,7 @@ sequenceDiagram
 
 The Wallet holds accounts with their program, unit, balance and optional tier and expiry data. Partner sync creates or updates accounts. Balances remain grouped by unit, so miles and points are not added together. The overview and account detail views derive their data from the active device Wallet, including available balance history and sync timestamps.
 
-Nine registered adapters declare automatic sync availability on iOS. Signed-in iOS and Android users can track named or custom programs manually and edit their own manual balances. The first Android beta is manual-first; Android partner sync requires an individually authorized validation or rollout build. Exact fields and supported routes vary by adapter. Changes to balances, deletion and cloud replay use owner-scoped state and revision checks.
+Nine registered adapters declare automatic sync availability on iOS and native Android. Signed-in iOS and Android users can track named or custom programs manually and edit their own manual balances. Expo Go and Android builds without isolated WebView profiles stay manual-only. Exact fields and supported routes vary by adapter. Changes to balances, deletion and cloud replay use owner-scoped state and revision checks.
 
 ## From partner sign-in to a saved balance
 
@@ -40,13 +40,14 @@ Cloud sync is enabled by default for signed-in LibreMiles accounts when the back
 | Included in the cloud Wallet | Kept out of the cloud payload |
 | --- | --- |
 | Wallet profile, account label, program, category, unit, balance, tier, and timing metadata | Loyalty passwords, OTPs, session tokens, cookies, and raw partner pages |
-| Supported expiry fields and balance history | Member IDs, provider matching keys, notes, and Feed data |
+| Supported expiry fields and balance history | Member IDs, notes, and Feed data |
+| A private server-scoped membership verifier after a fresh original-device observation of the canonical row | The verifier itself, the client membership key, raw membership IDs, partner cookies, and copied sessions |
 
 ## Reconnect and recovery
 
 - An expired partner session sends the member back through sign-in. A login challenge, account mismatch, or failed read preserves the last good balance and its observation time.
 - On a device where the membership is linked, unlinking clears the saved LibreMiles browser session on that device. Removing a cloud Wallet account also removes its balance, expiry details, and history from other signed-in devices after they sync. It does not close the provider membership or change its points. If you deliberately replace the account with a different membership, the new link creates a new cloud record; later observations cannot revive a deleted account.
-- A restored copy with no local membership key is view-only for partner sync on that device, including British Airways and Emirates. You can refresh from a device where the membership is linked. Do not remove a restored copy just to try reconnecting it: Wallet removal is not device-only, and the app cannot yet verify a relink to the existing cloud row.
+- A restored copy with no local membership key stays view-only until this device independently verifies the same membership. Restore never returns the membership verifier. The original device enrolls only after a fresh partner observation of that exact canonical row; an ordinary cloud restore or flush does not enroll from a cached local key. The server stores a private scoped verifier, not the client membership key. If a private verifier is enrolled, **Link on this device** asks the server to match the independently computed membership and then attaches that existing Wallet row and its history. A mismatch or ownership change is refused, and LibreMiles does not create a new row. Partner sessions are never copied between devices. Legacy rows without a trusted verifier stay view-only. LibreMiles will not enroll those rows from a key asserted by any same-owner session, and never infers membership from the program name or displayed balance. Client parsing of a partner page is not provider attestation. **Disconnect on this device** clears this device’s partner session and local link without deleting the cloud row. Removing the Wallet account is a separate all-device action.
 - A failed cloud request leaves the device’s Wallet available. The outbox retains pending changes. The cloud layer checks current revisions and deleted records before replay so an old queued write cannot silently resurrect a removed account.
 
 Community-reported health is calculated separately from an individual Wallet sync. See [Partner sync and community status](partner-sync-status.md).

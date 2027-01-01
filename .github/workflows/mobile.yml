@@ -46,6 +46,7 @@ jobs:
         run: |
           bash apps/mobile/e2e/android-smoke-ci.test.sh
           node --test apps/mobile/e2e/android-smoke-build-id.test.mjs
+          node --test apps/mobile/e2e/partner-matrix-progress.test.mjs
           bash apps/mobile/e2e/copy-smoke-source.test.sh
       - name: Bundle iOS, Android and web
         working-directory: apps/mobile

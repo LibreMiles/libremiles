@@ -1,3 +1,5 @@
+import { enrollOriginalDeviceMembership, resolvePartnerSaveState } from '../data/partnerMembershipRemote';
+import { disconnectPartnerMembershipOnThisDevice } from '../loyalty-accounts/partnerMembershipLink';
 import { applyEmiratesSync } from '../loyalty-accounts/emirates/sync';
 import type { EmiratesSummary } from '../loyalty-accounts/emirates/summaryScript';
 import { applyBritishAirwaysSync } from '../loyalty-accounts/british-airways/sync';
@@ -202,6 +204,7 @@ interface WalletContextValue {
     attempt?: PartnerSyncAttempt
   ) => Promise<string | null>;
   removePersonalAccount: (ownerId: string, accountId: string, source: RewardAccount['source']) => boolean;
+  disconnectPartnerOnThisDevice: (ownerId: string, accountId: string) => boolean;
   clearPersonalWallet: () => void;
   toggleSavedFeed: (feedId: string) => void;
   authUser: AuthSessionUser | null;
@@ -296,6 +299,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   cloudNoticeAcceptedRef.current = cloudNoticeAccepted;
   const cloudSyncingRef = useRef(false);
   cloudSyncingRef.current = cloudSyncing;
+  const pendingOriginalDeviceEnrollmentsRef = useRef(new Map<string, string>());
   const cloudPendingCountRef = useRef(0);
   cloudPendingCountRef.current = cloudPendingCount;
   const cloudLastErrorRef = useRef<string | null>(null);
@@ -310,6 +314,26 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       }
     })
   );
+
+  const enrollPendingOriginalDeviceMemberships = useCallback(async (
+    ownerId: string,
+    epoch: number,
+    remoteIds: Record<string, string>
+  ) => {
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch) return;
+    const accounts = coordinatorRef.current.getSnapshot().state?.personalAccounts ?? [];
+    for (const [accountId, observedAt] of [...pendingOriginalDeviceEnrollmentsRef.current.entries()]) {
+      const account = accounts.find((entry) => entry.id === accountId);
+      if (!account) {
+        pendingOriginalDeviceEnrollmentsRef.current.delete(accountId);
+        continue;
+      }
+      const enrolled = await enrollOriginalDeviceMembership(ownerId, account, remoteIds, observedAt);
+      if (enrolled && authUserRef.current?.id === ownerId && sessionEpochRef.current === epoch) {
+        pendingOriginalDeviceEnrollmentsRef.current.delete(accountId);
+      }
+    }
+  }, []);
 
   const runCloudCycle = useCallback(async (ownerId: string, epoch: number, importMissingLocal: boolean): Promise<boolean> => {
     const isCurrent = () =>
@@ -406,6 +430,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
               }
             } else {
               recordDebugEvent('info', 'CloudSync', 'Cloud sync completed');
+              void enrollPendingOriginalDeviceMemberships(ownerId, epoch, flushed.remoteIds);
             }
             return flushed.ok;
           }
@@ -424,6 +449,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         recordDebugEvent('info', 'CloudSync', `Cloud sync completed (pending=${result.pendingCount}, conflicts=${result.conflicts.length})`);
+        void enrollPendingOriginalDeviceMemberships(ownerId, epoch, result.remoteIds);
       }
       return result.ok;
     } catch (error) {
@@ -805,6 +831,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     const syncObserved = Boolean(after.lastSyncedAt) && (!before || before.lastSyncedAt !== after.lastSyncedAt);
     if (syncObserved) attempt?.report({ partner: after.providerId, outcome: 'success', syncStep: 'save' });
     if (!cloudNoticeAcceptedRef.current) return;
+    if (syncObserved && after.syncMemberKey && after.lastSyncedAt) {
+      pendingOriginalDeviceEnrollmentsRef.current.set(after.id, after.lastSyncedAt);
+    }
     const balanceChanged = !before || before.balance !== after.balance;
     const enrichmentChanged =
       Boolean(before) &&
@@ -827,9 +856,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           unit: after.unit,
           tier: after.membershipTier ?? null,
           balance: after.balance,
-          expiryDate: after.providerId === 'british-airways' || after.providerId === 'qatar-airways'
-            ? after.expiryDate ?? undefined
-            : undefined,
+          expiryDate: after.expiryDate ?? undefined,
+          pointsExpiry: after.pointsExpiry,
           observedAt: after.lastSyncedAt,
           enqueuedAt: new Date().toISOString(),
           replaceTombstonedRemoteId: !before,
@@ -981,7 +1009,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       (attempt && !attempt.isCurrent()) || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
-    const update = applyAirIndiaSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
+    const prepared = await resolvePartnerSaveState(snapshot.state, accountId, key, ownerId, {});
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent())) {
+      return 'Your LibreMiles session changed. Start the update again.';
+    }
+    if (!prepared) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
+    const update = applyAirIndiaSync(prepared, key, { ...summary, memberId }, accountId, undefined, options);
     if (!update) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
     const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
     if (!commit.ok) return commit.error;
@@ -1016,7 +1050,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       (attempt && !attempt.isCurrent()) || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
-    const update = applyIndiGoSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
+    const prepared = await resolvePartnerSaveState(snapshot.state, accountId, key, ownerId, {});
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent())) {
+      return 'Your LibreMiles session changed. Start the update again.';
+    }
+    if (!prepared) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
+    const update = applyIndiGoSync(prepared, key, { ...summary, memberId }, accountId, undefined, options);
     if (!update) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
     const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
     if (!commit.ok) return commit.error;
@@ -1051,7 +1091,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       (attempt && !attempt.isCurrent()) || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
-    const update = applyAccorSync(snapshot.state, key, { ...summary, memberId }, accountId, options?.observedAt, options);
+    const prepared = await resolvePartnerSaveState(snapshot.state, accountId, key, ownerId, {});
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent())) {
+      return 'Your LibreMiles session changed. Start the update again.';
+    }
+    if (!prepared) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
+    const update = applyAccorSync(prepared, key, { ...summary, memberId }, accountId, options?.observedAt, options);
     if (!update) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
     const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
     if (!commit.ok) return commit.error;
@@ -1089,7 +1135,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       (attempt && !attempt.isCurrent()) || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
-    const update = applyMarriottSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
+    const prepared = await resolvePartnerSaveState(snapshot.state, accountId, key, ownerId, {});
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent())) {
+      return 'Your LibreMiles session changed. Start the update again.';
+    }
+    if (!prepared) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
+    const update = applyMarriottSync(prepared, key, { ...summary, memberId }, accountId, undefined, options);
     if (!update) {
       return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
     }
@@ -1128,7 +1180,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       (attempt && !attempt.isCurrent()) || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
-    const update = applyQatarSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
+    const prepared = await resolvePartnerSaveState(snapshot.state, accountId, key, ownerId, {});
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent())) {
+      return 'Your LibreMiles session changed. Start the update again.';
+    }
+    if (!prepared) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
+    const update = applyQatarSync(prepared, key, { ...summary, memberId }, accountId, undefined, options);
     if (!update) {
       return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
     }
@@ -1167,7 +1225,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       (attempt && !attempt.isCurrent()) || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
-    const update = applyVirginAtlanticSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
+    const prepared = await resolvePartnerSaveState(snapshot.state, accountId, key, ownerId, {});
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent())) {
+      return 'Your LibreMiles session changed. Start the update again.';
+    }
+    if (!prepared) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
+    const update = applyVirginAtlanticSync(prepared, key, { ...summary, memberId }, accountId, undefined, options);
     if (!update) {
       return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
     }
@@ -1206,7 +1270,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       (attempt && !attempt.isCurrent()) || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
-    const update = applyEmiratesSync(snapshot.state, key, { ...summary, memberId }, accountId, observedAt);
+    const prepared = await resolvePartnerSaveState(snapshot.state, accountId, key, ownerId, {});
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent())) {
+      return 'Your LibreMiles session changed. Start the update again.';
+    }
+    if (!prepared) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
+    const update = applyEmiratesSync(prepared, key, { ...summary, memberId }, accountId, observedAt);
     if (!update) {
       return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
     }
@@ -1245,7 +1315,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       (attempt && !attempt.isCurrent()) || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
-    const update = applyBritishAirwaysSync(snapshot.state, key, { ...summary, memberId }, accountId, observedAt);
+    const prepared = await resolvePartnerSaveState(snapshot.state, accountId, key, ownerId, {});
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent())) {
+      return 'Your LibreMiles session changed. Start the update again.';
+    }
+    if (!prepared) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
+    const update = applyBritishAirwaysSync(prepared, key, { ...summary, memberId }, accountId, observedAt);
     if (!update) {
       return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
     }
@@ -1285,7 +1361,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       (attempt && !attempt.isCurrent()) || snapshot.hydratedUserId !== ownerId || !snapshot.state) {
       return 'Your LibreMiles session changed. Start the update again.';
     }
-    const update = applyKrisFlyerSync(snapshot.state, key, { ...summary, memberId }, accountId, undefined, options);
+    const prepared = await resolvePartnerSaveState(snapshot.state, accountId, key, ownerId, {});
+    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch ||
+      (attempt && !attempt.isCurrent())) {
+      return 'Your LibreMiles session changed. Start the update again.';
+    }
+    if (!prepared) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
+    const update = applyKrisFlyerSync(prepared, key, { ...summary, memberId }, accountId, undefined, options);
     if (!update) {
       return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
     }
@@ -1327,6 +1409,20 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       return Boolean(next);
     },
     [commitForCurrentUser, triggerCloudFlush]
+  );
+
+  const disconnectPartnerOnThisDevice = useCallback(
+    (ownerId: string, accountId: string) => {
+      const currentUser = authUserRef.current;
+      if (!currentUser || currentUser.id !== ownerId) return false;
+      const next = commitForCurrentUser((prev) =>
+        disconnectPartnerMembershipOnThisDevice(prev, accountId, ownerId) ?? prev
+      );
+      if (!next) return false;
+      pendingOriginalDeviceEnrollmentsRef.current.delete(accountId);
+      return next.personalAccounts.some((account) => account.id === accountId && !account.syncMemberKey);
+    },
+    [commitForCurrentUser]
   );
 
   const clearPersonalWallet = useCallback(() => {
@@ -1895,6 +1991,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     saveEmiratesSync,
     saveBritishAirwaysSync,
     removePersonalAccount,
+    disconnectPartnerOnThisDevice,
     clearPersonalWallet,
     toggleSavedFeed,
     authUser,

@@ -92,7 +92,7 @@ const LOCAL_DEV_AUTH_UNREACHABLE =
   "Can't reach local Supabase. Start it on your Mac, then try again.";
 
 const LOCAL_DEV_AUTH_CONNECTION_FAILURE_RE =
-  /fetch failed|failed to fetch|network request failed|failed to connect|econnrefused|connectexception|networkerror|authretryablefetcherror/i;
+  /fetch failed|failed to fetch|network request failed|failed to connect|econnrefused|connectexception|networkerror/i;
 
 function readErrorField(error: unknown, field: 'message' | 'name'): string {
   if (!error || typeof error !== 'object' || !(field in error)) {

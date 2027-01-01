@@ -216,9 +216,11 @@ test('queued observations follow observed time, not upload order, and keep confl
       };
     },
     async writeAccount(args) {
-      const account = args.p_account as { observed_at?: string; balance?: number; account_name?: string };
-      observed.push(`${account.observed_at}:${account.balance}`);
-      assert.equal(account.account_name, undefined);
+      const account = args.p_account as { observed_at?: string; balance?: number; account_name?: string; partner_balance_observation?: boolean };
+      if (account.partner_balance_observation) {
+        observed.push(`${account.observed_at}:${account.balance}`);
+        assert.equal(account.account_name, undefined);
+      }
       assert.equal('membershipId' in account, false);
       return { data: {}, error: null };
     },
@@ -226,6 +228,104 @@ test('queued observations follow observed time, not upload order, and keep confl
   const ran = await runCloudWallet(store, transport, OWNER_A, NOW);
   assert.equal(ran.ok, true);
   assert.deepEqual(observed, [`${T2}:200`, `${T3}:300`]);
+});
+
+test('a fresh partner observation carries supported tier and month expiry in observed-time order', async () => {
+  const store = memoryStore();
+  await acceptCloudWalletNotice(store, OWNER_A, T1);
+  const randomA = ids('11111111-1111-4111-8111-');
+  const later = await enqueueCloudBalanceObservation(store, OWNER_A, {
+    localAccountId: 'local-account',
+    accountName: 'Air India Maharaja Club',
+    provider: 'air-india',
+    category: 'airline',
+    unit: 'Points',
+    tier: 'Gold',
+    balance: 300,
+    pointsExpiry: { amount: 400, month: 11, year: 2030 },
+    observedAt: T3,
+    enqueuedAt: T2,
+  }, randomA);
+  const earlier = await enqueueCloudBalanceObservation(store, OWNER_A, {
+    localAccountId: 'local-account',
+    accountName: 'Air India Maharaja Club',
+    provider: 'air-india',
+    category: 'airline',
+    unit: 'Points',
+    tier: 'Silver',
+    balance: 200,
+    pointsExpiry: { amount: 200, month: 10, year: 2030 },
+    observedAt: T2,
+    enqueuedAt: T3,
+  }, randomA);
+  assert.equal(later.ok && earlier.ok, true);
+  if (!later.ok || !earlier.ok) return;
+
+  const writes: Array<{ observedAt?: string; tier?: unknown; month?: unknown; year?: unknown }> = [];
+  let current = restoredAccount(later.job.remoteAccountId, 100, T1, { account_name: 'Air India Maharaja Club', tier: 'Silver' });
+  let currentExpiries: Record<string, unknown>[] = [];
+  const transport: CloudWalletTransport = {
+    async restore() {
+      return {
+        data: {
+          owner_id: OWNER_A,
+          accounts: [current],
+          expiries: currentExpiries,
+          balance_history: [],
+        },
+        error: null,
+      };
+    },
+    async writeAccount(args) {
+      const account = args.p_account as {
+        observed_at?: string;
+        last_partner_sync_at?: string;
+        tier?: unknown;
+        balance?: number;
+      };
+      const expiry = Array.isArray(args.p_expiries) ? args.p_expiries[0] as { expiry_month?: unknown; expiry_year?: unknown } : undefined;
+      writes.push({
+        observedAt: account.observed_at ?? account.last_partner_sync_at,
+        tier: account.tier,
+        month: expiry?.expiry_month,
+        year: expiry?.expiry_year,
+      });
+      current = restoredAccount(
+        later.job.remoteAccountId,
+        typeof account.balance === 'number' ? account.balance : current.balance,
+        account.observed_at ?? account.last_partner_sync_at ?? current.last_partner_sync_at,
+        {
+          account_name: 'Air India Maharaja Club',
+          tier: typeof account.tier === 'string' ? account.tier : current.tier,
+          revision: current.revision + 1,
+        }
+      );
+      if (expiry) {
+        currentExpiries = [{
+          id: later.job.remoteAccountId,
+          owner_id: OWNER_A,
+          account_id: later.job.remoteAccountId,
+          amount: 400,
+          unit: 'Points',
+          expiry_month: expiry.expiry_month,
+          expiry_year: expiry.expiry_year,
+          expires_on: null,
+          confirmed: true,
+        }];
+      }
+      return {
+        data: { account: current, expiries: currentExpiries, balance_history: [] },
+        error: null,
+      };
+    },
+  };
+  const ran = await runCloudWallet(store, transport, OWNER_A, NOW);
+  assert.equal(ran.ok, true);
+  assert.deepEqual(
+    writes.filter((write) => write.tier == null && write.month == null).map((write) => write.observedAt),
+    [T2, T3]
+  );
+  assert.equal(writes.some((write) => write.tier === 'Gold' && write.month === 11 && write.year === 2030), true);
 });
 
 test('tombstones and manual balances are not written, and RPC errors stay queued', async () => {
@@ -481,6 +581,7 @@ test('manual upsert conflict keeps cloud value, strips private fields, and suppo
     source: 'manual',
     membershipId: 'SECRET-MEMBER-ID',
     syncMemberKey: 'a'.repeat(64),
+    membershipEnrolled: true,
     syncStatus: 'manual',
     statusText: 'Manual',
     updatedAt: T2,
@@ -498,6 +599,8 @@ test('manual upsert conflict keeps cloud value, strips private fields, and suppo
   // Verify private fields are stripped from durable outbox.
   assert.equal('membershipId' in queued.job.account, false);
   assert.equal('syncMemberKey' in queued.job.account, false);
+  assert.equal('enrolledMemberKey' in queued.job.account, false);
+  assert.equal('membershipEnrolled' in queued.job.account, false);
 
   const remoteId = queued.job.remoteAccountId;
   const conflictRun = await runCloudWallet(store, {

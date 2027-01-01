@@ -84,7 +84,13 @@ import {
   parseSyncTimestamp,
 } from '../utils/dates';
 import { formatBalance, formatHistoryChange, NextExpiryItem, sortHistoryEntries } from '../utils/format';
-import { CLOUD_COPY_VIEW_ONLY_NOTICE, WALLET_REMOVAL_NOTICE } from '../utils/walletMessages';
+import {
+  CLOUD_COPY_LEGACY_NOTICE,
+  CLOUD_COPY_LINK_NOTICE,
+  CLOUD_COPY_VIEW_ONLY_NOTICE,
+  WALLET_REMOVAL_NOTICE,
+} from '../utils/walletMessages';
+import { canLinkPartnerMembershipOnThisDevice } from '../loyalty-accounts/partnerMembershipLink';
 
 interface AccountDetailsScreenProps {
   accountId: string;
@@ -103,6 +109,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     isGuestMode,
     exitGuestToSignIn,
     removePersonalAccount,
+    disconnectPartnerOnThisDevice,
     setModal,
     beginPartnerSyncAttempt,
   } = useWallet();
@@ -110,6 +117,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const [removalError, setRemovalError] = useState<string | null>(null);
+  const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [disconnectError, setDisconnectError] = useState<string | null>(null);
   const [pilotSession, setPilotSession] = useState<{ userId: string; attempt?: PartnerSyncAttempt } | null>(null);
   const [showValuationNote, setShowValuationNote] = useState(false);
   const [showTierInfo, setShowTierInfo] = useState(false);
@@ -285,7 +295,10 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const partnerIntegration = account ? getPartnerIntegration(account.providerId) : undefined;
   const isSyncedPartner = account?.source === 'synced' && Boolean(partnerIntegration);
   const isRestoredPartnerCopy = isSyncedPartner && !account?.syncMemberKey;
-  const partnerSyncUser = sessionKind === 'authenticated' && isSyncedPartner && !isRestoredPartnerCopy
+  const canLinkOnThisDevice = Boolean(
+    account && authUser?.id && canLinkPartnerMembershipOnThisDevice(account, authUser.id)
+  );
+  const partnerSyncUser = sessionKind === 'authenticated' && isSyncedPartner && (!isRestoredPartnerCopy || canLinkOnThisDevice)
     ? authUser
     : null;
   const canSyncAirIndia = airIndiaBrowserPilotEnabled && account?.providerId === 'air-india' && partnerSyncUser;
@@ -476,6 +489,63 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     sessionKind === 'authenticated' && Boolean(authUser) &&
     (account.source === 'manual' || account.source === 'synced');
   const unlinksOnRemoval = isSyncedPartner;
+  const canDisconnectOnThisDevice = Boolean(isSyncedPartner && account?.syncMemberKey && authUser);
+  const clearThisDevicePartnerSession = async () => {
+    if (!account || !authUser) return false;
+    if (account.source === 'synced' && (
+      account.providerId === 'air-india' ||
+      account.providerId === 'indigo' ||
+      account.providerId === 'accor' ||
+      account.providerId === 'marriott' ||
+      account.providerId === 'singapore-airlines' ||
+      account.providerId === 'qatar-airways' ||
+      account.providerId === 'virgin-atlantic' ||
+      account.providerId === 'emirates' ||
+      account.providerId === 'british-airways'
+    )) {
+      const providerLabel =
+        account.providerId === 'indigo'
+          ? 'IndiGo'
+          : account.providerId === 'accor'
+            ? 'ALL Accor'
+            : account.providerId === 'marriott'
+              ? 'Marriott Bonvoy'
+              : account.providerId === 'singapore-airlines'
+                ? 'Singapore KrisFlyer'
+                : account.providerId === 'qatar-airways'
+                  ? 'Qatar Privilege Club'
+                  : account.providerId === 'virgin-atlantic'
+                    ? 'Virgin Atlantic Flying Club'
+                    : account.providerId === 'emirates'
+                      ? 'Emirates Skywards'
+                      : account.providerId === 'british-airways' ? 'British Airways Club' : 'Air India';
+      const clearResult = await clearOwnedPartnerStores(authUser.id, account.providerId);
+      if (clearResult === 'unavailable') {
+        setRemovalError(`Open the latest installed LibreMiles app to clear your ${providerLabel} session.`);
+        setDisconnectError(`Open the latest installed LibreMiles app to clear your ${providerLabel} session.`);
+        return false;
+      }
+      if (clearResult !== 'cleared') throw new Error('Session still active');
+    }
+    return true;
+  };
+  const disconnectThisDevice = async () => {
+    if (disconnecting || !canDisconnectOnThisDevice || !authUser || !account) return;
+    setDisconnecting(true);
+    setDisconnectError(null);
+    try {
+      if (!(await clearThisDevicePartnerSession())) return;
+      const current = sessionSnapshotRef.current;
+      if (!mountedRef.current || current.sessionKind !== 'authenticated' || current.userId !== authUser.id ||
+          !current.accounts.some(entry => entry.id === account.id && entry.source === account.source)) return;
+      if (!disconnectPartnerOnThisDevice(authUser.id, account.id)) return;
+      setDisconnectingId(null);
+    } catch {
+      setDisconnectError('Couldn’t clear the browser session. This device is still linked. Please retry.');
+    } finally {
+      if (mountedRef.current) setDisconnecting(false);
+    }
+  };
   const removeAccount = async () => {
     if (removing || !canRemoveAccount || !authUser) return;
     setRemoving(true);
@@ -620,7 +690,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           {activeSyncUser ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Sync now"
+              accessibilityLabel={canLinkOnThisDevice ? 'Link on this device' : 'Sync now'}
               onPress={() => setPilotSession({
                 userId: activeSyncUser.id,
                 attempt: beginPartnerSyncAttempt(activeSyncUser.id),
@@ -628,7 +698,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               style={({ pressed }) => [styles.headerSyncBtn, pressed && { opacity: 0.78 }]}
             >
               <RefreshIcon color="#FFFFFF" size={14} />
-              <Text style={styles.headerSyncText}>Sync now</Text>
+              <Text style={styles.headerSyncText}>{canLinkOnThisDevice ? 'Link on this device' : 'Sync now'}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -742,7 +812,11 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             )}
             {isRestoredPartnerCopy && (
               <Text style={[styles.statusBody, { color: palette.dim }]}>
-                {CLOUD_COPY_VIEW_ONLY_NOTICE}
+                {canLinkOnThisDevice
+                  ? CLOUD_COPY_LINK_NOTICE
+                  : account?.membershipEnrolled
+                    ? CLOUD_COPY_VIEW_ONLY_NOTICE
+                    : CLOUD_COPY_LEGACY_NOTICE}
               </Text>
             )}
 
@@ -1306,6 +1380,26 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           )}
         </View>
         )}
+        {canDisconnectOnThisDevice && (
+          <View style={[styles.statusCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setDisconnectError(null);
+                setDisconnectingId(account.id);
+              }}
+              style={({ pressed }) => [
+                styles.quietEditBtn,
+                { borderColor: palette.rule },
+                pressed && { opacity: 0.78 },
+              ]}
+            >
+              <Text style={[styles.quietEditText, { color: palette.ink }]}>
+                Disconnect on this device
+              </Text>
+            </Pressable>
+          </View>
+        )}
         {canRemoveAccount && (
           <View style={[styles.statusCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
             <Pressable
@@ -1339,6 +1433,70 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       currentTier={account.membershipTier}
       onClose={() => setShowTierInfo(false)}
     />
+
+    <Modal
+      visible={Boolean(disconnectingId)}
+      transparent
+      animationType="fade"
+      onRequestClose={() => {
+        if (disconnecting) return;
+        setDisconnectingId(null);
+        setDisconnectError(null);
+      }}
+    >
+      <View style={styles.modalBackdrop}>
+        <View
+          style={[
+            styles.confirmCard,
+            { backgroundColor: palette.surface, borderColor: palette.border },
+          ]}
+        >
+          <Text accessibilityRole="header" style={[styles.panelTitle, { color: palette.ink }]}>
+            Disconnect {account.programName} on this device?
+          </Text>
+          <Text style={[styles.statusBody, { color: palette.dim }]}>
+            This clears the saved partner sign-in on this device and keeps the Wallet row view-only here. It does not remove the account from other signed-in devices.
+          </Text>
+          {disconnectError ? (
+            <Text accessibilityRole="alert" style={[styles.confirmError, { color: palette.warning }]}>
+              {disconnectError}
+            </Text>
+          ) : null}
+          <View style={styles.confirmActions}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={disconnecting}
+              onPress={() => {
+                setDisconnectingId(null);
+                setDisconnectError(null);
+              }}
+              style={({ pressed }) => [
+                styles.confirmBtn,
+                { borderColor: palette.rule, backgroundColor: palette.surfaceSoft },
+                pressed && { opacity: 0.78 },
+              ]}
+            >
+              <Text style={[styles.quietEditText, { color: palette.ink }]}>Cancel</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={disconnecting}
+              onPress={disconnectThisDevice}
+              style={({ pressed }) => [
+                styles.confirmBtn,
+                { borderColor: palette.rule, backgroundColor: palette.surfaceSoft },
+                disconnecting && { opacity: 0.65 },
+                !disconnecting && pressed && { opacity: 0.82 },
+              ]}
+            >
+              <Text style={[styles.quietEditText, { color: palette.ink }]}>
+                {disconnecting ? 'Disconnecting…' : 'Disconnect this device'}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
 
     <Modal
       visible={Boolean(removingId)}

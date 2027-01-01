@@ -138,7 +138,12 @@ export function PartnerSyncResultModal({
               {expiryValue ? (
                 <View style={styles.expiryRow}>
                   <ExpiriesTabIcon color={palette.mintBadge} size={14} />
-                  <Text style={[styles.expiryText, { color: palette.mode === 'dark' ? palette.ink : palette.surface }]}>
+                  <Text
+                    testID="partner-sync-expiry"
+                    accessible
+                    accessibilityLabel={`Points expiry · ${expiryValue}`}
+                    style={[styles.expiryText, { color: palette.mode === 'dark' ? palette.ink : palette.surface }]}
+                  >
                     <Text style={styles.expiryLabel}>Points expiry</Text>
                     {` · ${expiryValue}`}
                   </Text>

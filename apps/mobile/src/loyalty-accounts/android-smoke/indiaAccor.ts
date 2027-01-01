@@ -15,6 +15,10 @@ function page(program: string, login: string, summary: string, refresh = false, 
     const balance = 11200 + Math.max(0, visits - 2) * 100;
     root.innerHTML = ${JSON.stringify(summary)}.replaceAll('__BALANCE__', String(balance));
   };
+  if (${refresh} && visits >= 3) {
+    localStorage.removeItem(key);
+    visits = 0;
+  }
   if (visits) {
     const next = ${JSON.stringify(signedInDestination ?? '')};
     if (next) location.replace(next);
@@ -32,7 +36,7 @@ function page(program: string, login: string, summary: string, refresh = false, 
 </script>`;
 }
 
-const button = '<button type="button">Start synthetic sign-in</button>';
+const button = '<button type="button" aria-label="Start synthetic sign-in">Start synthetic sign-in</button>';
 const airLogin = '<p>Synthetic Air India test</p><div id="loginModal" class="show">' + button + '</div>';
 const airSummary = '<h1>Account Summary</h1><p>Maharaja Club ID: 000000101</p><p>Current Tier: Gold</p><p>__BALANCE__ Maharaja Points</p>';
 const airExpiry = airSummary + '<div id="points-cards"><div class="pointsExpiry"><span class="expiry">Points expiry</span><div class="pointsExpiry-inner"><div>400 Points</div><div>in November 2030</div></div></div></div>';

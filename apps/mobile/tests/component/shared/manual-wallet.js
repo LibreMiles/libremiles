@@ -29,6 +29,15 @@ jest.mock('../../../src/data/walletRemote', () => ({
 jest.mock('../../../src/auth/supabase', () => ({
   getSupabaseClient: () => ({ client: null }),
 }));
+jest.mock('expo', () => ({
+  ...jest.requireActual('expo'),
+  requireOptionalNativeModule: () => ({
+    clearOwnerPartnerStore: async () => true,
+    clearOwnerPartnerStores: async () => true,
+    clearAndroidProfile: async () => 'cleared',
+    clearAndroidOwner: async () => true,
+  }),
+}));
 
 jest.mock('@sentry/react-native', () => ({}));
 jest.mock('../../../src/data/feedConnection', () => ({
@@ -357,9 +366,8 @@ test.each(partnerPrograms)(
   async (provider, program, category) => {
     await showSyncedPartner(provider, program, category, false);
     expect(rtl.screen.queryByLabelText('Sync now')).toBeNull();
-    expect(
-      rtl.screen.getByText(/the membership isn’t verified here/),
-    ).toBeOnTheScreen();
+    expect(rtl.screen.queryByLabelText('Link on this device')).toBeNull();
+    expect(rtl.screen.getByText(/originally linked/)).toBeOnTheScreen();
     expect(
       rtl.screen.queryByText(/Reconnect to refresh|remove the copy/i),
     ).toBeNull();
@@ -382,6 +390,27 @@ test.each(partnerPrograms)(
   },
 );
 
+test('a linked partner can disconnect on this device without removing the Wallet row', async () => {
+  await showSyncedPartner(
+    'british-airways',
+    'British Airways Club',
+    'airline',
+    true,
+  );
+  expect(rtl.screen.getByText('Disconnect on this device')).toBeOnTheScreen();
+  await rtl.fireEvent.press(rtl.screen.getByText('Disconnect on this device'));
+  expect(
+    rtl.screen.getByText(
+      /does not remove the account from other signed-in devices/,
+    ),
+  ).toBeOnTheScreen();
+  await rtl.fireEvent.press(rtl.screen.getByText('Disconnect this device'));
+  expect(await snapshot()).toMatchObject([
+    { providerId: 'british-airways', balance: 12000 },
+  ]);
+  expect(rtl.screen.queryByLabelText('Sync now')).toBeNull();
+});
+
 if (Platform.OS === 'ios') {
   test.each(partnerPrograms)(
     '%s retains the Sync now action on the linked device',
@@ -389,7 +418,9 @@ if (Platform.OS === 'ios') {
       await showSyncedPartner(provider, program, category, true);
       expect(rtl.screen.getByLabelText('Sync now')).toBeOnTheScreen();
       expect(
-        rtl.screen.queryByText(/membership isn’t verified here/),
+        rtl.screen.queryByText(
+          /originally linked|membership isn’t verified here/,
+        ),
       ).toBeNull();
     },
   );

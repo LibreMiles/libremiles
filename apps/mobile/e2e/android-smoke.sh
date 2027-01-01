@@ -123,7 +123,7 @@ build_apk() {
     unset EXPO_PUBLIC_SENTRY_DSN SENTRY_AUTH_TOKEN
     export EXPO_NO_DOTENV=1 EXPO_NO_TELEMETRY=1 SENTRY_DISABLE_AUTO_UPLOAD=true CI=true
     export EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true EXPO_PUBLIC_DEBUG_MODE=false
-    unset EXPO_PUBLIC_ANDROID_PARTNER_SYNC_PROVIDERS EXPO_PUBLIC_ANDROID_PARTNER_SMOKE
+    unset EXPO_PUBLIC_ANDROID_PARTNER_SMOKE
     if [[ "$variant" == partner-fixtures ]]; then export EXPO_PUBLIC_ANDROID_PARTNER_SMOKE=true; fi
     export EXPO_PUBLIC_SUPABASE_URL="${api/127.0.0.1/10.0.2.2}"
     export EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$key"
@@ -246,10 +246,18 @@ run_flow_attempt() {
   "${device[@]}" logcat -T 1 -b crash -v threadtime '*:V' \
     > "$dir/crash-logcat.txt" 2>&1 &
   crash_pid=$!
-  maestro --device "$serial" test \
-    --test-output-dir "$dir" --debug-output "$dir/debug" \
-    --format junit --output "$dir/results.xml" --env "EXPIRY_DATE=$expiry_date" \
-    --env "EXPIRY_MONTH=${expiry_date%-*}" --env "SMOKE_THEME=$theme" "$flow_dir/$flow.yaml" || rc=$?
+  maestro_cmd=(
+    maestro --device "$serial" test
+    --test-output-dir "$dir" --debug-output "$dir/debug"
+    --format junit --output "$dir/results.xml" --env "EXPIRY_DATE=$expiry_date"
+    --env "EXPIRY_MONTH=${expiry_date%-*}" --env "SMOKE_THEME=$theme" "$flow_dir/$flow.yaml"
+  )
+  if [[ "$flow" == partner-synthetic-matrix ]]; then
+    node "$root/apps/mobile/e2e/partner-matrix-progress.mjs" \
+      --debug-output "$dir/debug" -- "${maestro_cmd[@]}" || rc=$?
+  else
+    "${maestro_cmd[@]}" || rc=$?
+  fi
   kill "$logcat_pid" "$crash_pid" 2>/dev/null || true
   wait "$logcat_pid" "$crash_pid" 2>/dev/null || true
   host_snapshot "after-$flow-exit-$rc" || true

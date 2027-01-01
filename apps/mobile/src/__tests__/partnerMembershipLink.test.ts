@@ -1,0 +1,248 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createDefaultUserWalletState } from '../data/walletStore';
+import { parseCloudSnapshot } from '../data/partnerBalanceObservation';
+import { applyBritishAirwaysSync } from '../loyalty-accounts/british-airways/sync';
+import {
+  attachVerifiedPartnerLink,
+  canLinkPartnerMembershipOnThisDevice,
+  resolvePartnerSaveState,
+  walletStateForPartnerSave,
+} from '../loyalty-accounts/partnerMembershipLink';
+import {
+  membershipEnrollmentRequests,
+  originalDeviceEnrollmentRequest,
+} from '../data/partnerMembershipEnrollment';
+import { disconnectPartnerMembershipOnThisDevice } from '../loyalty-accounts/partnerMembershipLink';
+import type { RewardAccount } from '../types/wallet';
+
+const OWNER = '11111111-1111-4111-8111-111111111111';
+const OTHER_OWNER = '22222222-2222-4222-8222-222222222222';
+const MEMBER_KEY = 'a'.repeat(64);
+const FIRST_TIME = '2026-12-25T08:00:00.000Z';
+const SECOND_TIME = '2026-12-25T09:00:00.000Z';
+
+function restoredCopy(overrides: Partial<RewardAccount> = {}): RewardAccount {
+  return {
+    id: 'cloud-ba',
+    programName: 'British Airways Club',
+    providerId: 'british-airways',
+    category: 'airline',
+    balance: 12345,
+    unit: 'Avios',
+    expiryDate: '2028-04-01',
+    expiryConfirmed: true,
+    source: 'synced',
+    syncStatus: 'stale',
+    statusText: 'Cloud copy · View only here',
+    updatedAt: FIRST_TIME,
+    lastSyncedAt: FIRST_TIME,
+    history: [10000, 12345],
+    historyEntries: [
+      { balance: 10000, date: '2026-12-01', syncedAt: '2026-12-01T08:00:00.000Z' },
+      { balance: 12345, date: '2026-12-25', syncedAt: FIRST_TIME },
+    ],
+    membershipEnrolled: true,
+    ...overrides,
+  };
+}
+
+test('a restored copy without an enrolled identity stays view-only and cannot be linked', () => {
+  const state = {
+    ...createDefaultUserWalletState(OWNER),
+    personalAccounts: [restoredCopy({ membershipEnrolled: false })],
+  };
+  assert.equal(canLinkPartnerMembershipOnThisDevice(state.personalAccounts[0]!, OWNER), false);
+  assert.equal(attachVerifiedPartnerLink(state, 'cloud-ba', MEMBER_KEY, OWNER), null);
+  assert.equal(state.personalAccounts[0]?.syncMemberKey, undefined);
+});
+
+test('a server-matched membership links the existing row and keeps history', () => {
+  const state = {
+    ...createDefaultUserWalletState(OWNER),
+    personalAccounts: [restoredCopy()],
+  };
+  assert.equal(canLinkPartnerMembershipOnThisDevice(state.personalAccounts[0]!, OWNER), true);
+  const linked = attachVerifiedPartnerLink(state, 'cloud-ba', MEMBER_KEY, OWNER);
+  assert.ok(linked);
+  assert.equal(linked.personalAccounts.length, 1);
+  assert.equal(linked.personalAccounts[0]?.id, 'cloud-ba');
+  assert.equal(linked.personalAccounts[0]?.syncMemberKey, MEMBER_KEY);
+  assert.deepEqual(linked.personalAccounts[0]?.history, [10000, 12345]);
+
+  const summary = {
+    memberId: '12345678',
+    balance: 13000,
+    tier: 'Gold Guest List' as const,
+    expiryDate: '1 April 2028',
+  };
+  const updated = applyBritishAirwaysSync(linked, MEMBER_KEY, summary, 'cloud-ba', SECOND_TIME);
+  assert.ok(updated);
+  assert.equal(updated.state.personalAccounts.length, 1);
+  assert.equal(updated.account.id, 'cloud-ba');
+  assert.equal(updated.account.balance, 13000);
+  assert.deepEqual(updated.account.history, [10000, 12345, 13000]);
+});
+
+test('client parsing of a restore reply is not treated as membership attestation', () => {
+  const parsed = parseCloudSnapshot({
+    owner_id: OWNER,
+    profile: null,
+    accounts: [{
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      owner_id: OWNER,
+      account_name: 'British Airways Club',
+      provider: 'british-airways',
+      category: 'airline',
+      unit: 'Avios',
+      balance: 12345,
+      source: 'synced',
+      balance_origin: 'partner',
+      revision: 1,
+      membership_enrolled: true,
+      identity_hash: MEMBER_KEY,
+      membership_id: '12345678',
+    }],
+    expiries: [],
+    balance_history: [],
+  }, OWNER);
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  assert.equal(parsed.snapshot.accounts[0]?.membershipEnrolled, true);
+  assert.equal('identityHash' in (parsed.snapshot.accounts[0] ?? {}), false);
+  assert.equal('membershipId' in (parsed.snapshot.accounts[0] ?? {}), false);
+});
+
+test('program name or balance alone never establishes membership identity', () => {
+  const state = {
+    ...createDefaultUserWalletState(OWNER),
+    personalAccounts: [restoredCopy({ membershipEnrolled: false, programName: 'British Airways Club', balance: 12345 })],
+  };
+  assert.equal(attachVerifiedPartnerLink(state, 'cloud-ba', MEMBER_KEY, OWNER), null);
+});
+
+test('linking refuses an ownership change and does not create a duplicate row', () => {
+  const state = {
+    ...createDefaultUserWalletState(OWNER),
+    personalAccounts: [restoredCopy()],
+  };
+  assert.equal(attachVerifiedPartnerLink(state, 'cloud-ba', MEMBER_KEY, OTHER_OWNER), null);
+
+  const alreadyLinked = attachVerifiedPartnerLink(state, 'cloud-ba', MEMBER_KEY, OWNER)!;
+  const duplicateAttempt = {
+    ...alreadyLinked,
+    personalAccounts: [
+      ...alreadyLinked.personalAccounts,
+      restoredCopy({ id: 'cloud-ba-copy', membershipEnrolled: true }),
+    ],
+  };
+  assert.equal(attachVerifiedPartnerLink(duplicateAttempt, 'cloud-ba-copy', MEMBER_KEY, OWNER), null);
+  assert.equal(duplicateAttempt.personalAccounts.length, 2);
+});
+
+test('original-device enrollment binds the fresh observation to the canonical row', () => {
+  const linked: RewardAccount = {
+    ...restoredCopy({
+      id: 'local-ba',
+      syncMemberKey: MEMBER_KEY,
+      membershipId: '12345678',
+      lastSyncedAt: SECOND_TIME,
+    }),
+  };
+  const request = originalDeviceEnrollmentRequest(OWNER, linked, {
+    'local-ba': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  }, SECOND_TIME);
+  assert.deepEqual(request, {
+    p_owner_id: OWNER,
+    p_account_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    p_provider: 'british-airways',
+    p_identity_hash: MEMBER_KEY,
+    p_observed_at: SECOND_TIME,
+  });
+  assert.equal(JSON.stringify(request).includes('12345678'), false);
+  assert.equal(JSON.stringify(request).includes('cookie'), false);
+  assert.equal(JSON.stringify(request).includes('session'), false);
+});
+
+test('a cloud restore cycle does not enroll memberships from cached local keys', () => {
+  const linked: RewardAccount = {
+    ...restoredCopy({
+      id: 'local-ba',
+      syncMemberKey: MEMBER_KEY,
+      lastSyncedAt: FIRST_TIME,
+    }),
+  };
+  const restored = restoredCopy({ membershipEnrolled: false });
+  assert.deepEqual(membershipEnrollmentRequests(OWNER, [linked, restored], {
+    'local-ba': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  }), []);
+  assert.equal(originalDeviceEnrollmentRequest(OWNER, linked, {
+    'local-ba': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  }, FIRST_TIME)?.p_observed_at, FIRST_TIME);
+  assert.equal(originalDeviceEnrollmentRequest(OWNER, restored, {
+    'cloud-ba': 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  }, FIRST_TIME), null);
+});
+
+test('a second concurrent link cannot attach the same membership to another row', () => {
+  const first = attachVerifiedPartnerLink({
+    ...createDefaultUserWalletState(OWNER),
+    personalAccounts: [restoredCopy()],
+  }, 'cloud-ba', MEMBER_KEY, OWNER)!;
+  const raced = {
+    ...first,
+    personalAccounts: [
+      ...first.personalAccounts,
+      restoredCopy({ id: 'cloud-ba-raced' }),
+    ],
+  };
+  assert.equal(walletStateForPartnerSave(raced, 'cloud-ba-raced', MEMBER_KEY, OWNER), null);
+  assert.equal(raced.personalAccounts.filter((account) => account.syncMemberKey === MEMBER_KEY).length, 1);
+});
+
+test('a failed server match leaves the restored row view-only and does not create a new row', async () => {
+  const state = {
+    ...createDefaultUserWalletState(OWNER),
+    personalAccounts: [restoredCopy()],
+  };
+  const refused = await resolvePartnerSaveState(state, 'cloud-ba', MEMBER_KEY, OWNER, async () => false);
+  assert.equal(refused, null);
+  assert.equal(state.personalAccounts.length, 1);
+  assert.equal(state.personalAccounts[0]?.syncMemberKey, undefined);
+
+  const linked = await resolvePartnerSaveState(state, 'cloud-ba', MEMBER_KEY, OWNER, async () => true);
+  assert.ok(linked);
+  assert.equal(linked.personalAccounts.length, 1);
+  assert.equal(linked.personalAccounts[0]?.id, 'cloud-ba');
+  assert.equal(linked.personalAccounts[0]?.syncMemberKey, MEMBER_KEY);
+});
+
+test('a local disconnect clears this device link without deleting the cloud row', () => {
+  const linked = attachVerifiedPartnerLink({
+    ...createDefaultUserWalletState(OWNER),
+    personalAccounts: [restoredCopy()],
+  }, 'cloud-ba', MEMBER_KEY, OWNER)!;
+  const disconnected = disconnectPartnerMembershipOnThisDevice(linked, 'cloud-ba', OWNER);
+  assert.ok(disconnected);
+  assert.equal(disconnected.personalAccounts.length, 1);
+  assert.equal(disconnected.personalAccounts[0]?.id, 'cloud-ba');
+  assert.equal(disconnected.personalAccounts[0]?.syncMemberKey, undefined);
+  assert.equal(disconnected.personalAccounts[0]?.membershipEnrolled, true);
+  assert.deepEqual(disconnected.personalAccounts[0]?.history, [10000, 12345]);
+  assert.equal(disconnected.pendingWalletRemovals?.length ?? 0, 0);
+  assert.equal(disconnectPartnerMembershipOnThisDevice(linked, 'cloud-ba', OTHER_OWNER), null);
+});
+
+test('linking a restored copy does not copy partner cookies or session material', () => {
+  const linked = attachVerifiedPartnerLink({
+    ...createDefaultUserWalletState(OWNER),
+    personalAccounts: [restoredCopy()],
+  }, 'cloud-ba', MEMBER_KEY, OWNER)!;
+  const account = linked.personalAccounts[0]!;
+  assert.equal('cookie' in account, false);
+  assert.equal('cookies' in account, false);
+  assert.equal('session' in account, false);
+  assert.equal('partnerSession' in account, false);
+  assert.equal(account.membershipId, undefined);
+  assert.equal(account.enrolledMemberKey, undefined);
+});

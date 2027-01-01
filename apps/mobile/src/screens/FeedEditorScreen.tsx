@@ -366,7 +366,7 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
       error={message}
       onBack={onClose}
       onSelect={page === 'queue' ? review : openCorrection}
-      onRefresh={page === 'queue' ? queue : () => loadLive()}
+      onRefresh={page === 'queue' ? () => void run(reload) : () => loadLive()}
       onLoadOlder={page === 'live' && liveOffset !== null ? () => loadLive(liveOffset) : undefined}
     />
   ) : (

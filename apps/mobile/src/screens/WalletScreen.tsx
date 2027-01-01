@@ -41,6 +41,7 @@ import {
 import { manualEntryForProvider, supportsManualWallet } from '../data/addAccountDirectory';
 import { supportsPartnerBrowser } from '../loyalty-accounts/partnerSession';
 import { supportsPartnerSetup } from '../loyalty-accounts/registry';
+import { useWalletRefreshControl } from '../components/useWalletRefreshControl';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { AccountCategory, RewardAccount } from '../types/wallet';
@@ -88,6 +89,7 @@ export function WalletScreen() {
   }, [hasSyncedPersonalAccount, accounts]);
 
   const isFirstRunEmpty = !isGuestMode && accounts.length === 0;
+  const refreshControl = useWalletRefreshControl(isFirstRunEmpty ? insets.top : undefined);
   const greeting = formatPersonalGreeting(authUser?.fullName);
 
   const searchTerm = query.trim().toLowerCase();
@@ -218,7 +220,8 @@ export function WalletScreen() {
           styles.firstRunScroll,
           { paddingBottom: floatingTabBarClearance(insets.bottom) },
         ]}
-        bounces={false}
+        refreshControl={refreshControl}
+        bounces={Boolean(refreshControl)}
       >
         <View style={[styles.firstRunHero, { minHeight: 356 + insets.top, paddingTop: insets.top }]}>
           <Image
@@ -336,13 +339,14 @@ export function WalletScreen() {
 
         <ScrollView
           style={styles.sheetScroll}
+          refreshControl={refreshControl}
           contentContainerStyle={[
             styles.scrollContent,
             { paddingBottom: floatingTabBarClearance(insets.bottom) },
           ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          bounces={false}
+          bounces={Boolean(refreshControl)}
           showsVerticalScrollIndicator={false}
         >
 

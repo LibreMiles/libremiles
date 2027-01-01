@@ -35,7 +35,7 @@ The mobile registry includes Air India Maharaja Club, IndiGo BluChip, Accor ALL,
 
 ## What reaches Supabase
 
-Cloud sync is enabled by default for signed-in LibreMiles accounts when the backend is configured. Local changes are queued. The first cloud cycle restores the owner’s snapshot before replaying writes. The backend authorizes the signed-in owner, checks write revisions, and keeps a history of successful balance observations.
+Cloud sync is enabled by default for signed-in LibreMiles accounts when the backend is configured. Local changes are queued. The first cloud cycle restores the owner’s snapshot before replaying writes. The backend authorizes the signed-in owner, checks write revisions, and keeps a history of successful balance observations. Pull down from the top of the scrolling content in Wallet, account details, Expiries, Profile, or Add account to sync immediately. Use **Sync now** in account details to fetch a fresh balance from the partner.
 
 | Included in the cloud Wallet | Kept out of the cloud payload |
 | --- | --- |

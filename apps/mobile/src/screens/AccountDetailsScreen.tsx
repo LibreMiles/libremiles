@@ -72,6 +72,7 @@ import {
   PortfolioInrSummary,
 } from '../data/valuations';
 import type { PartnerSyncAttempt } from '../observability/syncStatusEmit';
+import { useWalletRefreshControl } from '../components/useWalletRefreshControl';
 import { useWallet } from '../state/WalletContext';
 import { supportsManualWallet } from '../data/addAccountDirectory';
 import { FONT_FAMILY } from '../theme/tokens';
@@ -112,6 +113,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     setModal,
     beginPartnerSyncAttempt,
   } = useWallet();
+  const refreshControl = useWalletRefreshControl();
   const [browserBusy, setBrowserBusy] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -755,6 +757,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
 
         <ScrollView
           style={styles.sheetScroll}
+          refreshControl={refreshControl}
           contentContainerStyle={{ paddingBottom: Math.max(32, insets.bottom + 24) }}
           showsVerticalScrollIndicator={false}
         >

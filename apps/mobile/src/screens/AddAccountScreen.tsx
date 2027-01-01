@@ -68,6 +68,7 @@ import {
 } from '../loyalty-accounts/virgin-atlantic/VirginAtlanticBrowserPilot';
 import { getPartnerIntegration, supportsPartnerSetup } from '../loyalty-accounts/registry';
 import type { PartnerSyncAttempt } from '../observability/syncStatusEmit';
+import { useWalletRefreshControl } from '../components/useWalletRefreshControl';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import type { ProviderId } from '../types/wallet';
@@ -101,6 +102,7 @@ interface AddAccountScreenProps {
 export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScreenProps) {
   const insets = useSafeAreaInsets();
   const { palette, personalAccounts, authUser, sessionKind, setModal, setActiveTab, beginPartnerSyncAttempt } = useWallet();
+  const refreshControl = useWalletRefreshControl(insets.top);
   const [query, setQuery] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [availability, setAvailability] = useState<SetupFilter>('available');
@@ -354,6 +356,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
   return (
     <ScrollView
       ref={scrollRef}
+      refreshControl={refreshControl}
       style={[styles.container, { backgroundColor: palette.bg }]}
       contentContainerStyle={{ paddingBottom: Math.max(32, insets.bottom + 24) }}
       keyboardShouldPersistTaps="handled"

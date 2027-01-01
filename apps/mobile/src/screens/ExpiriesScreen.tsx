@@ -18,6 +18,7 @@ import { ExpirySummaryRow } from '../components/ExpirySummaryRow';
 import { BellIcon } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
 import { TabScreenHeader } from '../components/TabScreenHeader';
+import { useWalletRefreshControl } from '../components/useWalletRefreshControl';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { sanitizePointsExpiry } from '../utils/dates';
@@ -29,6 +30,7 @@ export function ExpiriesScreen() {
   const reflow = needsTextReflow(useWindowDimensions().fontScale);
   const { palette, accounts, isGuestMode, referenceToday, setModal, setActiveTab } =
     useWallet();
+  const refreshControl = useWalletRefreshControl();
 
   const upcomingExpiries = useMemo(
     () => getUpcomingExpiries(accounts, referenceToday),
@@ -220,6 +222,7 @@ export function ExpiriesScreen() {
 
         <ScrollView
           style={styles.sheetScroll}
+          refreshControl={refreshControl}
           contentContainerStyle={[
             styles.scrollContent,
             { paddingBottom: floatingTabBarClearance(insets.bottom) },

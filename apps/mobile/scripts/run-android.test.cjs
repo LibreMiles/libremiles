@@ -39,7 +39,7 @@ test('make entry points build and install only on the selected serial, using syn
   const bin = path.join(tmp, 'bin');
   const tools = path.join(tmp, 'sdk/platform-tools');
   for (const dir of [bin, tools, path.join(mobile, 'scripts')]) fs.mkdirSync(dir, { recursive: true });
-  for (const file of ['run-android.cjs', 'public-env.cjs'])
+  for (const file of ['run-android.cjs', 'public-env.cjs', 'restart-metro.cjs'])
     fs.copyFileSync(path.join(__dirname, file), path.join(mobile, 'scripts', file));
   fs.copyFileSync(path.join(__dirname, '../../../Makefile'), path.join(tmp, 'Makefile'));
   const write = (p, s) => fs.writeFileSync(p, s, { mode: 0o755 });

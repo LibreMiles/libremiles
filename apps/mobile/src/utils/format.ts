@@ -419,6 +419,15 @@ function getCandidateYearMonth(item: NextExpiryItem): number | null {
   return parts ? parts.year * 12 + parts.month : null;
 }
 
+// When a linked partner has no dated expiry observation, distinguish a known
+// program policy from missing data. Manual entries do not carry this evidence.
+export function undatedPartnerExpiryLabel(account: Pick<RewardAccount, 'source' | 'providerId'>) {
+  if (account.source !== 'synced' && account.source !== 'demo') return null;
+  if (account.providerId === 'indigo') return 'No fixed expiry';
+  if (account.providerId === 'virgin-atlantic') return 'Never expire';
+  return null;
+}
+
 /** A manually supplied month has no known day to count down to. */
 export function expiryCountdownDays(item: NextExpiryItem, referenceToday: string): number | null {
   if (item.precision === 'day') return item.daysLeft;
@@ -457,7 +466,7 @@ export function getUpcomingExpiries(
       unit: account.unit,
       month: expiry.month,
       year: expiry.year,
-      confirmed: account.source === 'synced' || account.expiryConfirmed,
+      confirmed: account.source === 'synced' || account.source === 'demo' || account.expiryConfirmed,
       isManual: account.source === 'manual',
       totalAccountBalance: account.balance,
       daysLeft: null,

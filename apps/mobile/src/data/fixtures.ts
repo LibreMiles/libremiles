@@ -1,7 +1,20 @@
+import type { PartnerSyncDisplayStatus } from '../observability/partnerSyncStatus';
+import type { SyncPartner } from '../observability/syncStatusPayload';
 import { FeedItem, RewardAccount } from '../types/wallet';
 
 export const DEMO_REFERENCE_TODAY = '2026-12-17';
 export const DEMO_WALLET_NOW_MS = Date.parse(`${DEMO_REFERENCE_TODAY}T10:47:00Z`);
+
+// Fictitious community observations at the sample clock, independent of when
+// the member last updated an individual account. Never seed the live cache.
+export const DEMO_PARTNER_HEALTH: Partial<Record<SyncPartner, PartnerSyncDisplayStatus>> = {
+  'air-india': { status: 'operational', lastSuccessAt: '2026-12-17T10:00:00Z' },
+  'qatar-airways': { status: 'operational', lastSuccessAt: '2026-12-17T10:00:00Z' },
+  'singapore-airlines': { status: 'operational', lastSuccessAt: '2026-12-17T10:00:00Z' },
+  indigo: { status: 'degraded', lastSuccessAt: '2026-12-17T09:00:00Z' },
+  marriott: { status: 'operational', lastSuccessAt: '2026-12-17T09:00:00Z' },
+  accor: { status: 'operational', lastSuccessAt: '2026-12-17T10:00:00Z' },
+};
 
 export const DEMO_PORTFOLIO_ESTIMATE = {
   formattedValue: '₹1,42,800',
@@ -25,6 +38,7 @@ const DEMO_ACCOUNT_FIXTURES: RewardAccount[] = [
     expiryDate: null,
     expiryConfirmed: false,
     pointsExpiry: { amount: 4500, month: 11, year: 2028 },
+    membershipId: 'DEMO-AI-01',
     membershipTier: 'Silver',
     source: 'demo',
     syncStatus: 'synced',
@@ -47,8 +61,10 @@ const DEMO_ACCOUNT_FIXTURES: RewardAccount[] = [
     category: 'airline',
     balance: 74600,
     unit: 'Avios',
-    expiryDate: null,
-    expiryConfirmed: false,
+    membershipId: 'DEMO-QR-02',
+    membershipTier: 'Gold',
+    expiryDate: '2028-11-30',
+    expiryConfirmed: true,
     source: 'demo',
     syncStatus: 'synced',
     statusText: 'Synced',
@@ -70,32 +86,11 @@ const DEMO_ACCOUNT_FIXTURES: RewardAccount[] = [
     category: 'airline',
     balance: 31500,
     unit: 'miles',
-    expiryDate: '2026-12-31',
-    expiryConfirmed: true,
-    batches: [
-      {
-        id: 'kf-1',
-        amount: 4500,
-        unit: 'miles',
-        date: '2026-12-31',
-        confirmed: true,
-        note: 'Expiring batch shown in next expiry reminder.',
-      },
-      {
-        id: 'kf-2',
-        amount: 8200,
-        unit: 'miles',
-        date: '2027-03-31',
-        confirmed: true,
-      },
-      {
-        id: 'kf-3',
-        amount: 18800,
-        unit: 'miles',
-        date: '2027-09-30',
-        confirmed: true,
-      },
-    ],
+    membershipId: 'DEMO-SQ-03',
+    membershipTier: 'Elite Silver',
+    expiryDate: null,
+    expiryConfirmed: false,
+    pointsExpiry: { amount: 4500, month: 12, year: 2026 },
     source: 'demo',
     syncStatus: 'synced',
     statusText: 'Synced 10:31',
@@ -122,15 +117,17 @@ const DEMO_ACCOUNT_FIXTURES: RewardAccount[] = [
     source: 'demo',
     syncStatus: 'synced',
     statusText: 'Synced',
+    membershipId: 'DEMO-6E-04',
     membershipTier: 'Blu 3',
     updatedAt: '2026-12-17T10:20:00',
-    history: [4200, 6500, 8100, 9200, 10800, 12400],
+    history: [4200, 6500, 8100, 9200, 10800, 12400, 12400],
     historyEntries: [
       { balance: 4200, date: '2026-06-17' },
       { balance: 6500, date: '2026-07-24' },
       { balance: 8100, date: '2026-09-05' },
       { balance: 9200, date: '2026-10-14' },
       { balance: 10800, date: '2026-11-19' },
+      { balance: 12400, date: '2026-12-14' },
       { balance: 12400, date: '2026-12-17' },
     ],
   },
@@ -166,6 +163,9 @@ const DEMO_ACCOUNT_FIXTURES: RewardAccount[] = [
     unit: 'points',
     expiryDate: null,
     expiryConfirmed: false,
+    membershipId: 'DEMO-ALL-06',
+    membershipTier: 'Gold',
+    pointsExpiry: { amount: 28000, month: 12, year: 2027 },
     source: 'demo',
     syncStatus: 'synced',
     statusText: 'Synced 10:12',
@@ -261,9 +261,9 @@ export const FEED_ITEMS: FeedItem[] = [
   {
     id: 'feed-krisflyer-bom-sin',
     title: 'BOM–SIN KrisFlyer Saver awards open for Q1',
-    summary: 'Check Saver Economy and Business availability before your 31 Dec miles batch expires.',
+    summary: 'Check Saver Economy and Business availability before your December miles batch expires.',
     body: [
-      'Example personalised alert: Using expiring miles before 31 Dec prevents forfeiture without moving extra points into the account.',
+      'Example personalised alert: Your sample account shows 4,500 miles expiring in December. Check the exact deadline with KrisFlyer before booking.',
       'Singapore KrisFlyer miles expire by calendar batch rather than rolling account activity.',
     ],
     providerId: 'singapore-airlines',

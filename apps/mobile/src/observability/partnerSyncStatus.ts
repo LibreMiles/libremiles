@@ -12,6 +12,8 @@ export interface PartnerSyncStatusRow {
   lastSuccessAt: string | null;
 }
 
+export type PartnerSyncDisplayStatus = Pick<PartnerSyncStatusRow, 'status' | 'lastSuccessAt'>;
+
 export const PARTNER_SYNC_STATUS_CACHE_MS = 5 * 60_000;
 
 export function partnerSyncCacheIsFresh(
@@ -73,7 +75,7 @@ export function formatRelativeAgo(iso: string | null, nowMs: number): string | n
  * last sync time shown elsewhere.
  */
 export function partnerSyncStatusLabel(
-  row: PartnerSyncStatusRow | undefined,
+  row: PartnerSyncDisplayStatus | undefined,
   nowMs: number,
 ): string | null {
   if (!row || row.status === 'unknown') return null;

@@ -90,7 +90,7 @@ import {
   getMonthChip,
   parseSyncTimestamp,
 } from '../utils/dates';
-import { formatBalance, formatHistoryChange, formatWalletAccountStatus, type HistoryChangeDisplay, NextExpiryItem, sortHistoryEntries } from '../utils/format';
+import { formatBalance, formatHistoryChange, formatWalletAccountStatus, type HistoryChangeDisplay, NextExpiryItem, sortHistoryEntries, undatedPartnerExpiryLabel } from '../utils/format';
 import {
   CLOUD_COPY_LEGACY_NOTICE,
   CLOUD_COPY_VIEW_ONLY_NOTICE,
@@ -635,7 +635,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       if (mountedRef.current) setRemoving(false);
     }
   };
-  const partnerExactExpiryDate = account.source === 'synced' &&
+  const partnerExactExpiryDate = (account.source === 'synced' || isSamplePartner) &&
     (account.providerId === 'qatar-airways' || account.providerId === 'british-airways') ? account.expiryDate : null;
   const batches =
     account.batches && account.batches.length > 0
@@ -845,9 +845,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           )}
 
           <View style={styles.sheetBody}>
-            {!isGuestMode && (
-              <PartnerSyncStatusLine key={account.providerId} providerId={account.providerId} />
-            )}
+            <PartnerSyncStatusLine key={account.providerId} providerId={account.providerId} />
             {isRestoredPartnerCopy && !activeSyncUser && (
               <Text style={[styles.statusBody, { color: palette.dim }]}>
                 {account.membershipEnrolled ? CLOUD_COPY_VIEW_ONLY_NOTICE : CLOUD_COPY_LEGACY_NOTICE}
@@ -882,11 +880,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                         { color: isConnectedIndiGo || isConnectedVirginAtlantic ? palette.accent : palette.dim },
                       ]}
                     >
-                      {isConnectedIndiGo
-                        ? 'No fixed expiry'
-                        : isConnectedVirginAtlantic
-                          ? 'Never expire'
-                          : 'Unavailable'}
+                      {undatedPartnerExpiryLabel(account) ?? 'Unavailable'}
                     </Text>
                   </View>
                 )}
@@ -923,7 +917,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       unit: account.unit,
                       month: account.pointsExpiry.month,
                       year: account.pointsExpiry.year,
-                      confirmed: account.source === 'synced',
+                      confirmed: account.source === 'synced' || isSamplePartner,
                       isManual: false,
                       totalAccountBalance: account.balance,
                       daysLeft: null,
@@ -1031,7 +1025,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     ]}
                   >
                     <Text
-                      selectable
+                      selectable={!isGuestMode}
                       style={[
                         styles.memberIdText,
                         {

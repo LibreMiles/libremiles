@@ -27,7 +27,7 @@ jest.mock('../../../src/data/walletRemote', () => ({
   supabaseCloudWalletTransport: jest.fn(),
 }));
 jest.mock('../../../src/auth/supabase', () => ({
-  getSupabaseClient: () => ({ client: null }),
+  getSupabaseClient: jest.fn(() => ({ client: null })),
 }));
 jest.mock('expo', () => ({
   ...jest.requireActual('expo'),
@@ -68,6 +68,7 @@ const {
 } = require('../../../src/state/WalletContext');
 const { AppShell } = require('../../../App');
 const { restoreGoogleSession } = require('../../../src/auth/googleAuth');
+const { getSupabaseClient } = require('../../../src/auth/supabase');
 const storage = require('@react-native-async-storage/async-storage');
 const {
   getUserWalletStorageKey,
@@ -244,10 +245,16 @@ test('guest demo stays read-only', async () => {
   expect(rtl.screen.queryByText(/6M LOW|in 6 months/)).toBeNull();
   const guestRow = rtl.screen.getAllByTestId('wallet-account-row')[0];
   expect(guestRow.props.accessibilityLabel).toMatch(/Synced 5 mins ago/);
-  expect(rtl.screen.getByRole('button', { name: /Qatar Privilege Club, Last synced 1 month ago, 74,600 Avios/ }))
-    .toBeOnTheScreen();
-  expect(rtl.screen.getByRole('button', { name: /Marriott Bonvoy, Last synced 4 months ago, 86,200 points/ }))
-    .toBeOnTheScreen();
+  expect(
+    rtl.screen.getByRole('button', {
+      name: /Qatar Privilege Club, Gold, Last synced 1 month ago, 74,600 Avios/,
+    }),
+  ).toBeOnTheScreen();
+  expect(
+    rtl.screen.getByRole('button', {
+      name: /Marriott Bonvoy, Platinum Elite, Last synced 4 months ago, 86,200 points/,
+    }),
+  ).toBeOnTheScreen();
   await rtl.fireEvent.press(guestRow);
   expect(
     await rtl.screen.findByText('Read-only guest preview'),
@@ -255,13 +262,80 @@ test('guest demo stays read-only', async () => {
   expect(rtl.screen.queryByTestId('account-edit-manual')).toBeNull();
   expect(rtl.screen.queryByText('Remove account')).toBeNull();
   expect(rtl.screen.queryByText('Open official website')).toBeNull();
-  const historyRow = rtl.screen.getByRole('button', { name: /42,850 Points, Synced 5 mins ago/ });
+  const historyRow = rtl.screen.getByRole('button', {
+    name: /42,850 Points, Synced 5 mins ago/,
+  });
   await rtl.fireEvent.press(historyRow);
-  expect(rtl.screen.getByRole('header', { name: /Balance history entry, Air India/ })).toBeOnTheScreen();
+  expect(
+    rtl.screen.getByRole('header', {
+      name: /Balance history entry, Air India/,
+    }),
+  ).toBeOnTheScreen();
   await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: 'Done' }));
-  await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: 'Sync now' }));
+  await rtl.fireEvent.press(
+    rtl.screen.getByRole('button', { name: 'Sync now' }),
+  );
   expect(await rtl.screen.findByTestId('welcome-guest')).toBeOnTheScreen();
   expect(openBrowserAsync).not.toHaveBeenCalled();
+});
+
+test('guest Wallet details show sample membership, status and provider-specific expiry without calling the backend', async () => {
+  restoreGoogleSession.mockResolvedValue({ user: null });
+  await mount();
+  await press('welcome-guest');
+  const rpc = jest.fn(() => Promise.resolve({ data: [], error: null }));
+  getSupabaseClient.mockReturnValue({ client: { rpc } });
+  try {
+    const cases = [
+      [/Air India Maharaja Club, Silver,/, 'DEMO-AI-01', /4,\u200b?500 Points/],
+      [/Qatar Privilege Club, Gold,/, 'DEMO-QR-02', '30 Nov 2028'],
+      [
+        /Singapore KrisFlyer, Elite Silver,/,
+        'DEMO-SQ-03',
+        /4,\u200b?500 miles/,
+      ],
+      [/IndiGo BluChip, Blu 3,/, 'DEMO-6E-04', 'No fixed expiry'],
+      [/Marriott Bonvoy, Platinum Elite,/, 'DEMO-MB-05', 'AUG'],
+      [
+        /ALL - Accor Live Limitless, Gold,/,
+        'DEMO-ALL-06',
+        /28,\u200b?000 points/,
+      ],
+    ];
+    for (const [row, memberId, expiry] of cases) {
+      await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: row }));
+      expect(rtl.screen.getByText(memberId).props.selectable).toBe(false);
+      expect(rtl.screen.getByText('Membership tier')).toBeOnTheScreen();
+      expect(rtl.screen.getByText('Points expiry')).toBeOnTheScreen();
+      expect(rtl.screen.getAllByText(expiry).length).toBeGreaterThan(0);
+      expect(rtl.screen.queryByText('Unavailable')).toBeNull();
+      expect(rtl.screen.queryByText('Expiry batches')).toBeNull();
+      expect(
+        rtl.screen.getByLabelText(
+          memberId === 'DEMO-6E-04'
+            ? /Sample · Sync degraded .*last hour .*community reports/
+            : /Sample · Sync operational .*community reports/,
+        ),
+      ).toBeOnTheScreen();
+      if (memberId === 'DEMO-6E-04') {
+        expect(
+          rtl.screen.getByRole('button', {
+            name: /12,400 BluChips, Synced .*, No change/,
+          }),
+        ).toBeOnTheScreen();
+      }
+      await rtl.fireEvent.press(rtl.screen.getByLabelText('Back'));
+    }
+    await press('navigation-expiries');
+    expect(
+      rtl.screen.getByText(/BluChips · No fixed expiry/),
+    ).toBeOnTheScreen();
+    expect(rtl.screen.queryByText(/Date not set/)).toBeNull();
+    expect(rpc).not.toHaveBeenCalled();
+    expect(openBrowserAsync).not.toHaveBeenCalled();
+  } finally {
+    getSupabaseClient.mockReturnValue({ client: null });
+  }
 });
 
 test('an unsynced catalog program opens manual entry directly', async () => {
@@ -299,6 +373,9 @@ test('a synced account cannot be manually edited or duplicated from custom setup
   await press('wallet-account-row');
   expect(rtl.screen.queryByTestId('account-edit-manual')).toBeNull();
   expect(rtl.screen.queryByText('Open official website')).toBeNull();
+  expect(rtl.screen.queryByText(/^DEMO-/)).toBeNull();
+  expect(rtl.screen.queryByLabelText(/^Sample · Sync/)).toBeNull();
+  expect(rtl.screen.getAllByText('Unavailable').length).toBeGreaterThan(0);
   expect(openBrowserAsync).not.toHaveBeenCalled();
   // Old event handlers cannot write another owner's Wallet, or delete a newly
   // synced account using confirmation from an older manual version.
@@ -372,7 +449,9 @@ async function showSyncedPartner(providerId, programName, category, linked) {
   );
   await mount();
   if (!linked) {
-    expect(rtl.screen.getByTestId('wallet-account-row').props.accessibilityLabel).toMatch(/, Synced 2 hours ago,/);
+    expect(
+      rtl.screen.getByTestId('wallet-account-row').props.accessibilityLabel,
+    ).toMatch(/, Synced 2 hours ago,/);
   }
   await press('wallet-account-row');
 }

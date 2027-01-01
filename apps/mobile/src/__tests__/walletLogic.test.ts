@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { addAccountDirectory } from '../data/addAccountDirectory';
-import { DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY, FEED_ITEMS } from '../data/fixtures';
+import { isSyncPartner } from '../observability/syncStatusPayload';
+import { DEMO_ACCOUNTS, DEMO_PARTNER_HEALTH, DEMO_REFERENCE_TODAY, FEED_ITEMS } from '../data/fixtures';
 import {
   POPULAR_PROVIDERS,
   resolveProviderAccountTarget,
@@ -570,6 +571,7 @@ import {
   getUpcomingExpiries,
   inferProviderAndCategory,
   summarizeByUnit,
+  undatedPartnerExpiryLabel,
   validateManualEntry,
 } from '../utils/format';
 import {
@@ -1539,22 +1541,43 @@ test('resolveProfileAvatarDisplay shows guest icon in guest mode and Google avat
 
 test('demo fixtures stay read-only and user sanitization strips demo accounts and mismatched owners', () => {
   assert.equal(DEMO_ACCOUNTS.length, 6);
-  const krisflyer = DEMO_ACCOUNTS.find((a) => a.id === 'demo-krisflyer');
-  assert.ok(krisflyer);
-  if (!krisflyer) throw new Error('Expected demo-krisflyer account');
-  assert.equal(krisflyer.batches?.length, 3);
-  const batchSum = krisflyer.batches!.reduce((sum, b) => sum + b.amount, 0);
-  assert.equal(batchSum, krisflyer.balance);
+  const ids = new Set();
+  for (const account of DEMO_ACCOUNTS) {
+    assert.equal(account.source, 'demo');
+    assert.match(account.membershipId ?? '', /^DEMO-/);
+    ids.add(account.membershipId);
+    assert.equal(account.syncMemberKey, undefined);
+    assert.equal(account.membershipEnrolled, undefined);
+    assert.equal(resolvePartnerTierBadge(account.providerId, account.membershipTier, 'light')?.known, true);
+    assert.ok(isSyncPartner(account.providerId) && DEMO_PARTNER_HEALTH[account.providerId]);
+    assert.ok(account.lastSyncedAt);
+    assert.equal(account.historyEntries?.at(-1)?.balance, account.balance);
+  }
+  assert.equal(ids.size, DEMO_ACCOUNTS.length);
+  assert.equal(undatedPartnerExpiryLabel({ providerId: 'indigo', source: 'synced' }), 'No fixed expiry');
+  assert.equal(undatedPartnerExpiryLabel({ providerId: 'virgin-atlantic', source: 'synced' }), 'Never expire');
+  assert.equal(undatedPartnerExpiryLabel({ providerId: 'indigo', source: 'manual' }), null);
+  assert.equal(undatedPartnerExpiryLabel({ providerId: 'marriott', source: 'synced' }), null);
 
-  const nextDemoExpiry = getNextUpcomingExpiry(DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY);
-  assert.equal(nextDemoExpiry?.amount, 4500);
-  assert.equal(nextDemoExpiry?.date, '2026-12-31');
-  assert.equal(nextDemoExpiry?.daysLeft, 14);
+  // The four month-based partners report amount and month only. Qatar reports
+  // a specific day; the activity-based IndiGo example has no fixed deadline.
   const demoUpcoming = getUpcomingExpiries(DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY);
   assert.deepEqual(
-    demoUpcoming.map((item) => item.daysLeft),
-    [14, 104, 287, null]
+    demoUpcoming.map((item) => [item.providerId, item.precision]).sort(),
+    [
+      ['accor', 'month-year'], ['air-india', 'month-year'], ['marriott', 'month-year'],
+      ['qatar-airways', 'day'], ['singapore-airlines', 'month-year'],
+    ]
   );
+  const next = getNextUpcomingExpiry(DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY);
+  assert.equal(next?.providerId, 'singapore-airlines');
+  assert.equal(next?.amount, 4500);
+  assert.equal(next?.date, undefined);
+  assert.equal(next?.daysLeft, null);
+  assert.equal(next?.confirmed, true);
+  for (const item of demoUpcoming) {
+    assert.ok(item.amount > 0 && item.amount <= item.totalAccountBalance);
+  }
 
   assert.ok(FEED_ITEMS.length >= 4);
 

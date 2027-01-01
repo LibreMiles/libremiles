@@ -281,9 +281,11 @@ test.each([LIGHT_THEME, DARK_THEME])('guest Qatar balance history shows differen
   expect(yearHeadings).toHaveLength(2);
   expect(yearHeadings[0]).toHaveTextContent('2026');
   expect(yearHeadings[1]).toHaveTextContent('2025');
-  expect(rtl.screen.getByText('NOV')).toHaveStyle({ color: palette.historyYearMonthColors[1] });
-  expect(rtl.screen.getByText('JAN')).toHaveStyle({ color: palette.historyYearMonthColors[1] });
-  expect(rtl.screen.getByText('DEC')).toHaveStyle({ color: palette.historyYearMonthColors[0] });
+  const historyMonth = (name, month) =>
+    rtl.within(rtl.screen.getByRole('button', { name })).getByText(month);
+  expect(historyMonth(/74,600 Avios,/, 'NOV')).toHaveStyle({ color: palette.historyYearMonthColors[1] });
+  expect(historyMonth(/58,400 Avios,/, 'JAN')).toHaveStyle({ color: palette.historyYearMonthColors[1] });
+  expect(historyMonth(/52,000 Avios,/, 'DEC')).toHaveStyle({ color: palette.historyYearMonthColors[0] });
 
   await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: /58,400 Avios, .*\+6,400/ }));
   const dialog = rtl.within(rtl.screen.getByTestId('balance-history-dialog'));

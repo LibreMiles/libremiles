@@ -7,7 +7,10 @@ import {
   partnerSyncCacheIsFresh,
   partnerSyncStatusLabel,
   PartnerSyncStatusRow,
+  PartnerSyncDisplayStatus,
 } from '../observability/partnerSyncStatus';
+import { DEMO_PARTNER_HEALTH, DEMO_WALLET_NOW_MS } from '../data/fixtures';
+import { isSyncPartner } from '../observability/syncStatusPayload';
 import { FONT_FAMILY } from '../theme/tokens';
 import { useWallet } from '../state/WalletContext';
 
@@ -15,7 +18,20 @@ let cache: { at: number; rows: PartnerSyncStatusRow[] } | null = null;
 
 /** Community aggregate partner sync health (issue #39). Hidden when unknown. */
 export function PartnerSyncStatusLine({ providerId }: { providerId: string }) {
-  const { palette } = useWallet();
+  const { isGuestMode } = useWallet();
+  if (isGuestMode) {
+    return (
+      <StatusLabel
+        row={isSyncPartner(providerId) ? DEMO_PARTNER_HEALTH[providerId] : undefined}
+        now={DEMO_WALLET_NOW_MS}
+        sample
+      />
+    );
+  }
+  return <LivePartnerStatus providerId={providerId} />;
+}
+
+function LivePartnerStatus({ providerId }: { providerId: string }) {
   const [now, setNow] = useState(Date.now);
   const [row, setRow] = useState<PartnerSyncStatusRow | undefined>(() =>
     cachedPartnerSyncRow(cache, providerId, Date.now()),
@@ -56,8 +72,18 @@ export function PartnerSyncStatusLine({ providerId }: { providerId: string }) {
     };
   }, [providerId]);
 
-  const label = partnerSyncStatusLabel(row?.partner === providerId ? row : undefined, now);
-  if (!label || !row) return null;
+  return <StatusLabel row={row?.partner === providerId ? row : undefined} now={now} />;
+}
+
+function StatusLabel({ row, now, sample = false }: {
+  row: PartnerSyncDisplayStatus | undefined;
+  now: number;
+  sample?: boolean;
+}) {
+  const { palette } = useWallet();
+  const statusLabel = partnerSyncStatusLabel(row, now);
+  if (!statusLabel || !row) return null;
+  const label = sample ? `Sample · ${statusLabel}` : statusLabel;
   const dotColor =
     row.status === 'operational'
       ? palette.accent

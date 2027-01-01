@@ -199,5 +199,5 @@ test('make entry points build and install only on the selected serial, using syn
     ),
   );
   assert.ok(!calls.some(([, args]) => args.includes('uninstall') || args.includes('-d')));
-  assert.match(make('-n', 'mobile-android').stdout, /run start -- --android --go/);
+  assert.match(make('-n', 'mobile-android').stdout, /start-android-go\.cjs/);
 });

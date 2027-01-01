@@ -12,6 +12,7 @@ import {
 import {
   isLocalDevAuthEnabled,
   isLocalSupabaseUrl,
+  localDevAuthErrorMessage,
   validateSupabasePublicConfig,
 } from '../auth/config';
 import { normalizeSupabaseAuthUser, parseOAuthCallbackUrl } from '../auth/callback';
@@ -186,6 +187,44 @@ test('validateSupabasePublicConfig accepts public publishable or anon keys and r
     publishableKey: makeSyntheticJwt({ role: 'service_role', ref: 'example' }),
   });
   assert.equal(serviceRoleRejected.ok, false);
+});
+
+test('localDevAuthErrorMessage maps only Local Dev Auth connection failures', () => {
+  const unreachable = "Can't reach local Supabase. Start it on your Mac, then try again.";
+  assert.equal(
+    localDevAuthErrorMessage({
+      message: 'fetch failed: java.net.ConnectException: Failed to connect to /127.0.0.1:54321',
+    }),
+    unreachable,
+  );
+  assert.equal(
+    localDevAuthErrorMessage({ name: 'AuthRetryableFetchError', message: 'Failed to fetch' }),
+    unreachable,
+  );
+  assert.equal(
+    localDevAuthErrorMessage({
+      name: 'AuthRetryableFetchError',
+      message: 'HTTP 503',
+      status: 503,
+    }),
+    'HTTP 503',
+  );
+  assert.equal(
+    localDevAuthErrorMessage(new Error('Network request failed')),
+    unreachable,
+  );
+  assert.equal(
+    localDevAuthErrorMessage({ message: 'Invalid login credentials' }),
+    'Invalid login credentials',
+  );
+  assert.equal(
+    localDevAuthErrorMessage({ message: 'Email signups are disabled' }),
+    'Email signups are disabled',
+  );
+  assert.equal(
+    localDevAuthErrorMessage({}, 'Local dev sign-in failed unexpectedly.'),
+    'Local dev sign-in failed unexpectedly.',
+  );
 });
 
 test('parseOAuthCallbackUrl validates redirect URI, PKCE code, cancellation, and errors', () => {

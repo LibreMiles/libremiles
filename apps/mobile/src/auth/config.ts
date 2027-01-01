@@ -88,6 +88,36 @@ export function isLocalSupabaseUrl(rawUrl: string | undefined | null): boolean {
   return LOCAL_SUPABASE_HOST_RE.test(match[2]);
 }
 
+const LOCAL_DEV_AUTH_UNREACHABLE =
+  "Can't reach local Supabase. Start it on your Mac, then try again.";
+
+const LOCAL_DEV_AUTH_CONNECTION_FAILURE_RE =
+  /fetch failed|failed to fetch|network request failed|failed to connect|econnrefused|connectexception|networkerror|authretryablefetcherror/i;
+
+function readErrorField(error: unknown, field: 'message' | 'name'): string {
+  if (!error || typeof error !== 'object' || !(field in error)) {
+    return '';
+  }
+  const value = (error as { message?: unknown; name?: unknown })[field];
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+export function localDevAuthErrorMessage(
+  error: { message?: string | null; name?: string | null } | unknown,
+  fallback = 'Local dev sign-in failed unexpectedly.',
+): string {
+  const name = error instanceof Error ? error.name : readErrorField(error, 'name');
+  const message =
+    error instanceof Error ? error.message.trim() : readErrorField(error, 'message');
+  if (
+    LOCAL_DEV_AUTH_CONNECTION_FAILURE_RE.test(name) ||
+    LOCAL_DEV_AUTH_CONNECTION_FAILURE_RE.test(message)
+  ) {
+    return LOCAL_DEV_AUTH_UNREACHABLE;
+  }
+  return message || fallback;
+}
+
 export function isLocalDevAuthEnabled(input?: {
   flag?: string;
   url?: string;

@@ -93,7 +93,7 @@ Metro listens on `127.0.0.1:8091` unless you set `MOBILE_PORT`.
 | Command | What it does |
 | --- | --- |
 | `make mobile-ios` | Build and open the native LibreMiles dev app on the iOS Simulator. Requires Xcode. Frees port `8091` first when the listener is Expo or Metro. |
-| `make mobile-android` | Open LibreMiles in Expo Go on the Android Emulator. |
+| `make mobile-android` | Reuse a running Android emulator or start the first configured virtual device. Wait up to three minutes for Android to boot, check that local Supabase Auth is reachable when `.env.local` uses a loopback URL, map that URL to `10.0.2.2` for this Metro session only, then open LibreMiles in Expo Go. Create a virtual device in Android Studio Device Manager if needed. |
 | `make mobile-android-native` | Build the native debug app (including partner modules) on an already-running emulator, launch it, and keep Metro running. Reads `.env.local`; keeps any existing Metro on a different port untouched. |
 | `make mobile-android-install` | Build and open a standalone debug-signed QA APK on one authorized USB phone using `.env.android`. No Metro, emulator, production signing, or publishing. |
 | `make mobile-web` | Open the Expo web preview in the browser. |
@@ -141,6 +141,8 @@ Feed database and web checks are listed in [Feed publishing](feed-publish-backen
 **Analytics and the vector collector.** Local analytics is disabled in [`supabase/config.jsonc`](../supabase/config.jsonc) (`"analytics": { "enabled": false }`) so `make sb-start` does not depend on the optional `vector` log collector container. Turning analytics off does not change the API, Auth, or database. If you re-enable it and `vector` fails to become healthy, set `"enabled": false` again and restart with `make sb-restart`.
 
 **`PGRST202` / missing `wallet_restore`.** Confirm `apps/mobile/.env.local` points to `http://127.0.0.1:54321` (not the hosted URL) and restart Metro so Expo picks up the new `EXPO_PUBLIC_*` values. If you are already on local, run `make sb-reset` to apply migrations and reload PostgREST's schema cache.
+
+**Android emulator cannot reach local Supabase.** Keep `apps/mobile/.env.local` on `http://127.0.0.1:54321` so iOS and web stay unchanged. `make mobile-android` checks Auth health on the Mac, then starts Metro with `http://10.0.2.2:54321` for Expo Go. If the launcher reports that local Supabase is not reachable, run `make sb-up` and retry. Local Dev Auth shows **Can't reach local Supabase. Start it on your Mac, then try again.** when the emulator still cannot connect.
 
 **Empty Users list or stale session after `make sb-reset`.** `make sb-reset` wipes `auth.users` and local tables. Reloading the app validates the cached session via `auth.getUser()` and automatically signs out deleted users. Transient network or offline errors keep the cached session.
 

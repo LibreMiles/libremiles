@@ -20,7 +20,7 @@ help:
 	@echo "make mobile-install    Install locked mobile dependencies"
 	@echo "make mobile-ios        Build and open LibreMiles native dev app on iOS Simulator"
 	@echo "make mobile-ios-install Build with apps/mobile/.env.iphone and install on a USB-connected iPhone"
-	@echo "make mobile-android    Open LibreMiles in Expo Go on Android Emulator"
+	@echo "make mobile-android    Start or reuse an Android emulator and open LibreMiles in Expo Go"
 	@echo "make mobile-android-native Build and open the native dev app on a running emulator (Metro)"
 	@echo "make mobile-android-install Install standalone QA app on a USB Android phone using .env.android"
 	@echo "Set ANDROID_SERIAL to select a specific device from adb devices -l."
@@ -114,7 +114,8 @@ mobile-ios-install:
 	SENTRY_DISABLE_AUTO_UPLOAD="$${SENTRY_DISABLE_AUTO_UPLOAD:-true}" node $(MOBILE_DIR)/scripts/install-ios-device.cjs
 
 mobile-android:
-	$(MOBILE_NPM) run start -- --android --go --localhost --port $(MOBILE_PORT)
+	node $(MOBILE_DIR)/scripts/ensure-android-emulator.cjs
+	node $(MOBILE_DIR)/scripts/start-android-go.cjs $(MOBILE_PORT)
 
 mobile-android-native:
 	node $(MOBILE_DIR)/scripts/run-android.cjs emulator $(MOBILE_PORT)

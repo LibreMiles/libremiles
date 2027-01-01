@@ -28,6 +28,6 @@ name: Android device-only disconnect
 - tapOn: '^Disconnect on this device$'
 - tapOn: '^Disconnect this device$'
 - extendedWaitUntil:
-    visible: '^Link on this device$'
+    visible: '^Sync now$'
     timeout: 20000
 - takeScreenshot: android-disconnected

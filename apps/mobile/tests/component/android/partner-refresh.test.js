@@ -112,7 +112,7 @@ test.each(programs)(
 );
 
 test.each(programs)(
-  'a restored Android %s cloud copy with an enrolled identity can link on this device',
+  'a restored Android %s cloud copy with an enrolled identity offers Sync now',
   async (providerId, programName) => {
     await renderAccount({
       id: `cloud-${providerId}`,
@@ -128,7 +128,32 @@ test.each(programs)(
       membershipEnrolled: true,
       updatedAt: '2026-01-02T00:00:00.000Z',
     });
-    expect(rtl.screen.queryByLabelText('Sync now')).toBeNull();
-    expect(rtl.screen.getByLabelText('Link on this device')).toBeOnTheScreen();
+    expect(rtl.screen.getByRole('button', { name: 'Sync now' })).toBeOnTheScreen();
   },
 );
+
+test('Sync now opens the existing IndiGo sign-in for the restored account on demand', async () => {
+  await renderAccount({
+    id: 'cloud-indigo',
+    providerId: 'indigo',
+    programName: 'IndiGo BluChip',
+    category: 'airline',
+    source: 'synced',
+    balance: 10783,
+    unit: 'BluChips',
+    expiryDate: null,
+    syncStatus: 'stale',
+    statusText: 'Cloud copy · View only here',
+    membershipEnrolled: true,
+    updatedAt: '2026-01-02T00:00:00.000Z',
+    lastSyncedAt: '2026-01-01T00:00:00.000Z',
+  });
+
+  expect(rtl.screen.queryByText('Sync IndiGo')).toBeNull();
+  await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: 'Sync now' }));
+  expect(rtl.screen.getByText('Sync IndiGo')).toBeOnTheScreen();
+
+  await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: 'Close' }));
+  expect(rtl.screen.queryByText('Sync IndiGo')).toBeNull();
+  expect(rtl.screen.getByRole('button', { name: 'Sync now' })).toBeOnTheScreen();
+});

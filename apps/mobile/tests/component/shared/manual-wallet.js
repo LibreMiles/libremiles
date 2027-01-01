@@ -353,11 +353,15 @@ async function showSyncedPartner(providerId, programName, category, linked) {
           statusText: linked ? 'Synced' : 'Cloud copy · Reconnect to refresh',
           syncMemberKey: linked ? 'a'.repeat(64) : undefined,
           updatedAt: '2026-01-02T00:00:00.000Z',
+          lastSyncedAt: '2026-01-01T00:00:00.000Z',
         },
       ],
     }),
   );
   await mount();
+  if (!linked) {
+    expect(rtl.screen.getByTestId('wallet-account-row').props.accessibilityLabel).toMatch(/, Synced /);
+  }
   await press('wallet-account-row');
 }
 

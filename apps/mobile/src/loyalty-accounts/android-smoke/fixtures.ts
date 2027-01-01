@@ -1,7 +1,7 @@
 import type { ProviderId } from '../../types/wallet';
 import { emiratesFixtures } from './emirates';
 import { hotelsLongHaulFixtures } from './hotelsLongHaul';
-import { indiaAccorFixtures } from './indiaAccor';
+import { indiaAccorFixtures, iosAirIndiaFixtures } from './indiaAccor';
 import { britishAirwaysFixturePages, qatarBritishFixtures } from './qatarBritish';
 
 const pages: Partial<Record<ProviderId, Readonly<Record<string, string>>>> = {
@@ -22,7 +22,7 @@ export function fixtureRouteKey(url: string): string | null {
 }
 
 export function fixtureHtmlFor(provider: ProviderId, url: string): string | null {
-  const pagesForProvider = fixturePagesFor(provider);
+  const pagesForProvider = provider === 'air-india' ? iosAirIndiaFixtures : fixturePagesFor(provider);
   const key = fixtureRouteKey(url);
   if (!pagesForProvider || !key) return null;
   return pagesForProvider[key] ?? pagesForProvider[`${key}/`] ?? null;

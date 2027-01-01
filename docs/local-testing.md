@@ -94,6 +94,7 @@ Metro uses separate default ports: Android `8091`, iOS `8092`, and web `8093`. N
 
 | Command | What it does |
 | --- | --- |
+| `make mobile-simulators` | Build and open both native apps in parallel with their default ports. Leave `MOBILE_PORT` unset. |
 | `make mobile-ios` | Build and open the native LibreMiles dev app on the iOS Simulator. Requires Xcode. |
 | `make mobile-ios-go` | Open the app in Expo Go on iOS Simulator for quick UI checks without building LibreMiles. No native partner sign-in or sync. Requires Xcode and a compatible simulator runtime. |
 | `make mobile-android` | Start or reuse an Android emulator, build and install the native debug app with partner sign-in and sync, then open it with Metro. Requires a valid `.env.local`. |

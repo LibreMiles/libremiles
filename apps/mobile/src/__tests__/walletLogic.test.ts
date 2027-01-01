@@ -1354,6 +1354,20 @@ test('relative sync time formats valid timestamps, preserves timestamp across en
   );
 });
 
+test('restored Wallet status shows the partner observation time instead of the cloud update time', () => {
+  const restored = {
+    source: 'synced',
+    syncStatus: 'stale',
+    statusText: 'Cloud copy · View only here',
+    lastSyncedAt: '2027-01-01T09:00:00.000Z',
+    updatedAt: '2027-01-01T11:00:00.000Z',
+  } as const;
+  const now = Date.parse('2027-01-01T11:00:00.000Z');
+
+  assert.equal(formatWalletAccountStatus(restored, now), 'Synced 2 hours ago');
+  assert.equal(formatWalletAccountStatus({ ...restored, lastSyncedAt: undefined }, now), 'Saved balance');
+});
+
 test('inferProviderAndCategory resolves known providers and custom fallback', () => {
   assert.deepEqual(inferProviderAndCategory('Air India Maharaja Club'), {
     providerId: 'air-india',

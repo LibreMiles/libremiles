@@ -1,0 +1,12 @@
+appId: org.libremiles.smoke
+name: Air India keeps the focused field visible above the Android keyboard
+---
+- tapOn: '^Email / Mobile$'
+- extendedWaitUntil:
+    visible: '^Focused field above keyboard$'
+    timeout: 5000
+- takeScreenshot: 'air-india-keyboard-open'
+- hideKeyboard
+- extendedWaitUntil:
+    visible: '^Focused field at full height$'
+    timeout: 5000

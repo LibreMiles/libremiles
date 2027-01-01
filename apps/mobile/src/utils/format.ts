@@ -9,6 +9,7 @@ import {
   parseSyncTimestamp,
   sanitizePointsExpiry,
 } from './dates';
+import { CLOUD_COPY_VIEW_ONLY_STATUS } from './walletMessages';
 
 export const MAX_BALANCE_HISTORY_ENTRIES = 64;
 
@@ -116,13 +117,16 @@ export function formatHistoryChange(
 
 /**
  * Formats the Wallet account row status line.
- * Synced accounts show compact relative timing without fabricating times for date-only records;
- * stale, manual, and demo accounts retain their explicit status semantics.
+ * Synced balances show the age of the partner observation. A restored balance
+ * without an observation time uses a neutral label.
  */
 export function formatWalletAccountStatus(
   account: Pick<RewardAccount, 'source' | 'syncStatus' | 'statusText' | 'updatedAt' | 'lastSyncedAt'>,
   nowMs: number = Date.now()
 ): string {
+  if (account.source === 'synced' && account.statusText === CLOUD_COPY_VIEW_ONLY_STATUS) {
+    return formatRelativeSyncTime(account.lastSyncedAt, nowMs) ?? 'Saved balance';
+  }
   if (account.source === 'synced' && account.syncStatus === 'synced') {
     const rawTimestamp = account.lastSyncedAt ?? account.updatedAt;
     return formatRelativeSyncTime(rawTimestamp, nowMs, account.statusText) ?? account.statusText;

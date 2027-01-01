@@ -13,6 +13,7 @@ import { androidPartnerNavigationFrame } from './androidPartnerRollout';
 import { fixtureHtmlFor, fixtureRouteKey } from './android-smoke/fixtures';
 import {
   bindAndroidPartnerProfile,
+  observeAndroidPartnerKeyboardOverlap,
   observeAndroidPartnerMessages,
   preparePartnerStore,
   supportsPartnerBrowser,
@@ -44,6 +45,14 @@ const IsolatedAndroidBrowser = forwardRef<Browser, PartnerWebViewProps>(
       );
       return () => subscription?.remove();
     }, []);
+    const [keyboardOverlap, setKeyboardOverlap] = useState(0);
+    useEffect(() => {
+      if (partnerId !== 'air-india') return undefined;
+      const subscription = observeAndroidPartnerKeyboardOverlap(({ tag, bottomInset }) => {
+        if (tag === findNodeHandle(hostRef.current)) setKeyboardOverlap(bottomInset);
+      });
+      return () => subscription?.remove();
+    }, [partnerId]);
     const [laidOut, setLaidOut] = useState(false);
     const [result, setResult] = useState<
       'initializing' | 'ready' | 'unavailable'
@@ -75,7 +84,7 @@ const IsolatedAndroidBrowser = forwardRef<Browser, PartnerWebViewProps>(
       <View
         ref={hostRef}
         collapsable={false}
-        style={{ flex: 1 }}
+        style={{ flex: 1, paddingBottom: keyboardOverlap }}
         onLayout={() => setLaidOut(true)}
       >
         {result === 'unavailable' ? (

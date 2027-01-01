@@ -41,7 +41,7 @@ The command creates its own loopback Supabase project, iPhone simulator and head
 | 3. Android signs in with the matching membership | Links to the original row, now 15,600; the original observation remains. |
 | 4–5. iOS refreshes; Android reopens the Wallet | iOS writes 14,600; Android shows it on the same row. |
 | 6–7. Android refreshes; iOS reopens the Wallet | Android writes 15,700; iOS shows it on the same row. |
-| 8–9. Android disconnects locally; iOS opens details | Android returns to **Link on this device**; iOS still has **Sync now**. Cloud row and history stay unchanged. |
+| 8–9. Android disconnects locally; iOS opens details | **Sync now** on Android requires independent partner sign-in again. iOS can still refresh through its own session. Cloud row and history stay unchanged. |
 
 Read **`[n/9]`** in the terminal for the active stage, elapsed time and remaining queue. The printed private results directory contains `run.json` (tested revision, dirty flag and build/device/test phase), `status.json` (stage queue), one small JUnit verdict per attempted stage and only allowlisted checkpoint data. A pass requires both the correct Maestro device report **and** the corresponding cloud assertion. The first failure stops the run and leaves subsequent stages queued. Raw native logs, token responses, view hierarchies and app binaries are not retained. To investigate locally, set `TWO_DEVICE_INSPECT_SECONDS=180` (maximum 300). A failed UI phase pauses without replaying any write. If only a read-only cloud assertion failed, the terminal shows how to retry that check once on the same private fixture. The report marks the retry. This does not test other partners, physical phones, live sign-in, background push or hosted sync.
 

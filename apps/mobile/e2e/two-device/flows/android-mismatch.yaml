@@ -17,16 +17,15 @@ name: Android independently signs in and refuses a different membership
 - extendedWaitUntil:
     visible:
       id: wallet-account-row
-      text: '^British Airways Club,.*14,500.*$'
+      text: '^British Airways Club,.*Synced.*14,500.*$'
     timeout: 20000
 - takeScreenshot: android-restored
 - tapOn:
     id: wallet-account-row
     text: '^British Airways Club,.*14,500.*$'
-- assertVisible: '^Link on this device$'
-- assertVisible: 'This device can show the saved balance. Link on this device to verify the same membership here.*'
+- assertVisible: '^Sync now$'
 - takeScreenshot: android-view-only-before-link
-- tapOn: '^Link on this device$'
+- tapOn: '^Sync now$'
 - extendedWaitUntil:
     visible: 'Start synthetic sign-in'
     timeout: 25000
@@ -40,6 +39,5 @@ name: Android independently signs in and refuses a different membership
 - takeScreenshot: android-mismatch-refused
 - tapOn: 'Close sync result'
 - extendedWaitUntil:
-    visible: '^Link on this device$'
+    visible: '^Sync now$'
     timeout: 15000
-- assertNotVisible: '^Sync now$'

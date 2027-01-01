@@ -83,10 +83,9 @@ import {
   getMonthChip,
   parseSyncTimestamp,
 } from '../utils/dates';
-import { formatBalance, formatHistoryChange, NextExpiryItem, sortHistoryEntries } from '../utils/format';
+import { formatBalance, formatHistoryChange, formatWalletAccountStatus, NextExpiryItem, sortHistoryEntries } from '../utils/format';
 import {
   CLOUD_COPY_LEGACY_NOTICE,
-  CLOUD_COPY_LINK_NOTICE,
   CLOUD_COPY_VIEW_ONLY_NOTICE,
   WALLET_REMOVAL_NOTICE,
 } from '../utils/walletMessages';
@@ -690,7 +689,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           {activeSyncUser ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={canLinkOnThisDevice ? 'Link on this device' : 'Sync now'}
+              accessibilityLabel="Sync now"
               onPress={() => setPilotSession({
                 userId: activeSyncUser.id,
                 attempt: beginPartnerSyncAttempt(activeSyncUser.id),
@@ -698,7 +697,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               style={({ pressed }) => [styles.headerSyncBtn, pressed && { opacity: 0.78 }]}
             >
               <RefreshIcon color="#FFFFFF" size={14} />
-              <Text style={styles.headerSyncText}>{canLinkOnThisDevice ? 'Link on this device' : 'Sync now'}</Text>
+              <Text style={styles.headerSyncText}>Sync now</Text>
             </Pressable>
           ) : null}
         </View>
@@ -779,8 +778,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                   {account.programName}
                 </Text>
                 <Text style={[styles.compactPartnerMeta, { color: palette.dim }]} numberOfLines={1}>
-                  {account.statusText}
-                  {updatedLabel ? ` · ${updatedLabel}` : ''}
+                  {isRestoredPartnerCopy
+                    ? formatWalletAccountStatus(account)
+                    : `${account.statusText}${updatedLabel ? ` · ${updatedLabel}` : ''}`}
                 </Text>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
@@ -810,13 +810,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             {!isGuestMode && (
               <PartnerSyncStatusLine key={account.providerId} providerId={account.providerId} />
             )}
-            {isRestoredPartnerCopy && (
+            {isRestoredPartnerCopy && !activeSyncUser && (
               <Text style={[styles.statusBody, { color: palette.dim }]}>
-                {canLinkOnThisDevice
-                  ? CLOUD_COPY_LINK_NOTICE
-                  : account?.membershipEnrolled
-                    ? CLOUD_COPY_VIEW_ONLY_NOTICE
-                    : CLOUD_COPY_LEGACY_NOTICE}
+                {account.membershipEnrolled ? CLOUD_COPY_VIEW_ONLY_NOTICE : CLOUD_COPY_LEGACY_NOTICE}
               </Text>
             )}
 

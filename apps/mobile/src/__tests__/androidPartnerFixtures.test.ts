@@ -136,6 +136,7 @@ class FixtureBrowser {
     for (const match of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
       vm.runInNewContext(match[1]!, {
         document,
+        window: { innerHeight: 800, addEventListener() {} },
         location,
         localStorage: storage(this.localStorage),
         sessionStorage: storage(this.sessionStorage),

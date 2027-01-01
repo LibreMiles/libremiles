@@ -21,5 +21,4 @@ name: iOS remains linked after Android device-only disconnect
     id: wallet-account-row
     text: '^British Airways Club,.*$'
 - assertVisible: '^Sync now$'
-- assertNotVisible: '^Link on this device$'
 - takeScreenshot: ios-still-linked

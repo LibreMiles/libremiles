@@ -693,6 +693,7 @@ function AccountRow({
   const { palette } = useWallet();
   const reflow = needsTextReflow(useWindowDimensions().fontScale);
   const statusLabel = formatWalletAccountStatus(account, nowMs);
+  const showStaleWarning = account.syncStatus === 'stale' && statusLabel === account.statusText;
 
   return (
     <Pressable
@@ -716,7 +717,7 @@ function AccountRow({
         <View style={styles.statusTierRow}>
           <View style={styles.statusRow}>
             {account.syncStatus === 'stale' ? (
-              <ClockIcon color={palette.warning} size={13} />
+              <ClockIcon color={showStaleWarning ? palette.warning : palette.dim} size={13} />
             ) : account.syncStatus === 'demo' ? (
               <FlaskIcon color={palette.dim} size={13} />
             ) : (
@@ -726,7 +727,7 @@ function AccountRow({
               style={[
                 styles.statusText,
                 {
-                  color: account.syncStatus === 'stale' ? palette.warning : palette.dim,
+                  color: showStaleWarning ? palette.warning : palette.dim,
                 },
               ]}
             >

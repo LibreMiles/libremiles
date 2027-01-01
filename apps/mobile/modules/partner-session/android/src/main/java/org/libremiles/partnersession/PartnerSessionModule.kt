@@ -12,6 +12,7 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.facebook.react.bridge.ReactContext
+import com.facebook.react.uimanager.PixelUtil
 import com.facebook.react.uimanager.UIManagerHelper
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -93,11 +94,12 @@ class PartnerSessionModule : Module() {
     if (!supportsProfiles()) return "unavailable"
     val smoke = context.packageName == "org.libremiles.smoke"
     if (smoke != (smokePages != null)) return "unavailable"
-    val browser = try {
-      findBrowser(UIManagerHelper.getUIManagerForReactTag(context, tag)?.resolveView(tag))
+    val host = try {
+      UIManagerHelper.getUIManagerForReactTag(context, tag)?.resolveView(tag)
     } catch (_: RuntimeException) {
       null
     } ?: return "pending"
+    val browser = findBrowser(host) ?: return "pending"
     // Bind while the RN view has neither source nor scripts. Never use the default jar.
     return try {
       val markers = markers(context)
@@ -131,6 +133,13 @@ class PartnerSessionModule : Module() {
           current.userInfo != null) return@addWebMessageListener
         sendEvent("partnerMessage", mapOf("tag" to tag, "url" to url, "data" to payload))
       }
+      if (provider == "air-india") {
+        appContext.currentActivity?.let { activity ->
+          observePartnerKeyboardOverlap(host, activity) { overlap ->
+            sendEvent("partnerKeyboardOverlap", mapOf("tag" to tag, "bottomInset" to PixelUtil.toDIPFromPixel(overlap.toFloat())))
+          }
+        }
+      }
       bindings[browser] = name
       "ready"
     } catch (_: RuntimeException) {
@@ -157,7 +166,7 @@ class PartnerSessionModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("PartnerSession")
-    Events("partnerMessage")
+    Events("partnerMessage", "partnerKeyboardOverlap")
     OnCreate {
       Handler(Looper.getMainLooper()).post {
         val context = appContext.reactContext ?: return@post

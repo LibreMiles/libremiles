@@ -38,6 +38,16 @@ test('Make assigns independent iOS, Android, and web ports; USB installs skip Me
       /restart-metro\.cjs "18091"/,
     );
   }
+  const both = dry('mobile-simulators');
+  assert.match(both, /expo run:ios --port "8092"/);
+  assert.match(both, /run-android\.cjs emulator "8091"/);
+  const sharedPort = spawnSync('make', ['mobile-simulators', 'MOBILE_PORT=18091'], {
+    cwd: repo,
+    encoding: 'utf8',
+  });
+  assert.notEqual(sharedPort.status, 0);
+  assert.match(sharedPort.stderr, /needs separate ports/);
+  assert.doesNotMatch(sharedPort.stdout, /expo run:ios|run-android/);
   assert.doesNotMatch(
     dry('mobile-ios-install', 'mobile-android-install'),
     /restart-metro/,

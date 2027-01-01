@@ -39,6 +39,10 @@ name: Android ${PROGRAM} uses the real isolated WebView, handoff and Wallet
           timeout: 10000
       - assertVisible: '^Start synthetic sign-in$'
       - takeScreenshot: '${PARTNER}-trusted-child-rejected-main'
+- runFlow:
+    when:
+      true: '${PARTNER === "air-india"}'
+    file: air-india-keyboard.yaml
 - tapOn: 'Start synthetic sign-in'
 - assertNotVisible: '^Balance updated$'
 - tapOn: "^I've signed in — continue$"

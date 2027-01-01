@@ -6,8 +6,11 @@ import type { ProviderId } from '../types/wallet';
 
 type AndroidPartnerMessage = { tag: number; url: string; data: string };
 
+type AndroidPartnerKeyboardOverlap = { tag: number; bottomInset: number };
+
 interface PartnerSessionNativeModule {
   addListener?(event: 'partnerMessage', listener: (message: AndroidPartnerMessage) => void): { remove(): void };
+  addListener?(event: 'partnerKeyboardOverlap', listener: (event: AndroidPartnerKeyboardOverlap) => void): { remove(): void };
   supportsAndroidProfiles?(): boolean;
   isAndroidSmokeBuild?(): boolean;
   isIOSSmokeBuild?(): boolean;
@@ -135,4 +138,8 @@ export async function bindAndroidPartnerProfile(tag: number, owner: string, prov
 
 export function observeAndroidPartnerMessages(listener: (message: AndroidPartnerMessage) => void) {
   return partnerSessionModule?.addListener?.('partnerMessage', listener);
+}
+
+export function observeAndroidPartnerKeyboardOverlap(listener: (event: AndroidPartnerKeyboardOverlap) => void) {
+  return partnerSessionModule?.addListener?.('partnerKeyboardOverlap', listener);
 }

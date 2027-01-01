@@ -378,20 +378,29 @@ function applySnapshotToState(state: CloudOwnerState, snapshot: CloudSnapshot): 
 // wallet_write_account returns the committed row and *all* its expiry/history rows.
 // Never reconcile a just-written account against children from the pre-write restore.
 function applyAccountWriteSnapshot(
-  state: CloudOwnerState, ownerId: string, accountId: string, response: Record<string, unknown> | null
-): void {
-  if (!response || !Array.isArray(response.expiries) || !Array.isArray(response.balance_history)) return;
+  state: CloudOwnerState, ownerId: string, accountId: string, data: unknown
+): boolean {
+  if (!data || typeof data !== 'object') return false;
+  const response = data as Record<string, unknown>;
+  if (!Array.isArray(response.expiries) || !Array.isArray(response.balance_history)) return false;
   const parsed = parseCloudSnapshot({
     owner_id: ownerId, accounts: [response.account],
     expiries: response.expiries, balance_history: response.balance_history,
   }, ownerId);
-  if (!parsed.ok) return;
+  if (!parsed.ok) return false;
   const { accounts: [account], expiries, balanceHistory } = parsed.snapshot;
   if (!account || account.id !== accountId || account.ownerId !== ownerId ||
-    [...expiries, ...balanceHistory].some(row => row.accountId !== accountId || row.ownerId !== ownerId)) return;
+    [...expiries, ...balanceHistory].some(row => row.accountId !== accountId || row.ownerId !== ownerId)) return false;
+
+  // The account write reply may omit the enrollment flag provided by Wallet restore.
+  const returnedAccount = response.account as Record<string, unknown>;
+  if (typeof returnedAccount.membership_enrolled !== 'boolean') {
+    account.membershipEnrolled = state.accounts[accountId]?.membershipEnrolled === true;
+  }
   state.accounts[accountId] = account;
   state.expiries = [...state.expiries.filter(row => row.accountId !== accountId), ...expiries];
   state.balanceHistory = [...state.balanceHistory.filter(row => row.accountId !== accountId), ...balanceHistory];
+  return true;
 }
 
 function bindRestoredRemoteIds(state: CloudOwnerState): void {
@@ -1257,20 +1266,22 @@ export async function runCloudWallet(
         outcomes.push(outcome);
         state.settled.push(outcome);
         remaining.delete(balanceJob.id);
-        state.accounts[balanceJob.remoteAccountId] = {
-          ...(known ?? {
-            id: balanceJob.remoteAccountId,
-            ownerId,
-            provider: balanceJob.provider,
-            category: balanceJob.category,
-            unit: balanceJob.unit,
-            revision: 0,
+        if (!applyAccountWriteSnapshot(state, ownerId, balanceJob.remoteAccountId, written.data)) {
+          state.accounts[balanceJob.remoteAccountId] = {
+            ...(known ?? {
+              id: balanceJob.remoteAccountId,
+              ownerId,
+              provider: balanceJob.provider,
+              category: balanceJob.category,
+              unit: balanceJob.unit,
+              revision: 0,
+              updatedAt: nowIso,
+            }),
+            ...decision.account,
+            revision: (known?.revision ?? 0) + 1,
             updatedAt: nowIso,
-          }),
-          ...decision.account,
-          revision: (known?.revision ?? 0) + 1,
-          updatedAt: nowIso,
-        };
+          };
+        }
         continue;
       }
 

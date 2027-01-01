@@ -1285,3 +1285,79 @@ test('a successful manual write reconciles its returned expiry and history, not 
     assert.deepEqual(flushed.snapshot.balanceHistory.filter(row => row.accountId === other).map(row => row.balance), [900]);
   }
 });
+
+test('the completed partner sync keeps a new same-balance history entry before another restore', async () => {
+  const store = memoryStore();
+  await acceptCloudWalletNotice(store, OWNER_A, T1);
+  const id = '11111111-1111-4111-8111-111111111111';
+  const localId = `cloud-${id}`;
+  const balance = 10783;
+  const prior = restoredAccount(id, balance, T1, {
+    provider: 'indigo', account_name: 'IndiGo BluChip', unit: 'BluChips', tier: 'Blu 3',
+  });
+  const historyRow = (observedAt: string, ordinal: number) => ({
+    id: `observation-${ordinal}`,
+    owner_id: OWNER_A,
+    account_id: id,
+    balance,
+    balance_date: observedAt.slice(0, 10),
+    observed_at: observedAt,
+    ordinal,
+  });
+  const firstRow = historyRow(T1, 0);
+  const nextRow = historyRow(T2, 1);
+  let savedAccount = { ...prior, updated_at: T1 };
+  let savedHistory = [firstRow];
+  let restoreCount = 0;
+  const transport: CloudWalletTransport = {
+    async restore() {
+      restoreCount += 1;
+      return {
+        error: null,
+        data: {
+          owner_id: OWNER_A,
+          accounts: [{ ...savedAccount, membership_enrolled: true }],
+          balance_history: savedHistory,
+        },
+      };
+    },
+    async writeAccount(args) {
+      assert.equal((args.p_account as Record<string, unknown>).partner_balance_observation, true);
+      savedAccount = { ...prior, revision: 2, last_partner_sync_at: T2, updated_at: T3 };
+      savedHistory = [firstRow, nextRow];
+      return {
+        error: null,
+        data: {
+          account: savedAccount,
+          balance_observation: { applied: true, reason: 'newer' },
+          expiries: [],
+          balance_history: savedHistory,
+        },
+      };
+    },
+  };
+  assert.ok((await enqueueCloudBalanceObservation(store, OWNER_A, {
+    localAccountId: localId, accountName: 'IndiGo BluChip', provider: 'indigo',
+    category: 'airline', unit: 'BluChips', balance, tier: 'Blu 3', observedAt: T2, enqueuedAt: T2,
+  }, ids('33333333-3333-4333-8333-'))).ok);
+
+  const flushed = await runCloudWallet(store, transport, OWNER_A, NOW);
+  assert.ok(flushed.ok && flushed.snapshot);
+  assert.equal(restoreCount, 1);
+  const localAccount: RewardAccount = {
+    id: localId, programName: 'IndiGo BluChip', providerId: 'indigo', category: 'airline',
+    unit: 'BluChips', balance, expiryDate: null, expiryConfirmed: false, source: 'synced', syncStatus: 'synced',
+    statusText: 'Synced from IndiGo', updatedAt: T2, lastSyncedAt: T2, syncMemberKey: 'a'.repeat(64),
+    history: [balance, balance],
+    historyEntries: [firstRow, nextRow].map((row) => ({ balance, date: row.balance_date, syncedAt: row.observed_at })),
+  };
+  const local = { ...createDefaultUserWalletState(OWNER_A), personalAccounts: [localAccount] };
+  const reconciled = reconcileCloudWalletIntoLocal(local, flushed.snapshot, flushed.remoteIds, new Set(), false);
+  assert.deepEqual(reconciled.personalAccounts[0]?.historyEntries, localAccount.historyEntries);
+  assert.equal(reconciled.personalAccounts[0]?.membershipEnrolled, true);
+
+  const refreshed = await runCloudWallet(store, transport, OWNER_A, NOW);
+  assert.ok(refreshed.ok && refreshed.snapshot);
+  const restored = reconcileCloudWalletIntoLocal(reconciled, refreshed.snapshot, refreshed.remoteIds, new Set(), false);
+  assert.deepEqual(restored.personalAccounts[0]?.historyEntries, localAccount.historyEntries);
+});

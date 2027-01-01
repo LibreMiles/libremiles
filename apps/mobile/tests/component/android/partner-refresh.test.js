@@ -224,7 +224,7 @@ test('balance history shows the sync age and opens the exact details for the tap
   const popupHeader = () => rtl.screen.getByRole('header', { name: 'Balance history entry, IndiGo BluChip' });
   const latestPopup = rtl.within(popupHeader().parent);
   const exactTime = formatHistoryTimestamp(syncedAt);
-  expect(exactTime).toMatch(/, \d{2}:\d{2}:\d{2} UTC(?:[+−]\d{2}:\d{2})?$/);
+  expect(exactTime).toMatch(/, \d{2}:\d{2}:\d{2} (?:[^()]+ \()?UTC(?:[+−]\d{2}:\d{2})?\)?$/);
   expect(latestPopup.getByText(exactTime)).toBeOnTheScreen();
   expect(latestPopup.getByText('Synced 5 mins ago')).toBeOnTheScreen();
   expect(rtl.screen.getByLabelText('Balance, 10,783 BluChips, No change')).toBeOnTheScreen();

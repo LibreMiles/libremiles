@@ -91,7 +91,21 @@ export function formatHistoryTimestamp(raw: string): string {
   const offsetMinutes = -local.getTimezoneOffset();
   const offsetHours = String(Math.floor(Math.abs(offsetMinutes) / 60)).padStart(2, '0');
   const offsetRemainder = String(Math.abs(offsetMinutes) % 60).padStart(2, '0');
-  const timeZone = offsetMinutes === 0 ? 'UTC' : `UTC${offsetMinutes < 0 ? '−' : '+'}${offsetHours}:${offsetRemainder}`;
+  const offset = offsetMinutes === 0 ? 'UTC' : `UTC${offsetMinutes < 0 ? '−' : '+'}${offsetHours}:${offsetRemainder}`;
+  const formatter = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' });
+  const zone = formatter.resolvedOptions().timeZone;
+  const shortName = formatter.formatToParts(local).find((part) => part.type === 'timeZoneName')?.value;
+  const zoneCity = zone?.includes('/') && !zone.startsWith('Etc/')
+    ? zone.split('/').at(-1)?.replace(/_/g, ' ')
+    : undefined;
+  // ICU commonly returns GMT+5:30 for India; use IST only for India's named timezone.
+  const name =
+    zone === 'Asia/Kolkata' || zone === 'Asia/Calcutta'
+      ? 'IST'
+      : shortName && !/^(?:GMT|UTC)[+−-]/.test(shortName)
+        ? shortName
+        : zoneCity;
+  const timeZone = name && name !== offset ? `${name} (${offset})` : offset;
   return `${formatDisplayDate(parsed.isoDate)}, ${time} ${timeZone}`;
 }
 

@@ -308,25 +308,25 @@ as $$
            and (events_24h - successes_24h) >= 2 then 'degraded'
       else 'operational'
     end,
-    case when events_24h >= 5 then events_1h else 0 end,
-    case when events_24h >= 5 then successes_1h else 0 end,
+    case when events_1h >= 5 then events_1h else 0 end,
+    case when events_1h >= 5 then successes_1h else 0 end,
     case when events_24h >= 5 then events_24h else 0 end,
     case when events_24h >= 5 then successes_24h else 0 end,
-    case when events_24h >= 5 and events_1h > 0 then
+    case when events_1h >= 5 then
       pg_catalog.round(successes_1h::numeric / events_1h, 4)
     end,
     case when events_24h >= 5 then
       pg_catalog.round(successes_24h::numeric / events_24h, 4)
     end,
     case when events_24h >= 5 then (
-      select e.created_at
+      select pg_catalog.date_trunc('hour', e.created_at, 'UTC')
       from libremiles_private.sync_events e
       where e.partner = agg.partner and e.outcome = 'success'
         and e.created_at > pg_catalog.now() - interval '90 days'
       order by e.created_at desc
       limit 1
     ) end,
-    case when events_24h >= 5 then last_event_at end
+    case when events_24h >= 5 then pg_catalog.date_trunc('hour', last_event_at, 'UTC') end
   from agg
   order by partner;
 $$;
@@ -371,5 +371,265 @@ select cron.schedule(
   '17 * * * *',
   'select public.sync_events_prune_v1();'
 );
+
+-- Operational monitor: private evidence, hysteresis, and service-role reads.
+create table libremiles_private.partner_sync_monitor (
+  partner text primary key,
+  status text not null check (status in ('unknown', 'operational', 'degraded', 'down')),
+  raw_status text not null check (raw_status in ('unknown', 'operational', 'degraded', 'down')),
+  pending_status text check (
+    pending_status is null or pending_status in ('unknown', 'operational', 'degraded', 'down')
+  ),
+  pending_count integer not null default 0,
+  last_known_at timestamptz,
+  last_success_at timestamptz,
+  success_rate_24h numeric,
+  checked_at timestamptz not null,
+  paging_candidate text check (paging_candidate in ('down', 'degraded', 'operational')),
+  paging_since timestamptz,
+  constraint partner_sync_monitor_pending_count_chk check (pending_count >= 0)
+);
+
+alter table libremiles_private.partner_sync_monitor enable row level security;
+revoke all on libremiles_private.partner_sync_monitor from public, anon, authenticated, service_role;
+
+-- Apply hysteresis before publishing a new known status. Carry a previous
+-- known result through a sparse window for at most 15 minutes, then Unknown.
+create function libremiles_private.refresh_partner_sync_monitor()
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  agg record;
+  current_row libremiles_private.partner_sync_monitor%rowtype;
+  published text;
+  next_pending text;
+  next_pending_count integer;
+  next_last_known timestamptz;
+  next_last_success timestamptz;
+  next_rate numeric;
+  observed_at timestamptz;
+  paging_candidate text;
+  paging_since timestamptz;
+begin
+  -- A manual refresh can overlap cron; never count two reads of the same instant.
+  perform pg_catalog.pg_advisory_xact_lock(87221, 601);
+  observed_at := pg_catalog.clock_timestamp();
+  for agg in select * from public.sync_status_v1()
+  loop
+    select * into current_row
+    from libremiles_private.partner_sync_monitor
+    where partner = agg.partner;
+
+    published := coalesce(current_row.status, 'unknown');
+    next_pending := current_row.pending_status;
+    next_pending_count := coalesce(current_row.pending_count, 0);
+    next_last_known := current_row.last_known_at;
+    next_last_success := current_row.last_success_at;
+    next_rate := current_row.success_rate_24h;
+
+    if agg.status = 'unknown' then
+      if current_row.partner is not null
+         and current_row.status <> 'unknown'
+         and current_row.last_known_at is not null
+         and current_row.last_known_at >= observed_at - interval '15 minutes' then
+        published := current_row.status;
+      else
+        published := 'unknown';
+        next_last_success := null;
+        next_rate := null;
+      end if;
+      next_pending := null;
+      next_pending_count := 0;
+    else
+      next_last_known := observed_at;
+      next_last_success := agg.last_success_at;
+      next_rate := agg.success_rate_24h;
+      if current_row.partner is null or current_row.status = 'unknown' then
+        published := agg.status;
+        next_pending := null;
+        next_pending_count := 0;
+      elsif agg.status = current_row.status then
+        published := current_row.status;
+        next_pending := null;
+        next_pending_count := 0;
+      else
+        if current_row.pending_status is not distinct from agg.status then
+          next_pending_count := current_row.pending_count + 1;
+        else
+          next_pending_count := 1;
+        end if;
+        next_pending := agg.status;
+        if next_pending_count >= 2 then
+          published := agg.status;
+          next_pending := null;
+          next_pending_count := 0;
+        else
+          published := current_row.status;
+        end if;
+      end if;
+    end if;
+
+    -- Community status is descriptive; operator actions need a higher quorum
+    -- in the window that actually supports the verdict. A pending transition
+    -- can start the evidence window, but cannot authorize an incident action.
+    paging_candidate := case
+      when agg.events_24h >= 10 and (
+        agg.status in ('down', 'operational')
+        or (agg.status = 'degraded' and (
+          (agg.successes_24h < 0.90 * agg.events_24h and agg.events_24h - agg.successes_24h >= 6)
+          or (agg.events_1h >= 10 and agg.successes_1h < 0.50 * agg.events_1h
+            and agg.events_1h - agg.successes_1h >= 6)
+        ))
+      ) then agg.status
+    end;
+    paging_since := case
+      when paging_candidate is null then null
+      when paging_candidate = current_row.paging_candidate
+        and current_row.checked_at between observed_at - interval '15 minutes' and observed_at
+        then coalesce(current_row.paging_since, observed_at)
+      else observed_at
+    end;
+
+    insert into libremiles_private.partner_sync_monitor as monitor (
+      partner, status, raw_status, pending_status, pending_count,
+      last_known_at, last_success_at, success_rate_24h, checked_at, paging_candidate, paging_since
+    ) values (
+      agg.partner, published, agg.status, next_pending, next_pending_count,
+      next_last_known, next_last_success, next_rate, observed_at, paging_candidate, paging_since
+    )
+    on conflict (partner) do update
+      set status = excluded.status,
+          raw_status = excluded.raw_status,
+          pending_status = excluded.pending_status,
+          pending_count = excluded.pending_count,
+          last_known_at = excluded.last_known_at,
+          last_success_at = excluded.last_success_at,
+          success_rate_24h = excluded.success_rate_24h,
+          checked_at = excluded.checked_at,
+          paging_candidate = excluded.paging_candidate,
+          paging_since = excluded.paging_since;
+  end loop;
+end;
+$$;
+
+revoke all on function libremiles_private.refresh_partner_sync_monitor() from public, anon, authenticated, service_role;
+
+create function public.partner_sync_monitor_v1(p_partner text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case
+    when checked_at >= pg_catalog.now() - interval '15 minutes' then
+      pg_catalog.jsonb_build_object(
+        'partner', partner,
+        'status', status,
+        'raw_status', raw_status,
+        'paging_ready', coalesce(paging_candidate = status and raw_status = status
+          and checked_at >= paging_since + interval '4 minutes', false),
+        'last_success_at', pg_catalog.date_trunc('hour', last_success_at, 'UTC'),
+        'success_rate_24h', success_rate_24h
+      )
+  end
+  from libremiles_private.partner_sync_monitor
+  where partner = p_partner;
+$$;
+
+revoke all on function public.partner_sync_monitor_v1(text) from public, anon, authenticated, service_role;
+grant execute on function public.partner_sync_monitor_v1(text) to service_role;
+
+-- An insufficient sample is not a broken pipeline. Missing or stale rows are.
+create function public.partner_sync_monitor_health_v1()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with expected(partner) as (
+    values ('air-india'), ('indigo'), ('accor'), ('marriott'),
+           ('singapore-airlines'), ('qatar-airways'), ('virgin-atlantic')
+  )
+  select not exists (
+    select from expected
+    left join libremiles_private.partner_sync_monitor monitor using (partner)
+    where monitor.checked_at is null
+       or monitor.checked_at < pg_catalog.now() - interval '15 minutes'
+  );
+$$;
+
+revoke all on function public.partner_sync_monitor_health_v1() from public, anon, authenticated, service_role;
+grant execute on function public.partner_sync_monitor_health_v1() to service_role;
+
+select libremiles_private.refresh_partner_sync_monitor();
+select cron.schedule(
+  'libremiles-partner-sync-monitor',
+  '*/5 * * * *',
+  'select libremiles_private.refresh_partner_sync_monitor();'
+);
+
+-- Votes are the only account-linked part of community telemetry. This uses
+-- the existing scope key, does not persist the Auth ID, and leaves anonymous
+-- historical reports and shared verdict history alone.
+create function libremiles_private.erase_deleted_account_votes()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from libremiles_private.sync_account_votes as vote
+  using (values ('air-india'), ('indigo'), ('accor'), ('marriott'),
+                ('singapore-airlines'), ('qatar-airways'), ('virgin-atlantic')) as partner(id)
+  where vote.partner = partner.id
+    and vote.scope_key = libremiles_private.sync_scope_key(old.id, partner.id);
+  return old;
+end;
+$$;
+
+revoke all on function libremiles_private.erase_deleted_account_votes()
+  from public, anon, authenticated, service_role;
+
+create trigger erase_deleted_account_votes
+  after delete on auth.users
+  for each row execute function libremiles_private.erase_deleted_account_votes();
+
+-- PostgREST may still recognize a deleted user's unexpired JWT. Serialize
+-- the only app vote writer's INSERT (including its upsert) against account
+-- deletion: either the vote is inserted first and erased by the deletion,
+-- or the user no longer exists and the report transaction is rolled back.
+create function libremiles_private.require_vote_account()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  reporter uuid := auth.uid();
+begin
+  if reporter is null
+      or new.scope_key is distinct from libremiles_private.sync_scope_key(reporter, new.partner) then
+    raise exception 'signed-in account required' using errcode = '42501';
+  end if;
+
+  perform 1 from auth.users where id = reporter for key share;
+  if not found then
+    raise exception 'signed-in account required' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function libremiles_private.require_vote_account()
+  from public, anon, authenticated, service_role;
+
+create trigger require_vote_account
+  before insert on libremiles_private.sync_account_votes
+  for each row when (current_user = 'libremiles_sync_rpc')
+  execute function libremiles_private.require_vote_account();
 
 commit;

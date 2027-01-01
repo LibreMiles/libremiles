@@ -106,6 +106,7 @@ test('Make restarts this checkout’s Metro but leaves other listeners alone', {
   const result = await run(localMetro.port);
   assert.match(result.stdout, /Stopping this worktree's Metro/);
   assert.match(result.stdout, new RegExp(`fixture-port:${localMetro.port}`));
+  assert.match(result.stdout, /fixture-args:start --go --ios --localhost --port /);
   await localMetro.exit;
   for (const [port, expected] of [
     [otherMetro.port, 'packager-status:running'],

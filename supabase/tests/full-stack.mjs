@@ -2,8 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync, renameSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const { DB_TEST_PROJECT, DB_TEST_WORKDIR, DB_TEST_STATUS, DISPOSABLE_SUPABASE_URL, DISPOSABLE_SUPABASE_PUBLISHABLE_KEY } = process.env;
@@ -14,9 +13,7 @@ const publishable = DISPOSABLE_SUPABASE_PUBLISHABLE_KEY;
 const service = status.SECRET_KEY ?? status.SERVICE_ROLE_KEY;
 assert.ok(publishable && service, 'Disposable project keys required');
 const walletBaseline = '20261222203621';
-const partnerSyncRelease = '20261224192541';
-const walletDeletionFix = '20261224193935';
-const accountCleanup = '20261225102640';
+const membershipBaseline = '20270101154500';
 
 function sql(input) {
   return execFileSync('docker', ['exec', '-i', 'supabase_db_' + DB_TEST_PROJECT,
@@ -312,12 +309,13 @@ async function feedContracts() {
 await walletContracts();
 await feedContracts();
 
-// No deployed predecessor is assumed. Rehearse the versioned wallet-only → Feed upgrade.
+// Rehearse adding Feed, partner status, and membership verification to a populated Wallet.
 supabase('db', 'reset', '--no-seed', '--version', walletBaseline);
 assert.equal(sql("select to_regnamespace('libremiles_feed') is null;"), 't');
 await waitFor('Auth after reset', () => api('/auth/v1/health'));
 const owner = await signUp('upgrade-owner');
 const fixture = makeWallet(owner, 321);
+fixture.p_account.source = 'synced';
 fixture.p_balance_history.push({
   id: randomUUID(), account_id: fixture.p_account.id, balance: 310,
   balance_date: '2025-01-15', observed_at: '2025-01-15T10:00:00Z',
@@ -329,50 +327,23 @@ const legacyBank = makeWallet(owner, 75);
 legacyBank.p_account = { ...legacyBank.p_account, provider: 'hdfc', category: 'card' };
 await rpc('wallet_write_account', legacyBank, owner);
 const beforeUpgrade = await restore(owner);
-// Rehearse the released migration sequence first. Hold later migrations in the
-// disposable workdir so future additions cannot cause an out-of-order push.
-const migrationDir = join(DB_TEST_WORKDIR, 'supabase', 'migrations');
-const later = readdirSync(migrationDir).filter(name =>
-  /^\d{14}_.+\.sql$/.test(name) && name.slice(0, 14) > partnerSyncRelease);
-assert.ok(later.includes(walletDeletionFix + '_allow_wallet_auth_account_deletion.sql'));
-assert.ok(later.includes(accountCleanup + '_delete_account_linked_data.sql'));
-const held = [];
-try {
-  for (const name of later) {
-    renameSync(join(migrationDir, name), join(DB_TEST_WORKDIR, name));
-    held.push(name);
-  }
-  supabase('db', 'push', '--skip-vault', '--yes');
-} finally {
-  for (const name of held) renameSync(join(DB_TEST_WORKDIR, name), join(migrationDir, name));
-}
 const applied = (version) => sql(`select count(*) from supabase_migrations.schema_migrations where version = '${version}';`);
-assert.equal(applied(partnerSyncRelease), '1', 'Partner sync release is already in migration history');
-assert.equal(applied(walletDeletionFix), '0', 'PR #50 migration must still be pending');
-assert.equal(applied(accountCleanup), '0', 'Account-linked cleanup migration must still be pending');
-assert.deepEqual(await restore(owner), beforeUpgrade);
-const oldActor = randomUUID(); // Historic actor already deleted before cleanup existed.
-const oldStory = randomUUID();
-sql(`insert into libremiles_feed.stories
-  (id, story_key, topic, provider_ids, title, summary, source_name, source_url)
- values ('${oldStory}', 'synthetic-old-audit', 'guides', array['accor'], 'Older fixture', 'No live story', 'Example', 'https://example.test/audit');
- insert into libremiles_feed.editorial_events (story_id, actor_id, action, revision)
- values ('${oldStory}', '${oldActor}', 'draft_created', 1), ('${oldStory}', '${owner.id}', 'draft_edited', 2);`);
-sql(`insert into libremiles_feed.stories
-  (story_key, topic, provider_ids, title, summary, source_name, source_url)
-  values ('synthetic-legacy-bank', 'cards', array['hdfc'], 'Legacy bank guide',
-    'Synthetic draft for the catalog migration.', 'Synthetic source', 'https://example.test/guide');`);
+assert.equal(applied(membershipBaseline), '0');
 supabase('db', 'push', '--skip-vault', '--yes');
-assert.equal(applied(walletDeletionFix), '1');
-assert.equal(applied(accountCleanup), '1');
-assert.equal(sql(`select actor_id is null from libremiles_feed.editorial_events where story_id = '${oldStory}' and revision = 1;`), 't');
-assert.equal(sql(`select actor_id from libremiles_feed.editorial_events where story_id = '${oldStory}' and revision = 2;`), owner.id);
+assert.equal(applied(membershipBaseline), '1');
 sql("notify pgrst, 'reload schema';");
-await waitFor('Feed API after upgrade', () => rpc('feed_list_published_v1', {}));
-assert.equal(sql("select to_regnamespace('libremiles_feed') is not null;"), 't');
-assert.deepEqual(await restore(owner), beforeUpgrade);
+await waitFor('Feed API after migration', () => rpc('feed_list_published_v1', {}));
 assert.deepEqual(await rpc('feed_list_published_v1', {}), []);
-assert.equal(sql("select provider_ids::text from libremiles_feed.stories where story_key = 'synthetic-legacy-bank';"), '{hdfc}');
+const afterMigration = await restore(owner);
+for (const account of afterMigration.accounts) assert.equal(account.membership_enrolled, false);
+assert.deepEqual({
+  ...afterMigration,
+  accounts: afterMigration.accounts.map(({ membership_enrolled, ...account }) => account),
+}, beforeUpgrade);
+assert.equal(sql(`select count(*) from libremiles_private.wallet_membership_legacy
+  where owner_id = '${owner.id}' and account_id = '${fixture.p_account.id}';`), '1');
+assert.equal(sql(`select count(*) from libremiles_private.wallet_membership_legacy
+  where owner_id = '${owner.id}' and account_id = '${legacyBank.p_account.id}';`), '0');
 const newCatalog = makeWallet(owner, 42);
 newCatalog.p_account = { ...newCatalog.p_account, provider: 'british-airways' };
 await rpc('wallet_write_account', newCatalog, owner);
@@ -385,5 +356,4 @@ assert.equal(upgraded.accounts.find((row) => row.id === newCatalog.p_account.id)
 await expectDirectWalletDeleteDenied(owner, fixture.p_account.id);
 assert.deepEqual(await restore(owner), upgraded);
 await expectAuthWalletCascade(owner);
-assert.equal(sql(`select count(*) from libremiles_feed.editorial_events where story_id = '${oldStory}' and actor_id is null;`), '2');
-console.log('Upgrade rehearsal: Wallet rows survived the forward fixes, historic deleted-user audit links were cleared, and Auth deletion then removed the Wallet and remaining account link.');
+console.log('Baseline upgrade: Wallet rows and history survived, old synced memberships stayed unverified, and Auth deletion still cascaded.');

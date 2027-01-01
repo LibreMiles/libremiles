@@ -73,11 +73,22 @@ create table public.wallet_accounts (
     'singapore-airlines',
     'qatar-airways',
     'virgin-atlantic',
-    'hdfc',
-    'axis',
+    'british-airways',
+    'cathay-pacific',
+    'united',
+    'flying-blue',
+    'aeroplan',
+    'etihad',
+    'turkish-airlines',
+    'vietnam-airlines',
+    'ihg',
+    'hilton',
+    'itc',
+    'wyndham',
+    'radisson',
     'accor',
-    'amex',
     'emirates',
+    'hdfc', 'axis', 'amex',
     'custom'
   )),
   constraint wallet_accounts_category_chk check (category in ('airline', 'hotel', 'card', 'other')),
@@ -188,6 +199,12 @@ set search_path = ''
 as $$
 begin
   if current_user is distinct from 'libremiles_wallet_rpc' then
+    if tg_op = 'DELETE'
+      and pg_catalog.pg_trigger_depth() > 1
+      and not exists (select from auth.users as owner_user where owner_user.id = old.owner_id)
+    then
+      return old;
+    end if;
     raise exception 'direct wallet writes are not permitted'
       using errcode = '42501';
   end if;
@@ -918,7 +935,11 @@ begin
   if v_provider not in (
     'air-india', 'indigo', 'marriott', 'singapore-airlines',
     'qatar-airways', 'virgin-atlantic',
-    'hdfc', 'axis', 'accor', 'amex', 'emirates', 'custom'
+    'british-airways', 'cathay-pacific', 'united', 'flying-blue',
+    'aeroplan', 'etihad', 'turkish-airlines', 'vietnam-airlines',
+    'ihg', 'hilton', 'itc', 'wyndham', 'radisson',
+    'accor',
+    'emirates', 'hdfc', 'axis', 'amex', 'custom'
   ) or v_category not in ('airline', 'hotel', 'card', 'other')
     or v_source not in ('manual', 'synced', 'demo') then
     raise exception 'wallet account payload is invalid'
@@ -1180,7 +1201,15 @@ begin
     end;
     update public.wallet_accounts
     set account_name = v_name,
-        provider = v_provider,
+        -- Older clients restore unfamiliar catalog programs as custom.
+        provider = case
+          when v_provider = 'custom' and v_existing.provider in (
+            'british-airways', 'cathay-pacific', 'united', 'flying-blue',
+            'aeroplan', 'etihad', 'turkish-airlines', 'vietnam-airlines',
+            'ihg', 'hilton', 'itc', 'wyndham', 'radisson'
+          ) then v_existing.provider
+          else v_provider
+        end,
         category = v_category,
         unit = v_unit,
         balance = v_balance,

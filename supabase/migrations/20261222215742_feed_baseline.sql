@@ -32,10 +32,9 @@ create table libremiles_feed.stories (
   id uuid primary key default gen_random_uuid(),
   story_key text not null unique check (story_key ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(story_key) <= 120),
   topic text not null check (topic in ('transfers', 'hotels', 'cards', 'guides')),
-  provider_ids text[] not null check (
+  provider_ids text[] not null constraint stories_provider_ids_check check (
     cardinality(provider_ids) between 1 and 8 and array_ndims(provider_ids) = 1
-    and provider_ids <@ array['air-india','indigo','marriott','singapore-airlines','qatar-airways',
-      'virgin-atlantic','hdfc','axis','emirates','accor','amex']::text[]
+    and provider_ids <@ array['air-india','indigo','marriott','singapore-airlines','qatar-airways','virgin-atlantic','british-airways','cathay-pacific','united','flying-blue','aeroplan','etihad','turkish-airlines','vietnam-airlines','ihg','hilton','itc','wyndham','radisson','emirates','accor','hdfc','axis','amex']::text[]
   ),
   title text not null check (length(btrim(title)) between 1 and 160),
   summary text not null check (length(btrim(summary)) between 1 and 600),
@@ -77,7 +76,7 @@ on libremiles_feed.stories (updated_at desc, id desc) where published_at is null
 create table libremiles_feed.editorial_events (
   id bigint generated always as identity primary key,
   story_id uuid not null references libremiles_feed.stories(id),
-  actor_id uuid not null,
+  actor_id uuid references auth.users(id) on delete set null,
   action text not null constraint editorial_events_action_check
     check (action in ('draft_created', 'draft_edited', 'published', 'published_corrected', 'draft_rejected')),
   revision integer not null,
@@ -96,6 +95,9 @@ create table libremiles_feed.editorial_events (
   ),
   unique(story_id, revision)
 );
+
+create index feed_editorial_events_actor_idx
+  on libremiles_feed.editorial_events (actor_id) where actor_id is not null;
 
 create table libremiles_feed.reporters (
   user_id uuid primary key references auth.users(id) on delete cascade,

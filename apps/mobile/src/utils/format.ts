@@ -116,23 +116,53 @@ export function formatHistoryChange(
   };
 }
 
-/**
- * Formats the Wallet account row status line.
- * Synced balances show the age of the partner observation. A restored balance
- * without an observation time uses a neutral label.
- */
-export function formatWalletAccountStatus(
-  account: Pick<RewardAccount, 'source' | 'syncStatus' | 'statusText' | 'updatedAt' | 'lastSyncedAt'>,
-  nowMs: number = Date.now()
-): string {
-  if (account.source === 'synced' && account.statusText === CLOUD_COPY_VIEW_ONLY_STATUS) {
-    return formatRelativeSyncTime(account.lastSyncedAt, nowMs) ?? 'Saved balance';
+type WalletSyncAccount = Pick<RewardAccount, 'source' | 'syncStatus' | 'statusText' | 'updatedAt' | 'lastSyncedAt'>;
+
+export type WalletSyncStatusDisplay = {
+  label: string;
+  kind: 'fresh' | 'aging' | 'old' | 'attention' | 'neutral' | 'demo';
+};
+
+/** Wallet freshness measures a successful partner observation, not the cloud upload time. */
+export function getWalletSyncStatus(account: WalletSyncAccount, nowMs = Date.now()): WalletSyncStatusDisplay {
+  if (account.syncStatus === 'demo') return { label: account.statusText, kind: 'demo' };
+  if (account.source === 'manual') return { label: account.statusText, kind: 'neutral' };
+
+  const cloudCopy = account.source === 'synced' && account.statusText === CLOUD_COPY_VIEW_ONLY_STATUS;
+  if (account.syncStatus === 'stale' && !cloudCopy) {
+    const needsSignIn = /^(?:Stale · )?(?:Reconnect|Sign in)\b/i.test(account.statusText);
+    return { label: needsSignIn ? 'Sign in to sync' : account.statusText, kind: 'attention' };
   }
-  if ((account.source === 'synced' || account.source === 'demo') && account.syncStatus === 'synced') {
-    const rawTimestamp = account.lastSyncedAt ?? account.updatedAt;
-    return formatRelativeSyncTime(rawTimestamp, account.source === 'demo' ? DEMO_WALLET_NOW_MS : nowMs, account.statusText) ?? account.statusText;
+  if (account.syncStatus !== 'synced' && !cloudCopy) {
+    return { label: account.statusText, kind: 'neutral' };
   }
-  return account.statusText;
+
+  const reference = account.source === 'demo' ? DEMO_WALLET_NOW_MS : nowMs;
+  const raw = account.lastSyncedAt ?? (cloudCopy ? undefined : account.updatedAt);
+  const observation = parseSyncTimestamp(raw);
+  if (!observation) return { label: 'Saved balance', kind: 'neutral' };
+  const ageDays = observation.kind === 'timestamp'
+    ? Math.floor(Math.max(0, reference - observation.epochMs) / 86_400_000)
+    : daysBetweenCalendarDates(observation.isoDate, getTodayCalendarDate(new Date(reference)));
+  if (ageDays === null) return { label: 'Saved balance', kind: 'neutral' };
+
+  if (ageDays < 30) {
+    // A future-dated record is not evidence of a recent successful sync.
+    const inFuture = observation.kind === 'timestamp' ? observation.epochMs > reference + 60_000 : ageDays < 0;
+    return inFuture
+      ? { label: 'Saved balance', kind: 'neutral' }
+      : { label: formatRelativeSyncTime(raw, reference) ?? 'Saved balance', kind: 'fresh' };
+  }
+  const quantity = ageDays >= 365 ? Math.floor(ageDays / 365) : Math.floor(ageDays / 30);
+  const unit = ageDays >= 365 ? 'year' : 'month';
+  return {
+    label: `Last synced ${quantity} ${unit}${quantity === 1 ? '' : 's'} ago`,
+    kind: ageDays >= 90 ? 'old' : 'aging',
+  };
+}
+
+export function formatWalletAccountStatus(account: WalletSyncAccount, nowMs = Date.now()): string {
+  return getWalletSyncStatus(account, nowMs).label;
 }
 
 /**

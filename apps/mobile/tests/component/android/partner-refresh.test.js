@@ -15,7 +15,8 @@ const React = require('react');
 const rtl = require('@testing-library/react-native');
 const { SafeAreaProvider } = require('react-native-safe-area-context');
 const { useWallet } = require('../../../src/state/WalletContext');
-const { LIGHT_THEME } = require('../../../src/theme/tokens');
+const { DEMO_ACCOUNTS } = require('../../../src/data/fixtures');
+const { LIGHT_THEME, DARK_THEME } = require('../../../src/theme/tokens');
 const { formatHistoryTimestamp, formatRelativeSyncTime } = require('../../../src/utils/dates');
 const {
   AccountDetailsScreen,
@@ -51,8 +52,9 @@ function wallet(account, cloudSync) {
   });
 }
 
-async function renderAccount(account, cloudSync) {
+async function renderAccount(account, cloudSync, overrides) {
   wallet(account, cloudSync);
+  if (overrides) useWallet.mockReturnValue({ ...useWallet(), ...overrides });
   await rtl.render(
     React.createElement(
       SafeAreaProvider,
@@ -222,13 +224,22 @@ test('balance history shows the sync age and opens the exact details for the tap
   expect(rtl.within(latest).getByText('Synced 5 mins ago')).toBeOnTheScreen();
   await rtl.fireEvent.press(latest);
   const popupHeader = () => rtl.screen.getByRole('header', { name: 'Balance history entry, IndiGo BluChip' });
-  const latestPopup = rtl.within(popupHeader().parent);
+  const popup = () => rtl.within(rtl.screen.getByTestId('balance-history-dialog'));
+  const latestPopup = popup();
+  expect(popupHeader()).toBeOnTheScreen();
   const exactTime = formatHistoryTimestamp(syncedAt);
   expect(exactTime).toMatch(/, \d{2}:\d{2}:\d{2} (?:[^()]+ \()?UTC(?:[+−]\d{2}:\d{2})?\)?$/);
   expect(latestPopup.getByText(exactTime)).toBeOnTheScreen();
   expect(latestPopup.getByText('Synced 5 mins ago')).toBeOnTheScreen();
-  expect(rtl.screen.getByLabelText('Balance, 10,783 BluChips, No change')).toBeOnTheScreen();
-  expect(rtl.screen.queryByLabelText(/^Previous balance,/)).toBeNull();
+  const previous = rtl.screen.getByLabelText('Previous balance, 10,783 BluChips');
+  const unchanged = rtl.screen.getByLabelText('New balance, 10,783 BluChips');
+  for (const tile of [previous, unchanged]) {
+    expect(tile).toHaveStyle({ backgroundColor: LIGHT_THEME.surfaceSoft });
+    expect(rtl.within(tile).queryByText('No change')).toBeNull();
+  }
+  const noChangePill = latestPopup.getByLabelText('No change');
+  expect(rtl.within(noChangePill).getByText('No change')).toBeOnTheScreen();
+  expect(rtl.screen.queryByLabelText('0.0%')).toBeNull();
 
   await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: 'Done' }));
   expect(rtl.screen.queryByRole('header', { name: 'Balance history entry, IndiGo BluChip' })).toBeNull();
@@ -251,8 +262,39 @@ test('balance history shows the sync age and opens the exact details for the tap
   await close();
 
   await open(/10,000 BluChips, Synced .*, First record/);
-  const dateOnlyPopup = rtl.within(popupHeader().parent);
+  const dateOnlyPopup = popup();
   expect(dateOnlyPopup.getByText('1 Jan 2026 · Time not recorded')).toBeOnTheScreen();
   expect(dateOnlyPopup.getByText(formatRelativeSyncTime('2026-01-01'))).toBeOnTheScreen();
+  const firstRecordPill = dateOnlyPopup.getByLabelText('First record');
+  expect(rtl.within(firstRecordPill).getByText('First record')).toBeOnTheScreen();
+  expect(rtl.screen.getByLabelText('Recorded balance, 10,000 BluChips')).toBeOnTheScreen();
   expect(rtl.screen.queryByLabelText(/^Previous balance,/)).toBeNull();
+});
+
+test.each([LIGHT_THEME, DARK_THEME])('guest Qatar balance history shows different colors by year in $mode mode', async (palette) => {
+  const qatar = DEMO_ACCOUNTS.find((account) => account.id === 'demo-qatar');
+  await renderAccount(qatar, undefined, {
+    palette, resolvedTheme: palette.mode, isGuestMode: true, sessionKind: 'guest', authUser: null,
+  });
+
+  const yearHeadings = rtl.screen.getAllByRole('header', { name: /^\d{4}$/ });
+  expect(yearHeadings).toHaveLength(2);
+  expect(yearHeadings[0]).toHaveTextContent('2026');
+  expect(yearHeadings[1]).toHaveTextContent('2025');
+  expect(rtl.screen.getByText('NOV')).toHaveStyle({ color: palette.historyYearMonthColors[1] });
+  expect(rtl.screen.getByText('JAN')).toHaveStyle({ color: palette.historyYearMonthColors[1] });
+  expect(rtl.screen.getByText('DEC')).toHaveStyle({ color: palette.historyYearMonthColors[0] });
+
+  await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: /58,400 Avios, .*\+6,400/ }));
+  const dialog = rtl.within(rtl.screen.getByTestId('balance-history-dialog'));
+  expect(dialog.getByLabelText('Previous balance, 52,000 Avios')).toBeOnTheScreen();
+  expect(dialog.getByLabelText('New balance, 58,400 Avios')).toBeOnTheScreen();
+});
+
+test('guest Air India still shows a year heading for a single year', async () => {
+  const airIndia = DEMO_ACCOUNTS.find((account) => account.id === 'demo-air-india');
+  await renderAccount(airIndia, undefined, { isGuestMode: true, sessionKind: 'guest', authUser: null });
+  const years = rtl.screen.getAllByRole('header', { name: /^\d{4}$/ });
+  expect(years).toHaveLength(1);
+  expect(years[0]).toHaveTextContent('2026');
 });

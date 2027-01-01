@@ -18,6 +18,8 @@ export interface ThemePalette {
   skyTop: string;
   skyBottom: string;
   warning: string;
+  syncOld: string;
+  historyYearMonthColors: readonly [string, string, string];
   warningTint: string;
   mintRoute: string;
   mintBadge: string;
@@ -44,6 +46,8 @@ export const LIGHT_THEME: ThemePalette = {
   skyTop: '#092943',
   skyBottom: '#113C54',
   warning: '#AB470B',
+  syncOld: '#B42318',
+  historyYearMonthColors: ['#235BA8', '#006D58', '#6941A5'],
   warningTint: '#FFF0D8',
   mintRoute: '#7CFFC7',
   mintBadge: '#9DF7CC',
@@ -70,6 +74,8 @@ export const DARK_THEME: ThemePalette = {
   skyTop: '#071931',
   skyBottom: '#0D263F',
   warning: '#FFB275',
+  syncOld: '#FF948B',
+  historyYearMonthColors: ['#9BC5FF', '#77F1CA', '#D1AEFF'],
   warningTint: '#3F2B20',
   mintRoute: '#7CFFC7',
   mintBadge: '#9DF7CC',

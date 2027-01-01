@@ -20,15 +20,13 @@ import { ExpirySummaryRow } from '../components/ExpirySummaryRow';
 import { PortfolioOverviewCard } from '../components/PortfolioOverviewCard';
 import {
   BadgeCheckIcon,
-  CheckCircleIcon,
-  ClockIcon,
   FilterIcon,
-  FlaskIcon,
   InfoIcon,
   PlusIcon,
   SearchIcon,
   TrendingUpIcon,
 } from '../components/Icons';
+import { WalletSyncStatusIcon, walletSyncStatusTextColor } from '../components/WalletSyncStatusIcon';
 import { ProviderMark } from '../components/ProviderMark';
 import { floatingTabBarClearance } from '../components/BottomTabBar';
 import { RouteMapHero } from '../components/RouteMapHero';
@@ -48,7 +46,7 @@ import { AccountCategory, RewardAccount } from '../types/wallet';
 import {
   formatBalance,
   formatPersonalGreeting,
-  formatWalletAccountStatus,
+  getWalletSyncStatus,
   getUpcomingExpiries,
 } from '../utils/format';
 import { needsTextReflow, wrapGroupedNumber } from '../utils/readableText';
@@ -76,17 +74,17 @@ export function WalletScreen() {
   const [showEstimateNote, setShowEstimateNote] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const hasSyncedPersonalAccount = useMemo(
-    () => accounts.some((account) => account.source === 'synced' && account.syncStatus === 'synced'),
+  const hasPartnerObservations = useMemo(
+    () => accounts.some((account) => account.source === 'synced' && (account.syncStatus === 'synced' || Boolean(account.lastSyncedAt))),
     [accounts]
   );
 
   useEffect(() => {
     setNowMs(Date.now());
-    if (!hasSyncedPersonalAccount) return;
+    if (!hasPartnerObservations) return;
     const timer = setInterval(() => setNowMs(Date.now()), 60_000);
     return () => clearInterval(timer);
-  }, [hasSyncedPersonalAccount, accounts]);
+  }, [hasPartnerObservations, accounts]);
 
   const isFirstRunEmpty = !isGuestMode && accounts.length === 0;
   const refreshControl = useWalletRefreshControl(isFirstRunEmpty ? insets.top : undefined);
@@ -283,7 +281,6 @@ export function WalletScreen() {
 
   const overviewCard = (
     <PortfolioOverviewCard
-      isGuestMode={isGuestMode}
       totalAccounts={accounts.length}
       summary={portfolioSummary}
       onInfoPress={() => setShowEstimateNote((v) => !v)}
@@ -427,7 +424,7 @@ export function WalletScreen() {
                   </Text>
                 </View>
                 <Text style={[styles.changePeriod, { color: palette.dim }]}>
-                  {isGuestMode ? 'in 6 months' : 'since first'}
+                  since first
                 </Text>
               </View>
             )}
@@ -696,15 +693,14 @@ function AccountRow({
 }) {
   const { palette } = useWallet();
   const reflow = needsTextReflow(useWindowDimensions().fontScale);
-  const statusLabel = formatWalletAccountStatus(account, nowMs);
-  const showStaleWarning = account.syncStatus === 'stale' && statusLabel === account.statusText;
+  const status = getWalletSyncStatus(account, nowMs);
 
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       testID="wallet-account-row"
-      accessibilityLabel={`${account.programName}${account.membershipTier ? `, ${account.membershipTier}` : ''}, ${statusLabel}, ${formatBalance(account.balance)} ${account.unit}`}
+      accessibilityLabel={`${account.programName}${account.membershipTier ? `, ${account.membershipTier}` : ''}, ${status.label}, ${formatBalance(account.balance)} ${account.unit}`}
       style={({ pressed }) => [
         styles.accountRow,
         reflow && styles.accountRowAtLargeType,
@@ -720,22 +716,16 @@ function AccountRow({
         </Text>
         <View style={styles.statusTierRow}>
           <View style={styles.statusRow}>
-            {account.syncStatus === 'stale' ? (
-              <ClockIcon color={showStaleWarning ? palette.warning : palette.dim} size={13} />
-            ) : account.syncStatus === 'demo' ? (
-              <FlaskIcon color={palette.dim} size={13} />
-            ) : (
-              <CheckCircleIcon color={palette.accent} size={13} />
-            )}
+            <WalletSyncStatusIcon kind={status.kind} palette={palette} />
             <Text
               style={[
                 styles.statusText,
                 {
-                  color: showStaleWarning ? palette.warning : palette.dim,
+                  color: walletSyncStatusTextColor(status.kind, palette),
                 },
               ]}
             >
-              {statusLabel}
+              {status.label}
             </Text>
           </View>
           {account.membershipTier?.trim() ? (

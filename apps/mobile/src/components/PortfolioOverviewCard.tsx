@@ -8,13 +8,12 @@ import {
   PortfolioInrSummary,
 } from '../data/valuations';
 import { FONT_FAMILY } from '../theme/tokens';
-import { formatDayMonth } from '../utils/dates';
+import { formatDayMonth, formatDisplayDate } from '../utils/dates';
 import { formatBalance } from '../utils/format';
 import { needsTextReflow, wrapGroupedNumber } from '../utils/readableText';
 import { InfoIcon, TrendingUpIcon } from './Icons';
 
 interface PortfolioOverviewCardProps {
-  isGuestMode: boolean;
   totalAccounts: number;
   summary: PortfolioInrSummary;
   onInfoPress: () => void;
@@ -55,7 +54,6 @@ function buildChartGeometry(values: number[]) {
 }
 
 export function PortfolioOverviewCard({
-  isGuestMode,
   totalAccounts,
   summary,
   onInfoPress,
@@ -88,8 +86,10 @@ export function PortfolioOverviewCard({
   const isNegativeDelta = summary.deltaInr < 0;
   const deltaColor = isNegativeDelta ? '#FFB275' : '#88F5CE';
 
-  const firstDateLabel = summary.firstDate ? formatDayMonth(summary.firstDate) : 'Start';
-  const lastDateLabel = summary.lastDate ? formatDayMonth(summary.lastDate) : 'Current';
+  const spansYears = summary.firstDate?.slice(0, 4) !== summary.lastDate?.slice(0, 4);
+  const dateLabel = spansYears ? formatDisplayDate : formatDayMonth;
+  const firstDateLabel = summary.firstDate ? dateLabel(summary.firstDate) : 'Start';
+  const lastDateLabel = summary.lastDate ? dateLabel(summary.lastDate) : 'Current';
   const totalLabel = hasValuedAccounts ? formatVal(summary.totalInr) : '—';
 
   return (
@@ -122,7 +122,6 @@ export function PortfolioOverviewCard({
             <Text style={[styles.deltaPillText, { color: deltaColor }]}>
               {summary.deltaPercent >= 0 ? '+' : ''}
               {summary.deltaPercent.toFixed(1)}%
-              {isGuestMode ? ' (6M)' : ''}
             </Text>
           </View>
         ) : (
@@ -157,7 +156,7 @@ export function PortfolioOverviewCard({
                 {formatDelta(summary.deltaInr)}
               </Text>
               <Text style={styles.deltaPeriod}>
-                {isGuestMode ? 'in 6 months' : `since ${firstDateLabel}`}
+                since {firstDateLabel}
               </Text>
             </>
           ) : (
@@ -224,31 +223,22 @@ export function PortfolioOverviewCard({
           />
         </Svg>
 
-        {isGuestMode ? (
-          <View style={styles.axisRow}>
-            <Text style={styles.axisLabel}>Jun</Text>
-            <Text style={styles.axisLabel}>Aug</Text>
-            <Text style={styles.axisLabel}>Oct</Text>
-            <Text style={styles.axisLabel}>Dec</Text>
-          </View>
-        ) : (
-          <View style={styles.axisRow}>
-            <Text style={styles.axisLabel}>{firstDateLabel}</Text>
-            <Text style={styles.axisLabel}>{lastDateLabel}</Text>
-          </View>
-        )}
+        <View style={styles.axisRow}>
+          <Text style={styles.axisLabel}>{firstDateLabel}</Text>
+          <Text style={styles.axisLabel}>{lastDateLabel}</Text>
+        </View>
       </View>
 
       {/* Bottom Stats Footer */}
       <View style={[styles.statsRow, reflow && styles.statsRowAtLargeType]}>
         <View style={[styles.statCol, reflow && styles.statColAtLargeType]}>
-          <Text style={styles.statLabel}>{isGuestMode ? '6M LOW' : 'LOW'}</Text>
+          <Text style={styles.statLabel}>LOW</Text>
           <Text style={styles.statValue}>
             {hasValuedAccounts ? (reflow ? wrapGroupedNumber(formatVal(summary.lowInr)) : formatVal(summary.lowInr)) : '—'}
           </Text>
         </View>
         <View style={[styles.statCol, reflow && styles.statColAtLargeType]}>
-          <Text style={styles.statLabel}>{isGuestMode ? '6M HIGH' : 'HIGH'}</Text>
+          <Text style={styles.statLabel}>HIGH</Text>
           <Text style={styles.statValue}>
             {hasValuedAccounts ? (reflow ? wrapGroupedNumber(formatVal(summary.highInr)) : formatVal(summary.highInr)) : '—'}
           </Text>

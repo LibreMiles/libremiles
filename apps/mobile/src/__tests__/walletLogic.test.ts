@@ -565,6 +565,7 @@ import {
   formatHistoryChange,
   formatPersonalGreeting,
   formatWalletAccountStatus,
+  getWalletSyncStatus,
   getNextUpcomingExpiry,
   getUpcomingExpiries,
   inferProviderAndCategory,
@@ -1337,7 +1338,7 @@ test('relative sync time formats valid timestamps, preserves timestamp across en
       updatedAt: baseIso,
       lastSyncedAt: baseIso,
     }, baseMs),
-    'Stale · Reconnect Air India'
+    'Sign in to sync'
   );
   assert.equal(
     formatWalletAccountStatus({
@@ -1708,5 +1709,33 @@ test('formats balance history changes with first record, signed delta, and perce
     primary: '+500',
     secondary: null,
     tone: 'up',
+  });
+});
+
+test('Wallet freshness uses the successful observation and changes at 30 and 90 days', () => {
+  const now = Date.parse('2027-01-02T10:00:00Z');
+  const account = {
+    source: 'synced',
+    syncStatus: 'synced',
+    statusText: 'Synced',
+    updatedAt: new Date(now).toISOString(),
+  } as const;
+  function atAge(days: number) {
+    return { ...account, lastSyncedAt: new Date(now - days * 86_400_000).toISOString() };
+  }
+
+  assert.deepEqual(getWalletSyncStatus(atAge(29), now), { label: 'Synced 29 days ago', kind: 'fresh' });
+  assert.deepEqual(getWalletSyncStatus(atAge(30), now), { label: 'Last synced 1 month ago', kind: 'aging' });
+  assert.deepEqual(getWalletSyncStatus(atAge(89), now), { label: 'Last synced 2 months ago', kind: 'aging' });
+  assert.deepEqual(getWalletSyncStatus(atAge(90), now), { label: 'Last synced 3 months ago', kind: 'old' });
+  assert.deepEqual(getWalletSyncStatus(atAge(365), now), { label: 'Last synced 1 year ago', kind: 'old' });
+  assert.deepEqual(getWalletSyncStatus(atAge(-1), now), { label: 'Saved balance', kind: 'neutral' });
+  assert.deepEqual(getWalletSyncStatus({ ...atAge(90), syncStatus: 'stale', statusText: 'Sign in to sync' }, now), {
+    label: 'Sign in to sync', kind: 'attention',
+  });
+  const cloudCopy = { ...atAge(90), syncStatus: 'stale', statusText: 'Cloud copy · View only here' } as const;
+  assert.deepEqual(getWalletSyncStatus(cloudCopy, now), { label: 'Last synced 3 months ago', kind: 'old' });
+  assert.deepEqual(getWalletSyncStatus({ ...cloudCopy, lastSyncedAt: undefined }, now), {
+    label: 'Saved balance', kind: 'neutral',
   });
 });

@@ -508,6 +508,10 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       prevBalance: idx > 0 ? arr[idx - 1]!.balance : null,
     }))
     .reverse();
+  const historyDates = historyRows.map(
+    (row) => parseSyncTimestamp(row.syncedAt)?.isoDate ?? parseSyncTimestamp(row.date)?.isoDate ?? null,
+  );
+  const historyYears = historyDates.map((date) => date?.slice(0, 4));
   const selectedHistoryChange = selectedHistoryRow
     ? formatHistoryChange(selectedHistoryRow.balance, selectedHistoryRow.prevBalance)
     : null;
@@ -756,7 +760,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
         ]}
       >
         <PortfolioOverviewCard
-          isGuestMode={isGuestMode}
           totalAccounts={1}
           summary={partnerSummary}
           onInfoPress={() => setShowValuationNote((v) => !v)}
@@ -1257,45 +1260,59 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           </View>
           <View style={styles.historyList}>
             {historyRows.map((row, idx) => {
-              const date = parseSyncTimestamp(row.syncedAt)?.isoDate ?? row.date;
+              const date = historyDates[idx];
+              const year = historyYears[idx];
+              const showYear = year && year !== historyYears[idx - 1];
+              const monthColor = year
+                ? palette.historyYearMonthColors[Number(year) % palette.historyYearMonthColors.length]
+                : palette.dim;
               const chip = date ? getMonthChip(date) : null;
               const { label: timeLabel, isSyncedEntry } = historyRelativeTime(row, hasPartnerHistory, historyNowMs);
               const change = formatHistoryChange(row.balance, row.prevBalance);
               const changeLabel = [change.primary, change.secondary].filter(Boolean).join(' ');
               return (
-                <Pressable
-                  key={`${row.syncedAt ?? row.date ?? 'prior'}-${idx}-${row.balance}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${formatBalance(row.balance)} ${account.unit}, ${timeLabel}, ${changeLabel}`}
-                  accessibilityHint="Shows the balance history entry details"
-                  onPress={() => setHistorySelection({ accountId, row })}
-                  style={({ pressed }) => [
-                    styles.historyRow,
-                    idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule },
-                    pressed && { opacity: 0.72 },
-                  ]}
-                >
-                  <View style={[styles.historyDateChip, { backgroundColor: palette.bg }]}>
-                    <Text style={[styles.historyDateMonth, { color: palette.accent }]}>
-                      {chip ? chip.monthUpper : '---'}
+                <React.Fragment key={`${row.syncedAt ?? row.date ?? 'prior'}-${idx}-${row.balance}`}>
+                  {showYear && (
+                    <Text
+                      accessibilityRole="header"
+                      style={[styles.historyYear, { color: palette.dim }]}
+                    >
+                      {year}
                     </Text>
-                    <Text style={[styles.historyDateDay, { color: palette.ink }]}>
-                      {chip ? chip.day : '--'}
-                    </Text>
-                  </View>
-
-                  <View style={styles.historyInfo}>
-                    <Text style={[styles.historyAmount, { color: palette.ink }]}>
-                      {formatBalance(row.balance)} {account.unit}
-                    </Text>
-                    <View style={styles.historyTiming}>
-                      {isSyncedEntry && <CheckCircleIcon color={palette.accent} size={13} />}
-                      <Text style={[styles.historyDateText, { color: palette.dim }]}>{timeLabel}</Text>
+                  )}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${formatBalance(row.balance)} ${account.unit}, ${timeLabel}, ${changeLabel}`}
+                    accessibilityHint="Shows the balance history entry details"
+                    onPress={() => setHistorySelection({ accountId, row })}
+                    style={({ pressed }) => [
+                      styles.historyRow,
+                      idx > 0 && !showYear && { borderTopWidth: 1, borderTopColor: palette.rule },
+                      pressed && { opacity: 0.72 },
+                    ]}
+                  >
+                    <View style={[styles.historyDateChip, { backgroundColor: palette.bg }]}>
+                      <Text style={[styles.historyDateMonth, { color: monthColor }]}>
+                        {chip ? chip.monthUpper : '---'}
+                      </Text>
+                      <Text style={[styles.historyDateDay, { color: palette.ink }]}>
+                        {chip ? chip.day : '--'}
+                      </Text>
                     </View>
-                  </View>
 
-                  <HistoryChangePill change={change} palette={palette} />
-                </Pressable>
+                    <View style={styles.historyInfo}>
+                      <Text style={[styles.historyAmount, { color: palette.ink }]}>
+                        {formatBalance(row.balance)} {account.unit}
+                      </Text>
+                      <View style={styles.historyTiming}>
+                        {isSyncedEntry && <CheckCircleIcon color={palette.accent} size={13} />}
+                        <Text style={[styles.historyDateText, { color: palette.dim }]}>{timeLabel}</Text>
+                      </View>
+                    </View>
+
+                    <HistoryChangePill change={change} palette={palette} />
+                  </Pressable>
+                </React.Fragment>
               );
             })}
           </View>
@@ -1423,6 +1440,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           />
           <View
             accessibilityViewIsModal
+            testID="balance-history-dialog"
             style={[styles.confirmCard, styles.historyDialogCard, { backgroundColor: palette.surface, borderColor: palette.border }]}
           >
             <ScrollView contentContainerStyle={styles.historyDialogBody}>
@@ -1447,7 +1465,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
               </View>
 
               <View style={[styles.historyComparison, historyReflow && styles.historyComparisonStack]}>
-                {selectedHistoryRow.prevBalance !== null && selectedHistoryChange.tone !== 'flat' && (
+                {selectedHistoryRow.prevBalance !== null && (
                   <>
                     <HistoryBalanceTile
                       label="Previous balance"
@@ -1464,8 +1482,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                   </>
                 )}
                 <HistoryBalanceTile
-                  label={selectedHistoryRow.prevBalance === null ? 'Recorded balance' : selectedHistoryChange.tone === 'flat' ? 'Balance' : 'New balance'}
-                  unchanged={selectedHistoryChange.tone === 'flat'}
+                  label={selectedHistoryRow.prevBalance === null ? 'Recorded balance' : 'New balance'}
                   balance={selectedHistoryRow.balance}
                   unit={account.unit}
                   fill={selectedHistoryTone.fill}
@@ -1476,11 +1493,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                   reflow={historyReflow}
                 />
               </View>
-              {selectedHistoryChange.tone !== 'flat' && (
-                <View style={styles.historyDialogChange}>
-                  <HistoryChangePill change={selectedHistoryChange} palette={palette} split />
-                </View>
-              )}
+              <View style={styles.historyDialogChange}>
+                <HistoryChangePill change={selectedHistoryChange} palette={palette} split />
+              </View>
             </ScrollView>
             <View style={styles.confirmActions}>
               <Pressable
@@ -1664,17 +1679,19 @@ function historyToneColors(change: HistoryChangeDisplay, palette: ThemePalette) 
 function HistoryChangePill({ change, palette, split = false }: { change: HistoryChangeDisplay; palette: ThemePalette; split?: boolean }) {
   const { color, fill } = historyToneColors(change, palette);
   const stacked = change.tone === 'first' || change.tone === 'flat';
+  const label = [change.primary, change.secondary].filter(Boolean).join(' ');
+  const singlePill = split && stacked;
   const amountPill = (
     <View
       accessible
-      accessibilityLabel={split ? change.primary : [change.primary, change.secondary].filter(Boolean).join(' ')}
+      accessibilityLabel={split && !singlePill ? change.primary : label}
       style={[styles.historyPill, { backgroundColor: fill }]}
     >
       {change.tone === 'up' && <TrendingUpIcon color={color} size={13} />}
       {change.tone === 'down' && <TrendingDownIcon color={color} size={13} />}
       {split ? (
         <Text style={[styles.historyDelta, { color }]}>
-          {change.primary}
+          {singlePill ? label : change.primary}
         </Text>
       ) : (
         <View style={[styles.historyPillText, stacked && styles.historyPillTextCentered]}>
@@ -1691,7 +1708,7 @@ function HistoryChangePill({ change, palette, split = false }: { change: History
     </View>
   );
 
-  if (!split || !change.secondary) return amountPill;
+  if (!split || singlePill || !change.secondary) return amountPill;
   return (
     <View style={styles.historySplitPills}>
       {amountPill}
@@ -1703,7 +1720,7 @@ function HistoryChangePill({ change, palette, split = false }: { change: History
 }
 
 function HistoryBalanceTile({
-  label, balance, unit, fill, color, palette, reflow, unchanged = false,
+  label, balance, unit, fill, color, palette, reflow,
 }: {
   label: string;
   balance: number;
@@ -1712,25 +1729,19 @@ function HistoryBalanceTile({
   color: string;
   palette: ThemePalette;
   reflow: boolean;
-  unchanged?: boolean;
 }) {
   const amount = formatBalance(balance);
   return (
     <View
       accessible
-      accessibilityLabel={`${label}, ${amount} ${unit}${unchanged ? `, No change` : ''}`}
+      accessibilityLabel={`${label}, ${amount} ${unit}`}
       style={[
         styles.historyBalanceTile,
         reflow && styles.historyBalanceTileStack,
         { backgroundColor: fill },
       ]}
     >
-      <View style={styles.historyBalanceHeading}>
-        <Text style={[styles.historyBalanceCaption, { color: palette.dim }]}>{label}</Text>
-        {unchanged && (
-          <Text style={[styles.historyBalanceCaption, { color: palette.dim }]}>No change</Text>
-        )}
-      </View>
+      <Text style={[styles.historyBalanceCaption, { color: palette.dim }]}>{label}</Text>
       <Text
         adjustsFontSizeToFit={!reflow}
         minimumFontScale={0.7}
@@ -2157,12 +2168,6 @@ const styles = StyleSheet.create({
   historyBalanceTileStack: {
     flex: 0,
   },
-  historyBalanceHeading: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    gap: 6,
-  },
   historyBalanceCaption: {
     fontFamily: FONT_FAMILY.medium,
     fontSize: 12,
@@ -2211,6 +2216,11 @@ const styles = StyleSheet.create({
   },
   historyListAfterSpark: {
     marginTop: 10,
+  },
+  historyYear: {
+    fontSize: 13,
+    fontFamily: FONT_FAMILY.bold,
+    paddingTop: 8,
   },
   historyRow: {
     flexDirection: 'row',

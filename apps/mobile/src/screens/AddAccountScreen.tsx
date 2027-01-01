@@ -21,13 +21,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAndroidBack } from '../components/useAndroidBack';
 import { ContinuousHeader } from '../components/ContinuousHeader';
 import {
-  CheckCircleIcon,
-  ClockIcon,
   FilterIcon,
-  FlaskIcon,
   LinkIcon,
   SearchIcon,
 } from '../components/Icons';
+import { WalletSyncStatusIcon, walletSyncStatusTextColor } from '../components/WalletSyncStatusIcon';
 import { ProviderMark } from '../components/ProviderMark';
 import { TierBadge } from '../components/TierBadge';
 import { PartnerSyncStatusLine } from '../components/PartnerSyncStatusLine';
@@ -72,7 +70,7 @@ import { useWalletRefreshControl } from '../components/useWalletRefreshControl';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import type { ProviderId } from '../types/wallet';
-import { formatBalance, formatWalletAccountStatus } from '../utils/format';
+import { formatBalance, getWalletSyncStatus } from '../utils/format';
 
 type PilotProvider = 'air-india' | 'indigo' | 'accor' | 'marriott' | 'singapore-airlines' | 'qatar-airways' | 'virgin-atlantic' | 'emirates' | 'british-airways';
 
@@ -686,6 +684,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
           )}
           {directory.rows.map((row, idx) => {
             const planned = row.kind === 'planned';
+            const status = row.kind === 'connected' ? getWalletSyncStatus(row, nowMs) : null;
             const action = row.kind === 'connected' ? 'View in Wallet' : planned ? 'Coming soon' : supportsManualWallet(Platform.OS) && !supportsPilot(row.providerId) ? 'Add manually' : 'Set up';
             return (
               <View key={row.key} style={idx > 0 ? { borderTopWidth: 1, borderTopColor: palette.rule } : undefined}>
@@ -699,28 +698,22 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
                   testID={row.kind === 'available' ? `provider-add-${row.providerId}` : undefined}
                   disabled={planned} accessibilityRole="button" accessibilityState={{ disabled: planned }}
                   accessibilityLabel={row.kind === 'connected'
-                    ? `${row.name}${row.count > 1 ? `, account ${row.position} of ${row.count}` : ''}, ${formatWalletAccountStatus(row, nowMs)}, ${formatBalance(row.balance)} ${row.unit}`
+                    ? `${row.name}${row.count > 1 ? `, account ${row.position} of ${row.count}` : ''}, ${status?.label}, ${formatBalance(row.balance)} ${row.unit}`
                     : `${row.name}, ${action}`}
                   style={({ pressed }) => [styles.row, pressed && { opacity: 0.72 }]}>
                   <ProviderMark providerId={row.providerId} programName={row.name} size={38} />
                   <View style={styles.rowCenter}>
                     <Text style={[styles.rowTitle, { color: palette.ink }]}>{row.name}</Text>
-                    {row.kind === 'connected' ? (
+                    {row.kind === 'connected' && status ? (
                       <View style={styles.statusTierRow}>
                         <View style={styles.statusRow}>
-                          {row.syncStatus === 'stale' ? (
-                            <ClockIcon color={palette.warning} size={13} />
-                          ) : row.syncStatus === 'demo' ? (
-                            <FlaskIcon color={palette.dim} size={13} />
-                          ) : (
-                            <CheckCircleIcon color={palette.accent} size={13} />
-                          )}
+                          <WalletSyncStatusIcon kind={status.kind} palette={palette} />
                           <Text
-                            style={[styles.rowSub, styles.statusText, { color: row.syncStatus === 'stale' ? palette.warning : palette.dim, marginTop: 0 }]}
+                            style={[styles.rowSub, styles.statusText, { color: walletSyncStatusTextColor(status.kind, palette), marginTop: 0 }]}
                           >
                             {row.count > 1
-                              ? `Account ${row.position} of ${row.count} · ${formatWalletAccountStatus(row, nowMs)}`
-                              : formatWalletAccountStatus(row, nowMs)}
+                              ? `Account ${row.position} of ${row.count} · ${status?.label}`
+                              : status.label}
                           </Text>
                         </View>
                         {row.membershipTier?.trim() ? (

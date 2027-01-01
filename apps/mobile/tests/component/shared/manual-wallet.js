@@ -241,8 +241,13 @@ test('guest demo stays read-only', async () => {
     await rtl.screen.findByTestId('wallet-guest-preview'),
   ).toBeOnTheScreen();
   expect(rtl.screen.queryByTestId('wallet-first-add')).toBeNull();
+  expect(rtl.screen.queryByText(/6M LOW|in 6 months/)).toBeNull();
   const guestRow = rtl.screen.getAllByTestId('wallet-account-row')[0];
   expect(guestRow.props.accessibilityLabel).toMatch(/Synced 5 mins ago/);
+  expect(rtl.screen.getByRole('button', { name: /Qatar Privilege Club, Last synced 1 month ago, 74,600 Avios/ }))
+    .toBeOnTheScreen();
+  expect(rtl.screen.getByRole('button', { name: /Marriott Bonvoy, Last synced 4 months ago, 86,200 points/ }))
+    .toBeOnTheScreen();
   await rtl.fireEvent.press(guestRow);
   expect(
     await rtl.screen.findByText('Read-only guest preview'),
@@ -359,15 +364,15 @@ async function showSyncedPartner(providerId, programName, category, linked) {
           syncStatus: linked ? 'synced' : 'stale',
           statusText: linked ? 'Synced' : 'Cloud copy · Reconnect to refresh',
           syncMemberKey: linked ? 'a'.repeat(64) : undefined,
-          updatedAt: '2026-01-02T00:00:00.000Z',
-          lastSyncedAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: new Date().toISOString(),
+          lastSyncedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
         },
       ],
     }),
   );
   await mount();
   if (!linked) {
-    expect(rtl.screen.getByTestId('wallet-account-row').props.accessibilityLabel).toMatch(/, Synced /);
+    expect(rtl.screen.getByTestId('wallet-account-row').props.accessibilityLabel).toMatch(/, Synced 2 hours ago,/);
   }
   await press('wallet-account-row');
 }

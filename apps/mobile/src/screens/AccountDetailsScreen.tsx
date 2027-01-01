@@ -30,6 +30,7 @@ import {
 import { PortfolioOverviewCard } from '../components/PortfolioOverviewCard';
 import {
   BadgeCheckIcon,
+  CheckCircleIcon,
   ChevronLeftIcon,
   ExpiriesTabIcon,
   InfoIcon,
@@ -81,6 +82,7 @@ import {
   formatDisplayDate,
   formatHistoryTimestamp,
   formatMonthYearExpiry,
+  formatRelativeSyncTime,
   getMonthChip,
   parseSyncTimestamp,
 } from '../utils/dates';
@@ -91,6 +93,13 @@ import {
   WALLET_REMOVAL_NOTICE,
 } from '../utils/walletMessages';
 import { canLinkPartnerMembershipOnThisDevice } from '../loyalty-accounts/partnerMembershipLink';
+
+type HistoryRow = {
+  balance: number;
+  date: string | null;
+  syncedAt: string | null;
+  prevBalance: number | null;
+};
 
 interface AccountDetailsScreenProps {
   accountId: string;
@@ -114,6 +123,13 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     beginPartnerSyncAttempt,
   } = useWallet();
   const refreshControl = useWalletRefreshControl();
+  const [historySelection, setHistorySelection] = useState<{ accountId: string; row: HistoryRow } | null>(null);
+  const selectedHistoryRow = historySelection?.accountId === accountId ? historySelection.row : null;
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
   const [browserBusy, setBrowserBusy] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -313,7 +329,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
   const canSyncBritishAirways = britishAirwaysBrowserPilotEnabled && account?.providerId === 'british-airways' && partnerSyncUser;
   const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || canSyncMarriott || canSyncKrisFlyer || canSyncQatar || canSyncVirginAtlantic || canSyncEmirates || canSyncBritishAirways || null;
   const partnerOpen = Boolean(activeSyncUser && pilotSession?.userId === activeSyncUser.id);
-  useAndroidBack(!partnerOpen && !removingId && !showTierInfo, onClose);
+  useAndroidBack(!partnerOpen && !removingId && !showTierInfo && !selectedHistoryRow, onClose);
   const canCheckOfficialPortal =
     !isGuestMode &&
     sessionKind === 'authenticated' &&
@@ -486,6 +502,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       prevBalance: idx > 0 ? arr[idx - 1]!.balance : null,
     }))
     .reverse();
+  const selectedHistoryChange = selectedHistoryRow
+    ? formatHistoryChange(selectedHistoryRow.balance, selectedHistoryRow.prevBalance)
+    : null;
   const canRemoveAccount =
     sessionKind === 'authenticated' && Boolean(authUser) &&
     (account.source === 'manual' || account.source === 'synced');
@@ -1225,8 +1244,14 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           </View>
           <View style={styles.historyList}>
             {historyRows.map((row, idx) => {
-              const chip = row.date ? getMonthChip(row.date) : null;
+              const date = parseSyncTimestamp(row.syncedAt)?.isoDate ?? row.date;
+              const chip = date ? getMonthChip(date) : null;
+              const relativeTime = formatRelativeSyncTime(row.syncedAt ?? row.date, nowMs);
+              const isSyncedEntry = account.source === 'synced' && relativeTime !== null;
+              const timeLabel = (isSyncedEntry ? relativeTime : relativeTime?.replace(/^Synced /, 'Recorded '))
+                ?? 'Recorded earlier';
               const change = formatHistoryChange(row.balance, row.prevBalance);
+              const changeLabel = [change.primary, change.secondary].filter(Boolean).join(' ');
               const deltaColor =
                 change.tone === 'up'
                   ? palette.accent
@@ -1241,11 +1266,16 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     : palette.surfaceSoft;
               const stackedLabel = change.tone === 'first' || change.tone === 'flat';
               return (
-                <View
+                <Pressable
                   key={`${row.syncedAt ?? row.date ?? 'prior'}-${idx}-${row.balance}`}
-                  style={[
+                  accessibilityRole="button"
+                  accessibilityLabel={`${formatBalance(row.balance)} ${account.unit}, ${timeLabel}, ${changeLabel}`}
+                  accessibilityHint="Shows the balance history entry details"
+                  onPress={() => setHistorySelection({ accountId, row })}
+                  style={({ pressed }) => [
                     styles.historyRow,
                     idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule },
+                    pressed && { opacity: 0.72 },
                   ]}
                 >
                   <View style={[styles.historyDateChip, { backgroundColor: palette.bg }]}>
@@ -1261,13 +1291,10 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     <Text style={[styles.historyAmount, { color: palette.ink }]}>
                       {formatBalance(row.balance)} {account.unit}
                     </Text>
-                    <Text style={[styles.historyDateText, { color: palette.dim }]}>
-                      {row.syncedAt
-                        ? formatHistoryTimestamp(row.syncedAt)
-                        : row.date
-                          ? formatDisplayDate(row.date)
-                          : 'Recorded earlier'}
-                    </Text>
+                    <View style={styles.historyTiming}>
+                      {isSyncedEntry && <CheckCircleIcon color={palette.accent} size={13} />}
+                      <Text style={[styles.historyDateText, { color: palette.dim }]}>{timeLabel}</Text>
+                    </View>
                   </View>
 
                   {change.primary ? (
@@ -1276,16 +1303,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                         styles.historyPill,
                         { backgroundColor: pillFill },
                       ]}
-                      accessible
-                      accessibilityLabel={
-                        change.tone === 'flat'
-                          ? 'No change'
-                          : change.tone === 'first'
-                            ? 'First record'
-                            : change.secondary
-                              ? `${change.primary}, ${change.secondary}`
-                              : change.primary
-                      }
                     >
                       {change.tone === 'up' ? (
                         <TrendingUpIcon color={deltaColor} size={13} />
@@ -1316,7 +1333,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       </View>
                     </View>
                   ) : null}
-                </View>
+                </Pressable>
               );
             })}
           </View>
@@ -1432,6 +1449,56 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       currentTier={account.membershipTier}
       onClose={() => setShowTierInfo(false)}
     />
+
+    {selectedHistoryRow && selectedHistoryChange && (
+      <Modal transparent animationType="fade" onRequestClose={() => setHistorySelection(null)}>
+        <View style={styles.modalBackdrop}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss balance history entry"
+            onPress={() => setHistorySelection(null)}
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            accessibilityViewIsModal
+            style={[styles.confirmCard, styles.historyDialogCard, { backgroundColor: palette.surface, borderColor: palette.border }]}
+          >
+            <ScrollView contentContainerStyle={styles.historyDialogBody}>
+              <Text accessibilityRole="header" style={[styles.panelTitle, { color: palette.ink }]}>
+                Balance history entry
+              </Text>
+              <Text style={[styles.historyAmount, { color: palette.ink }]}>
+                {formatBalance(selectedHistoryRow.balance)} {account.unit}
+              </Text>
+              <Text style={[styles.statusBody, { color: palette.dim }]}>
+                {selectedHistoryRow.syncedAt
+                  ? formatHistoryTimestamp(selectedHistoryRow.syncedAt)
+                  : selectedHistoryRow.date
+                    ? formatDisplayDate(selectedHistoryRow.date)
+                    : 'Date unavailable'}
+              </Text>
+              <Text style={[styles.statusBody, { color: palette.dim }]}>
+                {[selectedHistoryChange.primary, selectedHistoryChange.secondary].filter(Boolean).join(' ')}
+              </Text>
+              {selectedHistoryRow.prevBalance !== null && (
+                <Text style={[styles.statusBody, { color: palette.dim }]}>
+                  Previous balance: {formatBalance(selectedHistoryRow.prevBalance)} {account.unit}
+                </Text>
+              )}
+            </ScrollView>
+            <View style={styles.confirmActions}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setHistorySelection(null)}
+                style={[styles.confirmBtn, { borderColor: palette.rule, backgroundColor: palette.surfaceSoft }]}
+              >
+                <Text style={[styles.quietEditText, { color: palette.ink }]}>Done</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    )}
 
     <Modal
       visible={Boolean(disconnectingId)}
@@ -1959,6 +2026,12 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 12,
   },
+  historyDialogCard: {
+    maxHeight: '82%',
+  },
+  historyDialogBody: {
+    gap: 12,
+  },
   confirmError: {
     fontSize: 13,
     lineHeight: 18,
@@ -2033,10 +2106,16 @@ const styles = StyleSheet.create({
     letterSpacing: -0.4,
     fontVariant: ['tabular-nums'],
   },
+  historyTiming: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 2,
+  },
   historyDateText: {
+    flexShrink: 1,
     fontSize: 12.5,
     fontFamily: FONT_FAMILY.regular,
-    marginTop: 2,
   },
   historyPill: {
     flexDirection: 'row',

@@ -86,7 +86,9 @@ export function formatHistoryTimestamp(raw: string): string {
   const local = new Date(parsed.epochMs);
   const hours = String(local.getHours()).padStart(2, '0');
   const minutes = String(local.getMinutes()).padStart(2, '0');
-  return `${formatDisplayDate(parsed.isoDate)}, ${hours}:${minutes}`;
+  const seconds = STRICT_ISO_TIMESTAMP_RE.exec(raw.trim())?.[4];
+  const time = seconds === undefined ? `${hours}:${minutes}` : `${hours}:${minutes}:${seconds}`;
+  return `${formatDisplayDate(parsed.isoDate)}, ${time}`;
 }
 
 export function formatDayMonth(isoDate: string): string {

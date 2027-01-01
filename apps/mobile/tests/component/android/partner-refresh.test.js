@@ -16,6 +16,7 @@ const rtl = require('@testing-library/react-native');
 const { SafeAreaProvider } = require('react-native-safe-area-context');
 const { useWallet } = require('../../../src/state/WalletContext');
 const { LIGHT_THEME } = require('../../../src/theme/tokens');
+const { formatHistoryTimestamp } = require('../../../src/utils/dates');
 const {
   AccountDetailsScreen,
 } = require('../../../src/screens/AccountDetailsScreen');
@@ -189,4 +190,45 @@ test('pulling down on account details refreshes the Wallet without opening the p
 
   await rtl.act(async () => resolveSync(true));
   expect(rtl.screen.getByRole('button', { name: 'Sync now' })).toBeOnTheScreen();
+});
+
+test('balance history shows the sync age and opens the exact details for the tapped entry', async () => {
+  const syncedAt = new Date(Date.now() - 5 * 60_000).toISOString();
+  await renderAccount({
+    id: 'linked-indigo-history',
+    providerId: 'indigo',
+    programName: 'IndiGo BluChip',
+    category: 'airline',
+    unit: 'BluChips',
+    source: 'synced',
+    membershipTier: 'Blu 3',
+    balance: 10783,
+    expiryDate: null,
+    expiryConfirmed: false,
+    syncMemberKey: 'a'.repeat(64),
+    syncStatus: 'synced',
+    statusText: 'Synced',
+    lastSyncedAt: syncedAt,
+    updatedAt: syncedAt,
+    historyEntries: [
+      { balance: 10783, date: '2026-01-01' },
+      { balance: 10783, date: syncedAt.slice(0, 10), syncedAt },
+    ],
+  });
+
+  const latest = rtl.screen.getByRole('button', { name: '10,783 BluChips, Synced 5 mins ago, No change' });
+  expect(rtl.within(latest).getByText('Synced 5 mins ago')).toBeOnTheScreen();
+  await rtl.fireEvent.press(latest);
+  expect(rtl.screen.getByRole('header', { name: 'Balance history entry' })).toBeOnTheScreen();
+  const exactTime = formatHistoryTimestamp(syncedAt);
+  expect(exactTime).toMatch(/, \d{2}:\d{2}:\d{2}$/);
+  expect(rtl.screen.getByText(exactTime)).toBeOnTheScreen();
+  expect(rtl.screen.getByText('Previous balance: 10,783 BluChips')).toBeOnTheScreen();
+
+  await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: 'Done' }));
+  expect(rtl.screen.queryByRole('header', { name: 'Balance history entry' })).toBeNull();
+
+  await rtl.fireEvent.press(rtl.screen.getByRole('button', { name: /10,783 BluChips, Synced .*, First record/ }));
+  expect(rtl.screen.getByText('1 Jan 2026')).toBeOnTheScreen();
+  expect(rtl.screen.queryByText('Previous balance: 10,783 BluChips')).toBeNull();
 });

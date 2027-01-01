@@ -170,6 +170,17 @@ export function daysUntilMonthYearExpiry(
   return Math.max(0, daysLeft);
 }
 
+/** Calendar-day range for an expiry with a known month, but no known day. */
+export function monthExpiryDayRange(month: number, year: number, today: string) {
+  const start = monthYearExpiryIsoDate(month, year);
+  if (!start) return null;
+  const end = formatIsoCalendarDate({ year, month, day: daysInMonth(year, month) });
+  const firstDay = daysBetweenCalendarDates(today, start);
+  const lastDay = daysBetweenCalendarDates(today, end);
+  if (firstDay === null || lastDay === null) return null;
+  return { start, end, firstDay, lastDay };
+}
+
 export function sanitizePointsExpiry(
   raw: unknown, maxAmount = 50_000_000
 ): { amount: number; month: number; year: number } | undefined {

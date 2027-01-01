@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatHistoryTimestamp } from '../utils/dates';
+import { formatHistoryTimestamp, monthExpiryDayRange } from '../utils/dates';
 
 test('history timestamps show the device timezone and the offset at the observation time', () => {
   const originalTimeZone = process.env.TZ;
@@ -20,4 +20,14 @@ test('history timestamps show the device timezone and the offset at the observat
     if (originalTimeZone === undefined) delete process.env.TZ;
     else process.env.TZ = originalTimeZone;
   }
+});
+
+test('month-only expiry bounds use the actual last day, including leap years', () => {
+  assert.deepEqual(monthExpiryDayRange(2, 2028, '2028-01-31'), {
+    start: '2028-02-01', end: '2028-02-29', firstDay: 1, lastDay: 29,
+  });
+  assert.deepEqual(monthExpiryDayRange(2, 2027, '2027-02-15'), {
+    start: '2027-02-01', end: '2027-02-28', firstDay: -14, lastDay: 13,
+  });
+  assert.equal(monthExpiryDayRange(13, 2028, '2028-01-31'), null);
 });

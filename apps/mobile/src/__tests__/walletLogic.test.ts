@@ -572,6 +572,7 @@ import {
   inferProviderAndCategory,
   summarizeByUnit,
   undatedPartnerExpiryLabel,
+  partnerExpiryWindow,
   validateManualEntry,
 } from '../utils/format';
 import {
@@ -1544,7 +1545,17 @@ test('demo fixtures stay read-only and user sanitization strips demo accounts an
   const ids = new Set();
   for (const account of DEMO_ACCOUNTS) {
     assert.equal(account.source, 'demo');
-    assert.match(account.membershipId ?? '', /^DEMO-/);
+    const membershipFormats = {
+      'air-india': /^\d{9}$/,
+      'qatar-airways': /^\d{9,11}$/,
+      'singapore-airlines': /^\d{10}$/,
+      indigo: /^\d{9}$/,
+      marriott: /^\d{9}$/,
+      accor: /^[A-Z0-9]{10,16}$/,
+    } as const;
+    const format = membershipFormats[account.providerId as keyof typeof membershipFormats];
+    assert.ok(format, `Missing sample ID format for ${account.providerId}`);
+    assert.match(account.membershipId ?? '', format);
     ids.add(account.membershipId);
     assert.equal(account.syncMemberKey, undefined);
     assert.equal(account.membershipEnrolled, undefined);
@@ -1575,6 +1586,13 @@ test('demo fixtures stay read-only and user sanitization strips demo accounts an
   assert.equal(next?.date, undefined);
   assert.equal(next?.daysLeft, null);
   assert.equal(next?.confirmed, true);
+  assert.ok(next && next.precision === 'month-year');
+  assert.equal(partnerExpiryWindow(next, DEMO_REFERENCE_TODAY), 'This month');
+  assert.equal(partnerExpiryWindow(next, '2027-01-01'), 'Month passed');
+  assert.equal(partnerExpiryWindow(next, '2026-11-30'), '1 day until Dec');
+  assert.equal(partnerExpiryWindow(next, '2026-09-30'), '62 days until Dec');
+  assert.equal(partnerExpiryWindow({ ...next, isManual: true }, DEMO_REFERENCE_TODAY), null);
+
   for (const item of demoUpcoming) {
     assert.ok(item.amount > 0 && item.amount <= item.totalAccountBalance);
   }

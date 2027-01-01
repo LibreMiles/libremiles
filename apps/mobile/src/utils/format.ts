@@ -3,6 +3,8 @@ import {
   daysBetweenCalendarDates,
   daysUntilMonthYearExpiry,
   formatIsoCalendarDate,
+  formatDayMonth,
+  monthYearExpiryIsoDate,
   formatRelativeSyncTime,
   getTodayCalendarDate,
   parseCalendarDate,
@@ -432,6 +434,23 @@ export function undatedPartnerExpiryLabel(account: Pick<RewardAccount, 'source' 
 export function expiryCountdownDays(item: NextExpiryItem, referenceToday: string): number | null {
   if (item.precision === 'day') return item.daysLeft;
   return item.isManual ? null : daysUntilMonthYearExpiry(item.month, item.year, referenceToday);
+}
+
+// The adapter saw a month, not a deadline on its first day. Keep the actual
+// day-count language for exact dates and leave undated manual days unscheduled.
+export function partnerExpiryWindow(item: NextExpiryItem, referenceToday: string): string | null {
+  if (item.precision !== 'month-year' || item.isManual) return null;
+  const today = parseCalendarDate(referenceToday);
+  if (!today) return null;
+  const monthsAway = (item.year - today.year) * 12 + item.month - today.month;
+  if (monthsAway < 0) return 'Month passed';
+  if (monthsAway === 0) return 'This month';
+  const monthStart = monthYearExpiryIsoDate(item.month, item.year);
+  if (!monthStart) return null;
+  const days = daysBetweenCalendarDates(referenceToday, monthStart);
+  if (days === null) return null;
+  const month = formatDayMonth(monthStart).split(' ')[1];
+  return `${days} ${days === 1 ? 'day' : 'days'} until ${month}`;
 }
 
 export function getUpcomingExpiries(

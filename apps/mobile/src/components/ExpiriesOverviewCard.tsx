@@ -9,7 +9,7 @@ import {
   formatRelativeDays,
   parseCalendarDate,
 } from '../utils/dates';
-import { expiryCountdownDays, NextExpiryItem } from '../utils/format';
+import { expiryCountdownDays, NextExpiryItem, partnerExpiryWindow } from '../utils/format';
 import { InfoIcon } from './Icons';
 
 interface ExpiriesOverviewCardProps {
@@ -109,9 +109,8 @@ export function ExpiriesOverviewCard({
 
   const nextRightTop = !nextItem
     ? 'No dates'
-    : nextDaysLeft !== null
-      ? formatRelativeDays(nextDaysLeft)
-      : 'Scheduled';
+    : partnerExpiryWindow(nextItem, referenceToday) ??
+      (nextDaysLeft !== null ? formatRelativeDays(nextDaysLeft) : 'Scheduled');
 
   const buckets = buildMonthBuckets(upcomingExpiries);
   const maxBucket = Math.max(1, ...buckets.map((b) => b.valueInr));

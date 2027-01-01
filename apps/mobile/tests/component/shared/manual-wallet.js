@@ -287,18 +287,18 @@ test('guest Wallet details show sample membership, status and provider-specific 
   getSupabaseClient.mockReturnValue({ client: { rpc } });
   try {
     const cases = [
-      [/Air India Maharaja Club, Silver,/, 'DEMO-AI-01', /4,\u200b?500 Points/],
-      [/Qatar Privilege Club, Gold,/, 'DEMO-QR-02', '30 Nov 2028'],
+      [/Air India Maharaja Club, Silver,/, '517836294', /4,\u200b?500 Points/],
+      [/Qatar Privilege Club, Gold,/, '3275804916', '30 Nov 2028'],
       [
         /Singapore KrisFlyer, Elite Silver,/,
-        'DEMO-SQ-03',
+        '8227195046',
         /4,\u200b?500 miles/,
       ],
-      [/IndiGo BluChip, Blu 3,/, 'DEMO-6E-04', 'No fixed expiry'],
-      [/Marriott Bonvoy, Platinum Elite,/, 'DEMO-MB-05', 'AUG'],
+      [/IndiGo BluChip, Blu 3,/, '638407295', 'No fixed expiry'],
+      [/Marriott Bonvoy, Platinum Elite,/, '764208319', 'AUG'],
       [
         /ALL - Accor Live Limitless, Gold,/,
-        'DEMO-ALL-06',
+        '3087416520914763',
         /28,\u200b?000 points/,
       ],
     ];
@@ -312,12 +312,28 @@ test('guest Wallet details show sample membership, status and provider-specific 
       expect(rtl.screen.queryByText('Expiry batches')).toBeNull();
       expect(
         rtl.screen.getByLabelText(
-          memberId === 'DEMO-6E-04'
+          memberId === '638407295'
             ? /Sample · Sync degraded .*last hour .*community reports/
             : /Sample · Sync operational .*community reports/,
         ),
       ).toBeOnTheScreen();
-      if (memberId === 'DEMO-6E-04') {
+      if (memberId === '8227195046') {
+        const monthWindow = rtl.screen.getByText('0');
+        expect(monthWindow).toBeOnTheScreen();
+        expect(monthWindow.parent).toHaveStyle({ borderStyle: 'dashed', minHeight: 46, justifyContent: 'center' });
+        expect(rtl.within(monthWindow.parent).queryByText('*')).toBeNull();
+        expect(rtl.within(monthWindow.parent).getByText('DAYS LEFT')).toBeOnTheScreen();
+        expect(rtl.within(monthWindow.parent).queryByText('—')).toBeNull();
+        expect(rtl.screen.queryByText('TODAY')).toBeNull();
+        await rtl.fireEvent.press(rtl.screen.getByRole('button', {
+          name: 'Singapore KrisFlyer, 4,500 miles, Dec 2026, open expiry details',
+        }));
+        const dialog = rtl.within(rtl.screen.getByTestId('expiry-details-dialog'));
+        expect(dialog.getByText('0–14 possible days remaining')).toBeOnTheScreen();
+        expect(dialog.getByText(/The reported month has started/)).toBeOnTheScreen();
+        await rtl.fireEvent.press(dialog.getByRole('button', { name: 'Done' }));
+      }
+      if (memberId === '638407295') {
         expect(
           rtl.screen.getByRole('button', {
             name: /12,400 BluChips, Synced .*, No change/,
@@ -327,9 +343,37 @@ test('guest Wallet details show sample membership, status and provider-specific 
       await rtl.fireEvent.press(rtl.screen.getByLabelText('Back'));
     }
     await press('navigation-expiries');
+    expect(rtl.screen.getByText('This month')).toBeOnTheScreen();
     expect(
       rtl.screen.getByText(/BluChips · No fixed expiry/),
     ).toBeOnTheScreen();
+    const monthOnlyRow = rtl.screen.getByRole('button', {
+      name: 'Air India Maharaja Club, 4,500 Points, Nov 2028, open expiry details',
+    });
+    const countdown = rtl.within(monthOnlyRow).getByText('685');
+    expect(countdown).toBeOnTheScreen();
+    expect(countdown.parent).toHaveStyle({ borderStyle: 'dashed', minHeight: 46 });
+    expect(rtl.within(countdown.parent).queryByText('*')).toBeNull();
+    expect(rtl.within(monthOnlyRow).getByText('DAYS LEFT')).toBeOnTheScreen();
+    await rtl.fireEvent.press(monthOnlyRow);
+    const expiryDialog = () => rtl.within(rtl.screen.getByTestId('expiry-details-dialog'));
+    expect(expiryDialog().getByText('Nov 2028')).toBeOnTheScreen();
+    expect(expiryDialog().getByText(/Exact day unknown/)).toBeOnTheScreen();
+    expect(expiryDialog().getByText('685–714 possible days remaining')).toBeOnTheScreen();
+    expect(expiryDialog().getByText(/The countdown is to 1 Nov 2028, the earliest possible date/)).toBeOnTheScreen();
+    await rtl.fireEvent.press(expiryDialog().getByRole('button', { name: 'Done' }));
+    expect(rtl.screen.queryByTestId('expiry-details-dialog')).toBeNull();
+
+    const exactRow = rtl.screen.getByRole('button', {
+      name: 'Qatar Privilege Club, 74,600 Avios, 30 Nov 2028, open expiry details',
+    });
+    expect(rtl.within(exactRow).getByText('714')).toBeOnTheScreen();
+    expect(rtl.within(exactRow).queryByText('*')).toBeNull();
+    await rtl.fireEvent.press(exactRow);
+    expect(expiryDialog().getByText('30 Nov 2028')).toBeOnTheScreen();
+    expect(expiryDialog().queryByText(/Exact day unknown/)).toBeNull();
+    await rtl.fireEvent.press(expiryDialog().getByRole('button', { name: 'View account' }));
+    expect(rtl.screen.getByText('Membership tier')).toBeOnTheScreen();
     expect(rtl.screen.queryByText(/Date not set/)).toBeNull();
     expect(rpc).not.toHaveBeenCalled();
     expect(openBrowserAsync).not.toHaveBeenCalled();

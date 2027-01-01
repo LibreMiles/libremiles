@@ -65,5 +65,5 @@ name: Local sign-in, named and custom manual Wallets, and expiry precision
     id: expiries-sheet-handle
 - assertVisible:
     id: expiries-upcoming-row
-    text: 'Native Smoke Rewards, 1,234 points, open account details'
+    text: 'Native Smoke Rewards, 1,234 points, .*open expiry details'
 - takeScreenshot: local-expiry-added

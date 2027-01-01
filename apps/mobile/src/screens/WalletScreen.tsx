@@ -476,25 +476,17 @@ export function WalletScreen() {
         )}
 
         {/* Next Expiry Card */}
-        <Pressable
-          onPress={() => setActiveTab('expiries')}
-          accessibilityRole="button"
-          accessibilityLabel={
-            nextExpiry
-              ? `Next expiry, ${nextExpiry.programName}, view all expiries`
-              : 'No upcoming expiry'
-          }
-          style={({ pressed }) => [
-            styles.card,
-            !nextExpiry && styles.cardCompact,
-            {
-              backgroundColor: palette.surface,
-              borderColor: palette.border,
-            },
-            pressed && { opacity: 0.92 },
-          ]}
-        >
-          <View style={[styles.cardHeader, !nextExpiry && styles.cardHeaderCompact]}>
+        <View style={[
+          styles.card,
+          !nextExpiry && styles.cardCompact,
+          { backgroundColor: palette.surface, borderColor: palette.border },
+        ]}>
+          <Pressable
+            onPress={() => setActiveTab('expiries')}
+            accessibilityRole="button"
+            accessibilityLabel="Next expiry, view all expiries"
+            style={({ pressed }) => [styles.cardHeader, !nextExpiry && styles.cardHeaderCompact, pressed && { opacity: 0.72 }]}
+          >
             <Text style={[styles.cardTitleSmall, { color: palette.ink }]}>Next expiry</Text>
             {nextExpiry && nextExpiry.precision === 'day' ? (
               <View style={styles.validatedRow}>
@@ -506,16 +498,17 @@ export function WalletScreen() {
             ) : !nextExpiry ? (
               <Text style={[styles.unknownText, { color: palette.dim }]}>No upcoming expiry</Text>
             ) : null}
-          </View>
+          </Pressable>
 
           {nextExpiry ? (
             <ExpirySummaryRow
               item={nextExpiry}
               palette={palette}
               style={styles.nextExpiryRow}
+              onViewAccount={() => setModal({ type: 'details', accountId: nextExpiry.accountId })}
             />
           ) : null}
-        </Pressable>
+        </View>
 
         {/* Accounts List Card */}
         <View

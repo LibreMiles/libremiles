@@ -271,23 +271,17 @@ export function ExpiriesScreen() {
               </View>
             ) : (
               upcomingExpiries.map((item, idx) => (
-                <Pressable
+                <View
                   key={item.id}
-                  onPress={() => setModal({ type: 'details', accountId: item.accountId })}
-                  accessibilityRole="button"
-                  testID="expiries-upcoming-row"
-                  accessibilityLabel={`${item.programName}, ${formatBalance(item.amount)} ${item.unit}, open account details`}
-                  style={({ pressed }) => [
-                    styles.upcomingRowWrap,
-                    idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule },
-                    pressed && { opacity: 0.72 },
-                  ]}
+                  style={[styles.upcomingRowWrap, idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule }]}
                 >
                   <ExpirySummaryRow
                     item={item}
                     palette={palette}
+                    testID="expiries-upcoming-row"
+                    onViewAccount={() => setModal({ type: 'details', accountId: item.accountId })}
                   />
-                </Pressable>
+                </View>
               ))
             )}
           </View>

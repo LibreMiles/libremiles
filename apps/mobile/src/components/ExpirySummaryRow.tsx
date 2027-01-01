@@ -1,19 +1,23 @@
-import React from 'react';
-import { StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY, ThemePalette } from '../theme/tokens';
 import {
   formatDisplayDate,
+  formatMonthYear,
   getMonthChip,
   getMonthYearChip,
 } from '../utils/dates';
-import { expiryCountdownDays, formatBalance, NextExpiryItem } from '../utils/format';
+import { expiryCountdownDays, formatBalance, NextExpiryItem, partnerExpiryWindow } from '../utils/format';
+import { ExpiryDetailsModal } from './ExpiryDetailsModal';
 import { needsTextReflow, wrapGroupedNumber } from '../utils/readableText';
 
 interface ExpirySummaryRowProps {
   item: NextExpiryItem;
   palette: ThemePalette;
   style?: ViewStyle;
+  testID?: string;
+  onViewAccount?: () => void;
 }
 
 function daysLeftColor(daysLeft: number, palette: ThemePalette): string {
@@ -25,11 +29,23 @@ function daysLeftColor(daysLeft: number, palette: ThemePalette): string {
 
 function DaysLeftChip({
   daysLeft,
+  monthWindow,
   palette,
 }: {
   daysLeft: number | null;
+  monthWindow: string | null;
   palette: ThemePalette;
 }) {
+  if (monthWindow === 'Month passed') {
+    return (
+      <View style={[styles.daysChip, { backgroundColor: palette.bg }]}>
+        <Text style={[styles.daysChipLabel, styles.monthWindowLabel, { color: daysLeftColor(0, palette) }]}>
+          {monthWindow.toUpperCase()}
+        </Text>
+      </View>
+    );
+  }
+
   if (daysLeft === null) {
     return (
       <View style={[styles.daysChip, { backgroundColor: palette.bg }]}>
@@ -40,10 +56,15 @@ function DaysLeftChip({
   }
 
   const color = daysLeftColor(daysLeft, palette);
-  const label = daysLeft === 0 ? 'TODAY' : daysLeft === 1 ? 'DAY LEFT' : 'DAYS LEFT';
+  const unit = daysLeft === 1 ? 'DAY' : 'DAYS';
+  const label = daysLeft === 0 && !monthWindow ? 'TODAY' : `${unit} LEFT`;
 
   return (
-    <View style={[styles.daysChip, { backgroundColor: palette.bg }]}>
+    <View style={[
+      styles.daysChip,
+      { backgroundColor: palette.bg },
+      monthWindow && [styles.monthCountdown, { borderColor: palette.switchOff }],
+    ]}>
       <Text style={[styles.daysChipNumber, { color }]}>{daysLeft}</Text>
       <Text style={[styles.daysChipLabel, { color }]}>{label}</Text>
     </View>
@@ -57,25 +78,41 @@ export function ExpirySummaryRow({
   item,
   palette,
   style,
+  testID,
+  onViewAccount,
 }: ExpirySummaryRowProps) {
-  const { referenceToday } = useWallet();
+  const { referenceToday, isGuestMode } = useWallet();
+  const [showDetails, setShowDetails] = useState(false);
   const reflow = needsTextReflow(useWindowDimensions().fontScale);
   const monthYearChip =
     item.precision === 'month-year' ? getMonthYearChip(item.month, item.year) : null;
   const dayChip = item.precision === 'day' ? getMonthChip(item.date) : null;
   const daysLeft = expiryCountdownDays(item, referenceToday);
+  const reportedDate = item.precision === 'day'
+    ? formatDisplayDate(item.date)
+    : formatMonthYear(item.month, item.year);
 
   return (
-    <View style={[styles.dueRow, reflow && styles.dueRowAtLargeType, style]}>
-      <View style={[styles.dateChip, reflow && styles.dateChipAtLargeType, { backgroundColor: palette.bg }]}>
-        {monthYearChip ? (
-          <>
-            <Text style={[styles.dateChipMonth, { color: palette.warning }]}>
-              {monthYearChip.monthUpper}
-            </Text>
-            <Text style={[styles.dateChipYear, { color: palette.ink }]}>
-              {monthYearChip.yearText}
-            </Text>
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint={item.precision === 'month-year' && !item.isManual
+          ? 'The exact day is unknown. Opens the possible expiry range.'
+          : undefined}
+        accessibilityLabel={`${item.programName}, ${formatBalance(item.amount)} ${item.unit}, ${reportedDate}, open expiry details`}
+        onPress={() => setShowDetails(true)}
+        style={({ pressed }) => [styles.dueRow, reflow && styles.dueRowAtLargeType, style, pressed && { opacity: 0.72 }]}
+        testID={testID}
+      >
+        <View style={[styles.dateChip, reflow && styles.dateChipAtLargeType, { backgroundColor: palette.bg }]}>
+          {monthYearChip ? (
+            <>
+              <Text style={[styles.dateChipMonth, { color: palette.warning }]}>
+                {monthYearChip.monthUpper}
+              </Text>
+              <Text style={[styles.dateChipYear, { color: palette.ink }]}>
+                {monthYearChip.yearText}
+              </Text>
           </>
         ) : (
           <>
@@ -101,8 +138,26 @@ export function ExpirySummaryRow({
         ) : null}
       </View>
 
-      <DaysLeftChip daysLeft={daysLeft} palette={palette} />
-    </View>
+      <DaysLeftChip
+        daysLeft={daysLeft}
+        monthWindow={partnerExpiryWindow(item, referenceToday)}
+        palette={palette}
+      />
+    </Pressable>
+    {showDetails && (
+      <ExpiryDetailsModal
+        item={item}
+        palette={palette}
+        referenceToday={referenceToday}
+        isSample={isGuestMode}
+        onClose={() => setShowDetails(false)}
+        onViewAccount={onViewAccount && (() => {
+          setShowDetails(false);
+          onViewAccount();
+        })}
+      />
+    )}
+    </>
   );
 }
 
@@ -167,11 +222,13 @@ const styles = StyleSheet.create({
   },
   daysChip: {
     minWidth: 58,
+    minHeight: 46,
     borderRadius: 13,
     paddingTop: 6,
     paddingBottom: 6,
     paddingHorizontal: 8,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   daysChipNumber: {
     fontSize: 18,
@@ -181,11 +238,17 @@ const styles = StyleSheet.create({
     letterSpacing: -0.6,
     fontVariant: ['tabular-nums'],
   },
+  monthCountdown: { borderWidth: 1, borderStyle: 'dashed' },
   daysChipLabel: {
     fontSize: 8.5,
+    lineHeight: 11,
     fontFamily: FONT_FAMILY.bold,
     fontWeight: '700',
     letterSpacing: 0.5,
     marginTop: 1,
+  },
+  monthWindowLabel: {
+    marginTop: 0,
+    textAlign: 'center',
   },
 });

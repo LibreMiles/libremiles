@@ -27,6 +27,7 @@ export const DEMO_PORTFOLIO_ESTIMATE = {
   note: 'Illustrative demo valuation across the 6 sample accounts. Real personal accounts keep balances strictly in their own program units unless a defined conversion method exists.',
 };
 
+// Sample membership numbers are invented, fixed strings for read-only display.
 const DEMO_ACCOUNT_FIXTURES: RewardAccount[] = [
   {
     id: 'demo-air-india',
@@ -38,7 +39,7 @@ const DEMO_ACCOUNT_FIXTURES: RewardAccount[] = [
     expiryDate: null,
     expiryConfirmed: false,
     pointsExpiry: { amount: 4500, month: 11, year: 2028 },
-    membershipId: 'DEMO-AI-01',
+    membershipId: '517836294',
     membershipTier: 'Silver',
     source: 'demo',
     syncStatus: 'synced',
@@ -61,7 +62,7 @@ const DEMO_ACCOUNT_FIXTURES: RewardAccount[] = [
     category: 'airline',
     balance: 74600,
     unit: 'Avios',
-    membershipId: 'DEMO-QR-02',
+    membershipId: '3275804916',
     membershipTier: 'Gold',
     expiryDate: '2028-11-30',
     expiryConfirmed: true,
@@ -86,7 +87,7 @@ const DEMO_ACCOUNT_FIXTURES: RewardAccount[] = [
     category: 'airline',
     balance: 31500,
     unit: 'miles',
-    membershipId: 'DEMO-SQ-03',
+    membershipId: '8227195046',
     membershipTier: 'Elite Silver',
     expiryDate: null,
     expiryConfirmed: false,
@@ -117,7 +118,7 @@ const DEMO_ACCOUNT_FIXTURES: RewardAccount[] = [
     source: 'demo',
     syncStatus: 'synced',
     statusText: 'Synced',
-    membershipId: 'DEMO-6E-04',
+    membershipId: '638407295',
     membershipTier: 'Blu 3',
     updatedAt: '2026-12-17T10:20:00',
     history: [4200, 6500, 8100, 9200, 10800, 12400, 12400],
@@ -140,6 +141,9 @@ const DEMO_ACCOUNT_FIXTURES: RewardAccount[] = [
     unit: 'points',
     expiryDate: null,
     expiryConfirmed: false,
+    membershipId: '764208319',
+    membershipTier: 'Platinum Elite',
+    pointsExpiry: { amount: 86200, month: 8, year: 2028 },
     source: 'demo',
     syncStatus: 'synced',
     statusText: 'Synced',
@@ -163,7 +167,7 @@ const DEMO_ACCOUNT_FIXTURES: RewardAccount[] = [
     unit: 'points',
     expiryDate: null,
     expiryConfirmed: false,
-    membershipId: 'DEMO-ALL-06',
+    membershipId: '3087416520914763',
     membershipTier: 'Gold',
     pointsExpiry: { amount: 28000, month: 12, year: 2027 },
     source: 'demo',

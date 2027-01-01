@@ -242,7 +242,7 @@ test('guest demo stays read-only', async () => {
     await rtl.screen.findByTestId('wallet-guest-preview'),
   ).toBeOnTheScreen();
   expect(rtl.screen.queryByTestId('wallet-first-add')).toBeNull();
-  expect(rtl.screen.getByText(/Today in the demo: 17 Dec 2026/)).toBeOnTheScreen();
+  expect(rtl.screen.getByText(/Today \(demo\): 17 Dec 2026/)).toBeOnTheScreen();
   expect(rtl.screen.queryByText(/6M LOW|in 6 months/)).toBeNull();
   const guestRow = rtl.screen.getAllByTestId('wallet-account-row')[0];
   expect(guestRow.props.accessibilityLabel).toMatch(/Synced 5 mins ago/);
@@ -359,7 +359,7 @@ test('guest Wallet details show sample membership, status and provider-specific 
     await rtl.fireEvent.press(monthOnlyRow);
     const expiryDialog = () => rtl.within(rtl.screen.getByTestId('expiry-details-dialog'));
     expect(expiryDialog().getByText('Nov 2028')).toBeOnTheScreen();
-    expect(expiryDialog().getByText('Today in the demo: 17 Dec 2026')).toBeOnTheScreen();
+    expect(expiryDialog().getByText('Today (demo): 17 Dec 2026')).toBeOnTheScreen();
     expect(expiryDialog().getByText(/Exact day unknown/)).toBeOnTheScreen();
     expect(expiryDialog().getByText('685–714 possible days remaining')).toBeOnTheScreen();
     expect(expiryDialog().getByText(/The countdown is to 1 Nov 2028, the earliest possible date/)).toBeOnTheScreen();

@@ -50,7 +50,7 @@ export function ExpiryDetailsModal({ item, palette, referenceToday, isSample, on
                 <Text style={[styles.text, { color: palette.dim }]}>{item.programName}</Text>
                 {isSample && (
                   <Text style={[styles.text, { color: palette.dim }]}>
-                    Today in the demo: {formatDisplayDate(referenceToday)}
+                    Today (demo): {formatDisplayDate(referenceToday)}
                   </Text>
                 )}
               </View>

@@ -360,7 +360,7 @@ export function WalletScreen() {
                 Guest preview · Read-only
               </Text>
               <Text style={[styles.guestBannerSub, { color: palette.dim }]}>
-                Today in the demo: {formatDisplayDate(referenceToday)}. Sign in to track your own accounts.
+                Today (demo): {formatDisplayDate(referenceToday)}. Sign in to track your own accounts.
               </Text>
             </View>
             <Pressable

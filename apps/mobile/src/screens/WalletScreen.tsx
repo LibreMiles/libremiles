@@ -49,6 +49,7 @@ import {
   getWalletSyncStatus,
   getUpcomingExpiries,
 } from '../utils/format';
+import { formatDisplayDate } from '../utils/dates';
 import { needsTextReflow, wrapGroupedNumber } from '../utils/readableText';
 
 type FilterOption = 'all' | AccountCategory;
@@ -359,7 +360,7 @@ export function WalletScreen() {
                 Guest preview · Read-only
               </Text>
               <Text style={[styles.guestBannerSub, { color: palette.dim }]}>
-                Sample balances only. Sign in to track your own accounts.
+                Today in the demo: {formatDisplayDate(referenceToday)}. Sign in to track your own accounts.
               </Text>
             </View>
             <Pressable

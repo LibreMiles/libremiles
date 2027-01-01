@@ -48,6 +48,11 @@ export function ExpiryDetailsModal({ item, palette, referenceToday, isSample, on
               <View style={styles.headingText}>
                 <Text accessibilityRole="header" style={[styles.title, { color: palette.ink }]}>Expiry details</Text>
                 <Text style={[styles.text, { color: palette.dim }]}>{item.programName}</Text>
+                {isSample && (
+                  <Text style={[styles.text, { color: palette.dim }]}>
+                    Today in the demo: {formatDisplayDate(referenceToday)}
+                  </Text>
+                )}
               </View>
             </View>
 

@@ -23,9 +23,10 @@ test('Make assigns independent iOS, Android, and web ports; USB installs skip Me
     });
   }
   for (const [target, port, launcher] of [
+    ['mobile-ios-go', 8092, /expo start --go --ios --localhost --port "8092"/],
     ['mobile-ios', 8092, /expo run:ios --port "8092"/],
-    ['mobile-android', 8091, /start-android-go\.cjs "8091"/],
-    ['mobile-android-native', 8091, /run-android\.cjs emulator "8091"/],
+    ['mobile-android-go', 8091, /start-android-go\.cjs "8091"/],
+    ['mobile-android', 8091, /run-android\.cjs emulator "8091"/],
     ['mobile-web', 8093, /run web -- --localhost --port "8093"/],
   ]) {
     const commands = dry(target);
@@ -62,6 +63,7 @@ test('Make restarts this checkout’s Metro but leaves other listeners alone', {
     const srv = http.createServer((_, res) => res.end(process.env.TEST_RESPONSE || 'packager-status:running'));
     srv.listen(Number(process.argv.at(-1)), '127.0.0.1', () => {
       console.log('fixture-port:' + srv.address().port);
+      console.log('fixture-args:' + process.argv.slice(2).join(' '));
       if (process.env.TEST_EXIT) srv.close();
     });
   `;
@@ -96,7 +98,7 @@ test('Make restarts this checkout’s Metro but leaves other listeners alone', {
   const otherMetro = await listen(dir, 'packager-status:running');
   const notMetro = await listen(mobile, 'unrelated service');
   const run = (port) =>
-    promisify(execFile)('make', ['mobile-ios', `MOBILE_PORT=${port}`], {
+    promisify(execFile)('make', ['mobile-ios-go', `MOBILE_PORT=${port}`], {
       cwd: dir,
       env: { ...process.env, TEST_EXIT: 'yes' },
       timeout: 8000,

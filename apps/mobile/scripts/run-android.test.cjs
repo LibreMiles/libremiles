@@ -39,7 +39,7 @@ test('make entry points build and install only on the selected serial, using syn
   const bin = path.join(tmp, 'bin');
   const tools = path.join(tmp, 'sdk/platform-tools');
   for (const dir of [bin, tools, path.join(mobile, 'scripts')]) fs.mkdirSync(dir, { recursive: true });
-  for (const file of ['run-android.cjs', 'public-env.cjs', 'restart-metro.cjs'])
+  for (const file of ['run-android.cjs', 'public-env.cjs', 'restart-metro.cjs', 'ensure-android-emulator.cjs'])
     fs.copyFileSync(path.join(__dirname, file), path.join(mobile, 'scripts', file));
   fs.copyFileSync(path.join(__dirname, '../../../Makefile'), path.join(tmp, 'Makefile'));
   const write = (p, s) => fs.writeFileSync(p, s, { mode: 0o755 });
@@ -68,7 +68,8 @@ test('make entry points build and install only on the selected serial, using syn
   cmd(
     path.join(tools, 'adb'),
     `
-    if (args[0]==='devices') console.log('List of devices attached\\nemulator-5554 device transport_id:1\\nUSB01 device usb:usb1');
+    if (args.includes('sys.boot_completed')) console.log('1');
+    else if (args[0]==='devices') console.log('List of devices attached\\nemulator-5554 device transport_id:1\\nUSB01 device usb:usb1');
     else if (args.includes('ro.kernel.qemu')) console.log(args[1]==='USB01'?'':'1');
     else if (args.includes('ro.product.cpu.abi')) console.log('arm64-v8a');
     else if (args.includes('start')) fs.writeFileSync(${JSON.stringify(path.join(tmp, 'launched'))}, 'yes');
@@ -165,7 +166,7 @@ test('make entry points build and install only on the selected serial, using syn
     ],
     { encoding: 'utf8' },
   ).trim();
-  result = make('mobile-android-native', 'ANDROID_SERIAL=emulator-5554', `MOBILE_PORT=${port}`);
+  result = make('mobile-android', 'ANDROID_SERIAL=emulator-5554', `MOBILE_PORT=${port}`);
   assert.equal(result.status, 0, result.stderr);
   calls = installed();
   assert.ok(
@@ -199,5 +200,6 @@ test('make entry points build and install only on the selected serial, using syn
     ),
   );
   assert.ok(!calls.some(([, args]) => args.includes('uninstall') || args.includes('-d')));
-  assert.match(make('-n', 'mobile-android').stdout, /start-android-go\.cjs/);
+  assert.match(make('-n', 'mobile-android').stdout, /run-android\.cjs emulator/);
+  assert.doesNotMatch(make('-n', 'mobile-android').stdout, /start-android-go\.cjs/);
 });

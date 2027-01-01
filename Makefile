@@ -15,16 +15,17 @@ SUPABASE ?= npx supabase
 NAME ?=
 DB_URL ?=
 
-.PHONY: help website docs-install docs-build docs-test docs-serve mobile-install mobile-port-free mobile-ios mobile-ios-install mobile-android mobile-android-native mobile-android-install mobile-two-device-sync mobile-web mobile-typecheck mobile-test-unit \
+.PHONY: help website docs-install docs-build docs-test docs-serve mobile-install mobile-port-free mobile-ios mobile-ios-go mobile-ios-install mobile-android mobile-android-go mobile-android-install mobile-two-device-sync mobile-web mobile-typecheck mobile-test-unit \
 	sb-start sb-up sb-stop sb-restart sb-status sb-reset sb-push sb-migration-new sb-diff sb-login db-test db-test-integration mobile-lint mobile-format-check mobile-test-component
 
 help:
 	@echo "make website           Serve the website at http://localhost:$(WEBSITE_PORT)"
 	@echo "make mobile-install    Install locked mobile dependencies"
 	@echo "make mobile-ios        Build and open LibreMiles native dev app on iOS Simulator"
+	@echo "make mobile-ios-go     Open the lightweight iOS Expo Go preview (no partner sync)"
 	@echo "make mobile-ios-install Build with apps/mobile/.env.iphone and install on a USB-connected iPhone"
-	@echo "make mobile-android    Start or reuse an Android emulator and open LibreMiles in Expo Go"
-	@echo "make mobile-android-native Build and open the native dev app on a running emulator (Metro)"
+	@echo "make mobile-android    Build and open LibreMiles native dev app on an Android emulator"
+	@echo "make mobile-android-go Open the lightweight Expo Go preview (no partner sync)"
 	@echo "make mobile-android-install Install standalone QA app on a USB Android phone using .env.android"
 	@echo "make mobile-two-device-sync Verify Wallet sync across fresh synthetic iOS and Android devices"
 	@echo "Set ANDROID_SERIAL to select a specific device from adb devices -l."
@@ -84,6 +85,9 @@ mobile-port-free:
 mobile-ios: mobile-port-free
 	cd $(MOBILE_DIR) && ./node_modules/.bin/expo run:ios --port "$(or $(MOBILE_PORT),$(IOS_METRO_PORT))"
 
+mobile-ios-go: mobile-port-free
+	cd $(MOBILE_DIR) && ./node_modules/.bin/expo start --go --ios --localhost --port "$(or $(MOBILE_PORT),$(IOS_METRO_PORT))"
+
 mobile-ios-install:
 	@lock="$(MOBILE_DIR)/.expo/ios-device/install.lock"; \
 	if [ -e "$$lock" ]; then \
@@ -100,12 +104,13 @@ mobile-ios-install:
 mobile-two-device-sync:
 	@python3 apps/mobile/e2e/two-device/run.py
 
-mobile-android:
+mobile-android-go:
 	node $(MOBILE_DIR)/scripts/ensure-android-emulator.cjs
 	$(MOBILE_RESTART) "$(or $(MOBILE_PORT),$(ANDROID_METRO_PORT))"
 	node $(MOBILE_DIR)/scripts/start-android-go.cjs "$(or $(MOBILE_PORT),$(ANDROID_METRO_PORT))"
 
-mobile-android-native:
+mobile-android:
+	node $(MOBILE_DIR)/scripts/ensure-android-emulator.cjs
 	$(MOBILE_RESTART) "$(or $(MOBILE_PORT),$(ANDROID_METRO_PORT))"
 	node $(MOBILE_DIR)/scripts/run-android.cjs emulator "$(or $(MOBILE_PORT),$(ANDROID_METRO_PORT))"
 

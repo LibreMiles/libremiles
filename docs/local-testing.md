@@ -9,7 +9,7 @@ flowchart TD
     Env --> Install["make mobile-install"]
     Install --> App{"Choose a target"}
     App --> IOS["make mobile-ios · native iOS Simulator"]
-    App --> Android["make mobile-android · Expo Go"]
+    App --> Android["make mobile-android · Native app"]
     App --> Web["make mobile-web"]
     Install --> Checks["make mobile-typecheck and make mobile-test-unit"]
     classDef private stroke-width:1.5px
@@ -88,18 +88,19 @@ Install locked dependencies once:
 make mobile-install
 ```
 
-Metro uses separate default ports: Android `8091` (Expo Go and native), iOS `8092`, and web `8093`. Rerunning a target restarts Metro from this worktree on that port. Other worktrees and unrelated listeners are left alone. Set `MOBILE_PORT` to choose a different unused port.
+Metro uses separate default ports: Android `8091`, iOS `8092`, and web `8093`. Native and Expo Go share the port for their platform. Rerunning a target restarts Metro from this worktree on that port. Other worktrees and unrelated listeners are left alone. Set `MOBILE_PORT` to choose a different unused port.
 
 | Command | What it does |
 | --- | --- |
 | `make mobile-ios` | Build and open the native LibreMiles dev app on the iOS Simulator. Requires Xcode. |
-| `make mobile-android` | Reuse a running Android emulator or start the first configured virtual device. Wait up to three minutes for Android to boot, then start Metro and open Expo Go on that emulator serial. When `.env.local` is present, the URL and publishable key are read together; a loopback URL is mapped to `10.0.2.2` for this Metro session only. Missing `.env.local` or a down local Auth service prints a warning and still opens Expo Go for guest use. An invalid or rejected `.env.local` stops the launch and does not fall back to Expo dotenv or shell `EXPO_PUBLIC_*` values. Create a virtual device in Android Studio Device Manager if needed. |
-| `make mobile-android-native` | Build the native debug app (including partner modules) on an already-running emulator, launch it, and keep Metro running. Reads `.env.local`; keeps any existing Metro on a different port untouched. |
+| `make mobile-ios-go` | Open the app in Expo Go on iOS Simulator for quick UI checks without building LibreMiles. No native partner sign-in or sync. Requires Xcode and a compatible simulator runtime. |
+| `make mobile-android` | Start or reuse an Android emulator, build and install the native debug app with partner sign-in and sync, then open it with Metro. Requires a valid `.env.local`. |
+| `make mobile-android-go` | Reuse a running Android emulator or start the first configured virtual device. Wait up to three minutes for Android to boot, then start Metro and open Expo Go on that emulator serial. When `.env.local` is present, the URL and publishable key are read together; a loopback URL is mapped to `10.0.2.2` for this Metro session only. Missing `.env.local` or a down local Auth service prints a warning and still opens Expo Go for guest use. An invalid or rejected `.env.local` stops the launch and does not fall back to Expo dotenv or shell `EXPO_PUBLIC_*` values. Create a virtual device in Android Studio Device Manager if needed. |
 | `make mobile-android-install` | Build and open a standalone debug-signed QA APK on one authorized USB phone using `.env.android`. No Metro, emulator, production signing, or publishing. |
 | `make mobile-web` | Open the Expo web preview in the browser. |
 | `make mobile-ios-install` | Build with `.env.iphone`, install it on a USB-connected iPhone, and open it. The installed app includes its JS bundle and can run without Metro. |
 
-For Android, run `adb devices -l` (or `"$ANDROID_HOME/platform-tools/adb" devices -l`). If multiple emulators or phones are connected, set the exact serial, e.g. `make mobile-android-native ANDROID_SERIAL=emulator-5554` or `make mobile-android-install ANDROID_SERIAL=<phone-serial>`. The USB target requires USB debugging enabled and authorized; it will not target a wireless device or emulator. Neither native target uninstalls the app or forces a downgrade. If the installed app is newer or signed by another key, use a dedicated test device rather than uninstalling and losing its data.
+For Android, run `adb devices -l` (or `"$ANDROID_HOME/platform-tools/adb" devices -l`). If multiple emulators or phones are connected, set the exact serial, e.g. `make mobile-android ANDROID_SERIAL=emulator-5554` or `make mobile-android-install ANDROID_SERIAL=<phone-serial>`. The USB target requires USB debugging enabled and authorized; it will not target a wireless device or emulator. Neither native target uninstalls the app or forces a downgrade. If the installed app is newer or signed by another key, use a dedicated test device rather than uninstalling and losing its data.
 
 For an iOS device install, unlock the phone and trust the computer. Set `IOS_DEVICE` to the phone's name or UDID when more than one device is connected. Set `IOS_TEAM` to the Xcode team ID when signing needs it. Native device artifacts are cached under `apps/mobile/.expo/ios-device/`.
 
@@ -142,7 +143,7 @@ Feed database and web checks are listed in [Feed publishing](feed-publish-backen
 
 **`PGRST202` / missing `wallet_restore`.** Confirm `apps/mobile/.env.local` points to `http://127.0.0.1:54321` (not the hosted URL) and restart Metro so Expo picks up the new `EXPO_PUBLIC_*` values. If you are already on local, run `make sb-reset` to apply migrations and reload PostgREST's schema cache.
 
-**Android emulator cannot reach local Supabase.** Keep `apps/mobile/.env.local` on `http://127.0.0.1:54321` so iOS and web stay unchanged. `make mobile-android` checks Auth health on the Mac, then starts Metro with `http://10.0.2.2:54321` for Expo Go on the selected emulator. If `.env.local` is missing or local Auth is down, the launcher warns and still opens Expo Go so guest mode remains usable. If `.env.local` is present but invalid, the launcher stops. Local Dev Auth shows **Can't reach local Supabase. Start it on your Mac, then try again.** when the emulator cannot connect.
+**Android emulator cannot reach local Supabase.** Keep `apps/mobile/.env.local` on `http://127.0.0.1:54321` so iOS and web stay unchanged. `make mobile-android` maps the loopback URL to `http://10.0.2.2:54321` for the native Android build session without editing the file. The optional `make mobile-android-go` preview checks Auth health first and applies the same mapping. If `.env.local` is missing or local Auth is down, the launcher warns and still opens Expo Go so guest mode remains usable. If `.env.local` is present but invalid, the launcher stops. Local Dev Auth shows **Can't reach local Supabase. Start it on your Mac, then try again.** when the emulator cannot connect.
 
 **Empty Users list or stale session after `make sb-reset`.** `make sb-reset` wipes `auth.users` and local tables. Reloading the app validates the cached session via `auth.getUser()` and automatically signs out deleted users. Transient network or offline errors keep the cached session.
 

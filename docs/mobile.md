@@ -4,7 +4,7 @@
 
 ## Run the app locally
 
-Follow [Local testing](local-testing.md) and [Environment setup](environment.md). `make mobile-ios` builds the native iOS Simulator app. `make mobile-android` uses Expo Go; `make mobile-android-native` runs the native app with Metro on an emulator, including the local partner module. For a USB Android phone, use `make mobile-android-install` (no Metro). `make mobile-web` opens the browser preview. `make mobile-ios-install` installs a USB iPhone build that can run without Metro.
+Follow [Local testing](local-testing.md) and [Environment setup](environment.md). `make mobile-ios` builds the native iOS Simulator app. `make mobile-android` builds and runs the native Android app with Metro, including partner sign-in and sync. Use `make mobile-ios-go` or `make mobile-android-go` for an optional Expo Go preview without partner sync. The native and Go commands for each platform share that platform’s port. For a USB Android phone, use `make mobile-android-install` (no Metro). `make mobile-web` opens the browser preview. `make mobile-ios-install` installs a USB iPhone build that can run without Metro.
 
 Default Metro ports: Android `8091`, iOS `8092`, and web `8093`. A Make target restarts Metro from the same worktree on its selected port. To pick another unused port, set `MOBILE_PORT`.
 

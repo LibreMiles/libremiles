@@ -107,7 +107,14 @@ async function main([mode, portText = '8091']) {
   const usb = mode === 'usb';
   const port = Number(portText);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid Metro port.');
-  const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
+  const defaultSdk = path.join(
+    os.homedir(),
+    process.platform === 'darwin' ? 'Library/Android/sdk' : 'Android/Sdk',
+  );
+  const sdk =
+    process.env.ANDROID_HOME ||
+    process.env.ANDROID_SDK_ROOT ||
+    (fs.existsSync(defaultSdk) ? defaultSdk : undefined);
   const adbBin = sdk ? path.join(sdk, 'platform-tools', 'adb') : 'adb';
   const adb = (args) => capture(adbBin, args);
   const profile = usb ? '.env.android' : '.env.local';
@@ -123,7 +130,7 @@ async function main([mode, portText = '8091']) {
       values.EXPO_PUBLIC_SUPABASE_URL = url.href.replace(/\/$/, '');
     }
   }
-  const env = buildEnv(process.env, values);
+  const env = buildEnv(sdk ? { ...process.env, ANDROID_HOME: sdk } : process.env, values);
   const serial = selectDevice(mode, process.env.ANDROID_SERIAL, adb);
   const abi = adb(['-s', serial, 'shell', 'getprop', 'ro.product.cpu.abi']);
   if (!['x86_64', 'arm64-v8a', 'x86', 'armeabi-v7a'].includes(abi))

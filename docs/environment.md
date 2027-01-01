@@ -21,8 +21,8 @@ flowchart LR
 | Use | File the build reads | Backend and sign-in | Command |
 | --- | --- | --- | --- |
 | iOS Simulator or local web | `apps/mobile/.env.local` | Local Docker API at `http://127.0.0.1:54321`. Set `EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true` and use **Continue with Local Dev Auth**. | `make mobile-ios` or `make mobile-web` |
-| Android Emulator | `apps/mobile/.env.local` | Same Docker API as iOS/web. `make mobile-android` maps host `127.0.0.1` / `localhost` to `10.0.2.2` for this Metro session only and leaves the file unchanged. | `make mobile-android` |
-| Native Android emulator | `apps/mobile/.env.local` | Same Docker API. Host `127.0.0.1` / `localhost` is mapped to `10.0.2.2` for this run only. | `make mobile-android-native` |
+| Native Android emulator | `apps/mobile/.env.local` | Same Docker API as iOS/web. Host `127.0.0.1` / `localhost` is mapped to `10.0.2.2` for this run only. | `make mobile-android` |
+| Expo Go preview (optional) | `apps/mobile/.env.local` | Same URL mapping; guest preview still opens without local Auth. No native partner sync. | `make mobile-android-go` |
 | Physical Android over USB | `apps/mobile/.env.android` | Hosted HTTPS Supabase; local dev auth off. | `make mobile-android-install` |
 | Physical iPhone over USB | `apps/mobile/.env.iphone` | Hosted HTTPS Supabase with Google enabled. Keep Local Dev Auth off and use **Continue with Google**. | `make mobile-ios-install` |
 | Hosted Feed pilot on a physical iPhone | `apps/mobile/.env.iphone` configured for **separate staging** | Staging URL and key. Apply the Feed migration to staging before testing the Feed. | `make mobile-ios-install` |

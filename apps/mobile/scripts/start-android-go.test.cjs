@@ -80,11 +80,11 @@ test('preflight requires local Auth health and leaves hosted URLs alone', async 
   );
 });
 
-test('make mobile-android starts Expo Go through the emulator Supabase launcher', async () => {
+test('make mobile-android-go starts Expo Go through the emulator Supabase launcher', async () => {
   const makefile = fs.readFileSync(path.join(__dirname, '../../../Makefile'), 'utf8');
   assert.match(makefile, /ensure-android-emulator\.cjs/);
   assert.match(makefile, /start-android-go\.cjs/);
-  const dry = await run('make', ['-n', 'mobile-android'], {
+  const dry = await run('make', ['-n', 'mobile-android-go'], {
     cwd: path.join(__dirname, '../../..'),
   });
   assert.equal(dry.status, 0, dry.stderr);

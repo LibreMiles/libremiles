@@ -1,4 +1,4 @@
-import { PartnerIntegrationAdapter } from '../types';
+import type { PartnerIntegrationAdapter } from '../types';
 import { KRISFLYER_TIER_BADGES } from './tiers';
 
 export const KRISFLYER_OFFICIAL_HOST = 'www.singaporeair.com';
@@ -33,17 +33,26 @@ export const krisflyerIntegration: PartnerIntegrationAdapter = {
   tierBadges: KRISFLYER_TIER_BADGES,
 };
 
-export const krisflyerEntries = [KRISFLYER_ACCOUNT_URL, `${KRISFLYER_OFFICIAL_ORIGIN}/`] as const;
+export const krisflyerEntries = [
+  KRISFLYER_ACCOUNT_URL,
+  `${KRISFLYER_OFFICIAL_ORIGIN}/`,
+] as const;
 
-export function krisflyerRetryDelay(code: number, attempt: number, initialLoad: boolean): number | null {
-  if (!initialLoad || code !== -1005 || attempt >= krisflyerEntries.length - 1) return null;
+export function krisflyerRetryDelay(
+  code: number,
+  attempt: number,
+  initialLoad: boolean,
+): number | null {
+  if (!initialLoad || code !== -1005 || attempt >= krisflyerEntries.length - 1)
+    return null;
   return attempt === 0 ? 1000 : 2500;
 }
 
 export function krisflyerDestination(url: string): 'krisflyer' | 'blocked' {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return 'blocked';
+    if (target.username || target.password || target.protocol !== 'https:')
+      return 'blocked';
     if (target.port && target.port !== '443') return 'blocked';
     if (target.origin === KRISFLYER_OFFICIAL_ORIGIN) return 'krisflyer';
   } catch {
@@ -55,10 +64,14 @@ export function krisflyerDestination(url: string): 'krisflyer' | 'blocked' {
 export function isKrisFlyerDomainUrl(url: string): boolean {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return false;
+    if (target.username || target.password || target.protocol !== 'https:')
+      return false;
     if (target.port && target.port !== '443') return false;
     const host = target.hostname.toLowerCase();
-    return host === KRISFLYER_ROOT_DOMAIN || host.endsWith(`.${KRISFLYER_ROOT_DOMAIN}`);
+    return (
+      host === KRISFLYER_ROOT_DOMAIN ||
+      host.endsWith(`.${KRISFLYER_ROOT_DOMAIN}`)
+    );
   } catch {
     return false;
   }
@@ -91,7 +104,7 @@ export interface KrisFlyerNavigationDecision {
  */
 export function shouldAllowKrisFlyerNavigation(
   url: string,
-  isTopFrame: boolean
+  isTopFrame: boolean,
 ): KrisFlyerNavigationDecision {
   if (!isTopFrame && url === 'about:blank') {
     return { allow: true, blockedTopFrame: false };
@@ -109,7 +122,8 @@ export function shouldAllowKrisFlyerNavigation(
 export function isKrisFlyerSummaryPath(url: string): boolean {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return false;
+    if (target.username || target.password || target.protocol !== 'https:')
+      return false;
     if (target.port && target.port !== '443') return false;
     if (target.origin !== KRISFLYER_OFFICIAL_ORIGIN) return false;
     if (KRISFLYER_LOGIN_PATH_RE.test(target.pathname)) return false;

@@ -1,4 +1,4 @@
-import { ProviderId } from '../types/wallet';
+import type { ProviderId } from '../types/wallet';
 
 export type PartnerProviderId = Exclude<ProviderId, 'custom'>;
 

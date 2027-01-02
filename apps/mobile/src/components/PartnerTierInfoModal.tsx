@@ -1,6 +1,15 @@
-import React from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { listPartnerTiers, resolvePartnerTierBadge } from '../loyalty-accounts/registry';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import {
+  listPartnerTiers,
+  resolvePartnerTierBadge,
+} from '../loyalty-accounts/registry';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import type { ProviderId } from '../types/wallet';
@@ -21,10 +30,19 @@ export function PartnerTierInfoModal({
 }) {
   const { palette, resolvedTheme } = useWallet();
   const tiers = listPartnerTiers(providerId);
-  const currentBadge = resolvePartnerTierBadge(providerId, currentTier, resolvedTheme);
+  const currentBadge = resolvePartnerTierBadge(
+    providerId,
+    currentTier,
+    resolvedTheme,
+  );
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
       <View style={styles.backdrop}>
         <Pressable
           accessibilityRole="button"
@@ -34,34 +52,61 @@ export function PartnerTierInfoModal({
         />
         <View
           accessibilityViewIsModal
-          style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}
+          style={[
+            styles.card,
+            { backgroundColor: palette.surface, borderColor: palette.border },
+          ]}
         >
-          <ScrollView bounces={false} contentContainerStyle={styles.cardContent}>
-            <Text accessibilityRole="header" style={[styles.title, { color: palette.ink }]}>
+          <ScrollView
+            bounces={false}
+            contentContainerStyle={styles.cardContent}
+          >
+            <Text
+              accessibilityRole="header"
+              style={[styles.title, { color: palette.ink }]}
+            >
               {programName} tiers
             </Text>
             <Text style={[styles.lead, { color: palette.dim }]}>
-              LibreMiles shows the tier saved from the last sync. Qualification stays with the partner.
+              LibreMiles shows the tier saved from the last sync. Qualification
+              stays with the partner.
             </Text>
 
             {tiers.length > 0 ? (
               <View style={styles.tierListContent}>
                 {tiers.map((tier) => {
-                  const isCurrent = currentBadge?.label.toLowerCase() === tier.label.toLowerCase();
+                  const isCurrent =
+                    currentBadge?.label.toLowerCase() ===
+                    tier.label.toLowerCase();
                   return (
                     <View
                       key={tier.label}
                       style={[
                         styles.tierRow,
                         {
-                          backgroundColor: isCurrent ? palette.tint : palette.surfaceSoft,
-                          borderColor: isCurrent ? palette.accent : palette.border,
+                          backgroundColor: isCurrent
+                            ? palette.tint
+                            : palette.surfaceSoft,
+                          borderColor: isCurrent
+                            ? palette.accent
+                            : palette.border,
                         },
                       ]}
                     >
-                      <TierBadge providerId={providerId} tier={tier.label} size="md" />
+                      <TierBadge
+                        providerId={providerId}
+                        tier={tier.label}
+                        size="md"
+                      />
                       {isCurrent ? (
-                        <Text style={[styles.currentMark, { color: palette.accent }]}>Current</Text>
+                        <Text
+                          style={[
+                            styles.currentMark,
+                            { color: palette.accent },
+                          ]}
+                        >
+                          Current
+                        </Text>
                       ) : null}
                     </View>
                   );

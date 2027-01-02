@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { getSupabaseClient } from '../auth/supabase';
 import {
@@ -6,8 +6,8 @@ import {
   parsePartnerSyncStatusRows,
   partnerSyncCacheIsFresh,
   partnerSyncStatusLabel,
-  PartnerSyncStatusRow,
-  PartnerSyncDisplayStatus,
+  type PartnerSyncStatusRow,
+  type PartnerSyncDisplayStatus,
 } from '../observability/partnerSyncStatus';
 import { DEMO_PARTNER_HEALTH, DEMO_WALLET_NOW_MS } from '../data/fixtures';
 import { isSyncPartner } from '../observability/syncStatusPayload';
@@ -22,7 +22,11 @@ export function PartnerSyncStatusLine({ providerId }: { providerId: string }) {
   if (isGuestMode) {
     return (
       <StatusLabel
-        row={isSyncPartner(providerId) ? DEMO_PARTNER_HEALTH[providerId] : undefined}
+        row={
+          isSyncPartner(providerId)
+            ? DEMO_PARTNER_HEALTH[providerId]
+            : undefined
+        }
         now={DEMO_WALLET_NOW_MS}
         sample
       />
@@ -51,18 +55,22 @@ function LivePartnerStatus({ providerId }: { providerId: string }) {
         if (!partnerSyncCacheIsFresh(cache, now)) setRow(undefined);
         return;
       }
-      void client.rpc('sync_status_v1').then(({ data, error }) => {
-        if (cancelled) return;
-        if (error) {
-          if (!partnerSyncCacheIsFresh(cache, Date.now())) setRow(undefined);
-          return;
-        }
-        const rows = parsePartnerSyncStatusRows(data);
-        cache = { at: Date.now(), rows };
-        setRow(rows.find((r) => r.partner === providerId));
-      }, () => {
-        if (!cancelled && !partnerSyncCacheIsFresh(cache, Date.now())) setRow(undefined);
-      });
+      void client.rpc('sync_status_v1').then(
+        ({ data, error }) => {
+          if (cancelled) return;
+          if (error) {
+            if (!partnerSyncCacheIsFresh(cache, Date.now())) setRow(undefined);
+            return;
+          }
+          const rows = parsePartnerSyncStatusRows(data);
+          cache = { at: Date.now(), rows };
+          setRow(rows.find((r) => r.partner === providerId));
+        },
+        () => {
+          if (!cancelled && !partnerSyncCacheIsFresh(cache, Date.now()))
+            setRow(undefined);
+        },
+      );
     };
     refresh();
     const timer = setInterval(refresh, 60_000);
@@ -72,10 +80,19 @@ function LivePartnerStatus({ providerId }: { providerId: string }) {
     };
   }, [providerId]);
 
-  return <StatusLabel row={row?.partner === providerId ? row : undefined} now={now} />;
+  return (
+    <StatusLabel
+      row={row?.partner === providerId ? row : undefined}
+      now={now}
+    />
+  );
 }
 
-function StatusLabel({ row, now, sample = false }: {
+function StatusLabel({
+  row,
+  now,
+  sample = false,
+}: {
   row: PartnerSyncDisplayStatus | undefined;
   now: number;
   sample?: boolean;

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -16,7 +16,7 @@ import { UNIT_OPTIONS } from '../data/providers';
 import { useWallet } from '../state/WalletContext';
 import { WALLET_REMOVAL_NOTICE } from '../utils/walletMessages';
 import { FONT_FAMILY } from '../theme/tokens';
-import { AccountCategory, ProviderId } from '../types/wallet';
+import type { AccountCategory, ProviderId } from '../types/wallet';
 import { validateManualEntry } from '../utils/format';
 
 interface ManualEntryScreenProps {
@@ -58,27 +58,40 @@ export function ManualEntryScreen({
   } = useWallet();
 
   const existingAccount = useMemo(
-    () => (accountId ? personalAccounts.find((a) => a.id === accountId) : undefined),
-    [accountId, personalAccounts]
+    () =>
+      accountId ? personalAccounts.find((a) => a.id === accountId) : undefined,
+    [accountId, personalAccounts],
   );
 
   const isEditing = Boolean(existingAccount);
-  const initialProgramName = (existingAccount?.programName ?? prefillProgram ?? '').trim();
+  const initialProgramName = (
+    existingAccount?.programName ??
+    prefillProgram ??
+    ''
+  ).trim();
 
   const [programName, setProgramName] = useState(
-    existingAccount?.programName ?? prefillProgram ?? ''
+    existingAccount?.programName ?? prefillProgram ?? '',
   );
   const [balanceText, setBalanceText] = useState(
-    existingAccount ? String(existingAccount.balance) : ''
+    existingAccount ? String(existingAccount.balance) : '',
   );
-  const [unit, setUnit] = useState(existingAccount?.unit ?? prefillUnit ?? 'points');
+  const [unit, setUnit] = useState(
+    existingAccount?.unit ?? prefillUnit ?? 'points',
+  );
   const [unitPickerOpen, setUnitPickerOpen] = useState(false);
   const initialMonth = existingAccount?.pointsExpiry;
-  const [expiryText, setExpiryText] = useState(existingAccount?.expiryDate ??
-    (initialMonth ? `${initialMonth.year}-${String(initialMonth.month).padStart(2, '0')}` : ''));
+  const [expiryText, setExpiryText] = useState(
+    existingAccount?.expiryDate ??
+      (initialMonth
+        ? `${initialMonth.year}-${String(initialMonth.month).padStart(2, '0')}`
+        : ''),
+  );
   // This editor handles whole-balance expiries, not individual imported batches.
-  const structuredExpiry = Boolean(existingAccount?.batches?.length ||
-    (initialMonth && initialMonth.amount !== existingAccount?.balance));
+  const structuredExpiry = Boolean(
+    existingAccount?.batches?.length ||
+      (initialMonth && initialMonth.amount !== existingAccount?.balance),
+  );
   const [saveError, setSaveError] = useState('');
   const [errors, setErrors] = useState<{
     programName?: string;
@@ -111,7 +124,8 @@ export function ManualEntryScreen({
 
     const keepSeededProvider =
       initialProgramName.length > 0 &&
-      result.data.programName.toLowerCase() === initialProgramName.toLowerCase();
+      result.data.programName.toLowerCase() ===
+        initialProgramName.toLowerCase();
 
     setErrors({});
     const saved = saveManualAccount(authUser.id, {
@@ -120,7 +134,9 @@ export function ManualEntryScreen({
       balance: result.data.balance,
       unit: result.data.unit,
       expiryDate: result.data.expiryDate,
-      pointsExpiry: structuredExpiry ? existingAccount?.pointsExpiry : result.data.pointsExpiry,
+      pointsExpiry: structuredExpiry
+        ? existingAccount?.pointsExpiry
+        : result.data.pointsExpiry,
       providerId: keepSeededProvider
         ? (existingAccount?.providerId ?? prefillProviderId)
         : undefined,
@@ -130,9 +146,11 @@ export function ManualEntryScreen({
     });
 
     if (!saved) {
-      setSaveError(isEditing
-        ? 'Could not save to this Wallet. Go back and reopen the account.'
-        : 'Could not add this account. Check whether it is already in your Wallet.');
+      setSaveError(
+        isEditing
+          ? 'Could not save to this Wallet. Go back and reopen the account.'
+          : 'Could not add this account. Check whether it is already in your Wallet.',
+      );
       return;
     }
     setActiveTab('wallet');
@@ -156,9 +174,19 @@ export function ManualEntryScreen({
   if (accountId && existingAccount?.source !== 'manual') {
     return (
       <View style={[styles.container, { backgroundColor: palette.surface }]}>
-        <ContinuousHeader topInset={insets.top} title="Edit balance" backLabel="Back" onBack={onBack} />
-        <Text accessibilityRole="alert" style={{ color: palette.dim, padding: 20 }}>
-          {existingAccount ? 'Synced balances can’t be edited manually.' : 'This account is no longer in your Wallet.'}
+        <ContinuousHeader
+          topInset={insets.top}
+          title="Edit balance"
+          backLabel="Back"
+          onBack={onBack}
+        />
+        <Text
+          accessibilityRole="alert"
+          style={{ color: palette.dim, padding: 20 }}
+        >
+          {existingAccount
+            ? 'Synced balances can’t be edited manually.'
+            : 'This account is no longer in your Wallet.'}
         </Text>
       </View>
     );
@@ -172,7 +200,10 @@ export function ManualEntryScreen({
       <ScrollView
         style={{ flex: 1 }}
         bounces={false}
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: Math.max(32, insets.bottom + 24) }}
+        contentContainerStyle={{
+          flexGrow: 1,
+          paddingBottom: Math.max(32, insets.bottom + 24),
+        }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -189,12 +220,15 @@ export function ManualEntryScreen({
           {/* Essentials Group */}
           <View style={styles.section}>
             <View style={styles.field}>
-              <Text style={[styles.label, { color: palette.ink }]}>Program name</Text>
+              <Text style={[styles.label, { color: palette.ink }]}>
+                Program name
+              </Text>
               <TextInput
                 value={programName}
                 onChangeText={(text) => {
                   setProgramName(text);
-                  if (errors.programName) setErrors((e) => ({ ...e, programName: undefined }));
+                  if (errors.programName)
+                    setErrors((e) => ({ ...e, programName: undefined }));
                 }}
                 placeholder="e.g. Singapore KrisFlyer"
                 placeholderTextColor={palette.dim}
@@ -204,7 +238,9 @@ export function ManualEntryScreen({
                   styles.input,
                   {
                     backgroundColor: palette.surfaceSoft,
-                    borderColor: errors.programName ? palette.warning : palette.rule,
+                    borderColor: errors.programName
+                      ? palette.warning
+                      : palette.rule,
                     color: palette.ink,
                   },
                 ]}
@@ -224,12 +260,15 @@ export function ManualEntryScreen({
             <View style={styles.field}>
               <View style={styles.splitRow}>
                 <View style={styles.balanceCol}>
-                  <Text style={[styles.label, { color: palette.ink }]}>Current balance</Text>
+                  <Text style={[styles.label, { color: palette.ink }]}>
+                    Current balance
+                  </Text>
                   <TextInput
                     value={balanceText}
                     onChangeText={(text) => {
                       setBalanceText(text);
-                      if (errors.balance) setErrors((e) => ({ ...e, balance: undefined }));
+                      if (errors.balance)
+                        setErrors((e) => ({ ...e, balance: undefined }));
                     }}
                     placeholder="e.g. 12500"
                     placeholderTextColor={palette.dim}
@@ -238,7 +277,9 @@ export function ManualEntryScreen({
                       styles.input,
                       {
                         backgroundColor: palette.surfaceSoft,
-                        borderColor: errors.balance ? palette.warning : palette.rule,
+                        borderColor: errors.balance
+                          ? palette.warning
+                          : palette.rule,
                         color: palette.ink,
                       },
                     ]}
@@ -248,7 +289,9 @@ export function ManualEntryScreen({
                 </View>
 
                 <View style={styles.unitCol}>
-                  <Text style={[styles.label, { color: palette.ink }]}>Unit</Text>
+                  <Text style={[styles.label, { color: palette.ink }]}>
+                    Unit
+                  </Text>
                   <Pressable
                     onPress={() => setUnitPickerOpen((open) => !open)}
                     accessibilityRole="button"
@@ -258,7 +301,9 @@ export function ManualEntryScreen({
                       styles.unitTrigger,
                       {
                         backgroundColor: palette.surfaceSoft,
-                        borderColor: unitPickerOpen ? palette.accent : palette.rule,
+                        borderColor: unitPickerOpen
+                          ? palette.accent
+                          : palette.rule,
                       },
                       pressed && { opacity: 0.8 },
                     ]}
@@ -292,7 +337,10 @@ export function ManualEntryScreen({
                   accessibilityLabel="Select unit"
                   style={[
                     styles.unitMenu,
-                    { backgroundColor: palette.surfaceSoft, borderColor: palette.rule },
+                    {
+                      backgroundColor: palette.surfaceSoft,
+                      borderColor: palette.rule,
+                    },
                   ]}
                 >
                   {unitChoices.map((option, idx) => {
@@ -309,7 +357,10 @@ export function ManualEntryScreen({
                         accessibilityState={{ selected }}
                         style={({ pressed }) => [
                           styles.unitMenuRow,
-                          idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule },
+                          idx > 0 && {
+                            borderTopWidth: 1,
+                            borderTopColor: palette.rule,
+                          },
                           selected && { backgroundColor: palette.tint },
                           pressed && { opacity: 0.78 },
                         ]}
@@ -319,14 +370,18 @@ export function ManualEntryScreen({
                             styles.unitMenuText,
                             {
                               color: selected ? palette.accent : palette.ink,
-                              fontFamily: selected ? FONT_FAMILY.semiBold : FONT_FAMILY.regular,
+                              fontFamily: selected
+                                ? FONT_FAMILY.semiBold
+                                : FONT_FAMILY.regular,
                               fontWeight: selected ? '600' : '400',
                             },
                           ]}
                         >
                           {formatUnitLabel(option)}
                         </Text>
-                        {selected ? <CheckIcon color={palette.accent} size={16} /> : null}
+                        {selected ? (
+                          <CheckIcon color={palette.accent} size={16} />
+                        ) : null}
                       </Pressable>
                     );
                   })}
@@ -340,17 +395,21 @@ export function ManualEntryScreen({
           {/* Optional Group */}
           <View style={styles.section}>
             <View style={styles.field}>
-              <Text style={[styles.label, { color: palette.ink }]}>Expiry date (optional)</Text>
+              <Text style={[styles.label, { color: palette.ink }]}>
+                Expiry date (optional)
+              </Text>
               <Text style={[styles.hint, { color: palette.dim }]}>
-                {structuredExpiry ? 'Existing partial or batch expiries are preserved.' :
-                  'For the full balance. If you only know the month, enter YYYY-MM.'}
+                {structuredExpiry
+                  ? 'Existing partial or batch expiries are preserved.'
+                  : 'For the full balance. If you only know the month, enter YYYY-MM.'}
               </Text>
               <View style={styles.dateInputRow}>
                 <TextInput
                   value={expiryText}
                   onChangeText={(text) => {
                     setExpiryText(text);
-                    if (errors.expiry) setErrors((e) => ({ ...e, expiry: undefined }));
+                    if (errors.expiry)
+                      setErrors((e) => ({ ...e, expiry: undefined }));
                   }}
                   editable={!structuredExpiry}
                   placeholder="YYYY-MM, YYYY-MM-DD or DD/MM/YYYY"
@@ -362,7 +421,9 @@ export function ManualEntryScreen({
                     styles.dateInput,
                     {
                       backgroundColor: palette.surfaceSoft,
-                      borderColor: errors.expiry ? palette.warning : palette.rule,
+                      borderColor: errors.expiry
+                        ? palette.warning
+                        : palette.rule,
                       color: palette.ink,
                     },
                   ]}
@@ -379,11 +440,16 @@ export function ManualEntryScreen({
                     accessibilityLabel="Clear expiry date"
                     style={({ pressed }) => [
                       styles.clearBtn,
-                      { backgroundColor: palette.surfaceSoft, borderColor: palette.rule },
+                      {
+                        backgroundColor: palette.surfaceSoft,
+                        borderColor: palette.rule,
+                      },
                       pressed && { opacity: 0.78 },
                     ]}
                   >
-                    <Text style={[styles.clearBtnText, { color: palette.dim }]}>Clear</Text>
+                    <Text style={[styles.clearBtnText, { color: palette.dim }]}>
+                      Clear
+                    </Text>
                   </Pressable>
                 )}
               </View>
@@ -398,7 +464,11 @@ export function ManualEntryScreen({
             </View>
           </View>
 
-          {saveError ? <Text accessibilityRole="alert" style={{ color: palette.warning }}>{saveError}</Text> : null}
+          {saveError ? (
+            <Text accessibilityRole="alert" style={{ color: palette.warning }}>
+              {saveError}
+            </Text>
+          ) : null}
           <Pressable
             onPress={handleSave}
             accessibilityRole="button"
@@ -410,13 +480,18 @@ export function ManualEntryScreen({
               pressed && { opacity: 0.88 },
             ]}
           >
-            <Text style={[styles.saveBtnText, { color: palette.accentButtonText }]}>
+            <Text
+              style={[styles.saveBtnText, { color: palette.accentButtonText }]}
+            >
               {isEditing ? 'Save changes' : 'Save balance'}
             </Text>
           </Pressable>
 
           {confirmDelete && (
-            <Text accessibilityLiveRegion="polite" style={{ color: palette.dim }}>
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ color: palette.dim }}
+            >
               {WALLET_REMOVAL_NOTICE}
             </Text>
           )}
@@ -426,19 +501,25 @@ export function ManualEntryScreen({
               onPress={handleDelete}
               testID={confirmDelete ? 'manual-confirm-delete' : 'manual-delete'}
               accessibilityRole="button"
-              accessibilityLabel={confirmDelete ? 'Confirm delete account' : 'Delete account'}
+              accessibilityLabel={
+                confirmDelete ? 'Confirm delete account' : 'Delete account'
+              }
               style={({ pressed }) => [
                 styles.deleteBtn,
                 {
                   borderColor: confirmDelete ? palette.warning : palette.rule,
-                  backgroundColor: confirmDelete ? palette.warningTint : 'transparent',
+                  backgroundColor: confirmDelete
+                    ? palette.warningTint
+                    : 'transparent',
                 },
                 pressed && { opacity: 0.8 },
               ]}
             >
               <TrashIcon color={palette.warning} size={16} />
               <Text style={[styles.deleteBtnText, { color: palette.warning }]}>
-                {confirmDelete ? 'Tap again to remove from Wallet' : 'Delete account'}
+                {confirmDelete
+                  ? 'Tap again to remove from Wallet'
+                  : 'Delete account'}
               </Text>
             </Pressable>
           )}

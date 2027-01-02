@@ -1,16 +1,26 @@
 import type { PartnerSyncDisplayStatus } from '../observability/partnerSyncStatus';
 import type { SyncPartner } from '../observability/syncStatusPayload';
-import { FeedItem, RewardAccount } from '../types/wallet';
+import type { FeedItem, RewardAccount } from '../types/wallet';
 
 export const DEMO_REFERENCE_TODAY = '2026-12-17';
-export const DEMO_WALLET_NOW_MS = Date.parse(`${DEMO_REFERENCE_TODAY}T10:47:00Z`);
+export const DEMO_WALLET_NOW_MS = Date.parse(
+  `${DEMO_REFERENCE_TODAY}T10:47:00Z`,
+);
 
 // Fictitious community observations at the sample clock, independent of when
 // the member last updated an individual account. Never seed the live cache.
-export const DEMO_PARTNER_HEALTH: Partial<Record<SyncPartner, PartnerSyncDisplayStatus>> = {
+export const DEMO_PARTNER_HEALTH: Partial<
+  Record<SyncPartner, PartnerSyncDisplayStatus>
+> = {
   'air-india': { status: 'operational', lastSuccessAt: '2026-12-17T10:00:00Z' },
-  'qatar-airways': { status: 'operational', lastSuccessAt: '2026-12-17T10:00:00Z' },
-  'singapore-airlines': { status: 'operational', lastSuccessAt: '2026-12-17T10:00:00Z' },
+  'qatar-airways': {
+    status: 'operational',
+    lastSuccessAt: '2026-12-17T10:00:00Z',
+  },
+  'singapore-airlines': {
+    status: 'operational',
+    lastSuccessAt: '2026-12-17T10:00:00Z',
+  },
   indigo: { status: 'degraded', lastSuccessAt: '2026-12-17T09:00:00Z' },
   marriott: { status: 'operational', lastSuccessAt: '2026-12-17T09:00:00Z' },
   accor: { status: 'operational', lastSuccessAt: '2026-12-17T10:00:00Z' },
@@ -187,23 +197,26 @@ const DEMO_ACCOUNT_FIXTURES: RewardAccount[] = [
 ];
 
 // Use the same observation fields as a synced Wallet, with a fixed sample clock.
-export const DEMO_ACCOUNTS: RewardAccount[] = DEMO_ACCOUNT_FIXTURES.map((account) => {
-  const sampleTime = account.updatedAt.slice(11);
-  return {
-    ...account,
-    lastSyncedAt: `${account.updatedAt}Z`,
-    historyEntries: account.historyEntries?.map((entry) => ({
-      ...entry,
-      syncedAt: `${entry.date}T${sampleTime}Z`,
-    })),
-  };
-});
+export const DEMO_ACCOUNTS: RewardAccount[] = DEMO_ACCOUNT_FIXTURES.map(
+  (account) => {
+    const sampleTime = account.updatedAt.slice(11);
+    return {
+      ...account,
+      lastSyncedAt: `${account.updatedAt}Z`,
+      historyEntries: account.historyEntries?.map((entry) => ({
+        ...entry,
+        syncedAt: `${entry.date}T${sampleTime}Z`,
+      })),
+    };
+  },
+);
 
 export const FEED_ITEMS: FeedItem[] = [
   {
     id: 'feed-air-india-bonus',
     title: '20% more Maharaja Club miles on a limited window',
-    summary: 'Limited-window bonus on Maharaja Club miles credited before 22 December.',
+    summary:
+      'Limited-window bonus on Maharaja Club miles credited before 22 December.',
     body: [
       'Example local briefing: Maharaja Club members receive a 20% bonus on qualifying miles credited during the promotional window.',
       'Before moving points, confirm seat availability on your target BOM–SIN or domestic itinerary so points are not locked into a single airline unnecessarily.',
@@ -221,7 +234,8 @@ export const FEED_ITEMS: FeedItem[] = [
   {
     id: 'feed-qatar-avios',
     title: 'Privilege Club Avios award notes for January',
-    summary: 'Check partner award space and peak dates before locking a long-haul Avios booking.',
+    summary:
+      'Check partner award space and peak dates before locking a long-haul Avios booking.',
     body: [
       'Example local update: Qatar Privilege Club members can review partner award availability separately from cash fares.',
       'Plan large multi-passenger bookings early if you intend to split travel across calendar months.',
@@ -236,7 +250,8 @@ export const FEED_ITEMS: FeedItem[] = [
   {
     id: 'feed-marriott-weekend',
     title: 'A new points offer for weekend stays',
-    summary: 'Earn bonus Bonvoy points on two-night weekend stays at participating properties.',
+    summary:
+      'Earn bonus Bonvoy points on two-night weekend stays at participating properties.',
     body: [
       'Example local hotel offer: Register before check-in to earn bonus Marriott Bonvoy points on eligible Friday–Sunday stays.',
       'Compare cash rates against points redemption value in your own wallet before locking a non-refundable booking.',
@@ -251,7 +266,8 @@ export const FEED_ITEMS: FeedItem[] = [
   {
     id: 'feed-accor-weekend',
     title: 'ALL Accor weekend stay offer',
-    summary: 'Earn bonus ALL points on eligible weekend stays at participating hotels.',
+    summary:
+      'Earn bonus ALL points on eligible weekend stays at participating hotels.',
     body: [
       'Example local hotel note: Members can review participating properties and stay dates in the official Accor offer terms before booking.',
     ],
@@ -265,7 +281,8 @@ export const FEED_ITEMS: FeedItem[] = [
   {
     id: 'feed-krisflyer-bom-sin',
     title: 'BOM–SIN KrisFlyer Saver awards open for Q1',
-    summary: 'Check Saver Economy and Business availability before your December miles batch expires.',
+    summary:
+      'Check Saver Economy and Business availability before your December miles batch expires.',
     body: [
       'Example personalised alert: Your sample account shows 4,500 miles expiring in December. Check the exact deadline with KrisFlyer before booking.',
       'Singapore KrisFlyer miles expire by calendar batch rather than rolling account activity.',

@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import {
   createDefaultUserWalletState,
-  KeyValueStore,
+  type KeyValueStore,
   loadUserWalletStateWithStore,
   saveUserWalletStateWithStore,
   upsertPersonalAccount,
@@ -122,7 +122,8 @@ function runVirginScript(options: {
     setInterval: (fn: () => void) => {
       tick = () => {
         frame += 1;
-        body.innerText = frames[Math.min(frame, frames.length - 1)] ?? frames[0] ?? '';
+        body.innerText =
+          frames[Math.min(frame, frames.length - 1)] ?? frames[0] ?? '';
         fn();
       };
       return 1;
@@ -135,7 +136,8 @@ function runVirginScript(options: {
   now = startedAt + elapsedMs;
   vm.runInContext(VIRGIN_ATLANTIC_SUMMARY_SCRIPT, context);
   const settleSteps = options.settleSteps ?? 6;
-  const shouldSettle = options.settleSteps != null || elapsedMs === 0 || elapsedMs > 6000;
+  const shouldSettle =
+    options.settleSteps != null || elapsedMs === 0 || elapsedMs > 6000;
   if ((tick && shouldSettle) || (tick && elapsedMs > 6000)) {
     for (let step = 1; step <= settleSteps && tick; step += 1) {
       now = startedAt + elapsedMs + step * 250;
@@ -193,8 +195,14 @@ test('Virgin Atlantic adapter registry, origin gate, and summary route gate fail
   assert.equal(adapter?.loginEntry.officialHost, VIRGIN_ATLANTIC_OFFICIAL_HOST);
   assert.equal(adapter?.automaticSyncAvailable, true);
   assert.equal(adapter?.tierBadges, VIRGIN_ATLANTIC_TIER_BADGES);
-  assert.doesNotMatch(adapter?.loginEntry.accountInstructions ?? '', /DOM|markup/i);
-  assert.deepEqual(virginAtlanticEntries, [VIRGIN_ATLANTIC_ACCOUNT_URL, `${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/`]);
+  assert.doesNotMatch(
+    adapter?.loginEntry.accountInstructions ?? '',
+    /DOM|markup/i,
+  );
+  assert.deepEqual(virginAtlanticEntries, [
+    VIRGIN_ATLANTIC_ACCOUNT_URL,
+    `${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/`,
+  ]);
   assert.deepEqual(getProviderAutoSyncStatus('virgin-atlantic'), {
     supported: true,
     label: 'Sync supported',
@@ -204,65 +212,177 @@ test('Virgin Atlantic adapter registry, origin gate, and summary route gate fail
 
   assert.equal(
     VIRGIN_ATLANTIC_ACCOUNT_URL,
-    'https://www.virginatlantic.com/flying-club/account/overview'
+    'https://www.virginatlantic.com/flying-club/account/overview',
   );
-  assert.equal(VIRGIN_ATLANTIC_LOGIN_ORIGIN, 'https://identity.virginatlantic.com');
-  assert.equal(virginAtlanticDestination(VIRGIN_ATLANTIC_ACCOUNT_URL), 'virgin-atlantic');
-  assert.equal(virginAtlanticDestination(`${VIRGIN_ATLANTIC_LOGIN_ORIGIN}/`), 'blocked');
-  assert.equal(virginAtlanticDestination(`http://${VIRGIN_ATLANTIC_OFFICIAL_HOST}${PROFILE_PATH}`), 'blocked');
-  assert.equal(virginAtlanticDestination(`https://${VIRGIN_ATLANTIC_ROOT_DOMAIN}${PROFILE_PATH}`), 'blocked');
-  assert.equal(virginAtlanticDestination('https://evil-virginatlantic.com/'), 'blocked');
+  assert.equal(
+    VIRGIN_ATLANTIC_LOGIN_ORIGIN,
+    'https://identity.virginatlantic.com',
+  );
+  assert.equal(
+    virginAtlanticDestination(VIRGIN_ATLANTIC_ACCOUNT_URL),
+    'virgin-atlantic',
+  );
+  assert.equal(
+    virginAtlanticDestination(`${VIRGIN_ATLANTIC_LOGIN_ORIGIN}/`),
+    'blocked',
+  );
+  assert.equal(
+    virginAtlanticDestination(
+      `http://${VIRGIN_ATLANTIC_OFFICIAL_HOST}${PROFILE_PATH}`,
+    ),
+    'blocked',
+  );
+  assert.equal(
+    virginAtlanticDestination(
+      `https://${VIRGIN_ATLANTIC_ROOT_DOMAIN}${PROFILE_PATH}`,
+    ),
+    'blocked',
+  );
+  assert.equal(
+    virginAtlanticDestination('https://evil-virginatlantic.com/'),
+    'blocked',
+  );
   assert.equal(virginAtlanticDestination('about:blank'), 'blocked');
 
-  assert.equal(isVirginAtlanticDomainUrl(`${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/`), true);
-  assert.equal(isVirginAtlanticDomainUrl(`${VIRGIN_ATLANTIC_LOGIN_ORIGIN}/oauth2/v2.0/authorize`), true);
-  assert.equal(isVirginAtlanticDomainUrl(`https://${VIRGIN_ATLANTIC_ROOT_DOMAIN}/`), true);
-  assert.equal(isVirginAtlanticDomainUrl('https://evil-virginatlantic.com/'), false);
-  assert.equal(isVirginAtlanticDomainUrl('https://virginatlantic.com.evil.com/'), false);
-  assert.equal(isVirginAtlanticDomainUrl('https://www.virginatlantic.com.evil.com/'), false);
-  assert.equal(isVirginAtlanticDomainUrl('https://identity.virginatlantic.com.evil.com/'), false);
+  assert.equal(
+    isVirginAtlanticDomainUrl(`${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/`),
+    true,
+  );
+  assert.equal(
+    isVirginAtlanticDomainUrl(
+      `${VIRGIN_ATLANTIC_LOGIN_ORIGIN}/oauth2/v2.0/authorize`,
+    ),
+    true,
+  );
+  assert.equal(
+    isVirginAtlanticDomainUrl(`https://${VIRGIN_ATLANTIC_ROOT_DOMAIN}/`),
+    true,
+  );
+  assert.equal(
+    isVirginAtlanticDomainUrl('https://evil-virginatlantic.com/'),
+    false,
+  );
+  assert.equal(
+    isVirginAtlanticDomainUrl('https://virginatlantic.com.evil.com/'),
+    false,
+  );
+  assert.equal(
+    isVirginAtlanticDomainUrl('https://www.virginatlantic.com.evil.com/'),
+    false,
+  );
+  assert.equal(
+    isVirginAtlanticDomainUrl('https://identity.virginatlantic.com.evil.com/'),
+    false,
+  );
   assert.equal(isVirginAtlanticDomainUrl('about:blank'), false);
 
   assert.equal(VIRGIN_ATLANTIC_SUMMARY_PATH_RE.test(PROFILE_PATH), true);
   assert.equal(isVirginAtlanticSummaryPath(VIRGIN_ATLANTIC_ACCOUNT_URL), true);
   assert.equal(
-    isVirginAtlanticSummaryPath(`${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/en-GB/flying-club/account/overview`),
-    true
+    isVirginAtlanticSummaryPath(
+      `${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/en-GB/flying-club/account/overview`,
+    ),
+    true,
   );
-  assert.equal(isVirginAtlanticSummaryPath(`${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/`), false);
-  assert.equal(isVirginAtlanticSummaryPath(`${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/flying-club`), false);
   assert.equal(
-    isVirginAtlanticSummaryPath(`${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/flying-club/account/flights`),
-    false
+    isVirginAtlanticSummaryPath(`${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/`),
+    false,
   );
-  assert.equal(isVirginAtlanticSummaryPath(`${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/profile/index.action`), false);
-  assert.equal(isVirginAtlanticSummaryPath(`${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/login`), false);
-  assert.equal(isVirginAtlanticSummaryPath(`${VIRGIN_ATLANTIC_LOGIN_ORIGIN}/flying-club/account/overview`), false);
-  assert.equal(isVirginAtlanticSummaryPath(`https://${VIRGIN_ATLANTIC_ROOT_DOMAIN}${PROFILE_PATH}`), false);
   assert.equal(
-    isVirginAtlanticSummaryPath('https://evil-virginatlantic.com/flying-club/account/overview'),
-    false
+    isVirginAtlanticSummaryPath(
+      `${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/flying-club`,
+    ),
+    false,
+  );
+  assert.equal(
+    isVirginAtlanticSummaryPath(
+      `${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/flying-club/account/flights`,
+    ),
+    false,
+  );
+  assert.equal(
+    isVirginAtlanticSummaryPath(
+      `${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/profile/index.action`,
+    ),
+    false,
+  );
+  assert.equal(
+    isVirginAtlanticSummaryPath(`${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/login`),
+    false,
+  );
+  assert.equal(
+    isVirginAtlanticSummaryPath(
+      `${VIRGIN_ATLANTIC_LOGIN_ORIGIN}/flying-club/account/overview`,
+    ),
+    false,
+  );
+  assert.equal(
+    isVirginAtlanticSummaryPath(
+      `https://${VIRGIN_ATLANTIC_ROOT_DOMAIN}${PROFILE_PATH}`,
+    ),
+    false,
+  );
+  assert.equal(
+    isVirginAtlanticSummaryPath(
+      'https://evil-virginatlantic.com/flying-club/account/overview',
+    ),
+    false,
   );
 
-  assert.equal(isVirginAtlanticLoginUrl(`${VIRGIN_ATLANTIC_LOGIN_ORIGIN}/Identity.Virginatlantic.com/oauth2/v2.0/authorize`), true);
-  assert.equal(isVirginAtlanticLoginUrl(`${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/login`), true);
+  assert.equal(
+    isVirginAtlanticLoginUrl(
+      `${VIRGIN_ATLANTIC_LOGIN_ORIGIN}/Identity.Virginatlantic.com/oauth2/v2.0/authorize`,
+    ),
+    true,
+  );
+  assert.equal(
+    isVirginAtlanticLoginUrl(`${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/login`),
+    true,
+  );
   assert.equal(isVirginAtlanticLoginUrl(VIRGIN_ATLANTIC_ACCOUNT_URL), false);
-  assert.equal(isVirginAtlanticLoginUrl('https://evil-virginatlantic.com/login'), false);
+  assert.equal(
+    isVirginAtlanticLoginUrl('https://evil-virginatlantic.com/login'),
+    false,
+  );
   assert.equal(isVirginAtlanticLoginUrl('https://b2clogin.com/login'), false);
 });
 
 test('shouldAllowVirginAtlanticNavigation allows Virgin Atlantic domains and rejects lookalikes', () => {
-  assert.deepEqual(shouldAllowVirginAtlanticNavigation(VIRGIN_ATLANTIC_ACCOUNT_URL, true), {
-    allow: true,
-    blockedTopFrame: false,
-  });
-  assert.equal(
-    shouldAllowVirginAtlanticNavigation(`${VIRGIN_ATLANTIC_LOGIN_ORIGIN}/oauth2/v2.0/authorize`, true).allow,
-    true
+  assert.deepEqual(
+    shouldAllowVirginAtlanticNavigation(VIRGIN_ATLANTIC_ACCOUNT_URL, true),
+    {
+      allow: true,
+      blockedTopFrame: false,
+    },
   );
-  assert.equal(shouldAllowVirginAtlanticNavigation('https://evil-virginatlantic.com/', true).blockedTopFrame, true);
-  assert.equal(shouldAllowVirginAtlanticNavigation('https://virginatlantic.com.evil.com/', true).blockedTopFrame, true);
-  assert.equal(shouldAllowVirginAtlanticNavigation('https://login.microsoftonline.com/', true).blockedTopFrame, true);
+  assert.equal(
+    shouldAllowVirginAtlanticNavigation(
+      `${VIRGIN_ATLANTIC_LOGIN_ORIGIN}/oauth2/v2.0/authorize`,
+      true,
+    ).allow,
+    true,
+  );
+  assert.equal(
+    shouldAllowVirginAtlanticNavigation(
+      'https://evil-virginatlantic.com/',
+      true,
+    ).blockedTopFrame,
+    true,
+  );
+  assert.equal(
+    shouldAllowVirginAtlanticNavigation(
+      'https://virginatlantic.com.evil.com/',
+      true,
+    ).blockedTopFrame,
+    true,
+  );
+  assert.equal(
+    shouldAllowVirginAtlanticNavigation(
+      'https://login.microsoftonline.com/',
+      true,
+    ).blockedTopFrame,
+    true,
+  );
   assert.deepEqual(shouldAllowVirginAtlanticNavigation('about:blank', false), {
     allow: true,
     blockedTopFrame: false,
@@ -270,7 +390,11 @@ test('shouldAllowVirginAtlanticNavigation allows Virgin Atlantic domains and rej
 });
 
 test('Virgin Atlantic tier badges resolve every Flying Club tier in both themes with fallback', () => {
-  assert.deepEqual(Object.keys(VIRGIN_ATLANTIC_TIER_BADGES).sort(), ['gold', 'red', 'silver']);
+  assert.deepEqual(Object.keys(VIRGIN_ATLANTIC_TIER_BADGES).sort(), [
+    'gold',
+    'red',
+    'silver',
+  ]);
 
   for (const [raw, expected, icon] of [
     ['Red', 'Red', 'badge-check'],
@@ -295,7 +419,11 @@ test('Virgin Atlantic tier badges resolve every Flying Club tier in both themes 
 
   assert.equal(normalizeVirginAtlanticTier('Burgundy'), undefined);
   assert.equal(normalizeVirginAtlanticTier('Elite Gold'), undefined);
-  const unknown = resolvePartnerTierBadge('virgin-atlantic', 'Infinite', 'light');
+  const unknown = resolvePartnerTierBadge(
+    'virgin-atlantic',
+    'Infinite',
+    'light',
+  );
   assert.equal(unknown?.known, false);
   assert.equal(unknown?.colors, null);
 });
@@ -308,45 +436,90 @@ test('readVirginAtlanticSummary validates strict schema bounds and normalizes ti
         memberId: '1098465170',
         balance: 45200,
         tier: 'Flying Club Gold Member',
-      })
+      }),
     ),
-    { memberId: '1098465170', balance: 45200, tier: 'Gold' }
+    { memberId: '1098465170', balance: 45200, tier: 'Gold' },
   );
   assert.equal(
-    readVirginAtlanticSummary(JSON.stringify({ type: 'qatar-summary', memberId: '1098465170', balance: 10 })),
-    null
+    readVirginAtlanticSummary(
+      JSON.stringify({
+        type: 'qatar-summary',
+        memberId: '1098465170',
+        balance: 10,
+      }),
+    ),
+    null,
   );
   assert.equal(
-    readVirginAtlanticSummary(JSON.stringify({ type: 'virgin-atlantic-summary', memberId: '109846517', balance: 10 })),
-    null
+    readVirginAtlanticSummary(
+      JSON.stringify({
+        type: 'virgin-atlantic-summary',
+        memberId: '109846517',
+        balance: 10,
+      }),
+    ),
+    null,
   );
   assert.equal(
-    readVirginAtlanticSummary(JSON.stringify({ type: 'virgin-atlantic-summary', memberId: '10984651701', balance: 10 })),
-    null
+    readVirginAtlanticSummary(
+      JSON.stringify({
+        type: 'virgin-atlantic-summary',
+        memberId: '10984651701',
+        balance: 10,
+      }),
+    ),
+    null,
   );
   assert.equal(readVirginAtlanticSummary('x'.repeat(513)), null);
 });
 
 test('readPartnerPilotSignal recognizes Virgin Atlantic handoff stages and summaries', () => {
-  assert.equal(readPartnerPilotSignal('virgin-atlantic-verification'), 'verification');
-  assert.equal(readPartnerPilotSignal('virgin-atlantic-signed-in'), 'signed-in');
-  assert.equal(readPartnerPilotSignal('virgin-atlantic-checking'), 'checking');
-  assert.equal(readPartnerPilotSignal('virgin-atlantic-summary-unavailable'), 'unavailable');
   assert.equal(
-    readPartnerPilotSignal(JSON.stringify({ type: 'virgin-atlantic-summary', memberId: '1098465170', balance: 10 })),
-    'summary'
+    readPartnerPilotSignal('virgin-atlantic-verification'),
+    'verification',
+  );
+  assert.equal(
+    readPartnerPilotSignal('virgin-atlantic-signed-in'),
+    'signed-in',
+  );
+  assert.equal(readPartnerPilotSignal('virgin-atlantic-checking'), 'checking');
+  assert.equal(
+    readPartnerPilotSignal('virgin-atlantic-summary-unavailable'),
+    'unavailable',
+  );
+  assert.equal(
+    readPartnerPilotSignal(
+      JSON.stringify({
+        type: 'virgin-atlantic-summary',
+        memberId: '1098465170',
+        balance: 10,
+      }),
+    ),
+    'summary',
   );
 });
 
 test('VIRGIN_ATLANTIC_SUMMARY_SCRIPT reads redeemable Virgin Points only and fails closed everywhere else', () => {
-  assert.equal(VIRGIN_ATLANTIC_SUMMARY_SCRIPT, buildVirginAtlanticPilotScript());
+  assert.equal(
+    VIRGIN_ATLANTIC_SUMMARY_SCRIPT,
+    buildVirginAtlanticPilotScript(),
+  );
   assert.equal(VIRGIN_ATLANTIC_SUMMARY_SCRIPT.includes('.click('), false);
-  assert.equal(VIRGIN_ATLANTIC_SUMMARY_SCRIPT.includes('document.cookie'), false);
+  assert.equal(
+    VIRGIN_ATLANTIC_SUMMARY_SCRIPT.includes('document.cookie'),
+    false,
+  );
   assert.equal(VIRGIN_ATLANTIC_SUMMARY_SCRIPT.includes('localStorage'), false);
   assert.equal(VIRGIN_ATLANTIC_SUMMARY_SCRIPT.includes('fetch('), false);
-  assert.match(VIRGIN_ATLANTIC_SUMMARY_SCRIPT, /location\.origin !== "https:\/\/www\.virginatlantic\.com"/);
+  assert.match(
+    VIRGIN_ATLANTIC_SUMMARY_SCRIPT,
+    /location\.origin !== "https:\/\/www\.virginatlantic\.com"/,
+  );
   assert.match(VIRGIN_ATLANTIC_SUMMARY_SCRIPT, /libreMilesVirginAtlanticPilot/);
-  assert.match(VIRGIN_ATLANTIC_SUMMARY_SCRIPT, /MEMBER_ID_RE = \/\^\\d\{10\}\$\//);
+  assert.match(
+    VIRGIN_ATLANTIC_SUMMARY_SCRIPT,
+    /MEMBER_ID_RE = \/\^\\d\{10\}\$\//,
+  );
   assert.match(VIRGIN_ATLANTIC_SUMMARY_SCRIPT, /> 6000/);
   assert.match(VIRGIN_ATLANTIC_SUMMARY_SCRIPT, /1250/);
   assert.match(VIRGIN_ATLANTIC_SUMMARY_SCRIPT, /3000/);
@@ -358,7 +531,7 @@ test('VIRGIN_ATLANTIC_SUMMARY_SCRIPT reads redeemable Virgin Points only and fai
       pathname: PROFILE_PATH,
       innerText: FULL_ACCOUNT,
     }).messages,
-    []
+    [],
   );
   assert.deepEqual(
     runVirginScript({
@@ -367,7 +540,7 @@ test('VIRGIN_ATLANTIC_SUMMARY_SCRIPT reads redeemable Virgin Points only and fai
       innerText: FULL_ACCOUNT,
       hasAuthInput: true,
     }).messages,
-    ['virgin-atlantic-verification']
+    ['virgin-atlantic-verification'],
   );
   assert.deepEqual(
     runVirginScript({
@@ -375,7 +548,7 @@ test('VIRGIN_ATLANTIC_SUMMARY_SCRIPT reads redeemable Virgin Points only and fai
       pathname: '/login',
       innerText: 'Sign in',
     }).messages,
-    ['virgin-atlantic-verification']
+    ['virgin-atlantic-verification'],
   );
 
   const loading = runVirginScript({
@@ -468,7 +641,7 @@ test('applyVirginAtlanticSync creates, updates, persists membershipId, and rejec
     virginKey,
     { memberId, balance: 10000, tier: 'Gold' as VirginAtlanticTier },
     undefined,
-    '2026-12-10T08:00:00.000Z'
+    '2026-12-10T08:00:00.000Z',
   );
   assert.ok(firstSync);
   assert.equal(firstSync.account.programName, 'Virgin Atlantic Flying Club');
@@ -478,10 +651,20 @@ test('applyVirginAtlanticSync creates, updates, persists membershipId, and rejec
   assert.equal(firstSync.account.membershipId, memberId);
   assert.equal(firstSync.account.membershipTier, 'Gold');
 
-  assert.equal(applyVirginAtlanticSync(firstSync.state, otherKey, { balance: 100, memberId: otherMemberId }), null);
+  assert.equal(
+    applyVirginAtlanticSync(firstSync.state, otherKey, {
+      balance: 100,
+      memberId: otherMemberId,
+    }),
+    null,
+  );
 
   const store = createMemoryStore();
-  const saved = await saveUserWalletStateWithStore(ownerId, firstSync.state, store);
+  const saved = await saveUserWalletStateWithStore(
+    ownerId,
+    firstSync.state,
+    store,
+  );
   assert.equal(saved.ok, true);
   const loaded = await loadUserWalletStateWithStore(ownerId, store);
   assert.ok(
@@ -489,7 +672,7 @@ test('applyVirginAtlanticSync creates, updates, persists membershipId, and rejec
       (account) =>
         account.providerId === 'virgin-atlantic' &&
         account.source === 'synced' &&
-        account.membershipId === memberId
-    )
+        account.membershipId === memberId,
+    ),
   );
 });

@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import {
   createDefaultUserWalletState,
-  KeyValueStore,
+  type KeyValueStore,
   loadUserWalletStateWithStore,
   saveUserWalletStateWithStore,
   upsertPersonalAccount,
@@ -27,7 +27,10 @@ import {
   isAccorSummaryPath,
   shouldAllowAccorNavigation,
 } from '../loyalty-accounts/accor';
-import { ACCOR_SUMMARY_SCRIPT, buildAccorPilotScript } from '../loyalty-accounts/accor/summaryScript';
+import {
+  ACCOR_SUMMARY_SCRIPT,
+  buildAccorPilotScript,
+} from '../loyalty-accounts/accor/summaryScript';
 import {
   applyAccorSync,
   normalizeAccorTier,
@@ -144,8 +147,14 @@ test('Accor adapter registry, origin gate, and summary route gate fail closed', 
   assert.equal(adapter?.loginEntry.officialUrl, ACCOR_ACCOUNT_URL);
   assert.equal(adapter?.loginEntry.officialHost, ACCOR_OFFICIAL_HOST);
   assert.equal(adapter?.automaticSyncAvailable, true);
-  assert.doesNotMatch(adapter?.loginEntry.accountInstructions ?? '', /DOM|markup/i);
-  assert.deepEqual(accorEntries, [ACCOR_ACCOUNT_URL, `${ACCOR_OFFICIAL_ORIGIN}/`]);
+  assert.doesNotMatch(
+    adapter?.loginEntry.accountInstructions ?? '',
+    /DOM|markup/i,
+  );
+  assert.deepEqual(accorEntries, [
+    ACCOR_ACCOUNT_URL,
+    `${ACCOR_OFFICIAL_ORIGIN}/`,
+  ]);
   assert.deepEqual(getProviderAutoSyncStatus('accor'), {
     supported: true,
     label: 'Sync supported',
@@ -155,85 +164,226 @@ test('Accor adapter registry, origin gate, and summary route gate fail closed', 
   assert.equal(accorRetryDelay(-1005, 0, false), null);
   assert.equal(accorRetryDelay(-1001, 0, true), null);
 
-  assert.equal(accorDestination(`${ACCOR_OFFICIAL_ORIGIN}/account/index.en.shtml`), 'accor');
-  assert.equal(accorDestination(`http://${ACCOR_OFFICIAL_HOST}/account/`), 'blocked');
-  assert.equal(accorDestination(`https://www.${ACCOR_OFFICIAL_HOST}/account/`), 'blocked');
-  assert.equal(accorDestination(`https://${ACCOR_OFFICIAL_HOST}.evil.example/account/`), 'blocked');
-  assert.equal(accorDestination(`https://user:pass@${ACCOR_OFFICIAL_HOST}/account/`), 'blocked');
-  assert.equal(accorDestination(`https://${ACCOR_OFFICIAL_HOST}:8443/account/`), 'blocked');
+  assert.equal(
+    accorDestination(`${ACCOR_OFFICIAL_ORIGIN}/account/index.en.shtml`),
+    'accor',
+  );
+  assert.equal(
+    accorDestination(`http://${ACCOR_OFFICIAL_HOST}/account/`),
+    'blocked',
+  );
+  assert.equal(
+    accorDestination(`https://www.${ACCOR_OFFICIAL_HOST}/account/`),
+    'blocked',
+  );
+  assert.equal(
+    accorDestination(`https://${ACCOR_OFFICIAL_HOST}.evil.example/account/`),
+    'blocked',
+  );
+  assert.equal(
+    accorDestination(`https://user:pass@${ACCOR_OFFICIAL_HOST}/account/`),
+    'blocked',
+  );
+  assert.equal(
+    accorDestination(`https://${ACCOR_OFFICIAL_HOST}:8443/account/`),
+    'blocked',
+  );
   assert.equal(accorDestination(`${ACCOR_LOGIN_ORIGIN}/authorize`), 'blocked');
   assert.equal(accorDestination('https://api.accor.com/'), 'blocked');
   assert.equal(accorDestination('about:blank'), 'blocked');
 
-  assert.equal(ACCOR_ACCOUNT_URL, `${ACCOR_OFFICIAL_ORIGIN}/account/en/my-information`);
-  assert.equal(ACCOR_LOYALTY_PROGRAM_URL, `${ACCOR_OFFICIAL_ORIGIN}/account/en/my-loyalty-program`);
+  assert.equal(
+    ACCOR_ACCOUNT_URL,
+    `${ACCOR_OFFICIAL_ORIGIN}/account/en/my-information`,
+  );
+  assert.equal(
+    ACCOR_LOYALTY_PROGRAM_URL,
+    `${ACCOR_OFFICIAL_ORIGIN}/account/en/my-loyalty-program`,
+  );
   assert.equal(isAccorSummaryPath(ACCOR_ACCOUNT_URL), true);
   assert.equal(isAccorSummaryPath(ACCOR_LOYALTY_PROGRAM_URL), true);
   assert.equal(accorHandoffResumeUrl('primary'), ACCOR_ACCOUNT_URL);
   assert.equal(accorHandoffResumeUrl('loyalty'), ACCOR_LOYALTY_PROGRAM_URL);
   assert.equal(isAccorHandoffResumeUrl(ACCOR_ACCOUNT_URL, 'primary'), true);
-  assert.equal(isAccorHandoffResumeUrl(ACCOR_LOYALTY_PROGRAM_URL, 'loyalty'), true);
+  assert.equal(
+    isAccorHandoffResumeUrl(ACCOR_LOYALTY_PROGRAM_URL, 'loyalty'),
+    true,
+  );
   assert.equal(isAccorHandoffResumeUrl(ACCOR_ACCOUNT_URL, 'loyalty'), false);
-  assert.equal(isAccorHandoffResumeUrl(ACCOR_LOYALTY_PROGRAM_URL, 'primary'), false);
-  assert.equal(isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/en/account/index.en.shtml`), true);
-  assert.equal(isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/fr-fr/my-account/`), true);
-  assert.equal(isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/profile.html`), true);
-  assert.equal(isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/loyalty/account`), true);
+  assert.equal(
+    isAccorHandoffResumeUrl(ACCOR_LOYALTY_PROGRAM_URL, 'primary'),
+    false,
+  );
+  assert.equal(
+    isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/en/account/index.en.shtml`),
+    true,
+  );
+  assert.equal(
+    isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/fr-fr/my-account/`),
+    true,
+  );
+  assert.equal(
+    isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/profile.html`),
+    true,
+  );
+  assert.equal(
+    isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/loyalty/account`),
+    true,
+  );
   assert.equal(isAccorSummaryPath(ACCOR_LOYALTY_URL), false);
-  assert.equal(isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/loyalty-program.html`), false);
-  assert.equal(isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/gb/loyalty-program.html`), false);
-  assert.equal(isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/en/loyalty-program.html`), false);
-  assert.equal(isAccorSummaryPath(`${ACCOR_LOGIN_ORIGIN}/account/index.en.shtml`), false);
-  assert.equal(isAccorSummaryPath(`https://user:pass@${ACCOR_OFFICIAL_HOST}/account/`), false);
-  assert.equal(isAccorSummaryPath(`https://${ACCOR_OFFICIAL_HOST}:8443/account/`), false);
-  assert.equal(isAccorSummaryPath(`http://${ACCOR_OFFICIAL_HOST}/account/`), false);
-  assert.equal(isAccorSummaryPath(`https://${ACCOR_OFFICIAL_HOST}.evil.example/account/`), false);
+  assert.equal(
+    isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/loyalty-program.html`),
+    false,
+  );
+  assert.equal(
+    isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/gb/loyalty-program.html`),
+    false,
+  );
+  assert.equal(
+    isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/en/loyalty-program.html`),
+    false,
+  );
+  assert.equal(
+    isAccorSummaryPath(`${ACCOR_LOGIN_ORIGIN}/account/index.en.shtml`),
+    false,
+  );
+  assert.equal(
+    isAccorSummaryPath(`https://user:pass@${ACCOR_OFFICIAL_HOST}/account/`),
+    false,
+  );
+  assert.equal(
+    isAccorSummaryPath(`https://${ACCOR_OFFICIAL_HOST}:8443/account/`),
+    false,
+  );
+  assert.equal(
+    isAccorSummaryPath(`http://${ACCOR_OFFICIAL_HOST}/account/`),
+    false,
+  );
+  assert.equal(
+    isAccorSummaryPath(`https://${ACCOR_OFFICIAL_HOST}.evil.example/account/`),
+    false,
+  );
   assert.equal(isAccorSummaryPath('https://evil-accor.com/account/'), false);
   assert.equal(isAccorSummaryPath(`${ACCOR_OFFICIAL_ORIGIN}/`), false);
 
-  assert.equal(isAccorLoginUrl(`${ACCOR_LOGIN_ORIGIN}/oidc/authorize?client_id=all`), true);
-  assert.equal(isAccorLoginUrl('https://authentication.accor.com/authorize'), true);
-  assert.equal(isAccorLoginUrl('https://permalink.accor.com/account/login'), true);
-  assert.equal(isAccorSummaryPath('https://authentication.accor.com/account/en/my-loyalty-program'), false);
-  assert.equal(isAccorSummaryPath('https://permalink.accor.com/account/en/my-loyalty-program'), false);
+  assert.equal(
+    isAccorLoginUrl(`${ACCOR_LOGIN_ORIGIN}/oidc/authorize?client_id=all`),
+    true,
+  );
+  assert.equal(
+    isAccorLoginUrl('https://authentication.accor.com/authorize'),
+    true,
+  );
+  assert.equal(
+    isAccorLoginUrl('https://permalink.accor.com/account/login'),
+    true,
+  );
+  assert.equal(
+    isAccorSummaryPath(
+      'https://authentication.accor.com/account/en/my-loyalty-program',
+    ),
+    false,
+  );
+  assert.equal(
+    isAccorSummaryPath(
+      'https://permalink.accor.com/account/en/my-loyalty-program',
+    ),
+    false,
+  );
   assert.equal(isAccorLoginUrl(`${ACCOR_LOGIN_ORIGIN}:8443/authorize`), false);
-  assert.equal(isAccorLoginUrl(`https://user:pass@login.accor.com/authorize`), false);
-  assert.equal(isAccorLoginUrl('https://login.accor.com.evil.example/authorize'), false);
+  assert.equal(
+    isAccorLoginUrl(`https://user:pass@login.accor.com/authorize`),
+    false,
+  );
+  assert.equal(
+    isAccorLoginUrl('https://login.accor.com.evil.example/authorize'),
+    false,
+  );
   assert.equal(isAccorLoginUrl('https://api.accor.com/'), false);
   assert.equal(isAccorLoginUrl(ACCOR_ACCOUNT_URL), false);
 });
 
 test('shouldAllowAccorNavigation allows ALL and login origins and rejects lookalikes', () => {
-  assert.deepEqual(shouldAllowAccorNavigation(`${ACCOR_OFFICIAL_ORIGIN}/account/index.en.shtml`, true), {
-    allow: true,
-    blockedTopFrame: false,
-  });
-  assert.deepEqual(shouldAllowAccorNavigation(`${ACCOR_OFFICIAL_ORIGIN}/`, false), {
-    allow: true,
-    blockedTopFrame: false,
-  });
+  assert.deepEqual(
+    shouldAllowAccorNavigation(
+      `${ACCOR_OFFICIAL_ORIGIN}/account/index.en.shtml`,
+      true,
+    ),
+    {
+      allow: true,
+      blockedTopFrame: false,
+    },
+  );
+  assert.deepEqual(
+    shouldAllowAccorNavigation(`${ACCOR_OFFICIAL_ORIGIN}/`, false),
+    {
+      allow: true,
+      blockedTopFrame: false,
+    },
+  );
 
-  assert.deepEqual(shouldAllowAccorNavigation(`${ACCOR_LOGIN_ORIGIN}/authorize`, true), {
-    allow: true,
-    blockedTopFrame: false,
-  });
-  assert.deepEqual(shouldAllowAccorNavigation(`${ACCOR_LOGIN_ORIGIN}/`, false), {
-    allow: true,
-    blockedTopFrame: false,
-  });
+  assert.deepEqual(
+    shouldAllowAccorNavigation(`${ACCOR_LOGIN_ORIGIN}/authorize`, true),
+    {
+      allow: true,
+      blockedTopFrame: false,
+    },
+  );
+  assert.deepEqual(
+    shouldAllowAccorNavigation(`${ACCOR_LOGIN_ORIGIN}/`, false),
+    {
+      allow: true,
+      blockedTopFrame: false,
+    },
+  );
   assert.equal(accorDestination(`${ACCOR_LOGIN_ORIGIN}/`), 'blocked');
   assert.equal(isAccorSummaryPath(`${ACCOR_LOGIN_ORIGIN}/account/`), false);
-  assert.equal(shouldAllowAccorNavigation('https://user:pass@login.accor.com/', true).allow, false);
-  assert.equal(shouldAllowAccorNavigation('https://login.accor.com:8443/', true).allow, false);
-  assert.equal(shouldAllowAccorNavigation('https://login.accor.com.evil.example/', false).allow, false);
-  assert.equal(shouldAllowAccorNavigation('https://evil.login.accor.com/', true).allow, true);
-  assert.equal(shouldAllowAccorNavigation('https://accor.com/', true).allow, true);
-  assert.equal(shouldAllowAccorNavigation('https://api.accor.com/customer/v1', false).allow, true);
-  assert.equal(shouldAllowAccorNavigation('https://api.accor.com/customer/v1', true).blockedTopFrame, false);
-  assert.equal(accorDestination('https://api.accor.com/customer/v1'), 'blocked');
+  assert.equal(
+    shouldAllowAccorNavigation('https://user:pass@login.accor.com/', true)
+      .allow,
+    false,
+  );
+  assert.equal(
+    shouldAllowAccorNavigation('https://login.accor.com:8443/', true).allow,
+    false,
+  );
+  assert.equal(
+    shouldAllowAccorNavigation('https://login.accor.com.evil.example/', false)
+      .allow,
+    false,
+  );
+  assert.equal(
+    shouldAllowAccorNavigation('https://evil.login.accor.com/', true).allow,
+    true,
+  );
+  assert.equal(
+    shouldAllowAccorNavigation('https://accor.com/', true).allow,
+    true,
+  );
+  assert.equal(
+    shouldAllowAccorNavigation('https://api.accor.com/customer/v1', false)
+      .allow,
+    true,
+  );
+  assert.equal(
+    shouldAllowAccorNavigation('https://api.accor.com/customer/v1', true)
+      .blockedTopFrame,
+    false,
+  );
+  assert.equal(
+    accorDestination('https://api.accor.com/customer/v1'),
+    'blocked',
+  );
   assert.equal(isAccorSummaryPath('https://api.accor.com/account/'), false);
-  assert.equal(shouldAllowAccorNavigation('https://evil-accor.com/', true).blockedTopFrame, true);
-  assert.equal(shouldAllowAccorNavigation('https://accor.com.evil.example/', true).blockedTopFrame, true);
+  assert.equal(
+    shouldAllowAccorNavigation('https://evil-accor.com/', true).blockedTopFrame,
+    true,
+  );
+  assert.equal(
+    shouldAllowAccorNavigation('https://accor.com.evil.example/', true)
+      .blockedTopFrame,
+    true,
+  );
 
   assert.deepEqual(shouldAllowAccorNavigation('about:blank', false), {
     allow: true,
@@ -246,20 +396,33 @@ test('shouldAllowAccorNavigation allows ALL and login origins and rejects lookal
     blockedTopFrame: false,
   });
 
-  assert.deepEqual(shouldAllowAccorNavigation('https://auth.third-party.example/login', true), {
-    allow: false,
-    blockedTopFrame: true,
-  });
-  assert.deepEqual(shouldAllowAccorNavigation('https://auth.third-party.example/login', false), {
-    allow: false,
-    blockedTopFrame: false,
-  });
+  assert.deepEqual(
+    shouldAllowAccorNavigation('https://auth.third-party.example/login', true),
+    {
+      allow: false,
+      blockedTopFrame: true,
+    },
+  );
+  assert.deepEqual(
+    shouldAllowAccorNavigation('https://auth.third-party.example/login', false),
+    {
+      allow: false,
+      blockedTopFrame: false,
+    },
+  );
   assert.deepEqual(shouldAllowAccorNavigation('about:srcdoc', true), {
     allow: false,
     blockedTopFrame: true,
   });
-  assert.equal(shouldAllowAccorNavigation('https://evil-accor.com/account/', true).allow, false);
-  assert.equal(shouldAllowAccorNavigation('https://accor.com.evil.com/account/', false).allow, false);
+  assert.equal(
+    shouldAllowAccorNavigation('https://evil-accor.com/account/', true).allow,
+    false,
+  );
+  assert.equal(
+    shouldAllowAccorNavigation('https://accor.com.evil.com/account/', false)
+      .allow,
+    false,
+  );
 });
 
 test('Accor tier badges resolve every ALL tier in both themes with fallback', () => {
@@ -307,7 +470,7 @@ test('readAccorSummary validates strict schema bounds and normalizes tier and ex
       balance: 12450,
       tier: 'Limitless',
       pointsExpiry: { amount: 1200, month: 12, year: 2027 },
-    })
+    }),
   );
   assert.deepEqual(valid, {
     memberId: '3081030012345678',
@@ -317,9 +480,18 @@ test('readAccorSummary validates strict schema bounds and normalizes tier and ex
   });
 
   const shortId = readAccorSummary(
-    JSON.stringify({ type: 'accor-summary', memberId: '1234567890', balance: 0, tier: 'all silver' })
+    JSON.stringify({
+      type: 'accor-summary',
+      memberId: '1234567890',
+      balance: 0,
+      tier: 'all silver',
+    }),
   );
-  assert.deepEqual(shortId, { memberId: '1234567890', balance: 0, tier: 'Silver' });
+  assert.deepEqual(shortId, {
+    memberId: '1234567890',
+    balance: 0,
+    tier: 'Silver',
+  });
 
   const droppedExpiry = readAccorSummary(
     JSON.stringify({
@@ -328,41 +500,92 @@ test('readAccorSummary validates strict schema bounds and normalizes tier and ex
       balance: 10,
       tier: 'nope',
       pointsExpiry: { amount: -1, month: 13, year: 1999 },
-    })
+    }),
   );
-  assert.deepEqual(droppedExpiry, { memberId: '3081030012345678', balance: 10 });
+  assert.deepEqual(droppedExpiry, {
+    memberId: '3081030012345678',
+    balance: 10,
+  });
 
   assert.equal(
-    readAccorSummary(JSON.stringify({ type: 'indigo-summary', memberId: '3081030012345678', balance: 10 })),
-    null
+    readAccorSummary(
+      JSON.stringify({
+        type: 'indigo-summary',
+        memberId: '3081030012345678',
+        balance: 10,
+      }),
+    ),
+    null,
   );
   assert.equal(
-    readAccorSummary(JSON.stringify({ type: 'accor-summary', memberId: '3081 0300 1234 5678', balance: 10 })),
-    null
+    readAccorSummary(
+      JSON.stringify({
+        type: 'accor-summary',
+        memberId: '3081 0300 1234 5678',
+        balance: 10,
+      }),
+    ),
+    null,
   );
   assert.equal(
-    readAccorSummary(JSON.stringify({ type: 'accor-summary', memberId: '123456789', balance: 10 })),
-    null
+    readAccorSummary(
+      JSON.stringify({
+        type: 'accor-summary',
+        memberId: '123456789',
+        balance: 10,
+      }),
+    ),
+    null,
   );
   assert.equal(
-    readAccorSummary(JSON.stringify({ type: 'accor-summary', memberId: '12345678901234567', balance: 10 })),
-    null
+    readAccorSummary(
+      JSON.stringify({
+        type: 'accor-summary',
+        memberId: '12345678901234567',
+        balance: 10,
+      }),
+    ),
+    null,
   );
   assert.equal(
-    readAccorSummary(JSON.stringify({ type: 'accor-summary', memberId: '3081030012345678', balance: -1 })),
-    null
+    readAccorSummary(
+      JSON.stringify({
+        type: 'accor-summary',
+        memberId: '3081030012345678',
+        balance: -1,
+      }),
+    ),
+    null,
   );
   assert.equal(
-    readAccorSummary(JSON.stringify({ type: 'accor-summary', memberId: '3081030012345678', balance: 50_000_001 })),
-    null
+    readAccorSummary(
+      JSON.stringify({
+        type: 'accor-summary',
+        memberId: '3081030012345678',
+        balance: 50_000_001,
+      }),
+    ),
+    null,
   );
   assert.equal(
-    readAccorSummary(JSON.stringify({ type: 'accor-summary', memberId: '3081030012345678', balance: 12.5 })),
-    null
+    readAccorSummary(
+      JSON.stringify({
+        type: 'accor-summary',
+        memberId: '3081030012345678',
+        balance: 12.5,
+      }),
+    ),
+    null,
   );
   assert.equal(
-    readAccorSummary(JSON.stringify({ type: 'accor-summary', memberId: '3081030012345678', balance: '12' })),
-    null
+    readAccorSummary(
+      JSON.stringify({
+        type: 'accor-summary',
+        memberId: '3081030012345678',
+        balance: '12',
+      }),
+    ),
+    null,
   );
   assert.equal(readAccorSummary('x'.repeat(513)), null);
 });
@@ -371,12 +594,19 @@ test('readPartnerPilotSignal recognizes Accor handoff stages and summaries', () 
   assert.equal(readPartnerPilotSignal('accor-verification'), 'verification');
   assert.equal(readPartnerPilotSignal('accor-signed-in'), 'signed-in');
   assert.equal(readPartnerPilotSignal('accor-checking'), 'checking');
-  assert.equal(readPartnerPilotSignal('accor-summary-unavailable'), 'unavailable');
+  assert.equal(
+    readPartnerPilotSignal('accor-summary-unavailable'),
+    'unavailable',
+  );
   assert.equal(
     readPartnerPilotSignal(
-      JSON.stringify({ type: 'accor-summary', memberId: '3081030012345678', balance: 10 })
+      JSON.stringify({
+        type: 'accor-summary',
+        memberId: '3081030012345678',
+        balance: 10,
+      }),
     ),
-    'summary'
+    'summary',
   );
   assert.equal(
     readPartnerPilotSignal(
@@ -385,9 +615,9 @@ test('readPartnerPilotSignal recognizes Accor handoff stages and summaries', () 
         page: 'loyalty',
         pointsExpiry: { amount: 12450, month: 10, year: 2027 },
         done: true,
-      })
+      }),
     ),
-    'enrichment'
+    'enrichment',
   );
   assert.equal(readPartnerPilotSignal('indigo-verification'), 'verification');
   assert.equal(readPartnerPilotSignal('not-a-signal'), null);
@@ -401,13 +631,13 @@ test('readAccorEnrichment accepts loyalty-page expiry without requiring a second
         page: 'loyalty',
         pointsExpiry: { amount: 12450, month: 10, year: 2027 },
         done: true,
-      })
+      }),
     ),
     {
       page: 'loyalty',
       pointsExpiry: { amount: 12450, month: 10, year: 2027 },
       done: true,
-    }
+    },
   );
   assert.equal(
     readAccorEnrichment(
@@ -417,9 +647,9 @@ test('readAccorEnrichment accepts loyalty-page expiry without requiring a second
         memberId: 'not-a-member',
         pointsExpiry: { amount: 12450, month: 10, year: 2027 },
         done: true,
-      })
+      }),
     ),
-    null
+    null,
   );
 });
 
@@ -433,7 +663,10 @@ test('ACCOR_SUMMARY_SCRIPT reads Reward points only and fails closed everywhere 
   assert.equal(ACCOR_SUMMARY_SCRIPT.includes('XMLHttpRequest'), false);
   assert.equal(ACCOR_SUMMARY_SCRIPT.includes('contentDocument'), false);
   assert.equal(ACCOR_SUMMARY_SCRIPT.includes('contentWindow'), false);
-  assert.match(ACCOR_SUMMARY_SCRIPT, /location\.origin !== "https:\/\/all\.accor\.com"/);
+  assert.match(
+    ACCOR_SUMMARY_SCRIPT,
+    /location\.origin !== "https:\/\/all\.accor\.com"/,
+  );
   assert.match(ACCOR_SUMMARY_SCRIPT, /window\.top !== window/);
   assert.match(ACCOR_SUMMARY_SCRIPT, /libreMilesAccorPilot/);
   assert.match(ACCOR_SUMMARY_SCRIPT, /libreMilesPartnerHandoff === 'paused'/);
@@ -446,7 +679,7 @@ test('ACCOR_SUMMARY_SCRIPT reads Reward points only and fails closed everywhere 
       pathname: '/account/index.en.shtml',
       innerText: FULL_ACCOUNT,
     }).messages,
-    []
+    [],
   );
   assert.deepEqual(
     runAccorScript({
@@ -455,7 +688,7 @@ test('ACCOR_SUMMARY_SCRIPT reads Reward points only and fails closed everywhere 
       innerText: FULL_ACCOUNT,
       isTopFrame: false,
     }).messages,
-    []
+    [],
   );
   assert.deepEqual(
     runAccorScript({
@@ -464,7 +697,7 @@ test('ACCOR_SUMMARY_SCRIPT reads Reward points only and fails closed everywhere 
       innerText: FULL_ACCOUNT,
       handoff: 'paused',
     }).messages,
-    []
+    [],
   );
 
   const auth = runAccorScript({
@@ -517,7 +750,7 @@ test('ACCOR_SUMMARY_SCRIPT reads Reward points only and fails closed everywhere 
       pathname: '/loyalty-program.html',
       innerText: FULL_ACCOUNT,
     }).messages,
-    ['accor-verification']
+    ['accor-verification'],
   );
   assert.deepEqual(
     runAccorScript({
@@ -525,7 +758,7 @@ test('ACCOR_SUMMARY_SCRIPT reads Reward points only and fails closed everywhere 
       pathname: '/gb/loyalty-program.html',
       innerText: `${FULL_ACCOUNT}\nLog out`,
     }).messages,
-    ['accor-signed-in']
+    ['accor-signed-in'],
   );
   assert.deepEqual(
     runAccorScript({
@@ -533,7 +766,7 @@ test('ACCOR_SUMMARY_SCRIPT reads Reward points only and fails closed everywhere 
       pathname: '/',
       innerText: 'Card number\n3081 0300 1234 5678\nLog out',
     }).messages,
-    ['accor-signed-in']
+    ['accor-signed-in'],
   );
   assert.deepEqual(
     runAccorScript({
@@ -541,7 +774,7 @@ test('ACCOR_SUMMARY_SCRIPT reads Reward points only and fails closed everywhere 
       pathname: '/',
       innerText: 'Welcome to ALL Accor',
     }).messages,
-    ['accor-verification']
+    ['accor-verification'],
   );
 
   assert.deepEqual(
@@ -550,7 +783,7 @@ test('ACCOR_SUMMARY_SCRIPT reads Reward points only and fails closed everywhere 
       pathname: '/account/index.en.shtml',
       innerText: 'Sign in\nCreate an account',
     }).messages,
-    ['accor-verification']
+    ['accor-verification'],
   );
 
   const statusOnly = runAccorScript({
@@ -756,9 +989,13 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
   const firstSync = applyAccorSync(
     state,
     accorKey,
-    { balance: 10000, tier: 'Gold', pointsExpiry: { amount: 500, month: 6, year: 2027 } },
+    {
+      balance: 10000,
+      tier: 'Gold',
+      pointsExpiry: { amount: 500, month: 6, year: 2027 },
+    },
     undefined,
-    '2026-12-10T08:00:00.000Z'
+    '2026-12-10T08:00:00.000Z',
   );
   assert.ok(firstSync);
   assert.equal(firstSync.account.id, `accor-${accorKey}`);
@@ -782,29 +1019,54 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
             updatedAt: '2026-12-10T08:00:00.000Z',
             lastSyncedAt: '2026-12-09T08:00:00.000Z',
           }
-        : account
+        : account,
     ),
   };
-  assert.equal(applyAccorSync(
-    seeded, accorKey, { balance: 10500 }, firstSync.account.id,
-    '2026-12-11T09:00:00.000Z', { preserveSyncTimestamp: true }
-  ), null);
-  assert.equal(applyAccorSync(
-    seeded, accorKey, { balance: 10000 }, firstSync.account.id,
-    '2026-12-11T09:00:00.000Z', { preserveSyncTimestamp: true, expectedLastSyncedAt: '2026-12-08T08:00:00.000Z' }
-  ), null);
+  assert.equal(
+    applyAccorSync(
+      seeded,
+      accorKey,
+      { balance: 10500 },
+      firstSync.account.id,
+      '2026-12-11T09:00:00.000Z',
+      { preserveSyncTimestamp: true },
+    ),
+    null,
+  );
+  assert.equal(
+    applyAccorSync(
+      seeded,
+      accorKey,
+      { balance: 10000 },
+      firstSync.account.id,
+      '2026-12-11T09:00:00.000Z',
+      {
+        preserveSyncTimestamp: true,
+        expectedLastSyncedAt: '2026-12-08T08:00:00.000Z',
+      },
+    ),
+    null,
+  );
   const partialSync = applyAccorSync(
     seeded,
     accorKey,
-    { balance: 10000, tier: 'nope' as 'Gold', pointsExpiry: { amount: -5, month: 13, year: 1800 } },
+    {
+      balance: 10000,
+      tier: 'nope' as 'Gold',
+      pointsExpiry: { amount: -5, month: 13, year: 1800 },
+    },
     firstSync.account.id,
     '2026-12-11T09:00:00.000Z',
-    { preserveSyncTimestamp: true }
+    { preserveSyncTimestamp: true },
   );
   assert.ok(partialSync);
   assert.equal(partialSync.account.balance, 10000);
   assert.equal(partialSync.account.membershipTier, 'Gold');
-  assert.deepEqual(partialSync.account.pointsExpiry, { amount: 500, month: 6, year: 2027 });
+  assert.deepEqual(partialSync.account.pointsExpiry, {
+    amount: 500,
+    month: 6,
+    year: 2027,
+  });
   assert.equal(partialSync.account.lastSyncedAt, '2026-12-09T08:00:00.000Z');
   assert.equal(partialSync.account.updatedAt, '2026-12-10T08:00:00.000Z');
   assert.deepEqual(partialSync.account.history, [10000]);
@@ -814,7 +1076,7 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
     accorKey,
     { memberId, balance: 12450, tier: 'Gold' },
     undefined,
-    '2026-12-13T08:00:00.000Z'
+    '2026-12-13T08:00:00.000Z',
   );
   assert.ok(informationOnly);
   assert.equal(informationOnly.account.pointsExpiry, undefined);
@@ -829,10 +1091,14 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
     },
     informationOnly.account.id,
     '2026-12-13T08:00:05.000Z',
-    { preserveSyncTimestamp: true }
+    { preserveSyncTimestamp: true },
   );
   assert.ok(loyaltyExpiry);
-  assert.deepEqual(loyaltyExpiry.account.pointsExpiry, { amount: 12450, month: 10, year: 2027 });
+  assert.deepEqual(loyaltyExpiry.account.pointsExpiry, {
+    amount: 12450,
+    month: 10,
+    year: 2027,
+  });
   assert.equal(loyaltyExpiry.account.lastSyncedAt, '2026-12-13T08:00:00.000Z');
   assert.equal(loyaltyExpiry.account.membershipId, memberId);
 
@@ -841,13 +1107,17 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
     accorKey,
     { balance: 11000, tier: 'Platinum' },
     firstSync.account.id,
-    '2026-12-12T09:00:00.000Z'
+    '2026-12-12T09:00:00.000Z',
   );
   assert.ok(refreshed);
   assert.equal(refreshed.account.membershipTier, 'Platinum');
   assert.equal(refreshed.account.lastSyncedAt, '2026-12-12T09:00:00.000Z');
   assert.equal(refreshed.account.updatedAt, '2026-12-12T09:00:00.000Z');
-  assert.deepEqual(refreshed.account.pointsExpiry, { amount: 500, month: 6, year: 2027 });
+  assert.deepEqual(refreshed.account.pointsExpiry, {
+    amount: 500,
+    month: 6,
+    year: 2027,
+  });
 
   let historyState = refreshed.state;
   let latest = refreshed.account;
@@ -857,71 +1127,129 @@ test('applyAccorSync creates, updates, caps history, and rejects mismatches', as
       accorKey,
       { balance },
       latest.id,
-      '2026-12-13T00:00:00.000Z'
+      '2026-12-13T00:00:00.000Z',
     );
     assert.ok(step);
     historyState = step.state;
     latest = step.account;
   }
-  assert.deepEqual(latest.history, [10000, 11000, 100, 200, 300, 400, 500, 600, 700, 800]);
+  assert.deepEqual(
+    latest.history,
+    [10000, 11000, 100, 200, 300, 400, 500, 600, 700, 800],
+  );
   assert.deepEqual(
     latest.historyEntries?.map((entry) => entry.balance),
-    [10000, 11000, 100, 200, 300, 400, 500, 600, 700, 800]
+    [10000, 11000, 100, 200, 300, 400, 500, 600, 700, 800],
   );
   const duplicate = applyAccorSync(
     historyState,
     accorKey,
     { balance: 800 },
     latest.id,
-    '2026-12-14T00:00:00.000Z'
+    '2026-12-14T00:00:00.000Z',
   );
   assert.ok(duplicate);
-  assert.deepEqual(duplicate.account.history, [10000, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800]);
+  assert.deepEqual(
+    duplicate.account.history,
+    [10000, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800],
+  );
   assert.deepEqual(
     duplicate.account.historyEntries?.map((entry) => entry.balance),
-    [10000, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800]
+    [10000, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800],
   );
   assert.equal(duplicate.account.historyEntries?.at(-1)?.date, '2026-12-14');
-  assert.equal(duplicate.account.historyEntries?.at(-1)?.syncedAt, '2026-12-14T00:00:00.000Z');
-
-  assert.equal(applyAccorSync(duplicate.state, otherKey, { balance: 100 }), null);
   assert.equal(
-    applyAccorSync(duplicate.state, accorKey, { balance: 100 }, 'wrong-account-id'),
-    null
+    duplicate.account.historyEntries?.at(-1)?.syncedAt,
+    '2026-12-14T00:00:00.000Z',
   );
-  assert.equal(applyAccorSync(state, 'not-a-sha256-hash', { balance: 100 }), null);
-  assert.equal(applyAccorSync(duplicate.state, accorKey, { balance: -1 }), null);
-  assert.equal(applyAccorSync(duplicate.state, accorKey, { balance: 50_000_001 }), null);
-  assert.equal(applyAccorSync(duplicate.state, accorKey, { balance: 12.5 }), null);
+
+  assert.equal(
+    applyAccorSync(duplicate.state, otherKey, { balance: 100 }),
+    null,
+  );
+  assert.equal(
+    applyAccorSync(
+      duplicate.state,
+      accorKey,
+      { balance: 100 },
+      'wrong-account-id',
+    ),
+    null,
+  );
+  assert.equal(
+    applyAccorSync(state, 'not-a-sha256-hash', { balance: 100 }),
+    null,
+  );
+  assert.equal(
+    applyAccorSync(duplicate.state, accorKey, { balance: -1 }),
+    null,
+  );
+  assert.equal(
+    applyAccorSync(duplicate.state, accorKey, { balance: 50_000_001 }),
+    null,
+  );
+  assert.equal(
+    applyAccorSync(duplicate.state, accorKey, { balance: 12.5 }),
+    null,
+  );
 
   const manualLinked = {
     ...duplicate.state,
     personalAccounts: duplicate.state.personalAccounts.map((account) =>
-      account.providerId === 'accor' ? { ...account, source: 'manual' as const } : account
+      account.providerId === 'accor'
+        ? { ...account, source: 'manual' as const }
+        : account,
     ),
   };
   assert.equal(applyAccorSync(manualLinked, accorKey, { balance: 10 }), null);
 
   const store = createMemoryStore();
-  const saved = await saveUserWalletStateWithStore(ownerId, duplicate.state, store);
+  const saved = await saveUserWalletStateWithStore(
+    ownerId,
+    duplicate.state,
+    store,
+  );
   assert.equal(saved.ok, true);
   const loaded = await loadUserWalletStateWithStore(ownerId, store);
   assert.equal(loaded.ok, true);
   assert.ok(
     loaded.state.personalAccounts.some(
-      (account) => account.providerId === 'accor' && account.source === 'synced' && account.balance === 800
-    )
+      (account) =>
+        account.providerId === 'accor' &&
+        account.source === 'synced' &&
+        account.balance === 800,
+    ),
   );
-  assert.ok(loaded.state.personalAccounts.some((account) => account.providerId === 'custom' && account.source === 'manual'));
+  assert.ok(
+    loaded.state.personalAccounts.some(
+      (account) =>
+        account.providerId === 'custom' && account.source === 'manual',
+    ),
+  );
 
   const corrupted = {
     ...duplicate.state,
     personalAccounts: duplicate.state.personalAccounts.map((account) =>
-      account.providerId === 'accor' ? { ...account, syncMemberKey: 'bad-key' } : account
+      account.providerId === 'accor'
+        ? { ...account, syncMemberKey: 'bad-key' }
+        : account,
     ),
   };
-  await store.setItem(`libremiles.wallet.user.v1:${ownerId}`, JSON.stringify(corrupted));
+  await store.setItem(
+    `libremiles.wallet.user.v1:${ownerId}`,
+    JSON.stringify(corrupted),
+  );
   const reloaded = await loadUserWalletStateWithStore(ownerId, store);
-  assert.equal(reloaded.state.personalAccounts.some((account) => account.providerId === 'accor'), false);
-  assert.equal(reloaded.state.personalAccounts.some((account) => account.providerId === 'custom'), true);
+  assert.equal(
+    reloaded.state.personalAccounts.some(
+      (account) => account.providerId === 'accor',
+    ),
+    false,
+  );
+  assert.equal(
+    reloaded.state.personalAccounts.some(
+      (account) => account.providerId === 'custom',
+    ),
+    true,
+  );
 });

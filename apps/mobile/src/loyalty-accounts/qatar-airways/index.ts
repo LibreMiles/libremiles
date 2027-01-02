@@ -1,4 +1,4 @@
-import { PartnerIntegrationAdapter } from '../types';
+import type { PartnerIntegrationAdapter } from '../types';
 import { QATAR_TIER_BADGES } from './tiers';
 
 export const QATAR_OFFICIAL_HOST = 'www.qatarairways.com';
@@ -7,13 +7,15 @@ export const QATAR_ROOT_DOMAIN = 'qatarairways.com';
 const QATAR_RECAPTCHA_ORIGIN = 'https://www.recaptcha.net';
 export const QATAR_ACCOUNT_URL = `${QATAR_OFFICIAL_ORIGIN}/en/Privilege-Club/postLogin/dashboardqrpcuser.html`;
 export const QATAR_LOGIN_URL = `${QATAR_OFFICIAL_ORIGIN}/en/Privilege-Club/login.mobile.html`;
-export const QATAR_BALANCE_URL =
-  `${QATAR_OFFICIAL_ORIGIN}/en-in/Privilege-Club/postLogin/dashboardqrpcuser/avios-balance.html`;
+export const QATAR_BALANCE_URL = `${QATAR_OFFICIAL_ORIGIN}/en-in/Privilege-Club/postLogin/dashboardqrpcuser/avios-balance.html`;
 
 export function qatarBalanceUrl(dashboardUrl: string): string | null {
   if (!isQatarSummaryPath(dashboardUrl)) return null;
-  const isDashboard = /^\/[a-z]{2}(?:-[a-z]{2})?\/privilege-club\/postlogin\/dashboardqrpcuser\.html$/i;
-  return isDashboard.test(new URL(dashboardUrl).pathname) ? QATAR_BALANCE_URL : null;
+  const isDashboard =
+    /^\/[a-z]{2}(?:-[a-z]{2})?\/privilege-club\/postlogin\/dashboardqrpcuser\.html$/i;
+  return isDashboard.test(new URL(dashboardUrl).pathname)
+    ? QATAR_BALANCE_URL
+    : null;
 }
 
 /**
@@ -44,17 +46,26 @@ export const qatarIntegration: PartnerIntegrationAdapter = {
   tierBadges: QATAR_TIER_BADGES,
 };
 
-export const qatarEntries = [QATAR_ACCOUNT_URL, `${QATAR_OFFICIAL_ORIGIN}/`] as const;
+export const qatarEntries = [
+  QATAR_ACCOUNT_URL,
+  `${QATAR_OFFICIAL_ORIGIN}/`,
+] as const;
 
-export function qatarRetryDelay(code: number, attempt: number, initialLoad: boolean): number | null {
-  if (!initialLoad || code !== -1005 || attempt >= qatarEntries.length - 1) return null;
+export function qatarRetryDelay(
+  code: number,
+  attempt: number,
+  initialLoad: boolean,
+): number | null {
+  if (!initialLoad || code !== -1005 || attempt >= qatarEntries.length - 1)
+    return null;
   return attempt === 0 ? 1000 : 2500;
 }
 
 export function qatarDestination(url: string): 'qatar' | 'blocked' {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return 'blocked';
+    if (target.username || target.password || target.protocol !== 'https:')
+      return 'blocked';
     if (target.port && target.port !== '443') return 'blocked';
     if (target.origin === QATAR_OFFICIAL_ORIGIN) return 'qatar';
   } catch {
@@ -66,7 +77,8 @@ export function qatarDestination(url: string): 'qatar' | 'blocked' {
 export function isQatarDomainUrl(url: string): boolean {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return false;
+    if (target.username || target.password || target.protocol !== 'https:')
+      return false;
     if (target.port && target.port !== '443') return false;
     const host = target.hostname.toLowerCase();
     return host === QATAR_ROOT_DOMAIN || host.endsWith(`.${QATAR_ROOT_DOMAIN}`);
@@ -101,7 +113,7 @@ export interface QatarNavigationDecision {
  */
 export function shouldAllowQatarNavigation(
   url: string,
-  isTopFrame: boolean
+  isTopFrame: boolean,
 ): QatarNavigationDecision {
   if (!isTopFrame && url === 'about:blank') {
     return { allow: true, blockedTopFrame: false };
@@ -111,7 +123,11 @@ export function shouldAllowQatarNavigation(
   }
   if (!isTopFrame && URL.canParse(url)) {
     const target = new URL(url);
-    if (target.origin === QATAR_RECAPTCHA_ORIGIN && !target.username && !target.password) {
+    if (
+      target.origin === QATAR_RECAPTCHA_ORIGIN &&
+      !target.username &&
+      !target.password
+    ) {
       return { allow: true, blockedTopFrame: false };
     }
   }
@@ -125,7 +141,8 @@ export function shouldAllowQatarNavigation(
 export function isQatarSummaryPath(url: string): boolean {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return false;
+    if (target.username || target.password || target.protocol !== 'https:')
+      return false;
     if (target.port && target.port !== '443') return false;
     if (target.origin !== QATAR_OFFICIAL_ORIGIN) return false;
     if (QATAR_LOGIN_PATH_RE.test(target.pathname)) return false;

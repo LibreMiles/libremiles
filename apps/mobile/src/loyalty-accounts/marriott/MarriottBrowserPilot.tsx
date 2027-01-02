@@ -1,5 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import type { WebView } from 'react-native-webview';
@@ -11,9 +19,9 @@ import { useWallet } from '../../state/WalletContext';
 import {
   createPartnerAuthHandoff,
   PARTNER_SIGN_IN_CONTINUE_LABEL,
-  PartnerAuthHandoffState,
-  PartnerAuthHandoffStatus,
-  PartnerHandoffSignal,
+  type PartnerAuthHandoffState,
+  type PartnerAuthHandoffStatus,
+  type PartnerHandoffSignal,
   partnerContinueLoadScript,
   partnerHandoffDocumentScript,
   partnerMaySaveSummary,
@@ -39,7 +47,7 @@ import {
   shouldAllowMarriottNavigation,
 } from './index';
 import { buildMarriottPilotScript } from './summaryScript';
-import { MarriottSummary, readMarriottSummary } from './sync';
+import { type MarriottSummary, readMarriottSummary } from './sync';
 
 export const marriottBrowserPilotEnabled = supportsPartnerBrowser('marriott');
 
@@ -53,14 +61,21 @@ interface MarriottBrowserPilotProps {
 
 const progressText = {
   opening: 'Opening Marriott Bonvoy…',
-  verification: 'Sign in on Marriott Bonvoy using your email or member number and password, then tap continue.',
+  verification:
+    'Sign in on Marriott Bonvoy using your email or member number and password, then tap continue.',
   checking: 'Syncing your Marriott Bonvoy account information…',
   unavailable:
     'We couldn’t read your Marriott Bonvoy Points balance. Open your account or try again.',
   saving: 'Saving your balance…',
 };
 
-export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose, onSynced }: MarriottBrowserPilotProps) {
+export function MarriottBrowserPilot({
+  ownerId,
+  syncAttempt,
+  accountId,
+  onClose,
+  onSynced,
+}: MarriottBrowserPilotProps) {
   const { palette, resolvedTheme, authUser, saveMarriottSync } = useWallet();
   const [attempt, setAttempt] = useState(0);
   const [retryKey, setRetryKey] = useState(0);
@@ -73,18 +88,29 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PartnerSyncResult | null>(null);
-  const reportSyncError = (message: string, syncStep: 'sync' | 'save' = 'sync') => {
-    syncAttempt?.report({ partner: 'marriott', outcome: 'failure', errorMessage: message, syncStep });
+  const reportSyncError = (
+    message: string,
+    syncStep: 'sync' | 'save' = 'sync',
+  ) => {
+    syncAttempt?.report({
+      partner: 'marriott',
+      outcome: 'failure',
+      errorMessage: message,
+      syncStep,
+    });
     setError(message);
     setResult(partnerSyncFailureResult('Marriott Bonvoy', message));
   };
-  const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
+  const [handoffStatus, setHandoffStatus] =
+    useState<PartnerAuthHandoffStatus>('automatic');
   const saving = stage === 'saving' && !error;
   const active = useRef(true);
   const captured = useRef(false);
   const inFlight = useRef(false);
   const webRef = useRef<React.ComponentRef<typeof WebView>>(null);
-  const handoffRef = useRef<PartnerAuthHandoffState>(createPartnerAuthHandoff());
+  const handoffRef = useRef<PartnerAuthHandoffState>(
+    createPartnerAuthHandoff(),
+  );
   const resumeUrlRef = useRef<string | null>(null);
   const resumeDocumentRef = useRef<string | null>(null);
   const documentSerial = useRef(0);
@@ -119,9 +145,18 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
   };
 
   const pauseForLogin = (url: string) => {
-    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+    if (
+      !active.current ||
+      captured.current ||
+      authUserIdRef.current !== ownerId
+    )
+      return;
     if (!isMarriottLoginUrl(url)) return;
-    if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
+    if (
+      handoffRef.current.status === 'paused' ||
+      handoffRef.current.status === 'cancelled'
+    )
+      return;
     const decision = decide('verification', url);
     if (decision.state.status === 'paused') setStage('verification');
   };
@@ -136,13 +171,19 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
   useEffect(() => {
     if (retryDelay === null) return;
     const timer = setTimeout(() => {
-      if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+      if (
+        !active.current ||
+        captured.current ||
+        authUserIdRef.current !== ownerId
+      )
+        return;
       setAttempt((previous) => previous + 1);
       setRetryDelay(null);
     }, retryDelay);
     return () => clearTimeout(timer);
   }, [retryDelay, ownerId]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: This deadline is tied to the current attempt and stage, not to handler identities recreated on every render.
   useEffect(() => {
     if (
       handoffStatus === 'paused' ||
@@ -155,13 +196,26 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
     }
     const timeoutMs = handoffStatus === 'resuming' ? 15000 : 60000;
     const timeout = setTimeout(() => {
-      if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
-      if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
+      if (
+        !active.current ||
+        captured.current ||
+        authUserIdRef.current !== ownerId
+      )
+        return;
+      if (
+        handoffRef.current.status === 'paused' ||
+        handoffRef.current.status === 'cancelled'
+      )
+        return;
       if (handoffRef.current.status === 'resuming') {
-        reportSyncError('We couldn’t find your signed-in Marriott Bonvoy account yet. Tap Retry to sign in again.');
+        reportSyncError(
+          'We couldn’t find your signed-in Marriott Bonvoy account yet. Tap Retry to sign in again.',
+        );
         return;
       }
-      reportSyncError('Marriott Bonvoy is taking too long to respond. Your balance hasn’t changed.');
+      reportSyncError(
+        'Marriott Bonvoy is taking too long to respond. Your balance hasn’t changed.',
+      );
     }, timeoutMs);
     return () => clearTimeout(timeout);
   }, [stage, error, retryDelay, handoffStatus, ownerId]);
@@ -175,10 +229,22 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
   }, [handoffStatus]);
 
   const resumeContinueCapture = () => {
-    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
-    if (handoffRef.current.status !== 'resuming' || !handoffRef.current.resumeDocument) return;
+    if (
+      !active.current ||
+      captured.current ||
+      authUserIdRef.current !== ownerId
+    )
+      return;
+    if (
+      handoffRef.current.status !== 'resuming' ||
+      !handoffRef.current.resumeDocument
+    )
+      return;
     webRef.current?.injectJavaScript(
-      partnerContinueLoadScript(handoffRef.current.resumeDocument, buildMarriottPilotScript())
+      partnerContinueLoadScript(
+        handoffRef.current.resumeDocument,
+        buildMarriottPilotScript(),
+      ),
     );
   };
 
@@ -203,8 +269,16 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
 
   const loadFailed = (code: number) => {
     if (!active.current || captured.current || inFlight.current) return;
-    if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
-    const delay = marriottRetryDelay(code, attempt, initialLoad.current && stage === 'opening');
+    if (
+      handoffRef.current.status === 'paused' ||
+      handoffRef.current.status === 'cancelled'
+    )
+      return;
+    const delay = marriottRetryDelay(
+      code,
+      attempt,
+      initialLoad.current && stage === 'opening',
+    );
     if (delay !== null) {
       setRetryDelay(delay);
       return;
@@ -212,7 +286,7 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
     reportSyncError(
       code === -1005
         ? 'The connection to Marriott Bonvoy dropped. Check your connection and try again.'
-        : `Marriott Bonvoy couldn’t load (error ${code}).`
+        : `Marriott Bonvoy couldn’t load (error ${code}).`,
     );
   };
 
@@ -227,7 +301,12 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
   };
 
   const continueAfterSignIn = () => {
-    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+    if (
+      !active.current ||
+      captured.current ||
+      authUserIdRef.current !== ownerId
+    )
+      return;
     if (handoffRef.current.status !== 'paused') return;
     documentSerial.current += 1;
     resumeDocumentRef.current = `marriott-${handoffRef.current.sessionId}-${documentSerial.current}`;
@@ -244,9 +323,17 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
     setStage('checking');
   };
 
-  const persistSummary = async (summary: MarriottSummary): Promise<string | null> => {
+  const persistSummary = async (
+    summary: MarriottSummary,
+  ): Promise<string | null> => {
     try {
-      return await saveMarriottSync(ownerId, summary, accountId, undefined, syncAttempt);
+      return await saveMarriottSync(
+        ownerId,
+        summary,
+        accountId,
+        undefined,
+        syncAttempt,
+      );
     } catch {
       return 'LibreMiles couldn’t save the balance. Close this window and try again.';
     }
@@ -314,7 +401,7 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
         handoffRef.current.status,
         accountPage,
         handoffRef.current.resumeDocument,
-        envelope.document
+        envelope.document,
       )
     ) {
       return;
@@ -342,15 +429,22 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
     }
 
     captured.current = true;
-    setResult(partnerSyncSuccessResult('Marriott Bonvoy', partnerSummaryFields({
-      balance: summary.balance,
-      unit: 'points',
-      tier: summary.tier,
-      pointsExpiry: summary.pointsExpiry,
-    })));
+    setResult(
+      partnerSyncSuccessResult(
+        'Marriott Bonvoy',
+        partnerSummaryFields({
+          balance: summary.balance,
+          unit: 'points',
+          tier: summary.tier,
+          pointsExpiry: summary.pointsExpiry,
+        }),
+      ),
+    );
   };
 
-  const currentUri = accountRequested ? MARRIOTT_ACCOUNT_URL : marriottEntries[attempt]!;
+  const currentUri = accountRequested
+    ? MARRIOTT_ACCOUNT_URL
+    : marriottEntries[attempt]!;
 
   return (
     <Modal animationType="slide" onRequestClose={close}>
@@ -360,20 +454,34 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
           <Text style={[styles.title, { color: palette.ink }]}>
             {accountId ? 'Sync Marriott Bonvoy' : 'Connect Marriott Bonvoy'}
           </Text>
-          <Pressable accessibilityRole="button" disabled={saving} onPress={close} style={styles.close}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={saving}
+            onPress={close}
+            style={styles.close}
+          >
             <Text style={{ color: palette.ink }}>Close</Text>
           </Pressable>
         </View>
         <View
           style={[
             styles.status,
-            { backgroundColor: error || stage === 'unavailable' ? palette.warningTint : palette.tint },
+            {
+              backgroundColor:
+                error || stage === 'unavailable'
+                  ? palette.warningTint
+                  : palette.tint,
+            },
           ]}
         >
           {!error && stage !== 'unavailable' && handoffStatus !== 'paused' && (
             <ActivityIndicator color={palette.accent} />
           )}
-          <View accessible accessibilityLiveRegion="polite" style={styles.statusText}>
+          <View
+            accessible
+            accessibilityLiveRegion="polite"
+            style={styles.statusText}
+          >
             <Text style={[styles.statusTitle, { color: palette.ink }]}>
               {error
                 ? 'Update interrupted'
@@ -389,7 +497,10 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
                   ? 'Connection lost. Reconnecting to Marriott Bonvoy…'
                   : handoffStatus === 'paused'
                     ? progressText.verification
-                    : progressText[stage] + (stage === 'unavailable' ? '' : ' Keep LibreMiles open.'))}
+                    : progressText[stage] +
+                      (stage === 'unavailable'
+                        ? ''
+                        : ' Keep LibreMiles open.'))}
             </Text>
           </View>
         </View>
@@ -399,7 +510,11 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
             onPress={retry}
             style={[styles.retry, { backgroundColor: palette.accentButton }]}
           >
-            <Text style={[styles.statusTitle, { color: palette.accentButtonText }]}>Retry</Text>
+            <Text
+              style={[styles.statusTitle, { color: palette.accentButtonText }]}
+            >
+              Retry
+            </Text>
           </Pressable>
         )}
         {!error && handoffStatus === 'paused' && (
@@ -409,7 +524,9 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
             onPress={continueAfterSignIn}
             style={[styles.retry, { backgroundColor: palette.accentButton }]}
           >
-            <Text style={[styles.statusTitle, { color: palette.accentButtonText }]}>
+            <Text
+              style={[styles.statusTitle, { color: palette.accentButtonText }]}
+            >
               {PARTNER_SIGN_IN_CONTINUE_LABEL}
             </Text>
           </Pressable>
@@ -424,12 +541,18 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
             }}
             style={[styles.retry, { backgroundColor: palette.surfaceSoft }]}
           >
-            <Text style={[styles.statusTitle, { color: palette.ink }]}>Open Marriott Bonvoy account</Text>
+            <Text style={[styles.statusTitle, { color: palette.ink }]}>
+              Open Marriott Bonvoy account
+            </Text>
           </Pressable>
         )}
         {!error && blockedNavigation && (
-          <Text accessibilityRole="alert" style={[styles.hint, { color: palette.warning }]}>
-            This link opens outside Marriott Bonvoy (www.marriott.com). Stay on Marriott Bonvoy to continue here.
+          <Text
+            accessibilityRole="alert"
+            style={[styles.hint, { color: palette.warning }]}
+          >
+            This link opens outside Marriott Bonvoy (www.marriott.com). Stay on
+            Marriott Bonvoy to continue here.
             {__DEV__ && blockedOrigin ? ` (Blocked: ${blockedOrigin})` : ''}
           </Text>
         )}
@@ -451,13 +574,24 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
               onNavigationStateChange={({ url }) => pauseForLogin(url)}
               originWhitelist={['*']}
               injectedJavaScriptBeforeContentLoaded={partnerHandoffDocumentScript(
-                partnerUserHasControl(handoffRef.current.status) ? handoffRef.current.status : handoffStatus,
-                handoffRef.current.resumeDocument
+                partnerUserHasControl(handoffRef.current.status)
+                  ? handoffRef.current.status
+                  : handoffStatus,
+                handoffRef.current.resumeDocument,
               )}
               injectedJavaScript={buildMarriottPilotScript()}
-              onMessage={({ nativeEvent }) => void receive(nativeEvent.url, nativeEvent.data)}
-              onShouldStartLoadWithRequest={({ url, isTopFrame, navigationType }) => {
-                if (navigationType === 'formsubmit' || navigationType === 'formresubmit') {
+              onMessage={({ nativeEvent }) =>
+                void receive(nativeEvent.url, nativeEvent.data)
+              }
+              onShouldStartLoadWithRequest={({
+                url,
+                isTopFrame,
+                navigationType,
+              }) => {
+                if (
+                  navigationType === 'formsubmit' ||
+                  navigationType === 'formresubmit'
+                ) {
                   initialLoad.current = false;
                 }
                 const topFrame = isTopFrame === true;
@@ -473,7 +607,10 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
                     }
                     setBlockedOrigin(origin);
                     if (__DEV__) {
-                      console.warn('[MarriottPilot] blocked top-frame origin:', origin);
+                      console.warn(
+                        '[MarriottPilot] blocked top-frame origin:',
+                        origin,
+                      );
                     }
                   } else {
                     setBlockedOrigin(null);
@@ -491,7 +628,7 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
           result={result}
           onDone={result?.ok ? onSynced : close}
           onRetry={result && !result.ok ? retry : undefined}
-          signInScope={{ ownerId, providerId: "marriott" }}
+          signInScope={{ ownerId, providerId: 'marriott' }}
         />
       </SafeAreaView>
     </Modal>

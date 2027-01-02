@@ -118,7 +118,7 @@ These do not need a running Supabase stack or an `.env.local` file.
 | `make mobile-typecheck` | Typecheck `apps/mobile` with `tsc --noEmit`. |
 | `make mobile-test-unit` | Run discovered TypeScript unit tests and `scripts/**/*.test.cjs` tests, including Android release versioning and signing configuration. |
 | `make mobile-test-component` | Run React Native behavior tests for Feed review and Wallet sync failure/recovery. |
-| `make mobile-lint` / `make mobile-format-check` | Run the targeted Biome source lint and format check for test tooling. |
+| `make mobile-lint` / `make mobile-format-check` | Run Biome lint and check formatting for mobile source and test tooling. |
 | `make db-test` | Run the isolated Feed SQL fixture with modeled client roles. |
 | `make docs-test` | Build the handbook and smoke-test key pages. |
 | `python3 design/stitch_preview.py --check` | Compare local design exports to the saved hashes. See [Design references](design.md). |

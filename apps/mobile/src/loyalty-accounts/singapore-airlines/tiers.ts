@@ -76,7 +76,11 @@ const SOLITAIRE_PPS_CLUB: PartnerTierBadgeMeta = {
 };
 
 export const KRISFLYER_TIER_BADGES: Record<
-  'krisflyer' | 'elite silver' | 'elite gold' | 'pps club' | 'solitaire pps club',
+  | 'krisflyer'
+  | 'elite silver'
+  | 'elite gold'
+  | 'pps club'
+  | 'solitaire pps club',
   PartnerTierBadgeMeta
 > = {
   krisflyer: KRISFLYER,

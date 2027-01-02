@@ -1,10 +1,10 @@
 import { getSupabaseClient } from '../auth/supabase';
-import { RewardAccount } from '../types/wallet';
-import { CloudWalletTransport } from './cloudWallet';
+import type { RewardAccount } from '../types/wallet';
+import type { CloudWalletTransport } from './cloudWallet';
 import {
   mapInitialAccountArgs,
   mapPartnerObservationArgs,
-  ObservationReason,
+  type ObservationReason,
   reconcileLocalPartnerAccount,
   uuidFromSha256Hex,
 } from './partnerBalanceObservation';
@@ -24,7 +24,9 @@ export interface WalletRpc {
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+  return value && typeof value === 'object'
+    ? (value as Record<string, unknown>)
+    : null;
 }
 
 function observationFromPayload(data: unknown): {
@@ -36,7 +38,8 @@ function observationFromPayload(data: unknown): {
   const root = asRecord(data);
   const observation = asRecord(root?.balance_observation);
   const account = asRecord(root?.account);
-  if (!observation || !account || typeof account.balance !== 'number') return null;
+  if (!observation || !account || typeof account.balance !== 'number')
+    return null;
   const reason = observation.reason;
   if (
     reason !== 'newer' &&
@@ -50,18 +53,26 @@ function observationFromPayload(data: unknown): {
     applied: observation.applied === true,
     reason,
     balance: account.balance,
-    lastPartnerSyncAt: typeof account.last_partner_sync_at === 'string' ? account.last_partner_sync_at : null,
+    lastPartnerSyncAt:
+      typeof account.last_partner_sync_at === 'string'
+        ? account.last_partner_sync_at
+        : null,
   };
 }
 
 function isMissingAccount(error: RpcError | null): boolean {
   const message = error?.message ?? '';
-  return error?.code === 'P0002' || message.includes('wallet account not found');
+  return (
+    error?.code === 'P0002' || message.includes('wallet account not found')
+  );
 }
 
 function shouldRetryObservation(error: RpcError | null): boolean {
   const message = error?.message ?? '';
-  return message.includes('wallet revision conflict') || message.includes('wallet account id is not available');
+  return (
+    message.includes('wallet revision conflict') ||
+    message.includes('wallet account id is not available')
+  );
 }
 
 export async function publishSyncedPartnerBalance(
@@ -71,16 +82,22 @@ export async function publishSyncedPartnerBalance(
     after: RewardAccount;
     digestHex: (value: string) => Promise<string>;
   },
-  rpc: WalletRpc | null
+  rpc: WalletRpc | null,
 ): Promise<{ account: RewardAccount; error: string | null }> {
   if (!rpc || input.after.source !== 'synced' || !input.after.lastSyncedAt) {
     return { account: input.after, error: null };
   }
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.ownerId)) {
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      input.ownerId,
+    )
+  ) {
     return { account: input.after, error: null };
   }
 
-  const remoteId = uuidFromSha256Hex(await input.digestHex(`${input.ownerId}\u0000${input.after.id}`));
+  const remoteId = uuidFromSha256Hex(
+    await input.digestHex(`${input.ownerId}\u0000${input.after.id}`),
+  );
   const observedAt = input.after.lastSyncedAt;
   const observationArgs = {
     p_owner_id: input.ownerId,
@@ -96,17 +113,26 @@ export async function publishSyncedPartnerBalance(
     if (created.error && shouldRetryObservation(created.error)) {
       result = await rpc.writeAccount(observationArgs);
     } else if (created.error) {
-      return { account: input.after, error: created.error.message ?? 'Wallet account create failed.' };
+      return {
+        account: input.after,
+        error: created.error.message ?? 'Wallet account create failed.',
+      };
     } else {
       return { account: input.after, error: null };
     }
   } else if (result.error) {
-    return { account: input.after, error: result.error.message ?? 'Wallet balance observation failed.' };
+    return {
+      account: input.after,
+      error: result.error.message ?? 'Wallet balance observation failed.',
+    };
   }
 
   const remote = observationFromPayload(result.data);
   if (!remote) {
-    return { account: input.after, error: 'Wallet balance observation reply was incomplete.' };
+    return {
+      account: input.after,
+      error: 'Wallet balance observation reply was incomplete.',
+    };
   }
   return {
     account: reconcileLocalPartnerAccount(input.before, input.after, remote),
@@ -132,7 +158,9 @@ export function supabaseCloudWalletTransport(): CloudWalletTransport | null {
   const client = lookup.client;
   return {
     async restore(ownerId) {
-      const result = await client.rpc('wallet_restore', { p_owner_id: ownerId });
+      const result = await client.rpc('wallet_restore', {
+        p_owner_id: ownerId,
+      });
       return { data: result.data, error: result.error };
     },
     async writeAccount(args) {

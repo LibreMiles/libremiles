@@ -14,8 +14,14 @@ const A1 = '10000000-0000-4000-8000-100000000001';
 const A2 = '10000000-0000-4000-8000-100000000002';
 const B1 = '10000000-0000-4000-8000-100000000003';
 
-function makeSession(owner: string, sessionId: string, version = 1): SyncStatusSession {
-  const encoded = Buffer.from(JSON.stringify({ sub: owner, session_id: sessionId, version })).toString('base64url');
+function makeSession(
+  owner: string,
+  sessionId: string,
+  version = 1,
+): SyncStatusSession {
+  const encoded = Buffer.from(
+    JSON.stringify({ sub: owner, session_id: sessionId, version }),
+  ).toString('base64url');
   return {
     access_token: `non-production-header.${encoded}.non-production-signature`,
     user: { id: owner, is_anonymous: false },
@@ -24,16 +30,23 @@ function makeSession(owner: string, sessionId: string, version = 1): SyncStatusS
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
   return { promise, resolve };
 }
 
-const success = { partner: 'air-india', outcome: 'success', syncStep: 'save' } as const;
+const success = {
+  partner: 'air-india',
+  outcome: 'success',
+  syncStep: 'save',
+} as const;
 const failure = {
   partner: 'air-india',
   outcome: 'failure',
   syncStep: 'sync',
-  errorMessage: 'Synthetic connection error containing fixture@example.test and 123456789',
+  errorMessage:
+    'Synthetic connection error containing fixture@example.test and 123456789',
 } as const;
 
 function harness() {
@@ -41,7 +54,11 @@ function harness() {
   let active: SyncStatusSession | null = makeSession('synthetic-A', A1);
   let enabled = true;
   const revocation = new AbortController();
-  const sent: { payload: SyncStatusPayload; token: string; signal: AbortSignal }[] = [];
+  const sent: {
+    payload: SyncStatusPayload;
+    token: string;
+    signal: AbortSignal;
+  }[] = [];
   tracker.observe(active);
 
   const transport = {
@@ -49,12 +66,19 @@ function harness() {
     readSession: async () => active,
     consent: async () => enabled,
     consentSignal: revocation.signal,
-    send: async (payload: SyncStatusPayload, token: string, signal: AbortSignal) => {
+    send: async (
+      payload: SyncStatusPayload,
+      token: string,
+      signal: AbortSignal,
+    ) => {
       sent.push({ payload, token, signal });
     },
   };
   return {
-    tracker, transport, sent, revocation,
+    tracker,
+    transport,
+    sent,
+    revocation,
     setSession(session: SyncStatusSession | null) {
       active = session;
       tracker.observe(session);
@@ -93,8 +117,11 @@ test('drops A results after A→B during an async credential read, including the
   await setImmediate();
   assert.equal(h.sent.length, 1);
   assert.deepEqual(h.sent[0]?.payload, {
-    p_partner: 'air-india', p_outcome: 'failure', p_error_code: 'network_error',
-    p_sync_step: 'sync', p_app_version: '1.2.3',
+    p_partner: 'air-india',
+    p_outcome: 'failure',
+    p_error_code: 'network_error',
+    p_sync_step: 'sync',
+    p_app_version: '1.2.3',
   });
   assert.equal(h.sent[0]?.token, nextSession.access_token);
 });
@@ -154,7 +181,10 @@ test('credential mismatch, anonymous session, and malformed or mismatched bearer
   await setImmediate();
   assert.equal(h.sent.length, 0);
 
-  h.setSession({ ...wrongSession, user: { id: 'synthetic-A', is_anonymous: true } });
+  h.setSession({
+    ...wrongSession,
+    user: { id: 'synthetic-A', is_anonymous: true },
+  });
   assert.equal(h.tracker.begin('synthetic-A', h.transport), undefined);
   h.setSession({ ...wrongSession, user: { id: 'different-owner' } });
   assert.equal(h.tracker.begin('different-owner', h.transport), undefined);
@@ -225,7 +255,9 @@ test('read, consent, and transport errors never block or reject into the caller'
   for (const field of ['readSession', 'consent', 'send'] as const) {
     const attempt = h.tracker.begin('synthetic-A', {
       ...h.transport,
-      [field]: async () => { throw new Error('synthetic infrastructure error'); },
+      [field]: async () => {
+        throw new Error('synthetic infrastructure error');
+      },
     });
     assert.ok(attempt);
     assert.doesNotThrow(() => attempt.report(failure));
@@ -240,17 +272,32 @@ test('real SDK transport preserves the explicit origin bearer even when its curr
   let observed: string | null = null;
   let observedSignal: AbortSignal | null | undefined;
   const signal = new AbortController().signal;
-  const client = createClient('https://example.test', 'sb_publishable_unit_test_only', {
-    accessToken: async () => currentToken,
-    global: { fetch: async (_url, init) => {
-      observed = new Headers(init?.headers).get('Authorization');
-      observedSignal = init?.signal;
-      return new Response('null', { status: 200 });
-    } },
-  });
-  const result = await sendSyncStatusRpc(client, {
-    p_partner: 'indigo', p_outcome: 'success', p_error_code: null, p_sync_step: 'save', p_app_version: '1.2.3',
-  }, originToken, signal);
+  const client = createClient(
+    'https://example.test',
+    'sb_publishable_unit_test_only',
+    {
+      accessToken: async () => currentToken,
+      global: {
+        fetch: async (_url, init) => {
+          observed = new Headers(init?.headers).get('Authorization');
+          observedSignal = init?.signal;
+          return new Response('null', { status: 200 });
+        },
+      },
+    },
+  );
+  const result = await sendSyncStatusRpc(
+    client,
+    {
+      p_partner: 'indigo',
+      p_outcome: 'success',
+      p_error_code: null,
+      p_sync_step: 'save',
+      p_app_version: '1.2.3',
+    },
+    originToken,
+    signal,
+  );
   assert.equal(result.error, null);
   assert.equal(observed, `Bearer ${originToken}`);
   assert.equal(observedSignal, signal);
@@ -261,10 +308,13 @@ test('SDK restore/sign-in seeds reporting before user readiness, even if Auth ev
   h.tracker.observe(null);
   const first = makeSession('synthetic-A', A1);
   let attempt: ReturnType<typeof h.tracker.begin>;
-  const publication = createSessionPublication<string, SyncStatusSession>(h.tracker.observe, owner => {
-    // The same synchronous call a user starting a sync would make on readiness.
-    attempt = owner ? h.tracker.begin(owner, h.transport) : undefined;
-  });
+  const publication = createSessionPublication<string, SyncStatusSession>(
+    h.tracker.observe,
+    (owner) => {
+      // The same synchronous call a user starting a sync would make on readiness.
+      attempt = owner ? h.tracker.begin(owner, h.transport) : undefined;
+    },
+  );
   const completeRestore = publication.beginRead();
   assert.equal(completeRestore(first.user.id, first), true);
   const restored = attempt;

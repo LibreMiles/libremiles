@@ -1,5 +1,6 @@
 import { partnerPilotStyles as styles } from '../partnerPilotStyles';
-import React, { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -12,9 +13,9 @@ import { useWallet } from '../../state/WalletContext';
 import {
   createPartnerAuthHandoff,
   PARTNER_SIGN_IN_CONTINUE_LABEL,
-  PartnerAuthHandoffState,
-  PartnerAuthHandoffStatus,
-  PartnerHandoffSignal,
+  type PartnerAuthHandoffState,
+  type PartnerAuthHandoffStatus,
+  type PartnerHandoffSignal,
   partnerContinueLoadScript,
   partnerHandoffDocumentScript,
   partnerMayFinishWithFallback,
@@ -32,7 +33,6 @@ import {
   type PartnerSyncResult,
 } from '../partnerSyncResult';
 import {
-  airIndiaAccountSummaryUrl,
   airIndiaDestination,
   airIndiaHandoffResumeUrl,
   isAirIndiaHandoffResumeUrl,
@@ -41,8 +41,16 @@ import {
   airIndiaRetryDelay,
   airIndiaTierStatusUrl,
 } from './index';
-import { AirIndiaPilotPhase, buildAirIndiaPilotScript } from './summaryScript';
-import { AirIndiaSummary, ApplyAirIndiaSyncOptions, readAirIndiaEnrichment, readAirIndiaSummary } from './sync';
+import {
+  type AirIndiaPilotPhase,
+  buildAirIndiaPilotScript,
+} from './summaryScript';
+import {
+  type AirIndiaSummary,
+  type ApplyAirIndiaSyncOptions,
+  readAirIndiaEnrichment,
+  readAirIndiaSummary,
+} from './sync';
 
 export const airIndiaBrowserPilotEnabled = supportsPartnerBrowser('air-india');
 
@@ -62,7 +70,13 @@ const progressText = {
   saving: 'Saving your balance…',
 };
 
-export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose, onSynced }: AirIndiaBrowserPilotProps) {
+export function AirIndiaBrowserPilot({
+  ownerId,
+  syncAttempt,
+  accountId,
+  onClose,
+  onSynced,
+}: AirIndiaBrowserPilotProps) {
   const { palette, resolvedTheme, authUser, saveAirIndiaSync } = useWallet();
   const [attempt, setAttempt] = useState(0);
   const [retryKey, setRetryKey] = useState(0);
@@ -73,12 +87,21 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PartnerSyncResult | null>(null);
-  const reportSyncError = (message: string, syncStep: 'sync' | 'save' = 'sync') => {
-    syncAttempt?.report({ partner: 'air-india', outcome: 'failure', errorMessage: message, syncStep });
+  const reportSyncError = (
+    message: string,
+    syncStep: 'sync' | 'save' = 'sync',
+  ) => {
+    syncAttempt?.report({
+      partner: 'air-india',
+      outcome: 'failure',
+      errorMessage: message,
+      syncStep,
+    });
     setError(message);
     setResult(partnerSyncFailureResult('Air India Maharaja Club', message));
   };
-  const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
+  const [handoffStatus, setHandoffStatus] =
+    useState<PartnerAuthHandoffStatus>('automatic');
   const saving = stage === 'saving' && !error;
   const active = useRef(true);
   const captured = useRef(false);
@@ -86,7 +109,9 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
   const baseSummaryRef = useRef<AirIndiaSummary | null>(null);
   const inFlight = useRef(false);
   const webRef = useRef<React.ComponentRef<typeof WebView>>(null);
-  const handoffRef = useRef<PartnerAuthHandoffState>(createPartnerAuthHandoff());
+  const handoffRef = useRef<PartnerAuthHandoffState>(
+    createPartnerAuthHandoff(),
+  );
   const resumeUrlRef = useRef<string | null>(null);
   const resumeDocumentRef = useRef<string | null>(null);
   const documentSerial = useRef(0);
@@ -123,12 +148,17 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
 
   const presentSuccess = (summary: AirIndiaSummary) => {
     captured.current = true;
-    setResult(partnerSyncSuccessResult('Air India Maharaja Club', partnerSummaryFields({
-      balance: summary.balance,
-      unit: 'Maharaja Points',
-      tier: summary.tier,
-      pointsExpiry: summary.pointsExpiry,
-    })));
+    setResult(
+      partnerSyncSuccessResult(
+        'Air India Maharaja Club',
+        partnerSummaryFields({
+          balance: summary.balance,
+          unit: 'Maharaja Points',
+          tier: summary.tier,
+          pointsExpiry: summary.pointsExpiry,
+        }),
+      ),
+    );
   };
 
   const finishWithFallback = () => {
@@ -149,13 +179,19 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
   useEffect(() => {
     if (retryDelay === null) return;
     const timer = setTimeout(() => {
-      if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
-      setAttempt(previous => previous + 1);
+      if (
+        !active.current ||
+        captured.current ||
+        authUserIdRef.current !== ownerId
+      )
+        return;
+      setAttempt((previous) => previous + 1);
       setRetryDelay(null);
     }, retryDelay);
     return () => clearTimeout(timer);
   }, [retryDelay, ownerId]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: This deadline is tied to the current attempt and stage, not to handler identities recreated on every render.
   useEffect(() => {
     if (
       handoffStatus === 'paused' ||
@@ -175,10 +211,21 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
             ? 12000
             : 8000;
     const timeout = setTimeout(() => {
-      if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
-      if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
+      if (
+        !active.current ||
+        captured.current ||
+        authUserIdRef.current !== ownerId
+      )
+        return;
+      if (
+        handoffRef.current.status === 'paused' ||
+        handoffRef.current.status === 'cancelled'
+      )
+        return;
       if (handoffRef.current.status === 'resuming') {
-        reportSyncError('We couldn’t find your signed-in Air India account yet. Tap Retry to sign in again.');
+        reportSyncError(
+          'We couldn’t find your signed-in Air India account yet. Tap Retry to sign in again.',
+        );
         return;
       }
       if (phase === 'points' && baseSummaryRef.current) {
@@ -193,7 +240,9 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
         finishWithFallback();
         return;
       }
-      reportSyncError('Air India is taking too long to respond. Your balance hasn’t changed.');
+      reportSyncError(
+        'Air India is taking too long to respond. Your balance hasn’t changed.',
+      );
     }, timeoutMs);
     return () => clearTimeout(timeout);
   }, [stage, error, retryDelay, phase, handoffStatus, ownerId]);
@@ -207,10 +256,22 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
   }, [handoffStatus]);
 
   const resumeContinueCapture = () => {
-    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
-    if (handoffRef.current.status !== 'resuming' || !handoffRef.current.resumeDocument) return;
+    if (
+      !active.current ||
+      captured.current ||
+      authUserIdRef.current !== ownerId
+    )
+      return;
+    if (
+      handoffRef.current.status !== 'resuming' ||
+      !handoffRef.current.resumeDocument
+    )
+      return;
     webRef.current?.injectJavaScript(
-      partnerContinueLoadScript(handoffRef.current.resumeDocument, buildAirIndiaPilotScript(phase))
+      partnerContinueLoadScript(
+        handoffRef.current.resumeDocument,
+        buildAirIndiaPilotScript(phase),
+      ),
     );
   };
 
@@ -235,7 +296,11 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
 
   const loadFailed = (code: number) => {
     if (!active.current || captured.current || inFlight.current) return;
-    if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
+    if (
+      handoffRef.current.status === 'paused' ||
+      handoffRef.current.status === 'cancelled'
+    )
+      return;
     if (phase === 'points' && baseSummaryRef.current) {
       if (!baseSummaryRef.current.tier) {
         setPhase('tier');
@@ -248,14 +313,20 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
       finishWithFallback();
       return;
     }
-    const delay = airIndiaRetryDelay(code, attempt, initialLoad.current && stage === 'opening');
+    const delay = airIndiaRetryDelay(
+      code,
+      attempt,
+      initialLoad.current && stage === 'opening',
+    );
     if (delay !== null) {
       setRetryDelay(delay);
       return;
     }
-    reportSyncError(code === -1005
-      ? 'The connection to Air India dropped. Check your connection and try again.'
-      : 'Air India couldn’t load (error ' + code + ').');
+    reportSyncError(
+      code === -1005
+        ? 'The connection to Air India dropped. Check your connection and try again.'
+        : `Air India couldn’t load (error ${code}).`,
+    );
   };
 
   const close = () => {
@@ -269,7 +340,12 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
   };
 
   const continueAfterSignIn = () => {
-    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+    if (
+      !active.current ||
+      captured.current ||
+      authUserIdRef.current !== ownerId
+    )
+      return;
     if (handoffRef.current.status !== 'paused') return;
     documentSerial.current += 1;
     resumeDocumentRef.current = `air-india-${handoffRef.current.sessionId}-${documentSerial.current}`;
@@ -289,10 +365,16 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
 
   const persistSummary = async (
     summary: AirIndiaSummary,
-    options?: ApplyAirIndiaSyncOptions
+    options?: ApplyAirIndiaSyncOptions,
   ): Promise<string | null> => {
     try {
-      return await saveAirIndiaSync(ownerId, summary, accountId, options, syncAttempt);
+      return await saveAirIndiaSync(
+        ownerId,
+        summary,
+        accountId,
+        options,
+        syncAttempt,
+      );
     } catch {
       return 'LibreMiles couldn’t save the balance. Close this window and try again.';
     }
@@ -333,11 +415,18 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
       return;
     }
 
-    if (envelope.payload === 'air-india-verification' || envelope.payload === 'air-india-checking') {
+    if (
+      envelope.payload === 'air-india-verification' ||
+      envelope.payload === 'air-india-checking'
+    ) {
       if (phase !== 'primary' && baseSummaryRef.current) {
         return;
       }
-      setStage(envelope.payload === 'air-india-verification' ? 'verification' : 'checking');
+      setStage(
+        envelope.payload === 'air-india-verification'
+          ? 'verification'
+          : 'checking',
+      );
       return;
     }
 
@@ -349,7 +438,7 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
           handoffRef.current.status,
           isAirIndiaHandoffResumeUrl(url, 'primary'),
           handoffRef.current.resumeDocument,
-          envelope.document
+          envelope.document,
         )
       ) {
         return;
@@ -358,7 +447,9 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
       inFlight.current = true;
       setStage('saving');
       primaryObservedAt.current = new Date().toISOString();
-      const issue = await persistSummary(summary, { observedAt: primaryObservedAt.current });
+      const issue = await persistSummary(summary, {
+        observedAt: primaryObservedAt.current,
+      });
       inFlight.current = false;
       if (
         !active.current ||
@@ -412,8 +503,16 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
       if (partnerUserHasControl(handoffRef.current.status)) return;
       inFlight.current = true;
       const issue = await persistSummary(
-        { memberId: base.memberId, balance: base.balance, tier: enrichment.tier, pointsExpiry: enrichment.pointsExpiry },
-        { preserveSyncTimestamp: true, expectedLastSyncedAt: primaryObservedAt.current }
+        {
+          memberId: base.memberId,
+          balance: base.balance,
+          tier: enrichment.tier,
+          pointsExpiry: enrichment.pointsExpiry,
+        },
+        {
+          preserveSyncTimestamp: true,
+          expectedLastSyncedAt: primaryObservedAt.current,
+        },
       );
       inFlight.current = false;
       if (
@@ -452,14 +551,32 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
       <StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
       <SafeAreaView style={[styles.container, { backgroundColor: palette.bg }]}>
         <View style={styles.header}>
-          <Text style={[styles.title, { color: palette.ink }]}>{accountId ? 'Sync Air India' : 'Connect Air India'}</Text>
-          <Pressable accessibilityRole="button" disabled={saving} onPress={close} style={styles.close}>
+          <Text style={[styles.title, { color: palette.ink }]}>
+            {accountId ? 'Sync Air India' : 'Connect Air India'}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={saving}
+            onPress={close}
+            style={styles.close}
+          >
             <Text style={{ color: palette.ink }}>Close</Text>
           </Pressable>
         </View>
-        <View style={[styles.status, { backgroundColor: error ? palette.warningTint : palette.tint }]}>
-          {!error && handoffStatus !== 'paused' && <ActivityIndicator color={palette.accent} />}
-          <View accessible accessibilityLiveRegion="polite" style={styles.statusText}>
+        <View
+          style={[
+            styles.status,
+            { backgroundColor: error ? palette.warningTint : palette.tint },
+          ]}
+        >
+          {!error && handoffStatus !== 'paused' && (
+            <ActivityIndicator color={palette.accent} />
+          )}
+          <View
+            accessible
+            accessibilityLiveRegion="polite"
+            style={styles.statusText}
+          >
             <Text style={[styles.statusTitle, { color: palette.ink }]}>
               {error
                 ? 'Update interrupted'
@@ -473,14 +590,21 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
                   ? 'Connection lost. Reconnecting to Air India…'
                   : handoffStatus === 'paused'
                     ? progressText.verification
-                    : progressText[stage] + ' Keep LibreMiles open.')}
+                    : `${progressText[stage]} Keep LibreMiles open.`)}
             </Text>
           </View>
         </View>
         {error && !captured.current && (
-          <Pressable accessibilityRole="button" onPress={retry}
-            style={[styles.retry, { backgroundColor: palette.accentButton }]}>
-            <Text style={[styles.statusTitle, { color: palette.accentButtonText }]}>Retry</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={retry}
+            style={[styles.retry, { backgroundColor: palette.accentButton }]}
+          >
+            <Text
+              style={[styles.statusTitle, { color: palette.accentButtonText }]}
+            >
+              Retry
+            </Text>
           </Pressable>
         )}
         {!error && handoffStatus === 'paused' && (
@@ -490,14 +614,20 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
             onPress={continueAfterSignIn}
             style={[styles.retry, { backgroundColor: palette.accentButton }]}
           >
-            <Text style={[styles.statusTitle, { color: palette.accentButtonText }]}>
+            <Text
+              style={[styles.statusTitle, { color: palette.accentButtonText }]}
+            >
               {PARTNER_SIGN_IN_CONTINUE_LABEL}
             </Text>
           </Pressable>
         )}
         {!error && blockedNavigation && (
-          <Text accessibilityRole="alert" style={[styles.hint, { color: palette.warning }]}>
-            This link opens outside Air India. Use Email / Mobile to continue here.
+          <Text
+            accessibilityRole="alert"
+            style={[styles.hint, { color: palette.warning }]}
+          >
+            This link opens outside Air India. Use Email / Mobile to continue
+            here.
           </Text>
         )}
         {!error && !result && retryDelay === null && (
@@ -517,13 +647,25 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
               }}
               originWhitelist={['*']}
               injectedJavaScriptBeforeContentLoaded={partnerHandoffDocumentScript(
-                partnerUserHasControl(handoffRef.current.status) ? handoffRef.current.status : handoffStatus,
-                handoffRef.current.resumeDocument
+                partnerUserHasControl(handoffRef.current.status)
+                  ? handoffRef.current.status
+                  : handoffStatus,
+                handoffRef.current.resumeDocument,
               )}
               injectedJavaScript={buildAirIndiaPilotScript(phase)}
-              onMessage={({ nativeEvent }) => void receive(nativeEvent.url, nativeEvent.data)}
-              onShouldStartLoadWithRequest={({ url, isTopFrame, navigationType }) => {
-                if (navigationType === 'formsubmit' || navigationType === 'formresubmit') initialLoad.current = false;
+              onMessage={({ nativeEvent }) =>
+                void receive(nativeEvent.url, nativeEvent.data)
+              }
+              onShouldStartLoadWithRequest={({
+                url,
+                isTopFrame,
+                navigationType,
+              }) => {
+                if (
+                  navigationType === 'formsubmit' ||
+                  navigationType === 'formresubmit'
+                )
+                  initialLoad.current = false;
                 const allowed = airIndiaDestination(url) === 'air-india';
                 if (isTopFrame) {
                   setBlockedNavigation(!allowed);
@@ -548,7 +690,7 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
           result={result}
           onDone={result?.ok ? onSynced : close}
           onRetry={result && !result.ok ? retry : undefined}
-          signInScope={{ ownerId, providerId: "air-india" }}
+          signInScope={{ ownerId, providerId: 'air-india' }}
         />
       </SafeAreaView>
     </Modal>

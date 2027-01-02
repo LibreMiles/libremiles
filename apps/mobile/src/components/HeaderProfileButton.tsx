@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { GOOGLE_MARK_ICON } from '../data/assets';
 import { useWallet } from '../state/WalletContext';
@@ -11,10 +11,15 @@ interface ProfileAvatarProps {
   size?: number;
 }
 
-export function ProfileAvatar({ variant = 'header', size = 36, selected = false }: ProfileAvatarProps) {
+export function ProfileAvatar({
+  variant = 'header',
+  size = 36,
+  selected = false,
+}: ProfileAvatarProps) {
   const { palette, isGuestMode, authUser } = useWallet();
   const [imageLoadFailed, setImageLoadFailed] = useState(false);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Reset the image failure state only when the avatar or guest mode changes.
   useEffect(() => {
     setImageLoadFailed(false);
   }, [authUser?.avatarUrl, isGuestMode]);
@@ -42,14 +47,21 @@ export function ProfileAvatar({ variant = 'header', size = 36, selected = false 
                 borderWidth: 1,
               }
             : {
-                backgroundColor: isTab && !selected ? palette.surfaceSoft : palette.tint,
+                backgroundColor:
+                  isTab && !selected ? palette.surfaceSoft : palette.tint,
                 borderColor: isTab ? tabBorderColor : palette.border,
                 borderWidth: 1,
               },
         ]}
       >
         <ProfileTabIcon
-          color={variant === 'header' ? '#FFFFFF' : isTab && !selected ? palette.dim : palette.accent}
+          color={
+            variant === 'header'
+              ? '#FFFFFF'
+              : isTab && !selected
+                ? palette.dim
+                : palette.accent
+          }
           size={Math.round(size * (isTab ? 0.62 : 0.5))}
         />
       </View>
@@ -64,7 +76,12 @@ export function ProfileAvatar({ variant = 'header', size = 36, selected = false 
           radiusStyle,
           {
             backgroundColor: '#FFFFFF',
-            borderColor: variant === 'header' ? 'rgba(255, 255, 255, 0.48)' : isTab ? tabBorderColor : palette.border,
+            borderColor:
+              variant === 'header'
+                ? 'rgba(255, 255, 255, 0.48)'
+                : isTab
+                  ? tabBorderColor
+                  : palette.border,
             borderWidth: 1.5,
           },
         ]}
@@ -88,7 +105,12 @@ export function ProfileAvatar({ variant = 'header', size = 36, selected = false 
         radiusStyle,
         {
           backgroundColor: '#FFFFFF',
-          borderColor: variant === 'header' ? 'rgba(255, 255, 255, 0.48)' : isTab ? tabBorderColor : '#DCE6EB',
+          borderColor:
+            variant === 'header'
+              ? 'rgba(255, 255, 255, 0.48)'
+              : isTab
+                ? tabBorderColor
+                : '#DCE6EB',
           borderWidth: 1,
         },
       ]}

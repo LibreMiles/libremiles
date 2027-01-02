@@ -10,7 +10,9 @@
  *   stays empty past a 6-second skeleton grace
  * - Redeemable Points stay separate from Elite Night Credits, nights, spend, stays, and promos
  */
-export function buildMarriottPilotScript(allowedOrigin = 'https://www.marriott.com'): string {
+export function buildMarriottPilotScript(
+  allowedOrigin = 'https://www.marriott.com',
+): string {
   const originLiteral = JSON.stringify(allowedOrigin);
   return String.raw`
 (function () {

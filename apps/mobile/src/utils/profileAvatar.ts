@@ -1,4 +1,4 @@
-import { AuthSessionUser } from '../types/wallet';
+import type { AuthSessionUser } from '../types/wallet';
 
 export type ProfileAvatarDisplay =
   | { kind: 'guest' }
@@ -6,7 +6,9 @@ export type ProfileAvatarDisplay =
   | { kind: 'google-mark' };
 
 /** Accept only strict HTTPS avatar URLs from authenticated OAuth metadata. */
-export function sanitizeHttpsAvatarUrl(url: string | null | undefined): string | null {
+export function sanitizeHttpsAvatarUrl(
+  url: string | null | undefined,
+): string | null {
   if (!url) return null;
   const trimmed = url.trim();
   if (!trimmed || trimmed.length > 2048) return null;

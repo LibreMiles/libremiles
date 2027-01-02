@@ -49,32 +49,56 @@ test('valid-looking identifiers are replaced by allowlisted values', () => {
 
 test('only bounded numeric release versions are sent', () => {
   for (const appVersion of ['0.1.2-member123', '0.1.12345', '0.1.2\n']) {
-    assert.equal(buildSyncStatusPayload({ partner: 'accor', outcome: 'success', appVersion }), null);
+    assert.equal(
+      buildSyncStatusPayload({
+        partner: 'accor',
+        outcome: 'success',
+        appVersion,
+      }),
+      null,
+    );
   }
 });
 
 test('unknown partner or bad version is dropped', () => {
   assert.equal(
-    buildSyncStatusPayload({ partner: 'custom', outcome: 'success', appVersion: '0.1.2' }),
+    buildSyncStatusPayload({
+      partner: 'custom',
+      outcome: 'success',
+      appVersion: '0.1.2',
+    }),
     null,
   );
   assert.equal(
-    buildSyncStatusPayload({ partner: 'indigo', outcome: 'success', appVersion: 'x' }),
+    buildSyncStatusPayload({
+      partner: 'indigo',
+      outcome: 'success',
+      appVersion: 'x',
+    }),
     null,
   );
 });
 
 test('error messages map to stable codes without leaking text', () => {
   assert.equal(syncErrorCodeFromMessage('Accor is taking too long'), 'timeout');
-  assert.equal(syncErrorCodeFromMessage("couldn't find your signed-in account"), 'not_signed_in');
-  assert.equal(syncErrorCodeFromMessage('account doesn’t match linked account'), 'account_mismatch');
+  assert.equal(
+    syncErrorCodeFromMessage("couldn't find your signed-in account"),
+    'not_signed_in',
+  );
+  assert.equal(
+    syncErrorCodeFromMessage('account doesn’t match linked account'),
+    'account_mismatch',
+  );
   assert.equal(
     syncErrorCodeFromMessage(
       'This membership doesn’t match your linked wallet account. Your saved balance is unchanged. Sign in with the linked membership, or unlink it from Wallet before syncing another.',
     ),
     'account_mismatch',
   );
-  assert.equal(syncErrorCodeFromMessage('something else entirely'), 'sync_failed');
+  assert.equal(
+    syncErrorCodeFromMessage('something else entirely'),
+    'sync_failed',
+  );
 });
 
 test('save failures use the save step', () => {
@@ -108,9 +132,18 @@ test('aggregate rows parse and label as community, distinct from own sync', () =
     partnerSyncStatusLabel(rows[0], now),
     'Sync operational · last successful sync about 2h ago (community reports)',
   );
-  assert.match(partnerSyncStatusLabel(rows[0], Date.parse('2026-12-22T06:59:59Z'))!, /this hour/);
-  assert.match(partnerSyncStatusLabel(rows[0], Date.parse('2026-12-22T07:00:00Z'))!, /last hour/);
-  assert.match(partnerSyncStatusLabel(rows[0], now + 3_600_000)!, /3h ago \(community reports\)/);
+  assert.match(
+    partnerSyncStatusLabel(rows[0], Date.parse('2026-12-22T06:59:59Z'))!,
+    /this hour/,
+  );
+  assert.match(
+    partnerSyncStatusLabel(rows[0], Date.parse('2026-12-22T07:00:00Z'))!,
+    /last hour/,
+  );
+  assert.match(
+    partnerSyncStatusLabel(rows[0], now + 3_600_000)!,
+    /3h ago \(community reports\)/,
+  );
   assert.equal(partnerSyncStatusLabel(undefined, now), null);
   assert.equal(
     partnerSyncStatusLabel({ ...rows[0]!, status: 'unknown' }, now),
@@ -132,7 +165,13 @@ test('stale community cache is ignored on mount and after expiry', () => {
   ]);
   const cache = { at: 1_000, rows };
   assert.equal(partnerSyncCacheIsFresh(cache, 1_000 + 4 * 60_000), true);
-  assert.equal(cachedPartnerSyncRow(cache, 'air-india', 1_000 + 4 * 60_000)?.status, 'operational');
+  assert.equal(
+    cachedPartnerSyncRow(cache, 'air-india', 1_000 + 4 * 60_000)?.status,
+    'operational',
+  );
   assert.equal(partnerSyncCacheIsFresh(cache, 1_000 + 5 * 60_000), false);
-  assert.equal(cachedPartnerSyncRow(cache, 'air-india', 1_000 + 5 * 60_000), undefined);
+  assert.equal(
+    cachedPartnerSyncRow(cache, 'air-india', 1_000 + 5 * 60_000),
+    undefined,
+  );
 });

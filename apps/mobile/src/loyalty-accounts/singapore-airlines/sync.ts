@@ -1,6 +1,13 @@
-import type { PersistedWalletState, PointsExpiryMonthYear, RewardAccount } from '../../types/wallet';
+import type {
+  PersistedWalletState,
+  PointsExpiryMonthYear,
+  RewardAccount,
+} from '../../types/wallet';
 import { isValidIsoTimestamp, sanitizePointsExpiry } from '../../utils/dates';
-import { appendBalanceHistoryEntry, MAX_BALANCE_HISTORY_ENTRIES } from '../../utils/format';
+import {
+  appendBalanceHistoryEntry,
+  MAX_BALANCE_HISTORY_ENTRIES,
+} from '../../utils/format';
 
 const MAX_BALANCE = 50_000_000;
 const MEMBER_ID_RE = /^\d{10}$/;
@@ -28,7 +35,9 @@ const KRISFLYER_TIERS: Record<string, KrisFlyerTier> = {
   'solitaire pps club': 'Solitaire PPS Club',
 };
 
-export function normalizeKrisFlyerTier(raw: unknown): KrisFlyerTier | undefined {
+export function normalizeKrisFlyerTier(
+  raw: unknown,
+): KrisFlyerTier | undefined {
   if (typeof raw !== 'string') return undefined;
   let normalized = raw.replace(/\s+/g, ' ').trim().toLowerCase();
   if (!normalized) return undefined;
@@ -89,52 +98,74 @@ export interface ApplyKrisFlyerSyncOptions {
 export function applyKrisFlyerSync(
   state: PersistedWalletState,
   memberKey: string,
-  summary: Pick<KrisFlyerSummary, 'balance' | 'tier' | 'pointsExpiry'> & { memberId?: string },
+  summary: Pick<KrisFlyerSummary, 'balance' | 'tier' | 'pointsExpiry'> & {
+    memberId?: string;
+  },
   accountId?: string,
   syncedAt = new Date().toISOString(),
-  options?: ApplyKrisFlyerSyncOptions
+  options?: ApplyKrisFlyerSyncOptions,
 ): { state: PersistedWalletState; account: RewardAccount } | null {
   if (!MEMBER_KEY_RE.test(memberKey)) return null;
-  if (!Number.isSafeInteger(summary.balance) || summary.balance < 0 || summary.balance > MAX_BALANCE) {
+  if (
+    !Number.isSafeInteger(summary.balance) ||
+    summary.balance < 0 ||
+    summary.balance > MAX_BALANCE
+  ) {
     return null;
   }
 
   const linked = state.personalAccounts.find(
-    (entry) => entry.providerId === 'singapore-airlines' && entry.syncMemberKey === memberKey
+    (entry) =>
+      entry.providerId === 'singapore-airlines' &&
+      entry.syncMemberKey === memberKey,
   );
   if (accountId && linked?.id !== accountId) return null;
   if (
     !linked &&
     state.personalAccounts.some(
-      (entry) => entry.providerId === 'singapore-airlines' && entry.source === 'synced'
+      (entry) =>
+        entry.providerId === 'singapore-airlines' && entry.source === 'synced',
     )
   ) {
     return null;
   }
   if (linked && linked.source !== 'synced') return null;
 
-  const prevHistory = linked?.history && linked.history.length > 0 ? linked.history : undefined;
-  const validSyncedAt = isValidIsoTimestamp(syncedAt) ? syncedAt : new Date().toISOString();
-  const preserveSyncTimestamp = Boolean(options?.preserveSyncTimestamp && linked);
+  const prevHistory =
+    linked?.history && linked.history.length > 0 ? linked.history : undefined;
+  const validSyncedAt = isValidIsoTimestamp(syncedAt)
+    ? syncedAt
+    : new Date().toISOString();
+  const preserveSyncTimestamp = Boolean(
+    options?.preserveSyncTimestamp && linked,
+  );
   const history = prevHistory
-    ? preserveSyncTimestamp && prevHistory[prevHistory.length - 1] === summary.balance
+    ? preserveSyncTimestamp &&
+      prevHistory[prevHistory.length - 1] === summary.balance
       ? prevHistory
-      : [...prevHistory.slice(-(MAX_BALANCE_HISTORY_ENTRIES - 1)), summary.balance]
+      : [
+          ...prevHistory.slice(-(MAX_BALANCE_HISTORY_ENTRIES - 1)),
+          summary.balance,
+        ]
     : [summary.balance];
   const lastSyncedAt = preserveSyncTimestamp
-    ? linked?.lastSyncedAt ?? (isValidIsoTimestamp(linked?.updatedAt) ? linked.updatedAt : undefined)
+    ? (linked?.lastSyncedAt ??
+      (isValidIsoTimestamp(linked?.updatedAt) ? linked.updatedAt : undefined))
     : validSyncedAt;
-  const updatedAt = preserveSyncTimestamp ? linked?.updatedAt ?? validSyncedAt : validSyncedAt;
+  const updatedAt = preserveSyncTimestamp
+    ? (linked?.updatedAt ?? validSyncedAt)
+    : validSyncedAt;
   const historyEntries = appendBalanceHistoryEntry(
     linked?.historyEntries,
     summary.balance,
     lastSyncedAt ?? updatedAt,
-    { alwaysAppend: !preserveSyncTimestamp }
+    { alwaysAppend: !preserveSyncTimestamp },
   );
 
   const normalizedTier = normalizeKrisFlyerTier(summary.tier);
   const membershipId =
-    typeof summary.memberId === 'string' && MEMBER_ID_RE.test(summary.memberId.trim())
+    typeof summary.memberId === 'string' &&
+    MEMBER_ID_RE.test(summary.memberId.trim())
       ? summary.memberId.trim()
       : linked?.membershipId;
 
@@ -148,7 +179,8 @@ export function applyKrisFlyerSync(
     unit: 'miles',
     expiryDate: null,
     expiryConfirmed: false,
-    pointsExpiry: sanitizePointsExpiry(summary.pointsExpiry) ?? linked?.pointsExpiry,
+    pointsExpiry:
+      sanitizePointsExpiry(summary.pointsExpiry) ?? linked?.pointsExpiry,
     source: 'synced',
     syncStatus: 'synced',
     statusText: 'Synced from Singapore KrisFlyer',
@@ -166,7 +198,9 @@ export function applyKrisFlyerSync(
     state: {
       ...state,
       personalAccounts: linked
-        ? state.personalAccounts.map((entry) => (entry.id === linked.id ? account : entry))
+        ? state.personalAccounts.map((entry) =>
+            entry.id === linked.id ? account : entry,
+          )
         : [account, ...state.personalAccounts],
     },
   };

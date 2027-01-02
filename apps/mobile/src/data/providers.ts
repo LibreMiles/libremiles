@@ -1,4 +1,8 @@
-import { AccountCategory, ProviderId, RewardAccount } from '../types/wallet';
+import type {
+  AccountCategory,
+  ProviderId,
+  RewardAccount,
+} from '../types/wallet';
 
 export interface ProviderCatalogEntry {
   id: Exclude<ProviderId, 'custom'>;
@@ -159,11 +163,11 @@ export type ProviderAccountTarget =
  */
 export function resolveProviderAccountTarget(
   personalAccounts: RewardAccount[],
-  providerId: ProviderId
+  providerId: ProviderId,
 ): ProviderAccountTarget {
   if (providerId === 'custom') return { status: 'none' };
   const matches = personalAccounts.filter(
-    (acc) => acc.source === 'manual' && acc.providerId === providerId
+    (acc) => acc.source === 'manual' && acc.providerId === providerId,
   );
   if (matches.length === 0) return { status: 'none' };
   if (matches.length === 1) return { status: 'single', account: matches[0]! };
@@ -174,13 +178,14 @@ export function resolveProviderAccountTarget(
 export function unmatchedCatalogProvidersForSearch(
   query: string,
   filter: 'all' | AccountCategory,
-  accounts: ReadonlyArray<Pick<RewardAccount, 'providerId'>>
+  accounts: ReadonlyArray<Pick<RewardAccount, 'providerId'>>,
 ): ProviderCatalogEntry[] {
   const searchTerm = query.trim().toLowerCase();
   if (!searchTerm) return [];
   const added = new Set(accounts.map((account) => account.providerId));
   return POPULAR_PROVIDERS.filter((provider) => {
-    if (added.has(provider.id) || provider.setupAvailability === 'planned') return false;
+    if (added.has(provider.id) || provider.setupAvailability === 'planned')
+      return false;
     if (filter !== 'all' && provider.category !== filter) return false;
     return (
       provider.programName.toLowerCase().includes(searchTerm) ||

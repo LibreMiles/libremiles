@@ -11,7 +11,9 @@
  * - Redeemable KrisFlyer miles stay separate from Elite miles, PPS Value, Reserve Value, and promos
  * - Publishes only after memberId|balance|tier stays unchanged for 1.25s (3s when the balance is 0)
  */
-export function buildKrisFlyerPilotScript(allowedOrigin = 'https://www.singaporeair.com'): string {
+export function buildKrisFlyerPilotScript(
+  allowedOrigin = 'https://www.singaporeair.com',
+): string {
   const originLiteral = JSON.stringify(allowedOrigin);
   return String.raw`
 (function () {

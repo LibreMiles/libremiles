@@ -60,7 +60,10 @@ const PLATINUM: PartnerTierBadgeMeta = {
   },
 };
 
-export const EMIRATES_TIER_BADGES: Record<'blue' | 'silver' | 'gold' | 'platinum', PartnerTierBadgeMeta> = {
+export const EMIRATES_TIER_BADGES: Record<
+  'blue' | 'silver' | 'gold' | 'platinum',
+  PartnerTierBadgeMeta
+> = {
   blue: BLUE,
   silver: SILVER,
   gold: GOLD,

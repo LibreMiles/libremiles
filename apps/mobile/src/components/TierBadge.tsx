@@ -1,10 +1,9 @@
-import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { resolvePartnerTierBadge } from '../loyalty-accounts/registry';
-import { PartnerTierIconKind } from '../loyalty-accounts/types';
+import type { PartnerTierIconKind } from '../loyalty-accounts/types';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
-import { ProviderId } from '../types/wallet';
+import type { ProviderId } from '../types/wallet';
 import {
   BadgeCheckIcon,
   TierCrownIcon,
@@ -68,7 +67,11 @@ export function TierBadge({ providerId, tier, size = 'sm' }: TierBadgeProps) {
         },
       ]}
     >
-      <TierBadgeIcon icon={badge.icon} color={colors.text} size={isSmall ? 11.5 : 13} />
+      <TierBadgeIcon
+        icon={badge.icon}
+        color={colors.text}
+        size={isSmall ? 11.5 : 13}
+      />
       <Text
         style={[
           styles.label,

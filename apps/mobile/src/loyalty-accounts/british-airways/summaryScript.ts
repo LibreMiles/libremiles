@@ -1,6 +1,7 @@
 import { BRITISH_AIRWAYS_ACCOUNT_PATH, BRITISH_AIRWAYS_ORIGIN } from './index';
 
-export type BritishAirwaysTier = 'Blue' | 'Bronze' | 'Silver' | 'Gold' | 'Gold Guest List';
+export type BritishAirwaysTier =
+  'Blue' | 'Bronze' | 'Silver' | 'Gold' | 'Gold Guest List';
 
 export interface BritishAirwaysSummary {
   memberId: string;
@@ -16,16 +17,26 @@ export function isBritishAirwaysMemberId(value: unknown): value is string {
 }
 
 export function isBritishAirwaysBalance(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) &&
-    value >= 0 && value <= BRITISH_AIRWAYS_MAX_BALANCE;
+  return (
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= BRITISH_AIRWAYS_MAX_BALANCE
+  );
 }
 
-export function normalizeBritishAirwaysTier(value: unknown): BritishAirwaysTier | undefined {
+export function normalizeBritishAirwaysTier(
+  value: unknown,
+): BritishAirwaysTier | undefined {
   if (typeof value !== 'string') return undefined;
-  const normalized = value.replace(/\s+/g, ' ').trim().toLowerCase()
+  const normalized = value
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
     .replace(/\s+(?:member|status|tier)$/g, '')
     .replace(/^(?:british airways club|executive club|the club)\s+/, '');
-  if (normalized === 'gold guest list' || normalized === 'ggl') return 'Gold Guest List';
+  if (normalized === 'gold guest list' || normalized === 'ggl')
+    return 'Gold Guest List';
   if (normalized === 'blue') return 'Blue';
   if (normalized === 'bronze') return 'Bronze';
   if (normalized === 'silver') return 'Silver';
@@ -134,18 +145,30 @@ const EXTRACT_BRITISH_AIRWAYS_SUMMARY = String.raw`function extractBritishAirway
   return summary;
 }`;
 
-export function readBritishAirwaysSummary(data: string): BritishAirwaysSummary | null {
+export function readBritishAirwaysSummary(
+  data: string,
+): BritishAirwaysSummary | null {
   if (data.length > 512) return null;
   try {
     const value = JSON.parse(data);
-    if (value?.type !== 'british-airways-summary' || !isBritishAirwaysMemberId(value.memberId) ||
-      !isBritishAirwaysBalance(value.balance)) return null;
-    const summary: BritishAirwaysSummary = { memberId: value.memberId, balance: value.balance };
+    if (
+      value?.type !== 'british-airways-summary' ||
+      !isBritishAirwaysMemberId(value.memberId) ||
+      !isBritishAirwaysBalance(value.balance)
+    )
+      return null;
+    const summary: BritishAirwaysSummary = {
+      memberId: value.memberId,
+      balance: value.balance,
+    };
     const tier = normalizeBritishAirwaysTier(value.tier);
     if (tier) summary.tier = tier;
-    if (typeof value.expiryDate === 'string' &&
-      /^\d{1,2}\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}$/i
-        .test(value.expiryDate.trim())) {
+    if (
+      typeof value.expiryDate === 'string' &&
+      /^\d{1,2}\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}$/i.test(
+        value.expiryDate.trim(),
+      )
+    ) {
       summary.expiryDate = value.expiryDate.trim();
     }
     return summary;

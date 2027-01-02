@@ -22,23 +22,39 @@ let handlerInstalled = false;
  * never capture or display diagnostic exceptions.
  * Enable for a test build with EXPO_PUBLIC_DEBUG_MODE=true in its env file.
  */
-export function isDebugModeEnabled(env?: Record<string, string | undefined>): boolean {
+export function isDebugModeEnabled(
+  env?: Record<string, string | undefined>,
+): boolean {
   // Expo inlines the literal process.env reference in release builds.
-  const setting = env === undefined ? process.env.EXPO_PUBLIC_DEBUG_MODE : env.EXPO_PUBLIC_DEBUG_MODE;
+  const setting =
+    env === undefined
+      ? process.env.EXPO_PUBLIC_DEBUG_MODE
+      : env.EXPO_PUBLIC_DEBUG_MODE;
   const raw = setting?.trim().toLowerCase();
   return raw === 'true' || raw === '1';
 }
 
 export function redactDebugText(input: string): string {
-  return input
-    // Redact Bearer tokens
-    .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [redacted]')
-    // Redact JWTs (three base64url segments)
-    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[redacted-jwt]')
-    // Redact apikey / token / secret / password query or key-value fields
-    .replace(/(apikey|api_key|access_token|refresh_token|password|secret|cookie|authorization)\s*[:=]\s*[^\s&"',;]+/gi, '$1=[redacted]')
-    // Redact email addresses
-    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[redacted-email]');
+  return (
+    input
+      // Redact Bearer tokens
+      .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [redacted]')
+      // Redact JWTs (three base64url segments)
+      .replace(
+        /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,
+        '[redacted-jwt]',
+      )
+      // Redact apikey / token / secret / password query or key-value fields
+      .replace(
+        /(apikey|api_key|access_token|refresh_token|password|secret|cookie|authorization)\s*[:=]\s*[^\s&"',;]+/gi,
+        '$1=[redacted]',
+      )
+      // Redact email addresses
+      .replace(
+        /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
+        '[redacted-email]',
+      )
+  );
 }
 
 function notify(): void {
@@ -51,7 +67,11 @@ export function recordDebugEvent(
   level: DebugLogLevel,
   source: string,
   message: string,
-  options?: { code?: string | null; detail?: string | null; env?: Record<string, string | undefined> }
+  options?: {
+    code?: string | null;
+    detail?: string | null;
+    env?: Record<string, string | undefined>;
+  },
 ): void {
   if (!isDebugModeEnabled(options?.env)) return;
   const entry: DebugLogEntry = {
@@ -60,8 +80,12 @@ export function recordDebugEvent(
     level,
     source: source.slice(0, 40),
     message: redactDebugText(message).slice(0, 400),
-    code: options?.code ? redactDebugText(options.code).slice(0, 40) : undefined,
-    detail: options?.detail ? redactDebugText(options.detail).slice(0, 800) : undefined,
+    code: options?.code
+      ? redactDebugText(options.code).slice(0, 40)
+      : undefined,
+    detail: options?.detail
+      ? redactDebugText(options.detail).slice(0, 800)
+      : undefined,
   };
   entries = [entry, ...entries].slice(0, MAX_DEBUG_ENTRIES);
   notify();
@@ -71,21 +95,29 @@ export function recordDebugError(
   source: string,
   error: unknown,
   code?: string | null,
-  env?: Record<string, string | undefined>
+  env?: Record<string, string | undefined>,
 ): void {
   if (!isDebugModeEnabled(env)) return;
   if (error instanceof Error) {
-    recordDebugEvent('error', source, error.message || error.name || 'Unknown error', {
-      code: code ?? undefined,
-      detail: error.stack ?? error.name,
-      env,
-    });
+    recordDebugEvent(
+      'error',
+      source,
+      error.message || error.name || 'Unknown error',
+      {
+        code: code ?? undefined,
+        detail: error.stack ?? error.name,
+        env,
+      },
+    );
     return;
   }
   const message =
     typeof error === 'string'
       ? error
-      : error && typeof error === 'object' && 'message' in error && typeof (error as { message?: unknown }).message === 'string'
+      : error &&
+          typeof error === 'object' &&
+          'message' in error &&
+          typeof (error as { message?: unknown }).message === 'string'
         ? (error as { message: string }).message
         : String(error);
   recordDebugEvent('error', source, message, { code, env });
@@ -113,12 +145,18 @@ export function subscribeDebugLog(listener: () => void): () => void {
  */
 export function installDebugErrorHandler(): void {
   if (handlerInstalled || !isDebugModeEnabled()) return;
-  const errorUtils = (globalThis as {
-    ErrorUtils?: {
-      getGlobalHandler?: () => ((error: unknown, isFatal?: boolean) => void) | undefined;
-      setGlobalHandler?: (handler: (error: unknown, isFatal?: boolean) => void) => void;
-    };
-  }).ErrorUtils;
+  const errorUtils = (
+    globalThis as {
+      ErrorUtils?: {
+        getGlobalHandler?: () =>
+          | ((error: unknown, isFatal?: boolean) => void)
+          | undefined;
+        setGlobalHandler?: (
+          handler: (error: unknown, isFatal?: boolean) => void,
+        ) => void;
+      };
+    }
+  ).ErrorUtils;
   if (!errorUtils?.getGlobalHandler || !errorUtils?.setGlobalHandler) return;
   handlerInstalled = true;
   const previous = errorUtils.getGlobalHandler();
@@ -130,7 +168,10 @@ export function installDebugErrorHandler(): void {
   });
 }
 
-export function formatLastSyncedToCloud(iso: string | null, nowMs: number = Date.now()): string {
+export function formatLastSyncedToCloud(
+  iso: string | null,
+  nowMs: number = Date.now(),
+): string {
   if (!iso) return 'Not synced to cloud yet';
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return 'Cloud sync time unknown';

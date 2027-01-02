@@ -77,7 +77,7 @@ function WalletSyncHarness() {
     React.createElement(
       Text,
       null,
-      account ? 'Saved balance: ' + account.balance : 'Empty wallet',
+      account ? `Saved balance: ${account.balance}` : 'Empty wallet',
     ),
     result && React.createElement(Text, { accessibilityRole: 'alert' }, result),
     action('Save verified balance', () => sync(summary)),

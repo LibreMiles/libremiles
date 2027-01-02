@@ -6,7 +6,9 @@ test('community reports default off and opt-in only follows the same account on 
   const rows = new Map<string, string>();
   const storage = {
     getItem: async (key: string) => rows.get(key) ?? null,
-    setItem: async (key: string, value: string) => { rows.set(key, value); },
+    setItem: async (key: string, value: string) => {
+      rows.set(key, value);
+    },
   };
   const setting = createSyncReportingPreference(storage);
   assert.equal(await setting.getSyncReportingEnabled('reader-a'), false);
@@ -21,8 +23,14 @@ test('turning reporting off defeats a stale storage read and revokes attempts im
   let finishRead!: (value: string) => void;
   let finishWrite!: () => void;
   const setting = createSyncReportingPreference({
-    getItem: () => new Promise(resolve => { finishRead = resolve; }),
-    setItem: () => new Promise(resolve => { finishWrite = resolve; }),
+    getItem: () =>
+      new Promise((resolve) => {
+        finishRead = resolve;
+      }),
+    setItem: () =>
+      new Promise((resolve) => {
+        finishWrite = resolve;
+      }),
   });
   const signal = setting.getSyncReportingRevocationSignal('reader-a');
   const oldRead = setting.getSyncReportingEnabled('reader-a');
@@ -38,7 +46,9 @@ test('turning reporting off defeats a stale storage read and revokes attempts im
 test('a failed opt-in stays off and cannot authorize a report', async () => {
   const setting = createSyncReportingPreference({
     getItem: async () => null,
-    setItem: async () => { throw new Error('synthetic local storage failure'); },
+    setItem: async () => {
+      throw new Error('synthetic local storage failure');
+    },
   });
   await assert.rejects(setting.setSyncReportingEnabled('reader-a', true));
   assert.equal(await setting.getSyncReportingEnabled('reader-a'), false);

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Platform, RefreshControl } from 'react-native';
 import { useWallet } from '../state/WalletContext';
 
@@ -8,12 +8,20 @@ export function useWalletRefreshControl(progressViewOffset?: number) {
   const pending = useRef<symbol | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Clear the refresh spinner when the authenticated owner changes.
   useEffect(() => {
     setRefreshing(false);
-    return () => { pending.current = null; };
+    return () => {
+      pending.current = null;
+    };
   }, [ownerId]);
 
-  if (Platform.OS === 'web' || sessionKind !== 'authenticated' || !ownerId || !cloudSync?.syncNow) {
+  if (
+    Platform.OS === 'web' ||
+    sessionKind !== 'authenticated' ||
+    !ownerId ||
+    !cloudSync?.syncNow
+  ) {
     return undefined;
   }
 

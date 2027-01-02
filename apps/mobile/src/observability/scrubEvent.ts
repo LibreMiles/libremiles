@@ -26,32 +26,40 @@ const ALLOWED_LEVELS = new Set(['fatal', 'error', 'warning', 'info', 'debug']);
 
 /** Redact secrets / PII / balances from free text (error messages). */
 export function redactObservabilityText(input: string): string {
-  return input
-    // URLs: keep scheme+host+path only, drop query string and fragment.
-    .replace(/https?:\/\/[^\s"'<>]+/gi, (url) => {
-      try {
-        const parsed = new URL(url);
-        return `${parsed.origin}${parsed.pathname}`;
-      } catch {
-        return '[redacted-url]';
-      }
-    })
-    // Emails.
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted-email]')
-    // JWTs and bearer/basic credentials.
-    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[redacted-token]')
-    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [redacted-token]')
-    // key=value / key: value secrets.
-    .replace(
-      /\b(password|passwd|otp|token|secret|api[_-]?key|apikey|authorization|cookie|session|member[_-]?id|membership[_-]?id|account[_-]?id|balance|points)\b\s*[:=]\s*[^\s,;]+/gi,
-      '$1=[redacted]',
-    )
-    // Long alphanumeric IDs (member IDs, account numbers).
-    .replace(/\b[A-Za-z0-9]*\d[A-Za-z0-9]{7,}\b/g, '[redacted-id]')
-    // Balances / large numbers, grouped or plain (4+ digits).
-    .replace(/\b\d{1,3}(?:,\d{2,3})+(?:\.\d+)?\b/g, '[redacted-number]')
-    .replace(/\b\d{4,}(?:\.\d+)?\b/g, '[redacted-number]')
-    .slice(0, 500);
+  return (
+    input
+      // URLs: keep scheme+host+path only, drop query string and fragment.
+      .replace(/https?:\/\/[^\s"'<>]+/gi, (url) => {
+        try {
+          const parsed = new URL(url);
+          return `${parsed.origin}${parsed.pathname}`;
+        } catch {
+          return '[redacted-url]';
+        }
+      })
+      // Emails.
+      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted-email]')
+      // JWTs and bearer/basic credentials.
+      .replace(
+        /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g,
+        '[redacted-token]',
+      )
+      .replace(
+        /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi,
+        '$1 [redacted-token]',
+      )
+      // key=value / key: value secrets.
+      .replace(
+        /\b(password|passwd|otp|token|secret|api[_-]?key|apikey|authorization|cookie|session|member[_-]?id|membership[_-]?id|account[_-]?id|balance|points)\b\s*[:=]\s*[^\s,;]+/gi,
+        '$1=[redacted]',
+      )
+      // Long alphanumeric IDs (member IDs, account numbers).
+      .replace(/\b[A-Za-z0-9]*\d[A-Za-z0-9]{7,}\b/g, '[redacted-id]')
+      // Balances / large numbers, grouped or plain (4+ digits).
+      .replace(/\b\d{1,3}(?:,\d{2,3})+(?:\.\d+)?\b/g, '[redacted-number]')
+      .replace(/\b\d{4,}(?:\.\d+)?\b/g, '[redacted-number]')
+      .slice(0, 500)
+  );
 }
 
 function asRecord(value: unknown): JsonRecord | undefined {
@@ -70,7 +78,9 @@ function cleanString(value: unknown, max = 200): string | undefined {
 function cleanTagValue(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
-  return /^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/.test(trimmed) ? trimmed : undefined;
+  return /^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/.test(trimmed)
+    ? trimmed
+    : undefined;
 }
 
 function scrubTags(value: unknown): JsonRecord | undefined {
@@ -134,14 +144,18 @@ function scrubContexts(value: unknown): JsonRecord | undefined {
     // OS major version only.
     const version =
       typeof os.version === 'string' ? os.version.split('.')[0] : undefined;
-    if (name || version) out.os = { ...(name ? { name } : {}), ...(version ? { version } : {}) };
+    if (name || version)
+      out.os = { ...(name ? { name } : {}), ...(version ? { version } : {}) };
   }
   const runtime = asRecord(contexts.runtime);
   if (runtime) {
     const name = cleanString(runtime.name, 50);
     const version = cleanString(runtime.version, 50);
     if (name || version) {
-      out.runtime = { ...(name ? { name } : {}), ...(version ? { version } : {}) };
+      out.runtime = {
+        ...(name ? { name } : {}),
+        ...(version ? { version } : {}),
+      };
     }
   }
   const app = asRecord(contexts.app);

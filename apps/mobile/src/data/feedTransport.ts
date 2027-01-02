@@ -11,7 +11,7 @@ async function post(
   const cancel = new AbortController();
   const timer = setTimeout(() => cancel.abort(), 12000);
   try {
-    const response = await request(config.url + '/rest/v1/rpc/' + name, {
+    const response = await request(`${config.url}/rest/v1/rpc/${name}`, {
       method: 'POST',
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
@@ -20,7 +20,7 @@ async function post(
         apikey: config.publishableKey,
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        ...(accessToken ? { Authorization: 'Bearer ' + accessToken } : {}),
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       },
       body: JSON.stringify(args),
     });
@@ -28,7 +28,12 @@ async function post(
       const failure = await response.json().catch(() => null);
       return {
         data: null,
-        error: { code: typeof failure?.code === 'string' ? failure.code : String(response.status) },
+        error: {
+          code:
+            typeof failure?.code === 'string'
+              ? failure.code
+              : String(response.status),
+        },
       };
     }
     return { data: await response.json(), error: null };
@@ -37,9 +42,13 @@ async function post(
   }
 }
 /** A stateless public read, even inside a signed-in session. */
-export function anonymousFeedRpc(config: SupabasePublicConfig, request: typeof fetch = fetch): FeedRpc {
+export function anonymousFeedRpc(
+  config: SupabasePublicConfig,
+  request: typeof fetch = fetch,
+): FeedRpc {
   return async (name) => {
-    if (name !== 'feed_list_published_v1') throw new Error('Only published stories are available here.');
+    if (name !== 'feed_list_published_v1')
+      throw new Error('Only published stories are available here.');
     return post(config, name, { p_locale: 'en-IN', p_limit: 50 }, request);
   };
 }

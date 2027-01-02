@@ -15,8 +15,12 @@ export function isEmiratesMemberId(value: unknown): value is string {
 }
 
 export function isEmiratesBalance(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) &&
-    value >= 0 && value <= EMIRATES_MAX_BALANCE;
+  return (
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= EMIRATES_MAX_BALANCE
+  );
 }
 
 function readTier(value: unknown): EmiratesTier | undefined {
@@ -57,9 +61,17 @@ export function readEmiratesSummary(data: string): EmiratesSummary | null {
   if (data.length > 512) return null;
   try {
     const value = JSON.parse(data);
-    if (value?.type !== 'emirates-summary' || !isEmiratesMemberId(value.memberId) ||
-      !isEmiratesBalance(value.balance)) return null;
-    return { memberId: value.memberId, balance: value.balance, tier: readTier(value.tier) };
+    if (
+      value?.type !== 'emirates-summary' ||
+      !isEmiratesMemberId(value.memberId) ||
+      !isEmiratesBalance(value.balance)
+    )
+      return null;
+    return {
+      memberId: value.memberId,
+      balance: value.balance,
+      tier: readTier(value.tier),
+    };
   } catch {
     return null;
   }

@@ -1,7 +1,11 @@
-import React, { useCallback } from 'react';
+import type React from 'react';
+import { useCallback } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -10,8 +14,14 @@ import {
   useFonts,
 } from '@expo-google-fonts/inter';
 import { AppErrorBoundary } from './src/components/AppErrorBoundary';
-import { BottomTabBar, floatingTabBarClearance } from './src/components/BottomTabBar';
-import { DebugDiagnosticsModal, DebugDiagnosticsProvider } from './src/components/DebugDiagnosticsPanel';
+import {
+  BottomTabBar,
+  floatingTabBarClearance,
+} from './src/components/BottomTabBar';
+import {
+  DebugDiagnosticsModal,
+  DebugDiagnosticsProvider,
+} from './src/components/DebugDiagnosticsPanel';
 import { useAndroidBack } from './src/components/useAndroidBack';
 import { useSwipeBack } from './src/components/useSwipeBack';
 import { supportsManualWallet } from './src/data/addAccountDirectory';
@@ -45,12 +55,22 @@ export function AppShell() {
   const closeScreen = useCallback(() => setModal({ type: 'none' }), [setModal]);
   const backFromManual = useCallback(() => {
     if (modal.type !== 'manual') return;
-    setModal(modal.accountId ? { type: 'details', accountId: modal.accountId } : { type: 'add' });
+    setModal(
+      modal.accountId
+        ? { type: 'details', accountId: modal.accountId }
+        : { type: 'add' },
+    );
   }, [modal, setModal]);
-  const isManualRoute = sessionKind === 'authenticated' && Boolean(authUser) &&
-    supportsManualWallet(Platform.OS) && modal.type === 'manual';
+  const isManualRoute =
+    sessionKind === 'authenticated' &&
+    Boolean(authUser) &&
+    supportsManualWallet(Platform.OS) &&
+    modal.type === 'manual';
   useAndroidBack(hydrated && authHydrated && isManualRoute, backFromManual);
-  const openFeedEditor = useCallback(() => setModal({ type: 'feed-editor' }), [setModal]);
+  const openFeedEditor = useCallback(
+    () => setModal({ type: 'feed-editor' }),
+    [setModal],
+  );
   const isSwipeBackModal =
     (sessionKind === 'authenticated' &&
       (modal.type === 'manual' ||
@@ -58,7 +78,10 @@ export function AppShell() {
         modal.type === 'details' ||
         modal.type === 'feed-editor')) ||
     (sessionKind === 'guest' && modal.type === 'details');
-  const swipeBack = useSwipeBack(hydrated && authHydrated && isSwipeBackModal, modal.type === 'manual' ? backFromManual : closeScreen);
+  const swipeBack = useSwipeBack(
+    hydrated && authHydrated && isSwipeBackModal,
+    modal.type === 'manual' ? backFromManual : closeScreen,
+  );
 
   if (!hydrated || !authHydrated) {
     return (
@@ -74,18 +97,37 @@ export function AppShell() {
   if (sessionKind === 'signed_out') {
     content = <WelcomeScreen />;
   } else if (sessionKind === 'authenticated' && modal.type === 'add') {
-    content = <AddAccountScreen onClose={closeScreen} initialProviderId={modal.providerId} />;
-  } else if (isManualRoute && authUser) {
-    content = <ManualEntryScreen key={authUser.id} {...modal} onBack={backFromManual} onClose={closeScreen} />;
-  } else if (modal.type === 'details') {
     content = (
-      <AccountDetailsScreen
-        accountId={modal.accountId}
+      <AddAccountScreen
+        onClose={closeScreen}
+        initialProviderId={modal.providerId}
+      />
+    );
+  } else if (isManualRoute && authUser) {
+    content = (
+      <ManualEntryScreen
+        key={authUser.id}
+        {...modal}
+        onBack={backFromManual}
         onClose={closeScreen}
       />
     );
-  } else if (sessionKind === 'authenticated' && modal.type === 'feed-editor' && authUser) {
-    content = <FeedEditorScreen key={authUser.id} owner={authUser.id} onClose={closeScreen} />;
+  } else if (modal.type === 'details') {
+    content = (
+      <AccountDetailsScreen accountId={modal.accountId} onClose={closeScreen} />
+    );
+  } else if (
+    sessionKind === 'authenticated' &&
+    modal.type === 'feed-editor' &&
+    authUser
+  ) {
+    content = (
+      <FeedEditorScreen
+        key={authUser.id}
+        owner={authUser.id}
+        onClose={closeScreen}
+      />
+    );
   } else {
     showTabBar = true;
     switch (activeTab) {
@@ -107,7 +149,9 @@ export function AppShell() {
   const inner = (
     <View style={[styles.phoneFrame, { backgroundColor: palette.bg }]}>
       <StatusBar style="light" />
-      <View style={styles.screenArea} {...swipeBack}>{content}</View>
+      <View style={styles.screenArea} {...swipeBack}>
+        {content}
+      </View>
       {storageError && (
         <View
           style={[
@@ -115,15 +159,22 @@ export function AppShell() {
             {
               backgroundColor: palette.warningTint,
               borderTopColor: palette.rule,
-              marginBottom: showTabBar ? floatingTabBarClearance(insets.bottom) - 12 : 0,
+              marginBottom: showTabBar
+                ? floatingTabBarClearance(insets.bottom) - 12
+                : 0,
             },
           ]}
         >
-          <Text style={[styles.storageNoticeText, { color: palette.warning }]} numberOfLines={2}>
+          <Text
+            style={[styles.storageNoticeText, { color: palette.warning }]}
+            numberOfLines={2}
+          >
             Local storage warning: {storageError}
           </Text>
           <Pressable onPress={dismissStorageError} accessibilityRole="button">
-            <Text style={[styles.storageDismiss, { color: palette.warning }]}>Dismiss</Text>
+            <Text style={[styles.storageDismiss, { color: palette.warning }]}>
+              Dismiss
+            </Text>
           </Pressable>
         </View>
       )}

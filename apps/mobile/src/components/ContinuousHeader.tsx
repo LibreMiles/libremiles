@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useWallet } from '../state/WalletContext';
@@ -56,7 +56,10 @@ export function ContinuousHeader({
             onPress={onBack}
             accessibilityRole="button"
             accessibilityLabel={backLabel || 'Back'}
-            style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.7 }]}
+            style={({ pressed }) => [
+              styles.backBtn,
+              pressed && { opacity: 0.7 },
+            ]}
           >
             <ChevronLeftIcon color="#EDF6FF" size={18} />
             <Text style={styles.backText}>{backLabel || 'Back'}</Text>
@@ -64,12 +67,18 @@ export function ContinuousHeader({
           {rightHeaderSlot}
         </View>
       ) : (
-        <TabScreenHeader title={title} showAdd={canShowAdd} onAddPress={onAddPress} />
+        <TabScreenHeader
+          title={title}
+          showAdd={canShowAdd}
+          onAddPress={onAddPress}
+        />
       )}
 
       {/* Title / Subtitle Block */}
       {onBack ? (
-        <View style={[styles.titleBlock, compactBottom && styles.titleBlockCompact]}>
+        <View
+          style={[styles.titleBlock, compactBottom && styles.titleBlockCompact]}
+        >
           <View style={styles.titleRow}>
             <Text style={styles.title}>{title}</Text>
             {rightActionLabel && onRightActionPress ? (
@@ -85,9 +94,17 @@ export function ContinuousHeader({
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
         </View>
       ) : subtitle || (rightActionLabel && onRightActionPress) ? (
-        <View style={[styles.titleBlock, compactBottom && styles.titleBlockCompact]}>
+        <View
+          style={[styles.titleBlock, compactBottom && styles.titleBlockCompact]}
+        >
           <View style={styles.titleRow}>
-            {subtitle ? <Text style={[styles.subtitle, styles.subtitleFlush]}>{subtitle}</Text> : <View />}
+            {subtitle ? (
+              <Text style={[styles.subtitle, styles.subtitleFlush]}>
+                {subtitle}
+              </Text>
+            ) : (
+              <View />
+            )}
             {rightActionLabel && onRightActionPress ? (
               <Pressable
                 onPress={onRightActionPress}

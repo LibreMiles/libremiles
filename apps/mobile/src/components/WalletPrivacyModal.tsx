@@ -1,9 +1,22 @@
-import React, { useEffect, useState } from 'react';
-import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  Linking,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WALLET_CLOUD_NOTICE } from '../data/cloudWallet';
 import { useWallet } from '../state/WalletContext';
-import { getSyncReportingEnabled, setSyncReportingEnabled } from '../observability/syncReportingPreference';
+import {
+  getSyncReportingEnabled,
+  setSyncReportingEnabled,
+} from '../observability/syncReportingPreference';
 import { FONT_FAMILY } from '../theme/tokens';
 
 const PRIVACY_POINTS = [
@@ -23,7 +36,12 @@ export function WalletPrivacyModal({
   const { palette, authUser } = useWallet();
   const insets = useSafeAreaInsets();
   const ownerId = authUser?.id;
-  const [choice, setChoice] = useState<{ ownerId: string; enabled: boolean; busy: boolean; error: boolean } | null>(null);
+  const [choice, setChoice] = useState<{
+    ownerId: string;
+    enabled: boolean;
+    busy: boolean;
+    error: boolean;
+  } | null>(null);
   const currentChoice = choice?.ownerId === ownerId ? choice : null;
 
   useEffect(() => {
@@ -33,7 +51,9 @@ export function WalletPrivacyModal({
     void getSyncReportingEnabled(ownerId).then((enabled) => {
       if (active) setChoice({ ownerId, enabled, busy: false, error: false });
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [visible, ownerId]);
 
   async function changeReporting(enabled: boolean) {
@@ -41,16 +61,27 @@ export function WalletPrivacyModal({
     setChoice({ ownerId, enabled: false, busy: true, error: false });
     try {
       await setSyncReportingEnabled(ownerId, enabled);
-      setChoice((choice) => choice?.ownerId === ownerId
-        ? { ownerId, enabled, busy: false, error: false } : choice);
+      setChoice((choice) =>
+        choice?.ownerId === ownerId
+          ? { ownerId, enabled, busy: false, error: false }
+          : choice,
+      );
     } catch {
-      setChoice((choice) => choice?.ownerId === ownerId
-        ? { ownerId, enabled: false, busy: false, error: true } : choice);
+      setChoice((choice) =>
+        choice?.ownerId === ownerId
+          ? { ownerId, enabled: false, busy: false, error: true }
+          : choice,
+      );
     }
   }
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
       <View style={styles.modalRoot}>
         <Pressable
           style={styles.backdrop}
@@ -71,14 +102,24 @@ export function WalletPrivacyModal({
           ]}
         >
           <View style={styles.modalHeader}>
-            <Text style={[styles.title, { color: palette.ink }]}>Wallet privacy</Text>
+            <Text style={[styles.title, { color: palette.ink }]}>
+              Wallet privacy
+            </Text>
             <Pressable
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel="Close wallet privacy"
-              style={[styles.closeBtn, { borderColor: palette.rule, backgroundColor: palette.surfaceSoft }]}
+              style={[
+                styles.closeBtn,
+                {
+                  borderColor: palette.rule,
+                  backgroundColor: palette.surfaceSoft,
+                },
+              ]}
             >
-              <Text style={[styles.closeBtnText, { color: palette.ink }]}>Close</Text>
+              <Text style={[styles.closeBtnText, { color: palette.ink }]}>
+                Close
+              </Text>
             </Pressable>
           </View>
           <ScrollView
@@ -94,26 +135,49 @@ export function WalletPrivacyModal({
             {ownerId ? (
               <>
                 <View style={styles.toggle}>
-                  <Text style={[styles.point, styles.toggleLabel, { color: palette.ink }]}>Share community sync reports</Text>
+                  <Text
+                    style={[
+                      styles.point,
+                      styles.toggleLabel,
+                      { color: palette.ink },
+                    ]}
+                  >
+                    Share community sync reports
+                  </Text>
                   <Switch
                     accessibilityLabel="Share community sync reports"
                     value={currentChoice?.enabled ?? false}
                     disabled={!currentChoice || currentChoice.busy}
-                    onValueChange={(enabled) => { void changeReporting(enabled); }}
+                    onValueChange={(enabled) => {
+                      void changeReporting(enabled);
+                    }}
                   />
                 </View>
                 {currentChoice?.error ? (
-                  <Text accessibilityRole="alert" style={[styles.point, { color: palette.dim }]}>
-                    Couldn’t save your choice. Reporting is off for now; try again to save it.
+                  <Text
+                    accessibilityRole="alert"
+                    style={[styles.point, { color: palette.dim }]}
+                  >
+                    Couldn’t save your choice. Reporting is off for now; try
+                    again to save it.
                   </Text>
                 ) : null}
               </>
             ) : null}
             <Pressable
               accessibilityRole="link"
-              onPress={() => { void Linking.openURL('https://docs.libremiles.com/privacy/').catch(() => undefined); }}
+              onPress={() => {
+                void Linking.openURL(
+                  'https://docs.libremiles.com/privacy/',
+                ).catch(() => undefined);
+              }}
             >
-              <Text style={[styles.point, { color: palette.accent, textDecorationLine: 'underline' }]}>
+              <Text
+                style={[
+                  styles.point,
+                  { color: palette.accent, textDecorationLine: 'underline' },
+                ]}
+              >
                 LibreMiles privacy policy
               </Text>
             </Pressable>
@@ -180,7 +244,12 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
     gap: 12,
   },
-  toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  toggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
   toggleLabel: { flexShrink: 1 },
   point: {
     fontSize: 13.5,

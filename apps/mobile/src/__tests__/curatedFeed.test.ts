@@ -1,9 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DraftInput, feedService, matchedStories, sourceLink } from '../data/curatedFeed';
+import {
+  type DraftInput,
+  feedService,
+  matchedStories,
+  sourceLink,
+} from '../data/curatedFeed';
 import { anonymousFeedRpc, editorialFeedRpc } from '../data/feedTransport';
 
-const cfg = { url: 'http://localhost:54321', publishableKey: 'local-public-test' };
+const cfg = {
+  url: 'http://localhost:54321',
+  publishableKey: 'local-public-test',
+};
 const row = {
   id: '29a8f234-e447-40ea-a69e-36eabc384cbe',
   topic: 'transfers',
@@ -47,7 +55,10 @@ test('both readers use same anonymous HTTP request, local queries and program ma
   const captured: RequestInit[] = [];
   const service = feedService(
     anonymousFeedRpc(cfg, async (url, options) => {
-      assert.equal(String(url), cfg.url + '/rest/v1/rpc/feed_list_published_v1');
+      assert.equal(
+        String(url),
+        `${cfg.url}/rest/v1/rpc/feed_list_published_v1`,
+      );
       captured.push(options!);
       return Response.json([row]);
     }),
@@ -56,21 +67,39 @@ test('both readers use same anonymous HTTP request, local queries and program ma
     b = await service.latest();
   assert.deepEqual(a, b);
   assert.equal(
-    matchedStories(a, ['indigo', 'air-india'], 'for-you', 'transfers', 'maharaja bonus').length,
+    matchedStories(
+      a,
+      ['indigo', 'air-india'],
+      'for-you',
+      'transfers',
+      'maharaja bonus',
+    ).length,
     1,
   );
-  assert.equal(matchedStories(b, ['indigo', 'custom'], 'for-you', 'all', '').length, 0);
+  assert.equal(
+    matchedStories(b, ['indigo', 'custom'], 'for-you', 'all', '').length,
+    0,
+  );
   assert.equal(matchedStories(b, [], 'latest', 'all', '').length, 1);
-  assert.equal(matchedStories(a, ['air-india'], 'for-you', 'hotels', '').length, 0);
+  assert.equal(
+    matchedStories(a, ['air-india'], 'for-you', 'hotels', '').length,
+    0,
+  );
   assert.equal(a[0]?.deadline, 'Booking deadline: 2026-12-31');
   assert.equal(captured.length, 2);
   for (const req of captured) {
-    assert.deepEqual(JSON.parse(req.body as string), { p_limit: 50, p_locale: 'en-IN' });
+    assert.deepEqual(JSON.parse(req.body as string), {
+      p_limit: 50,
+      p_locale: 'en-IN',
+    });
     assert.equal(req.credentials, 'omit');
     assert.equal(new Headers(req.headers).get('Authorization'), null);
     assert.equal(new Headers(req.headers).get('apikey'), cfg.publishableKey);
   }
-  await assert.rejects(Promise.resolve(anonymousFeedRpc(cfg)('feed_create_draft_v1')), /Only published/);
+  await assert.rejects(
+    Promise.resolve(anonymousFeedRpc(cfg)('feed_create_draft_v1')),
+    /Only published/,
+  );
 });
 test('reader never displays malformed or private rows, error is not an empty success', async () => {
   for (const input of [
@@ -80,20 +109,31 @@ test('reader never displays malformed or private rows, error is not an empty suc
     {},
     [{ ...row, deadline_at: row.published_at }],
   ]) {
-    await assert.rejects(feedService(async () => ({ data: input, error: null })).latest(), /unexpected/);
+    await assert.rejects(
+      feedService(async () => ({ data: input, error: null })).latest(),
+      /unexpected/,
+    );
   }
   await assert.rejects(
     feedService(async () => ({ data: null, error: { code: '503' } })).latest(),
     /failed/,
   );
-  assert.deepEqual(await feedService(async () => ({ data: [], error: null })).latest(), []);
+  assert.deepEqual(
+    await feedService(async () => ({ data: [], error: null })).latest(),
+    [],
+  );
 });
 test('authorized draft creation includes selected thumbnail and exact checked revision in approval', async () => {
   const calls: { name: string; args?: Record<string, unknown> }[] = [];
   const s = feedService(async (name, args) => {
     calls.push({ name, args });
     return {
-      data: name === 'feed_is_editor_v1' ? true : name === 'feed_approve_draft_v1' ? [row] : [draft],
+      data:
+        name === 'feed_is_editor_v1'
+          ? true
+          : name === 'feed_approve_draft_v1'
+            ? [row]
+            : [draft],
       error: null,
     };
   });
@@ -108,9 +148,15 @@ test('authorized draft creation includes selected thumbnail and exact checked re
   assert.equal(calls[1]?.args?.p_image_id, 'transfer-plane');
   assert.deepEqual(calls[1]?.args?.p_provider_ids, ['air-india']);
   await assert.rejects(s.create({ ...input, providerIds: [] }), /1 and 8/);
-  await assert.rejects(s.create({ ...input, tags: ['a'.repeat(49)] }), /12 short tags/);
   await assert.rejects(
-    feedService(async () => ({ error: { code: 'P0001' }, data: null })).approve(d, true),
+    s.create({ ...input, tags: ['a'.repeat(49)] }),
+    /12 short tags/,
+  );
+  await assert.rejects(
+    feedService(async () => ({ error: { code: 'P0001' }, data: null })).approve(
+      d,
+      true,
+    ),
     /revision is no longer/,
   );
 });
@@ -126,7 +172,10 @@ test('editor uses exactly the checked session, stops on owner switch; literal tr
       sent++;
       owner = 'other';
       token = 'local-B';
-      assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer local-A');
+      assert.equal(
+        new Headers(init?.headers).get('Authorization'),
+        'Bearer local-A',
+      );
       return Response.json(true);
     },
   );
@@ -134,7 +183,10 @@ test('editor uses exactly the checked session, stops on owner switch; literal tr
   assert.equal(await s.isEditor(), true);
   await assert.rejects(s.drafts(), /session changed/);
   assert.equal(sent, 1);
-  assert.equal(await feedService(async () => ({ data: 'true', error: null })).isEditor(), false);
+  assert.equal(
+    await feedService(async () => ({ data: 'true', error: null })).isEditor(),
+    false,
+  );
 });
 test('source URLs agree with public HTTPS domain-only contract', () => {
   assert.ok(sourceLink('https://www.example.com/terms?id=1#offer'));

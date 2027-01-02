@@ -20,16 +20,21 @@ export function useSwipeBack(enabled: boolean, onBack: () => void) {
     return PanResponder.create({
       onStartShouldSetPanResponderCapture: ({ nativeEvent }) => {
         const { pageX, pageY, touches } = nativeEvent;
-        start = touches.length === 1 && pageX <= EDGE_WIDTH
-          ? { x: pageX, y: pageY }
-          : undefined;
+        start =
+          touches.length === 1 && pageX <= EDGE_WIDTH
+            ? { x: pageX, y: pageY }
+            : undefined;
         return false;
       },
       onMoveShouldSetPanResponderCapture: ({ nativeEvent }) =>
         nativeEvent.touches.length === 1 &&
         isRightward(nativeEvent.pageX, nativeEvent.pageY, CAPTURE_DISTANCE),
       onPanResponderRelease: ({ nativeEvent }) => {
-        const shouldGoBack = isRightward(nativeEvent.pageX, nativeEvent.pageY, BACK_DISTANCE);
+        const shouldGoBack = isRightward(
+          nativeEvent.pageX,
+          nativeEvent.pageY,
+          BACK_DISTANCE,
+        );
         start = undefined;
         if (shouldGoBack) onBack();
       },

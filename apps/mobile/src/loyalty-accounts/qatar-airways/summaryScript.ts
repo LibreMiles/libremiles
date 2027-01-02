@@ -15,7 +15,7 @@ import type { QatarBalanceIdentity } from './sync';
  */
 export function buildQatarPilotScript(
   allowedOrigin = 'https://www.qatarairways.com',
-  balancePage?: QatarBalanceIdentity & { path: string }
+  balancePage?: QatarBalanceIdentity & { path: string },
 ): string {
   const originLiteral = JSON.stringify(allowedOrigin);
   return String.raw`

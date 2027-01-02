@@ -1,4 +1,4 @@
-import { AuthSessionUser } from '../types/wallet';
+import type { AuthSessionUser } from '../types/wallet';
 import { AUTH_REDIRECT_URL } from './config';
 
 export type OAuthCallbackParseResult =
@@ -55,7 +55,7 @@ function normalizeCallbackBase(rawUrl: string): string {
  */
 export function parseOAuthCallbackUrl(
   callbackUrl: string,
-  expectedRedirectUrl = AUTH_REDIRECT_URL
+  expectedRedirectUrl = AUTH_REDIRECT_URL,
 ): OAuthCallbackParseResult {
   if (!callbackUrl || !callbackUrl.trim()) {
     return {
@@ -82,7 +82,10 @@ export function parseOAuthCallbackUrl(
   let querySegment = '';
   let hashSegment = '';
   if (qIdx !== -1 && (hIdx === -1 || qIdx < hIdx)) {
-    querySegment = hIdx === -1 ? callbackUrl.slice(qIdx + 1) : callbackUrl.slice(qIdx + 1, hIdx);
+    querySegment =
+      hIdx === -1
+        ? callbackUrl.slice(qIdx + 1)
+        : callbackUrl.slice(qIdx + 1, hIdx);
   }
   if (hIdx !== -1) {
     hashSegment = callbackUrl.slice(hIdx + 1);
@@ -90,8 +93,10 @@ export function parseOAuthCallbackUrl(
 
   // Some mobile redirect handlers append ?params after a fragment
   const hashQIdx = hashSegment.indexOf('?');
-  const extraQuerySegment = hashQIdx === -1 ? '' : hashSegment.slice(hashQIdx + 1);
-  const cleanHashSegment = hashQIdx === -1 ? hashSegment : hashSegment.slice(0, hashQIdx);
+  const extraQuerySegment =
+    hashQIdx === -1 ? '' : hashSegment.slice(hashQIdx + 1);
+  const cleanHashSegment =
+    hashQIdx === -1 ? hashSegment : hashSegment.slice(0, hashQIdx);
 
   const hashParams = parseParamString(cleanHashSegment);
   const queryParams = {
@@ -108,7 +113,8 @@ export function parseOAuthCallbackUrl(
     }
     return {
       status: 'error',
-      message: errorDescription || errorCode || 'Google sign-in returned an error.',
+      message:
+        errorDescription || errorCode || 'Google sign-in returned an error.',
       rawError: errorCode || errorDescription,
     };
   }
@@ -139,7 +145,7 @@ export interface SupabaseUserLike {
 }
 
 export function normalizeSupabaseAuthUser(
-  user: SupabaseUserLike | null | undefined
+  user: SupabaseUserLike | null | undefined,
 ): AuthSessionUser | null {
   const id = typeof user?.id === 'string' ? user.id.trim() : '';
   if (!user || !id) {
@@ -151,18 +157,21 @@ export function normalizeSupabaseAuthUser(
     typeof meta.full_name === 'string'
       ? meta.full_name
       : typeof meta.name === 'string'
-      ? meta.name
-      : null;
+        ? meta.name
+        : null;
   const avatarRaw =
     typeof meta.avatar_url === 'string'
       ? meta.avatar_url
       : typeof meta.picture === 'string'
-      ? meta.picture
-      : null;
+        ? meta.picture
+        : null;
 
   return {
     id,
-    email: typeof user.email === 'string' && user.email.trim() ? user.email.trim() : null,
+    email:
+      typeof user.email === 'string' && user.email.trim()
+        ? user.email.trim()
+        : null,
     fullName: fullNameRaw && fullNameRaw.trim() ? fullNameRaw.trim() : null,
     avatarUrl: avatarRaw && avatarRaw.trim() ? avatarRaw.trim() : null,
     provider: 'google',

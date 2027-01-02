@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { POPULAR_PROVIDERS } from '../data/providers';
@@ -25,12 +25,19 @@ import {
 import { ProviderMark } from './ProviderMark';
 import { TierBadge } from './TierBadge';
 
-const PROGRAM_PROVIDER_ALIASES: Record<string, Exclude<ProviderId, 'custom'>> = {
+const PROGRAM_PROVIDER_ALIASES: Record<
+  string,
+  Exclude<ProviderId, 'custom'>
+> = {
   'ALL Accor': 'accor',
 };
 
-function resolveResultProviderId(programName: string): Exclude<ProviderId, 'custom'> | null {
-  const catalog = POPULAR_PROVIDERS.find((provider) => provider.programName === programName);
+function resolveResultProviderId(
+  programName: string,
+): Exclude<ProviderId, 'custom'> | null {
+  const catalog = POPULAR_PROVIDERS.find(
+    (provider) => provider.programName === programName,
+  );
   if (catalog) return catalog.id;
   return PROGRAM_PROVIDER_ALIASES[programName] ?? null;
 }
@@ -52,45 +59,74 @@ export function PartnerSyncResultModal({
 }) {
   const { palette, authUser, sessionKind } = useWallet();
   const insets = useSafeAreaInsets();
-  const mismatch = result?.ok === false && result.message === PARTNER_ACCOUNT_MISMATCH_MESSAGE;
-  const signInScopeKey = mismatch && sessionKind === 'authenticated' && authUser?.id &&
+  const mismatch =
+    result?.ok === false && result.message === PARTNER_ACCOUNT_MISMATCH_MESSAGE;
+  const signInScopeKey =
+    mismatch &&
+    sessionKind === 'authenticated' &&
+    authUser?.id &&
     authUser.id === signInScope?.ownerId
-    ? `${signInScope.ownerId}/${signInScope.providerId}`
-    : null;
+      ? `${signInScope.ownerId}/${signInScope.providerId}`
+      : null;
   const latest = useRef({ signInScopeKey, result, onRetry });
   latest.current = { signInScopeKey, result, onRetry };
   const pending = useRef(false);
   const mounted = useRef(true);
-  const [resetStatus, setResetStatus] = useState<'idle' | 'resetting' | 'failed'>('idle');
+  const [resetStatus, setResetStatus] = useState<
+    'idle' | 'resetting' | 'failed'
+  >('idle');
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => {
+      mounted.current = false;
+    };
   }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Clear reset status whenever the result or its owner/provider scope changes.
   useEffect(() => setResetStatus('idle'), [result, signInScopeKey]);
   if (!result) return null;
 
   const switchAccount = async () => {
-    if (!signInScopeKey || !signInScope || !onRetry || pending.current ||
-      latest.current.signInScopeKey !== signInScopeKey || latest.current.result !== result) return;
+    if (
+      !signInScopeKey ||
+      !signInScope ||
+      !onRetry ||
+      pending.current ||
+      latest.current.signInScopeKey !== signInScopeKey ||
+      latest.current.result !== result
+    )
+      return;
     pending.current = true;
     setResetStatus('resetting');
-    const outcome = await clearOwnedPartnerStores(signInScope.ownerId, signInScope.providerId);
+    const outcome = await clearOwnedPartnerStores(
+      signInScope.ownerId,
+      signInScope.providerId,
+    );
     pending.current = false;
-    if (!mounted.current || latest.current.signInScopeKey !== signInScopeKey ||
-      latest.current.result !== result) return;
+    if (
+      !mounted.current ||
+      latest.current.signInScopeKey !== signInScopeKey ||
+      latest.current.result !== result
+    )
+      return;
     setResetStatus(outcome === 'cleared' ? 'idle' : 'failed');
     if (outcome === 'cleared') latest.current.onRetry?.();
   };
 
   const providerId = resolveResultProviderId(result.programName);
-  const officialHost = providerId ? getPartnerIntegration(providerId)?.loginEntry.officialHost : undefined;
+  const officialHost = providerId
+    ? getPartnerIntegration(providerId)?.loginEntry.officialHost
+    : undefined;
   const domain = officialHost ? displayOfficialHost(officialHost) : null;
   const balanceValue = partnerSyncFieldValue(result.fields, 'Balance');
   const tierValue = partnerSyncFieldValue(result.fields, 'Tier');
   const expiryValue = partnerSyncFieldValue(result.fields, 'Expiry');
   const extraFields = partnerSyncExtraFields(result.fields);
-  const balanceParts = balanceValue ? splitPartnerBalanceValue(balanceValue) : null;
-  const showSuccessCard = result.ok && Boolean(balanceValue || tierValue || expiryValue || extraFields.length);
+  const balanceParts = balanceValue
+    ? splitPartnerBalanceValue(balanceValue)
+    : null;
+  const showSuccessCard =
+    result.ok &&
+    Boolean(balanceValue || tierValue || expiryValue || extraFields.length);
   const showFailureFields = !result.ok && result.fields.length > 0;
 
   return (
@@ -98,10 +134,18 @@ export function PartnerSyncResultModal({
       accessibilityViewIsModal
       style={[
         styles.root,
-        { paddingTop: insets.top + 12, paddingBottom: Math.max(insets.bottom, 12) },
+        {
+          paddingTop: insets.top + 12,
+          paddingBottom: Math.max(insets.bottom, 12),
+        },
       ]}
     >
-      <View style={[styles.sheet, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+      <View
+        style={[
+          styles.sheet,
+          { backgroundColor: palette.surface, borderColor: palette.border },
+        ]}
+      >
         <ScrollView
           bounces={false}
           contentContainerStyle={styles.content}
@@ -111,7 +155,11 @@ export function PartnerSyncResultModal({
             <View
               style={[
                 styles.statusIcon,
-                { backgroundColor: result.ok ? palette.tint : palette.warningTint },
+                {
+                  backgroundColor: result.ok
+                    ? palette.tint
+                    : palette.warningTint,
+                },
               ]}
             >
               {result.ok ? (
@@ -121,62 +169,116 @@ export function PartnerSyncResultModal({
               )}
             </View>
             <View style={styles.headerText}>
-              <Text style={[styles.title, { color: palette.ink }]}>{result.title}</Text>
+              <Text style={[styles.title, { color: palette.ink }]}>
+                {result.title}
+              </Text>
               <Text style={[styles.subtitle, { color: palette.dim }]}>
                 {result.ok ? result.message : 'Sync interrupted'}
               </Text>
             </View>
           </View>
 
-          <View style={[styles.partnerRow, { backgroundColor: palette.surfaceSoft }]}>
-            {providerId ? <ProviderMark providerId={providerId} programName={result.programName} size={36} /> : null}
+          <View
+            style={[
+              styles.partnerRow,
+              { backgroundColor: palette.surfaceSoft },
+            ]}
+          >
+            {providerId ? (
+              <ProviderMark
+                providerId={providerId}
+                programName={result.programName}
+                size={36}
+              />
+            ) : null}
             <View style={styles.partnerText}>
-              <Text style={[styles.program, { color: palette.ink }]}>{result.programName}</Text>
-              {domain ? <Text style={[styles.domain, { color: palette.dim }]}>{domain}</Text> : null}
+              <Text style={[styles.program, { color: palette.ink }]}>
+                {result.programName}
+              </Text>
+              {domain ? (
+                <Text style={[styles.domain, { color: palette.dim }]}>
+                  {domain}
+                </Text>
+              ) : null}
             </View>
           </View>
 
           {!result.ok ? (
-            <Text style={[styles.message, { color: palette.ink }]}>{result.message}</Text>
+            <Text style={[styles.message, { color: palette.ink }]}>
+              {result.message}
+            </Text>
           ) : null}
 
           {signInScopeKey && onRetry ? (
             <Text style={[styles.message, { color: palette.dim }]}>
-              Use a different partner account to clear this partner’s sign-in on this device.
-              Your Wallet account and history will stay unchanged.
+              Use a different partner account to clear this partner’s sign-in on
+              this device. Your Wallet account and history will stay unchanged.
             </Text>
           ) : null}
           {signInScopeKey && resetStatus === 'failed' ? (
-            <Text accessibilityRole="alert" style={[styles.message, { color: palette.warning }]}>
-              The sign-in couldn’t be reset. Close this screen, restart LibreMiles, and try again.
-              Your Wallet account has not changed.
+            <Text
+              accessibilityRole="alert"
+              style={[styles.message, { color: palette.warning }]}
+            >
+              The sign-in couldn’t be reset. Close this screen, restart
+              LibreMiles, and try again. Your Wallet account has not changed.
             </Text>
           ) : null}
 
           {showSuccessCard ? (
-            <View style={[styles.balanceCard, { backgroundColor: palette.ocean }]}>
+            <View
+              style={[styles.balanceCard, { backgroundColor: palette.ocean }]}
+            >
               <View style={styles.balanceHeader}>
                 {balanceValue ? (
-                  <Text style={[styles.balanceKicker, { color: palette.mintBadge }]}>Current balance</Text>
+                  <Text
+                    style={[styles.balanceKicker, { color: palette.mintBadge }]}
+                  >
+                    Current balance
+                  </Text>
                 ) : (
                   <View />
                 )}
                 {tierValue && providerId ? (
-                  <TierBadge providerId={providerId} tier={tierValue} size="sm" />
+                  <TierBadge
+                    providerId={providerId}
+                    tier={tierValue}
+                    size="sm"
+                  />
                 ) : tierValue ? (
-                  <View style={[styles.tierFallback, { backgroundColor: palette.tint }]}>
-                    <Text style={[styles.tierFallbackText, { color: palette.accent }]}>{tierValue}</Text>
+                  <View
+                    style={[
+                      styles.tierFallback,
+                      { backgroundColor: palette.tint },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.tierFallbackText,
+                        { color: palette.accent },
+                      ]}
+                    >
+                      {tierValue}
+                    </Text>
                   </View>
                 ) : null}
               </View>
               {balanceParts ? (
                 <Text
                   accessibilityLabel={balanceValue}
-                  style={[styles.balanceValue, { color: palette.mode === 'dark' ? palette.ink : palette.surface }]}
+                  style={[
+                    styles.balanceValue,
+                    {
+                      color:
+                        palette.mode === 'dark' ? palette.ink : palette.surface,
+                    },
+                  ]}
                 >
                   {wrapGroupedNumber(balanceParts.amount)}
                   {balanceParts.unit ? (
-                    <Text style={[styles.balanceUnit, { color: palette.mintBadge }]}>{` ${balanceParts.unit}`}</Text>
+                    <Text
+                      style={[styles.balanceUnit, { color: palette.mintBadge }]}
+                    >{` ${balanceParts.unit}`}</Text>
                   ) : null}
                 </Text>
               ) : null}
@@ -187,7 +289,15 @@ export function PartnerSyncResultModal({
                     testID="partner-sync-expiry"
                     accessible
                     accessibilityLabel={`Points expiry · ${expiryValue}`}
-                    style={[styles.expiryText, { color: palette.mode === 'dark' ? palette.ink : palette.surface }]}
+                    style={[
+                      styles.expiryText,
+                      {
+                        color:
+                          palette.mode === 'dark'
+                            ? palette.ink
+                            : palette.surface,
+                      },
+                    ]}
                   >
                     <Text style={styles.expiryLabel}>Points expiry</Text>
                     {` · ${expiryValue}`}
@@ -196,8 +306,22 @@ export function PartnerSyncResultModal({
               ) : null}
               {extraFields.map((field) => (
                 <View key={field.label} style={styles.extraRow}>
-                  <Text style={[styles.extraLabel, { color: palette.mintBadge }]}>{field.label}</Text>
-                  <Text style={[styles.extraValue, { color: palette.mode === 'dark' ? palette.ink : palette.surface }]}>
+                  <Text
+                    style={[styles.extraLabel, { color: palette.mintBadge }]}
+                  >
+                    {field.label}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.extraValue,
+                      {
+                        color:
+                          palette.mode === 'dark'
+                            ? palette.ink
+                            : palette.surface,
+                      },
+                    ]}
+                  >
                     {field.value}
                   </Text>
                 </View>
@@ -206,7 +330,12 @@ export function PartnerSyncResultModal({
           ) : null}
 
           {showFailureFields ? (
-            <View style={[styles.savedCard, { backgroundColor: palette.surfaceSoft }]}>
+            <View
+              style={[
+                styles.savedCard,
+                { backgroundColor: palette.surfaceSoft },
+              ]}
+            >
               <View style={styles.savedHeader}>
                 <ShieldCheckIcon color={palette.accent} size={16} />
                 <Text style={[styles.savedTitle, { color: palette.accent }]}>
@@ -215,8 +344,12 @@ export function PartnerSyncResultModal({
               </View>
               {result.fields.map((field) => (
                 <View key={field.label} style={styles.savedField}>
-                  <Text style={[styles.savedLabel, { color: palette.dim }]}>{field.label}</Text>
-                  <Text style={[styles.savedValue, { color: palette.ink }]}>{field.value}</Text>
+                  <Text style={[styles.savedLabel, { color: palette.dim }]}>
+                    {field.label}
+                  </Text>
+                  <Text style={[styles.savedValue, { color: palette.ink }]}>
+                    {field.value}
+                  </Text>
                 </View>
               ))}
             </View>
@@ -227,13 +360,20 @@ export function PartnerSyncResultModal({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Use a different partner account"
-            accessibilityState={{ disabled: resetStatus === 'resetting', busy: resetStatus === 'resetting' }}
+            accessibilityState={{
+              disabled: resetStatus === 'resetting',
+              busy: resetStatus === 'resetting',
+            }}
             disabled={resetStatus === 'resetting'}
             onPress={() => void switchAccount()}
             style={[styles.primary, { backgroundColor: palette.accentButton }]}
           >
-            <Text style={[styles.primaryText, { color: palette.accentButtonText }]}>
-              {resetStatus === 'resetting' ? 'Resetting partner sign-in…' : 'Use a different partner account'}
+            <Text
+              style={[styles.primaryText, { color: palette.accentButtonText }]}
+            >
+              {resetStatus === 'resetting'
+                ? 'Resetting partner sign-in…'
+                : 'Use a different partner account'}
             </Text>
           </Pressable>
         ) : !result.ok && onRetry && !mismatch ? (
@@ -244,7 +384,11 @@ export function PartnerSyncResultModal({
             style={[styles.primary, { backgroundColor: palette.accentButton }]}
           >
             <RefreshIcon color={palette.accentButtonText} size={16} />
-            <Text style={[styles.primaryText, { color: palette.accentButtonText }]}>Try again</Text>
+            <Text
+              style={[styles.primaryText, { color: palette.accentButtonText }]}
+            >
+              Try again
+            </Text>
           </Pressable>
         ) : null}
         <Pressable
@@ -257,10 +401,18 @@ export function PartnerSyncResultModal({
             result.ok ? styles.primary : styles.secondary,
             result.ok
               ? { backgroundColor: palette.accentButton }
-              : { borderColor: palette.border, backgroundColor: palette.surfaceSoft },
+              : {
+                  borderColor: palette.border,
+                  backgroundColor: palette.surfaceSoft,
+                },
           ]}
         >
-          <Text style={[styles.primaryText, { color: result.ok ? palette.accentButtonText : palette.ink }]}>
+          <Text
+            style={[
+              styles.primaryText,
+              { color: result.ok ? palette.accentButtonText : palette.ink },
+            ]}
+          >
             {result.ok ? 'Done' : 'Close'}
           </Text>
         </Pressable>

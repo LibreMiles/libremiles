@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -19,7 +19,13 @@ import { canClearLegacyPartnerSignIns } from '../loyalty-accounts/partnerSession
 import type { AccountDeletionIntent } from '../auth/accountDeletion';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, {
+  Circle,
+  Defs,
+  RadialGradient,
+  Rect,
+  Stop,
+} from 'react-native-svg';
 import { ProfileAvatar } from '../components/HeaderProfileButton';
 import { TabScreenHeader } from '../components/TabScreenHeader';
 import { APP_VERSION_LABEL } from '../utils/appVersion';
@@ -38,7 +44,7 @@ import { liveConnection } from '../data/feedConnection';
 import { useWalletRefreshControl } from '../components/useWalletRefreshControl';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
-import { ThemePreference } from '../types/wallet';
+import type { ThemePreference } from '../types/wallet';
 
 interface ProfileScreenProps {
   onOpenFeedEditor: () => void;
@@ -66,14 +72,20 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
   } = useWallet();
   const refreshControl = useWalletRefreshControl();
   const [privacyOpen, setPrivacyOpen] = useState(false);
-  const [legacySignOutOwner, setLegacySignOutOwner] = useState<string | null>(null);
-  const [deletionIntent, setDeletionIntent] = useState<AccountDeletionIntent | null>(null);
+  const [legacySignOutOwner, setLegacySignOutOwner] = useState<string | null>(
+    null,
+  );
+  const [deletionIntent, setDeletionIntent] =
+    useState<AccountDeletionIntent | null>(null);
   const [deletionOpenError, setDeletionOpenError] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const owner = !isGuestMode ? authUser?.id : undefined;
   const [editorOwner, setEditorOwner] = useState<string | null>(null);
 
-  useEffect(() => { setLegacySignOutOwner(null); }, [owner]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Discard a pending sign-out selection whenever the authenticated owner changes.
+  useEffect(() => {
+    setLegacySignOutOwner(null);
+  }, [owner]);
 
   useEffect(() => {
     let active = true;
@@ -100,14 +112,19 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
 
   const [containerHeight, setContainerHeight] = useState(0);
   const [overviewHeight, setOverviewHeight] = useState(84);
-  const [sheetDetent, setSheetDetent] = useState<'overview' | 'expanded'>('overview');
+  const [sheetDetent, setSheetDetent] = useState<'overview' | 'expanded'>(
+    'overview',
+  );
 
   const expandedTop = insets.top + 56;
   const overviewCardTop = insets.top + 64;
   const rawOverviewTop = overviewCardTop + overviewHeight + 12;
   const overviewTop =
     containerHeight > 0
-      ? Math.min(rawOverviewTop, Math.max(expandedTop + 140, containerHeight - 180))
+      ? Math.min(
+          rawOverviewTop,
+          Math.max(expandedTop + 140, containerHeight - 180),
+        )
       : rawOverviewTop;
 
   const sheetTopAnim = useRef(new Animated.Value(overviewTop)).current;
@@ -138,7 +155,7 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
         mass: 0.9,
       }).start();
     },
-    [sheetTopAnim]
+    [sheetTopAnim],
   );
 
   const panResponder = useRef(
@@ -153,14 +170,19 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
       },
       onPanResponderMove: (_, gesture) => {
         const { expandedTop: exp, overviewTop: ov } = boundsRef.current;
-        const next = Math.max(exp - 16, Math.min(ov + 28, dragStartTopRef.current + gesture.dy));
+        const next = Math.max(
+          exp - 16,
+          Math.min(ov + 28, dragStartTopRef.current + gesture.dy),
+        );
         sheetTopRef.current = next;
         sheetTopAnim.setValue(next);
       },
       onPanResponderRelease: (_, gesture) => {
         const { expandedTop: exp, overviewTop: ov } = boundsRef.current;
         if (Math.abs(gesture.dy) < 6 && Math.abs(gesture.vy) < 0.15) {
-          snapSheetTo(detentRef.current === 'overview' ? 'expanded' : 'overview');
+          snapSheetTo(
+            detentRef.current === 'overview' ? 'expanded' : 'overview',
+          );
           return;
         }
         if (gesture.vy < -0.35) {
@@ -171,18 +193,26 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
           snapSheetTo('overview');
           return;
         }
-        snapSheetTo(sheetTopRef.current < (exp + ov) / 2 ? 'expanded' : 'overview');
+        snapSheetTo(
+          sheetTopRef.current < (exp + ov) / 2 ? 'expanded' : 'overview',
+        );
       },
       onPanResponderTerminate: () => {
         const { expandedTop: exp, overviewTop: ov } = boundsRef.current;
-        snapSheetTo(sheetTopRef.current < (exp + ov) / 2 ? 'expanded' : 'overview');
+        snapSheetTo(
+          sheetTopRef.current < (exp + ov) / 2 ? 'expanded' : 'overview',
+        );
       },
-    })
+    }),
   ).current;
 
   const animRangeEnd = Math.max(expandedTop + 1, overviewTop);
   const overviewOpacity = sheetTopAnim.interpolate({
-    inputRange: [expandedTop, expandedTop + (animRangeEnd - expandedTop) * 0.45, animRangeEnd],
+    inputRange: [
+      expandedTop,
+      expandedTop + (animRangeEnd - expandedTop) * 0.45,
+      animRangeEnd,
+    ],
     outputRange: [0, 0.4, 1],
     extrapolate: 'clamp',
   });
@@ -193,14 +223,16 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
   });
 
   const backdropHeight = Math.max(260, overviewTop + 36);
-  const displayName = !isGuestMode && authUser
-    ? authUser.fullName || authUser.email || 'Google account'
-    : 'Guest session';
-  const displaySub = !isGuestMode && authUser
-    ? authUser.fullName && authUser.email
-      ? authUser.email
-      : 'Signed in via Google'
-    : 'Read-only sample wallet';
+  const displayName =
+    !isGuestMode && authUser
+      ? authUser.fullName || authUser.email || 'Google account'
+      : 'Guest session';
+  const displaySub =
+    !isGuestMode && authUser
+      ? authUser.fullName && authUser.email
+        ? authUser.email
+        : 'Signed in via Google'
+      : 'Read-only sample wallet';
 
   return (
     <View
@@ -208,7 +240,10 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
       onLayout={(e) => setContainerHeight(e.nativeEvent.layout.height)}
     >
       {/* Cool slate-teal Profile backdrop */}
-      <View style={[styles.backdropWrap, { height: backdropHeight }]} pointerEvents="none">
+      <View
+        style={[styles.backdropWrap, { height: backdropHeight }]}
+        pointerEvents="none"
+      >
         <LinearGradient
           colors={['#1C3B4E', '#112738', '#0A1926']}
           locations={[0, 0.56, 1]}
@@ -216,7 +251,12 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
           end={{ x: 0.9, y: 1 }}
           style={StyleSheet.absoluteFill}
         />
-        <Svg width="100%" height="100%" viewBox="0 0 390 260" preserveAspectRatio="xMidYMid slice">
+        <Svg
+          width="100%"
+          height="100%"
+          viewBox="0 0 390 260"
+          preserveAspectRatio="xMidYMid slice"
+        >
           <Defs>
             <RadialGradient id="profileGlow" cx="86%" cy="22%" r="58%">
               <Stop offset="0%" stopColor="#88F5CE" stopOpacity="0.22" />
@@ -228,9 +268,32 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
             </RadialGradient>
           </Defs>
           <Rect x={0} y={0} width={390} height={260} fill="url(#profileGlow)" />
-          <Rect x={0} y={0} width={390} height={260} fill="url(#profileGlowLow)" />
-          <Circle cx={332} cy={58} r={90} fill="none" stroke="#B7E4F5" strokeOpacity={0.12} strokeWidth={1.2} />
-          <Circle cx={332} cy={58} r={144} fill="none" stroke="#B7E4F5" strokeOpacity={0.07} strokeWidth={1} strokeDasharray="5 5" />
+          <Rect
+            x={0}
+            y={0}
+            width={390}
+            height={260}
+            fill="url(#profileGlowLow)"
+          />
+          <Circle
+            cx={332}
+            cy={58}
+            r={90}
+            fill="none"
+            stroke="#B7E4F5"
+            strokeOpacity={0.12}
+            strokeWidth={1.2}
+          />
+          <Circle
+            cx={332}
+            cy={58}
+            r={144}
+            fill="none"
+            stroke="#B7E4F5"
+            strokeOpacity={0.07}
+            strokeWidth={1}
+            strokeDasharray="5 5"
+          />
         </Svg>
       </View>
 
@@ -267,8 +330,14 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
               <Text style={styles.heroSub} numberOfLines={1}>
                 {displaySub}
               </Text>
-              {!isGuestMode && authUser && isDebugModeEnabled() && cloudSync.lastError ? (
-                <Text style={[styles.heroSyncStatus, styles.heroSyncError]} numberOfLines={1}>
+              {!isGuestMode &&
+              authUser &&
+              isDebugModeEnabled() &&
+              cloudSync.lastError ? (
+                <Text
+                  style={[styles.heroSyncStatus, styles.heroSyncError]}
+                  numberOfLines={1}
+                >
                   {cloudSync.lastErrorCode
                     ? `Cloud sync error (${cloudSync.lastErrorCode})`
                     : 'Cloud sync error'}
@@ -289,7 +358,12 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
       </Animated.View>
 
       {/* Draggable 2-state Sheet */}
-      <Animated.View style={[styles.sheet, { backgroundColor: palette.bg, top: sheetTopAnim }]}>
+      <Animated.View
+        style={[
+          styles.sheet,
+          { backgroundColor: palette.bg, top: sheetTopAnim },
+        ]}
+      >
         <View
           {...panResponder.panHandlers}
           accessible
@@ -315,14 +389,19 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
             <View
               style={[
                 styles.panel,
-                { backgroundColor: palette.surface, borderColor: palette.border },
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.border,
+                },
               ]}
             >
-              <Text style={[styles.panelTitle, { color: palette.ink }]}>Guest preview</Text>
+              <Text style={[styles.panelTitle, { color: palette.ink }]}>
+                Guest preview
+              </Text>
               <View style={styles.guestBody}>
                 <Text style={[styles.modeExplain, { color: palette.dim }]}>
-                  You are browsing isolated, read-only sample accounts. Sign in with Google to save
-                  and manage your personal balances.
+                  You are browsing isolated, read-only sample accounts. Sign in
+                  with Google to save and manage your personal balances.
                 </Text>
                 <Pressable
                   onPress={() => {
@@ -335,16 +414,26 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
                   style={({ pressed }) => [
                     styles.googleBtn,
                     authBusy && { opacity: 0.72 },
-                    !authBusy && pressed && { opacity: 0.88, transform: [{ scale: 0.99 }] },
+                    !authBusy &&
+                      pressed && {
+                        opacity: 0.88,
+                        transform: [{ scale: 0.99 }],
+                      },
                   ]}
                 >
                   {authBusy ? (
                     <ActivityIndicator size="small" color="#1F1F1F" />
                   ) : (
-                    <Image source={GOOGLE_MARK_ICON} style={styles.googleIcon} resizeMode="contain" />
+                    <Image
+                      source={GOOGLE_MARK_ICON}
+                      style={styles.googleIcon}
+                      resizeMode="contain"
+                    />
                   )}
                   <Text style={styles.googleBtnText}>
-                    {authBusy ? 'Signing in with Google…' : 'Continue with Google'}
+                    {authBusy
+                      ? 'Signing in with Google…'
+                      : 'Continue with Google'}
                   </Text>
                 </Pressable>
 
@@ -354,39 +443,71 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
                   accessibilityLabel="Back to sign-in screen"
                   style={({ pressed }) => [
                     styles.backToSignInBtn,
-                    { backgroundColor: palette.tint, borderColor: palette.border },
+                    {
+                      backgroundColor: palette.tint,
+                      borderColor: palette.border,
+                    },
                     pressed && { opacity: 0.82 },
                   ]}
                 >
                   <CompassIcon color={palette.accent} size={17} />
-                  <Text style={[styles.backToSignInText, { color: palette.accent }]}>
+                  <Text
+                    style={[styles.backToSignInText, { color: palette.accent }]}
+                  >
                     Back to sign-in screen
                   </Text>
                 </Pressable>
               </View>
 
               {authError ? (
-                <View style={[styles.authErrorBox, { backgroundColor: palette.warningTint }]}>
-                  <Text style={[styles.authErrorText, { color: palette.warning }]}>{authError}</Text>
+                <View
+                  style={[
+                    styles.authErrorBox,
+                    { backgroundColor: palette.warningTint },
+                  ]}
+                >
+                  <Text
+                    style={[styles.authErrorText, { color: palette.warning }]}
+                  >
+                    {authError}
+                  </Text>
                   <Pressable
                     onPress={clearAuthError}
                     accessibilityRole="button"
                     accessibilityLabel="Dismiss sign-in error"
                   >
-                    <Text style={[styles.authErrorDismiss, { color: palette.warning }]}>Dismiss</Text>
+                    <Text
+                      style={[
+                        styles.authErrorDismiss,
+                        { color: palette.warning },
+                      ]}
+                    >
+                      Dismiss
+                    </Text>
                   </Pressable>
                 </View>
               ) : null}
             </View>
           ) : authError ? (
-            <View style={[styles.authErrorBox, { backgroundColor: palette.warningTint }]}>
-              <Text style={[styles.authErrorText, { color: palette.warning }]}>{authError}</Text>
+            <View
+              style={[
+                styles.authErrorBox,
+                { backgroundColor: palette.warningTint },
+              ]}
+            >
+              <Text style={[styles.authErrorText, { color: palette.warning }]}>
+                {authError}
+              </Text>
               <Pressable
                 onPress={clearAuthError}
                 accessibilityRole="button"
                 accessibilityLabel="Dismiss sign-in error"
               >
-                <Text style={[styles.authErrorDismiss, { color: palette.warning }]}>Dismiss</Text>
+                <Text
+                  style={[styles.authErrorDismiss, { color: palette.warning }]}
+                >
+                  Dismiss
+                </Text>
               </Pressable>
             </View>
           ) : null}
@@ -398,10 +519,14 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
               { backgroundColor: palette.surface, borderColor: palette.border },
             ]}
           >
-            <Text style={[styles.panelTitle, { color: palette.ink }]}>Appearance</Text>
+            <Text style={[styles.panelTitle, { color: palette.ink }]}>
+              Appearance
+            </Text>
 
             <View style={styles.itemRow}>
-              <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
+              <View
+                style={[styles.symbolTile, { backgroundColor: palette.tint }]}
+              >
                 {resolvedTheme === 'dark' ? (
                   <MoonIcon color={palette.accent} size={19} />
                 ) : (
@@ -409,42 +534,53 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
                 )}
               </View>
               <View style={styles.itemCenter}>
-                <Text style={[styles.itemTitle, { color: palette.ink }]}>Theme</Text>
-                <Text testID="profile-resolved-theme" style={[styles.itemSub, { color: palette.dim }]}>
+                <Text style={[styles.itemTitle, { color: palette.ink }]}>
+                  Theme
+                </Text>
+                <Text
+                  testID="profile-resolved-theme"
+                  style={[styles.itemSub, { color: palette.dim }]}
+                >
                   Currently using {resolvedTheme} theme
                 </Text>
               </View>
             </View>
 
-            <View style={[styles.themePillsRow, { borderTopColor: palette.rule }]}>
-              {(['light', 'dark', 'system'] as ThemePreference[]).map((pref) => {
-                const active = themePreference === pref;
-                return (
-                  <Pressable
-                    key={pref}
-                    onPress={() => setThemePreference(pref)}
-                    testID={`profile-theme-${pref}`}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: active }}
-                    style={[
-                      styles.themePill,
-                      {
-                        backgroundColor: active ? palette.tint : palette.surfaceSoft,
-                        borderColor: active ? palette.accent : palette.rule,
-                      },
-                    ]}
-                  >
-                    <Text
+            <View
+              style={[styles.themePillsRow, { borderTopColor: palette.rule }]}
+            >
+              {(['light', 'dark', 'system'] as ThemePreference[]).map(
+                (pref) => {
+                  const active = themePreference === pref;
+                  return (
+                    <Pressable
+                      key={pref}
+                      onPress={() => setThemePreference(pref)}
+                      testID={`profile-theme-${pref}`}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: active }}
                       style={[
-                        styles.themePillText,
-                        { color: active ? palette.accent : palette.dim },
+                        styles.themePill,
+                        {
+                          backgroundColor: active
+                            ? palette.tint
+                            : palette.surfaceSoft,
+                          borderColor: active ? palette.accent : palette.rule,
+                        },
                       ]}
                     >
-                      {pref.charAt(0).toUpperCase() + pref.slice(1)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+                      <Text
+                        style={[
+                          styles.themePillText,
+                          { color: active ? palette.accent : palette.dim },
+                        ]}
+                      >
+                        {pref.charAt(0).toUpperCase() + pref.slice(1)}
+                      </Text>
+                    </Pressable>
+                  );
+                },
+              )}
             </View>
           </View>
 
@@ -454,41 +590,73 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
               <View
                 style={[
                   styles.panel,
-                  { backgroundColor: palette.surface, borderColor: palette.border },
+                  {
+                    backgroundColor: palette.surface,
+                    borderColor: palette.border,
+                  },
                 ]}
               >
-                <Text style={[styles.panelTitle, { color: palette.ink }]}>Notifications</Text>
+                <Text style={[styles.panelTitle, { color: palette.ink }]}>
+                  Notifications
+                </Text>
 
                 <View style={styles.itemRow}>
-                  <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
+                  <View
+                    style={[
+                      styles.symbolTile,
+                      { backgroundColor: palette.tint },
+                    ]}
+                  >
                     <BellIcon color={palette.accent} size={18} />
                   </View>
                   <View style={styles.itemCenter}>
-                    <Text style={[styles.itemTitle, { color: palette.ink }]}>Expiry reminders</Text>
+                    <Text style={[styles.itemTitle, { color: palette.ink }]}>
+                      Expiry reminders
+                    </Text>
                     <Text style={[styles.itemSub, { color: palette.dim }]}>
                       30, 14 and 3 days before expiry
                     </Text>
                   </View>
                   <ToggleSwitch
                     value={settings.expiryReminders}
-                    onToggle={() => updateSettings({ expiryReminders: !settings.expiryReminders })}
+                    onToggle={() =>
+                      updateSettings({
+                        expiryReminders: !settings.expiryReminders,
+                      })
+                    }
                     label="Expiry reminders"
                   />
                 </View>
 
-                <View style={[styles.itemRow, { borderTopWidth: 1, borderTopColor: palette.rule }]}>
-                  <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
+                <View
+                  style={[
+                    styles.itemRow,
+                    { borderTopWidth: 1, borderTopColor: palette.rule },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.symbolTile,
+                      { backgroundColor: palette.tint },
+                    ]}
+                  >
                     <MailIcon color={palette.accent} size={18} />
                   </View>
                   <View style={styles.itemCenter}>
-                    <Text style={[styles.itemTitle, { color: palette.ink }]}>Monthly summary</Text>
+                    <Text style={[styles.itemTitle, { color: palette.ink }]}>
+                      Monthly summary
+                    </Text>
                     <Text style={[styles.itemSub, { color: palette.dim }]}>
                       Email me my rewards activity
                     </Text>
                   </View>
                   <ToggleSwitch
                     value={settings.monthlySummary}
-                    onToggle={() => updateSettings({ monthlySummary: !settings.monthlySummary })}
+                    onToggle={() =>
+                      updateSettings({
+                        monthlySummary: !settings.monthlySummary,
+                      })
+                    }
                     label="Monthly summary"
                   />
                 </View>
@@ -498,10 +666,15 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
                 <View
                   style={[
                     styles.panel,
-                    { backgroundColor: palette.surface, borderColor: palette.border },
+                    {
+                      backgroundColor: palette.surface,
+                      borderColor: palette.border,
+                    },
                   ]}
                 >
-                  <Text style={[styles.panelTitle, { color: palette.ink }]}>Editorial</Text>
+                  <Text style={[styles.panelTitle, { color: palette.ink }]}>
+                    Editorial
+                  </Text>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Feed editor"
@@ -509,7 +682,9 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
                     style={styles.itemRow}
                   >
                     <View style={styles.itemCenter}>
-                      <Text style={[styles.itemTitle, { color: palette.ink }]}>Feed editor</Text>
+                      <Text style={[styles.itemTitle, { color: palette.ink }]}>
+                        Feed editor
+                      </Text>
                       <Text style={[styles.itemSub, { color: palette.dim }]}>
                         Create, review and publish source-linked stories
                       </Text>
@@ -523,10 +698,15 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
               <View
                 style={[
                   styles.panel,
-                  { backgroundColor: palette.surface, borderColor: palette.border },
+                  {
+                    backgroundColor: palette.surface,
+                    borderColor: palette.border,
+                  },
                 ]}
               >
-                <Text style={[styles.panelTitle, { color: palette.ink }]}>Privacy</Text>
+                <Text style={[styles.panelTitle, { color: palette.ink }]}>
+                  Privacy
+                </Text>
 
                 <Pressable
                   onPress={() => setPrivacyOpen(true)}
@@ -534,7 +714,12 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
                   accessibilityLabel="Wallet privacy"
                   style={styles.itemRow}
                 >
-                  <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
+                  <View
+                    style={[
+                      styles.symbolTile,
+                      { backgroundColor: palette.tint },
+                    ]}
+                  >
                     <ShieldCheckIcon color={palette.accent} size={18} />
                   </View>
                   <View style={styles.itemCenter}>
@@ -556,25 +741,34 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
                     accessibilityState={{ disabled: authBusy }}
                     style={styles.itemRow}
                   >
-                    <View style={[styles.symbolTile, { backgroundColor: palette.tint }]}>
+                    <View
+                      style={[
+                        styles.symbolTile,
+                        { backgroundColor: palette.tint },
+                      ]}
+                    >
                       <ShieldCheckIcon color={palette.accent} size={18} />
                     </View>
                     <View style={styles.itemCenter}>
-                      <Text style={[styles.itemTitle, { color: palette.ink }]}>Clear old shared partner sign-ins</Text>
-                      <Text style={[styles.itemSub, { color: palette.dim }]}>On this device only</Text>
+                      <Text style={[styles.itemTitle, { color: palette.ink }]}>
+                        Clear old shared partner sign-ins
+                      </Text>
+                      <Text style={[styles.itemSub, { color: palette.dim }]}>
+                        On this device only
+                      </Text>
                     </View>
                     <ChevronRightIcon color={palette.dim} size={16} />
                   </Pressable>
                 ) : null}
               </View>
-
             </>
           )}
 
           <View style={styles.securityNote}>
             <ShieldCheckIcon color={palette.accent} size={18} />
             <Text style={[styles.securityText, { color: palette.dim }]}>
-              Enter your password and verification code only on the provider’s website.
+              Enter your password and verification code only on the provider’s
+              website.
             </Text>
           </View>
 
@@ -589,7 +783,10 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
               accessibilityState={{ disabled: authBusy, busy: authBusy }}
               style={({ pressed }) => [
                 styles.signOutBottomBtn,
-                { backgroundColor: palette.surface, borderColor: palette.border },
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.border,
+                },
                 authBusy && { opacity: 0.65 },
                 !authBusy && pressed && { opacity: 0.78 },
               ]}
@@ -597,13 +794,30 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
               {authBusy ? (
                 <ActivityIndicator size="small" color={palette.warning} />
               ) : (
-                <Text style={[styles.signOutBottomText, { color: palette.warning }]}>Sign out</Text>
+                <Text
+                  style={[styles.signOutBottomText, { color: palette.warning }]}
+                >
+                  Sign out
+                </Text>
               )}
             </Pressable>
           ) : null}
           {!isGuestMode && authUser ? (
-            <View style={[styles.panel, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-              <Text accessibilityRole="header" style={[styles.panelTitle, { color: palette.warning }]}>Danger Zone</Text>
+            <View
+              style={[
+                styles.panel,
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.border,
+                },
+              ]}
+            >
+              <Text
+                accessibilityRole="header"
+                style={[styles.panelTitle, { color: palette.warning }]}
+              >
+                Danger Zone
+              </Text>
               <DeletionRecoveryNotice />
               <Pressable
                 onPress={() => {
@@ -618,14 +832,22 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
                 style={styles.itemRow}
               >
                 <View style={styles.itemCenter}>
-                  <Text style={[styles.itemTitle, { color: palette.warning }]}>Permanently delete LibreMiles account</Text>
-                  <Text style={[styles.itemSub, { color: palette.dim }]}>Permanently delete your LibreMiles sign-in and wallet</Text>
+                  <Text style={[styles.itemTitle, { color: palette.warning }]}>
+                    Permanently delete LibreMiles account
+                  </Text>
+                  <Text style={[styles.itemSub, { color: palette.dim }]}>
+                    Permanently delete your LibreMiles sign-in and wallet
+                  </Text>
                 </View>
                 <ChevronRightIcon color={palette.warning} size={16} />
               </Pressable>
               {deletionOpenError ? (
-                <Text accessibilityRole="alert" style={[styles.itemSub, { color: palette.warning }]}>
-                  We couldn’t verify this session. Sign in again before deleting your account.
+                <Text
+                  accessibilityRole="alert"
+                  style={[styles.itemSub, { color: palette.warning }]}
+                >
+                  We couldn’t verify this session. Sign in again before deleting
+                  your account.
                 </Text>
               ) : null}
             </View>
@@ -638,12 +860,20 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
           </Text>
         </ScrollView>
       </Animated.View>
-      <WalletPrivacyModal visible={privacyOpen} onClose={() => setPrivacyOpen(false)} />
+      <WalletPrivacyModal
+        visible={privacyOpen}
+        onClose={() => setPrivacyOpen(false)}
+      />
       {legacySignOutOwner && legacySignOutOwner === owner ? (
-        <LegacyPartnerSignOutModal onClose={() => setLegacySignOutOwner(null)} />
+        <LegacyPartnerSignOutModal
+          onClose={() => setLegacySignOutOwner(null)}
+        />
       ) : null}
       {deletionIntent && authUser?.id === deletionIntent.ownerId ? (
-        <AccountDeletionModal intent={deletionIntent} onClose={() => setDeletionIntent(null)} />
+        <AccountDeletionModal
+          intent={deletionIntent}
+          onClose={() => setDeletionIntent(null)}
+        />
       ) : null}
     </View>
   );

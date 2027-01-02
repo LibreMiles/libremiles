@@ -1,23 +1,38 @@
 import type { PersistedWalletState, RewardAccount } from '../../types/wallet';
 import { isValidIsoTimestamp } from '../../utils/dates';
-import { appendBalanceHistoryEntry, MAX_BALANCE_HISTORY_ENTRIES } from '../../utils/format';
-import { type EmiratesSummary, isEmiratesBalance, isEmiratesMemberId } from './summaryScript';
+import {
+  appendBalanceHistoryEntry,
+  MAX_BALANCE_HISTORY_ENTRIES,
+} from '../../utils/format';
+import {
+  type EmiratesSummary,
+  isEmiratesBalance,
+  isEmiratesMemberId,
+} from './summaryScript';
 
 export function applyEmiratesSync(
   state: PersistedWalletState,
   memberKey: string,
   summary: EmiratesSummary,
   accountId: string | undefined,
-  observedAt: string
+  observedAt: string,
 ): { state: PersistedWalletState; account: RewardAccount } | null {
-  if (!/^[a-f0-9]{64}$/.test(memberKey) ||
-    !isEmiratesMemberId(summary.memberId) || !isEmiratesBalance(summary.balance) ||
-    !isValidIsoTimestamp(observedAt)) return null;
+  if (
+    !/^[a-f0-9]{64}$/.test(memberKey) ||
+    !isEmiratesMemberId(summary.memberId) ||
+    !isEmiratesBalance(summary.balance) ||
+    !isValidIsoTimestamp(observedAt)
+  )
+    return null;
 
-  const linked = state.personalAccounts.find((account) =>
-    account.providerId === 'emirates' && account.source === 'synced'
+  const linked = state.personalAccounts.find(
+    (account) =>
+      account.providerId === 'emirates' && account.source === 'synced',
   );
-  if ((linked && linked.syncMemberKey !== memberKey) || (accountId && linked?.id !== accountId)) {
+  if (
+    (linked && linked.syncMemberKey !== memberKey) ||
+    (accountId && linked?.id !== accountId)
+  ) {
     return null;
   }
 
@@ -39,8 +54,16 @@ export function applyEmiratesSync(
     syncMemberKey: memberKey,
     membershipId: summary.memberId,
     membershipTier: summary.tier ?? linked?.membershipTier,
-    history: [...(linked?.history ?? []).slice(-(MAX_BALANCE_HISTORY_ENTRIES - 1)), summary.balance],
-    historyEntries: appendBalanceHistoryEntry(linked?.historyEntries, summary.balance, observedAt, { alwaysAppend: true }),
+    history: [
+      ...(linked?.history ?? []).slice(-(MAX_BALANCE_HISTORY_ENTRIES - 1)),
+      summary.balance,
+    ],
+    historyEntries: appendBalanceHistoryEntry(
+      linked?.historyEntries,
+      summary.balance,
+      observedAt,
+      { alwaysAppend: true },
+    ),
   };
 
   return {
@@ -48,7 +71,9 @@ export function applyEmiratesSync(
     state: {
       ...state,
       personalAccounts: linked
-        ? state.personalAccounts.map((entry) => entry.id === linked.id ? account : entry)
+        ? state.personalAccounts.map((entry) =>
+            entry.id === linked.id ? account : entry,
+          )
         : [account, ...state.personalAccounts],
     },
   };

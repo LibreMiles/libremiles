@@ -14,12 +14,16 @@ interface PreferenceStorage {
 
 export function createSyncReportingPreference(storage: PreferenceStorage) {
   const states = new Map<string, PreferenceState>();
-  const keyFor = (ownerId: string) => 'libremiles:community-sync:v1:' + ownerId;
+  const keyFor = (ownerId: string) => `libremiles:community-sync:v1:${ownerId}`;
 
   function stateFor(ownerId: string): PreferenceState {
     let state = states.get(ownerId);
     if (!state) {
-      state = { revision: 0, writes: Promise.resolve(), revocation: new AbortController() };
+      state = {
+        revision: 0,
+        writes: Promise.resolve(),
+        revocation: new AbortController(),
+      };
       states.set(ownerId, state);
     }
     return state;
@@ -42,38 +46,55 @@ export function createSyncReportingPreference(storage: PreferenceStorage) {
     return stateFor(ownerId).revocation.signal;
   }
 
-  async function setSyncReportingEnabled(ownerId: string, enabled: boolean): Promise<void> {
+  async function setSyncReportingEnabled(
+    ownerId: string,
+    enabled: boolean,
+  ): Promise<void> {
     if (!ownerId) throw new Error('A signed-in account is required');
     const state = stateFor(ownerId);
-    if (state.deleted) throw new Error('This LibreMiles account has been deleted');
+    if (state.deleted)
+      throw new Error('This LibreMiles account has been deleted');
     const revision = ++state.revision;
     state.enabled = false;
     state.revocation.abort();
     state.revocation = new AbortController();
-    const write = state.writes.then(() => storage.setItem(keyFor(ownerId), enabled ? 'on' : 'off'));
+    const write = state.writes.then(() =>
+      storage.setItem(keyFor(ownerId), enabled ? 'on' : 'off'),
+    );
     state.writes = write.catch(() => undefined);
     await write;
     if (state.revision === revision) state.enabled = enabled;
   }
 
-  async function eraseDeletedOwnerReportingPreference(ownerId: string): Promise<void> {
+  async function eraseDeletedOwnerReportingPreference(
+    ownerId: string,
+  ): Promise<void> {
     const state = stateFor(ownerId);
     state.deleted = true;
     await clearLocalOwnerReportingPreference(ownerId);
   }
 
-  async function clearLocalOwnerReportingPreference(ownerId: string): Promise<void> {
+  async function clearLocalOwnerReportingPreference(
+    ownerId: string,
+  ): Promise<void> {
     const state = stateFor(ownerId);
     state.enabled = false;
     state.revision++;
     state.revocation.abort();
     const removal = state.writes.then(() => {
-      if (!storage.removeItem) throw new Error('Could not clear this device’s reporting preference');
+      if (!storage.removeItem)
+        throw new Error('Could not clear this device’s reporting preference');
       return storage.removeItem(keyFor(ownerId));
     });
     state.writes = removal.catch(() => undefined);
     await removal;
   }
 
-  return { getSyncReportingEnabled, getSyncReportingRevocationSignal, setSyncReportingEnabled, eraseDeletedOwnerReportingPreference, clearLocalOwnerReportingPreference };
+  return {
+    getSyncReportingEnabled,
+    getSyncReportingRevocationSignal,
+    setSyncReportingEnabled,
+    eraseDeletedOwnerReportingPreference,
+    clearLocalOwnerReportingPreference,
+  };
 }

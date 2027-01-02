@@ -1,4 +1,10 @@
-import { AccountCategory, PointsExpiryMonthYear, BalanceHistoryEntry, ProviderId, RewardAccount } from '../types/wallet';
+import type {
+  AccountCategory,
+  PointsExpiryMonthYear,
+  BalanceHistoryEntry,
+  ProviderId,
+  RewardAccount,
+} from '../types/wallet';
 import {
   daysBetweenCalendarDates,
   daysUntilMonthYearExpiry,
@@ -16,11 +22,15 @@ import { CLOUD_COPY_VIEW_ONLY_STATUS } from './walletMessages';
 
 export const MAX_BALANCE_HISTORY_ENTRIES = 64;
 
-export function historyEntryTimestamp(entry: Pick<BalanceHistoryEntry, 'date' | 'syncedAt'>): string {
+export function historyEntryTimestamp(
+  entry: Pick<BalanceHistoryEntry, 'date' | 'syncedAt'>,
+): string {
   return entry.syncedAt ?? entry.date;
 }
 
-export function sortHistoryEntries(entries: BalanceHistoryEntry[]): BalanceHistoryEntry[] {
+export function sortHistoryEntries(
+  entries: BalanceHistoryEntry[],
+): BalanceHistoryEntry[] {
   return [...entries].sort((a, b) => {
     const left = historyEntryTimestamp(a);
     const right = historyEntryTimestamp(b);
@@ -29,12 +39,18 @@ export function sortHistoryEntries(entries: BalanceHistoryEntry[]): BalanceHisto
   });
 }
 
-export function sanitizeHistoryEntries(raw: unknown): BalanceHistoryEntry[] | undefined {
+export function sanitizeHistoryEntries(
+  raw: unknown,
+): BalanceHistoryEntry[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const cleaned: BalanceHistoryEntry[] = [];
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
-    const candidate = item as { balance?: unknown; date?: unknown; syncedAt?: unknown };
+    const candidate = item as {
+      balance?: unknown;
+      date?: unknown;
+      syncedAt?: unknown;
+    };
     if (
       typeof candidate.balance !== 'number' ||
       !Number.isSafeInteger(candidate.balance) ||
@@ -50,19 +66,24 @@ export function sanitizeHistoryEntries(raw: unknown): BalanceHistoryEntry[] | un
       balance: candidate.balance,
       date: formatIsoCalendarDate(parsedDate),
     };
-    if (typeof candidate.syncedAt === 'string' && parseSyncTimestamp(candidate.syncedAt)?.kind === 'timestamp') {
+    if (
+      typeof candidate.syncedAt === 'string' &&
+      parseSyncTimestamp(candidate.syncedAt)?.kind === 'timestamp'
+    ) {
       entry.syncedAt = candidate.syncedAt.trim();
     }
     cleaned.push(entry);
   }
-  return cleaned.length > 0 ? sortHistoryEntries(cleaned).slice(-MAX_BALANCE_HISTORY_ENTRIES) : undefined;
+  return cleaned.length > 0
+    ? sortHistoryEntries(cleaned).slice(-MAX_BALANCE_HISTORY_ENTRIES)
+    : undefined;
 }
 
 export function appendBalanceHistoryEntry(
   prevEntries: BalanceHistoryEntry[] | undefined,
   balance: number,
   timestampOrDate: unknown,
-  options?: { alwaysAppend?: boolean }
+  options?: { alwaysAppend?: boolean },
 ): BalanceHistoryEntry[] {
   const parsed = parseSyncTimestamp(timestampOrDate);
   const date = parsed?.isoDate ?? getTodayCalendarDate();
@@ -73,7 +94,7 @@ export function appendBalanceHistoryEntry(
   if (!prevEntries || prevEntries.length === 0) {
     return [entry];
   }
-  const last = prevEntries[prevEntries.length - 1]!;
+  const last = prevEntries[prevEntries.length - 1] as BalanceHistoryEntry;
   if (!options?.alwaysAppend && last.balance === balance) {
     return prevEntries;
   }
@@ -81,7 +102,9 @@ export function appendBalanceHistoryEntry(
 }
 
 export function formatBalance(amount: number): string {
-  return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(amount);
+  return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(
+    amount,
+  );
 }
 
 export type HistoryChangeTone = 'first' | 'up' | 'down' | 'flat';
@@ -95,7 +118,7 @@ export interface HistoryChangeDisplay {
 /** Labels a balance-history row against the previous recorded balance. */
 export function formatHistoryChange(
   balance: number,
-  prevBalance: number | null
+  prevBalance: number | null,
 ): HistoryChangeDisplay {
   if (prevBalance === null) {
     return { primary: 'First', secondary: 'record', tone: 'first' };
@@ -106,7 +129,10 @@ export function formatHistoryChange(
     return { primary: 'No', secondary: 'change', tone: 'flat' };
   }
 
-  const primary = delta > 0 ? `+${formatBalance(delta)}` : `-${formatBalance(Math.abs(delta))}`;
+  const primary =
+    delta > 0
+      ? `+${formatBalance(delta)}`
+      : `-${formatBalance(Math.abs(delta))}`;
   const secondary =
     prevBalance === 0
       ? null
@@ -118,7 +144,10 @@ export function formatHistoryChange(
   };
 }
 
-type WalletSyncAccount = Pick<RewardAccount, 'source' | 'syncStatus' | 'statusText' | 'updatedAt' | 'lastSyncedAt'>;
+type WalletSyncAccount = Pick<
+  RewardAccount,
+  'source' | 'syncStatus' | 'statusText' | 'updatedAt' | 'lastSyncedAt'
+>;
 
 export type WalletSyncStatusDisplay = {
   label: string;
@@ -126,36 +155,60 @@ export type WalletSyncStatusDisplay = {
 };
 
 /** Wallet freshness measures a successful partner observation, not the cloud upload time. */
-export function getWalletSyncStatus(account: WalletSyncAccount, nowMs = Date.now()): WalletSyncStatusDisplay {
-  if (account.syncStatus === 'demo') return { label: account.statusText, kind: 'demo' };
-  if (account.source === 'manual') return { label: account.statusText, kind: 'neutral' };
+export function getWalletSyncStatus(
+  account: WalletSyncAccount,
+  nowMs = Date.now(),
+): WalletSyncStatusDisplay {
+  if (account.syncStatus === 'demo')
+    return { label: account.statusText, kind: 'demo' };
+  if (account.source === 'manual')
+    return { label: account.statusText, kind: 'neutral' };
 
-  const cloudCopy = account.source === 'synced' && account.statusText === CLOUD_COPY_VIEW_ONLY_STATUS;
+  const cloudCopy =
+    account.source === 'synced' &&
+    account.statusText === CLOUD_COPY_VIEW_ONLY_STATUS;
   if (account.syncStatus === 'stale' && !cloudCopy) {
-    const needsSignIn = /^(?:Stale · )?(?:Reconnect|Sign in)\b/i.test(account.statusText);
-    return { label: needsSignIn ? 'Sign in to sync' : account.statusText, kind: 'attention' };
+    const needsSignIn = /^(?:Stale · )?(?:Reconnect|Sign in)\b/i.test(
+      account.statusText,
+    );
+    return {
+      label: needsSignIn ? 'Sign in to sync' : account.statusText,
+      kind: 'attention',
+    };
   }
   if (account.syncStatus !== 'synced' && !cloudCopy) {
     return { label: account.statusText, kind: 'neutral' };
   }
 
   const reference = account.source === 'demo' ? DEMO_WALLET_NOW_MS : nowMs;
-  const raw = account.lastSyncedAt ?? (cloudCopy ? undefined : account.updatedAt);
+  const raw =
+    account.lastSyncedAt ?? (cloudCopy ? undefined : account.updatedAt);
   const observation = parseSyncTimestamp(raw);
   if (!observation) return { label: 'Saved balance', kind: 'neutral' };
-  const ageDays = observation.kind === 'timestamp'
-    ? Math.floor(Math.max(0, reference - observation.epochMs) / 86_400_000)
-    : daysBetweenCalendarDates(observation.isoDate, getTodayCalendarDate(new Date(reference)));
+  const ageDays =
+    observation.kind === 'timestamp'
+      ? Math.floor(Math.max(0, reference - observation.epochMs) / 86_400_000)
+      : daysBetweenCalendarDates(
+          observation.isoDate,
+          getTodayCalendarDate(new Date(reference)),
+        );
   if (ageDays === null) return { label: 'Saved balance', kind: 'neutral' };
 
   if (ageDays < 30) {
     // A future-dated record is not evidence of a recent successful sync.
-    const inFuture = observation.kind === 'timestamp' ? observation.epochMs > reference + 60_000 : ageDays < 0;
+    const inFuture =
+      observation.kind === 'timestamp'
+        ? observation.epochMs > reference + 60_000
+        : ageDays < 0;
     return inFuture
       ? { label: 'Saved balance', kind: 'neutral' }
-      : { label: formatRelativeSyncTime(raw, reference) ?? 'Saved balance', kind: 'fresh' };
+      : {
+          label: formatRelativeSyncTime(raw, reference) ?? 'Saved balance',
+          kind: 'fresh',
+        };
   }
-  const quantity = ageDays >= 365 ? Math.floor(ageDays / 365) : Math.floor(ageDays / 30);
+  const quantity =
+    ageDays >= 365 ? Math.floor(ageDays / 365) : Math.floor(ageDays / 30);
   const unit = ageDays >= 365 ? 'year' : 'month';
   return {
     label: `Last synced ${quantity} ${unit}${quantity === 1 ? '' : 's'} ago`,
@@ -163,14 +216,19 @@ export function getWalletSyncStatus(account: WalletSyncAccount, nowMs = Date.now
   };
 }
 
-export function formatWalletAccountStatus(account: WalletSyncAccount, nowMs = Date.now()): string {
+export function formatWalletAccountStatus(
+  account: WalletSyncAccount,
+  nowMs = Date.now(),
+): string {
   return getWalletSyncStatus(account, nowMs).label;
 }
 
 /**
  * Formats a short personal Wallet greeting from a Google display name without ever exposing email.
  */
-export function formatPersonalGreeting(fullName: string | null | undefined): string {
+export function formatPersonalGreeting(
+  fullName: string | null | undefined,
+): string {
   if (typeof fullName !== 'string') return 'Hi there';
   const trimmed = fullName.trim();
   if (!trimmed || trimmed.includes('@')) return 'Hi there';
@@ -202,7 +260,11 @@ export function inferProviderAndCategory(programName: string): {
   if (lower.includes('cathay') || lower.includes('asia miles')) {
     return { providerId: 'cathay-pacific', category: 'airline' };
   }
-  if (lower.includes('united') || lower.includes('mileageplus') || lower.includes('mileage plus')) {
+  if (
+    lower.includes('united') ||
+    lower.includes('mileageplus') ||
+    lower.includes('mileage plus')
+  ) {
     return { providerId: 'united', category: 'airline' };
   }
   if (
@@ -226,7 +288,11 @@ export function inferProviderAndCategory(programName: string): {
   ) {
     return { providerId: 'turkish-airlines', category: 'airline' };
   }
-  if (lower.includes('vietnam airlines') || lower.includes('lotusmiles') || lower.includes('lotus miles')) {
+  if (
+    lower.includes('vietnam airlines') ||
+    lower.includes('lotusmiles') ||
+    lower.includes('lotus miles')
+  ) {
     return { providerId: 'vietnam-airlines', category: 'airline' };
   }
   if (lower.includes('qatar') || lower.includes('privilege club')) {
@@ -244,7 +310,11 @@ export function inferProviderAndCategory(programName: string): {
   if (lower.includes('hilton')) {
     return { providerId: 'hilton', category: 'hotel' };
   }
-  if (lower.includes('club itc') || lower.includes('itc hotel') || lower.includes('itc green')) {
+  if (
+    lower.includes('club itc') ||
+    lower.includes('itc hotel') ||
+    lower.includes('itc green')
+  ) {
     return { providerId: 'itc', category: 'hotel' };
   }
   if (lower.includes('wyndham')) {
@@ -285,7 +355,9 @@ export interface ManualEntryValidationResult {
   };
 }
 
-export function validateManualEntry(input: ManualEntryInput): ManualEntryValidationResult {
+export function validateManualEntry(
+  input: ManualEntryInput,
+): ManualEntryValidationResult {
   const errors: ManualEntryValidationResult['errors'] = {};
   const programName = input.programName.trim();
   const unit = input.unit.trim() || 'points';
@@ -316,10 +388,19 @@ export function validateManualEntry(input: ManualEntryInput): ManualEntryValidat
     const monthOnly = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(trimmedExpiry);
     if (parsedDate) {
       expiryDate = formatIsoCalendarDate(parsedDate);
-    } else if (monthOnly && Number(monthOnly[1]) >= 2000 && Number(monthOnly[1]) <= 2100) {
-      pointsExpiry = { year: Number(monthOnly[1]), month: Number(monthOnly[2]), amount: Number(normalizedBalance) };
+    } else if (
+      monthOnly &&
+      Number(monthOnly[1]) >= 2000 &&
+      Number(monthOnly[1]) <= 2100
+    ) {
+      pointsExpiry = {
+        year: Number(monthOnly[1]),
+        month: Number(monthOnly[2]),
+        amount: Number(normalizedBalance),
+      };
     } else {
-      errors.expiry = 'Use YYYY-MM, YYYY-MM-DD or DD/MM/YYYY (years 2000–2100).';
+      errors.expiry =
+        'Use YYYY-MM, YYYY-MM-DD or DD/MM/YYYY (years 2000–2100).';
     }
   }
 
@@ -354,7 +435,10 @@ export interface FlattenedExpiryItem {
   daysLeft: number | null;
 }
 
-export function extractExpiries(accounts: RewardAccount[], referenceIsoDate: string): FlattenedExpiryItem[] {
+export function extractExpiries(
+  accounts: RewardAccount[],
+  referenceIsoDate: string,
+): FlattenedExpiryItem[] {
   const items: FlattenedExpiryItem[] = [];
 
   for (const account of accounts) {
@@ -386,7 +470,10 @@ export function extractExpiries(accounts: RewardAccount[], referenceIsoDate: str
         confirmed: account.expiryConfirmed,
         isManual: account.source === 'manual',
         totalAccountBalance: account.balance,
-        daysLeft: daysBetweenCalendarDates(referenceIsoDate, account.expiryDate),
+        daysLeft: daysBetweenCalendarDates(
+          referenceIsoDate,
+          account.expiryDate,
+        ),
       });
     }
   }
@@ -423,7 +510,9 @@ function getCandidateYearMonth(item: NextExpiryItem): number | null {
 
 // When a linked partner has no dated expiry observation, distinguish a known
 // program policy from missing data. Manual entries do not carry this evidence.
-export function undatedPartnerExpiryLabel(account: Pick<RewardAccount, 'source' | 'providerId'>) {
+export function undatedPartnerExpiryLabel(
+  account: Pick<RewardAccount, 'source' | 'providerId'>,
+) {
   if (account.source !== 'synced' && account.source !== 'demo') return null;
   if (account.providerId === 'indigo') return 'No fixed expiry';
   if (account.providerId === 'virgin-atlantic') return 'Never expire';
@@ -431,14 +520,22 @@ export function undatedPartnerExpiryLabel(account: Pick<RewardAccount, 'source' 
 }
 
 /** A manually supplied month has no known day to count down to. */
-export function expiryCountdownDays(item: NextExpiryItem, referenceToday: string): number | null {
+export function expiryCountdownDays(
+  item: NextExpiryItem,
+  referenceToday: string,
+): number | null {
   if (item.precision === 'day') return item.daysLeft;
-  return item.isManual ? null : daysUntilMonthYearExpiry(item.month, item.year, referenceToday);
+  return item.isManual
+    ? null
+    : daysUntilMonthYearExpiry(item.month, item.year, referenceToday);
 }
 
 // The adapter saw a month, not a deadline on its first day. Keep the actual
 // day-count language for exact dates and leave undated manual days unscheduled.
-export function partnerExpiryWindow(item: NextExpiryItem, referenceToday: string): string | null {
+export function partnerExpiryWindow(
+  item: NextExpiryItem,
+  referenceToday: string,
+): string | null {
   if (item.precision !== 'month-year' || item.isManual) return null;
   const today = parseCalendarDate(referenceToday);
   if (!today) return null;
@@ -455,21 +552,27 @@ export function partnerExpiryWindow(item: NextExpiryItem, referenceToday: string
 
 export function getUpcomingExpiries(
   accounts: RewardAccount[],
-  referenceIsoDate: string
+  referenceIsoDate: string,
 ): NextExpiryItem[] {
   const refParts = parseCalendarDate(referenceIsoDate);
   const refYearMonth = refParts ? refParts.year * 12 + refParts.month : null;
 
-  const dayItems: Array<FlattenedExpiryItem & { precision: 'day' }> = extractExpiries(
-    accounts,
-    referenceIsoDate
-  ).map((item) => ({ ...item, precision: 'day' as const }));
+  const dayItems: Array<FlattenedExpiryItem & { precision: 'day' }> =
+    extractExpiries(accounts, referenceIsoDate).map((item) => ({
+      ...item,
+      precision: 'day' as const,
+    }));
 
-  const upcomingDays = dayItems.filter((item) => item.daysLeft === null || item.daysLeft >= 0);
+  const upcomingDays = dayItems.filter(
+    (item) => item.daysLeft === null || item.daysLeft >= 0,
+  );
 
   const upcomingMonthYears: NextExpiryItem[] = [];
   for (const account of accounts) {
-    const expiry = sanitizePointsExpiry(account.pointsExpiry, account.source === 'manual' ? 9_999_999_999 : undefined);
+    const expiry = sanitizePointsExpiry(
+      account.pointsExpiry,
+      account.source === 'manual' ? 9_999_999_999 : undefined,
+    );
     if (!expiry) continue;
     const candidateYearMonth = expiry.year * 12 + expiry.month;
     if (refYearMonth !== null && candidateYearMonth < refYearMonth) {
@@ -485,7 +588,10 @@ export function getUpcomingExpiries(
       unit: account.unit,
       month: expiry.month,
       year: expiry.year,
-      confirmed: account.source === 'synced' || account.source === 'demo' || account.expiryConfirmed,
+      confirmed:
+        account.source === 'synced' ||
+        account.source === 'demo' ||
+        account.expiryConfirmed,
       isManual: account.source === 'manual',
       totalAccountBalance: account.balance,
       daysLeft: null,
@@ -510,11 +616,11 @@ export function getUpcomingExpiries(
 
 export function getNextUpcomingExpiry(
   accounts: RewardAccount[],
-  referenceIsoDate: string
+  referenceIsoDate: string,
 ): NextExpiryItem | null {
   const upcoming = getUpcomingExpiries(accounts, referenceIsoDate);
   if (upcoming.length > 0) {
-    return upcoming[0]!;
+    return upcoming[0] as NextExpiryItem;
   }
   const fallbackDay = extractExpiries(accounts, referenceIsoDate)[0];
   return fallbackDay ? { ...fallbackDay, precision: 'day' } : null;

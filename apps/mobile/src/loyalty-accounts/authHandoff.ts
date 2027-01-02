@@ -11,7 +11,8 @@
 
 export const PARTNER_SIGN_IN_CONTINUE_LABEL = "I've signed in — continue";
 
-export type PartnerAuthHandoffStatus = 'automatic' | 'paused' | 'resuming' | 'cancelled';
+export type PartnerAuthHandoffStatus =
+  'automatic' | 'paused' | 'resuming' | 'cancelled';
 
 export interface PartnerAuthHandoffState {
   status: PartnerAuthHandoffStatus;
@@ -53,7 +54,9 @@ export interface PartnerAuthHandoffDecision {
   remount: false;
 }
 
-export function createPartnerAuthHandoff(sessionId = 1): PartnerAuthHandoffState {
+export function createPartnerAuthHandoff(
+  sessionId = 1,
+): PartnerAuthHandoffState {
   return { status: 'automatic', sessionId, resumeDocument: null };
 }
 
@@ -62,7 +65,7 @@ function decision(
   status: PartnerAuthHandoffStatus,
   apply: boolean,
   navigateTo: string | null = null,
-  resumeDocument: string | null = state.resumeDocument
+  resumeDocument: string | null = state.resumeDocument,
 ): PartnerAuthHandoffDecision {
   return {
     state: { status, sessionId: state.sessionId, resumeDocument },
@@ -75,7 +78,7 @@ function decision(
 export function reducePartnerAuthHandoff(
   state: PartnerAuthHandoffState,
   signal: PartnerHandoffSignal,
-  options: PartnerAuthHandoffOptions
+  options: PartnerAuthHandoffOptions,
 ): PartnerAuthHandoffDecision {
   if (state.status === 'cancelled') {
     return decision(state, 'cancelled', false);
@@ -95,7 +98,13 @@ export function reducePartnerAuthHandoff(
     ) {
       return decision(state, state.status, false);
     }
-    return decision(state, 'resuming', false, options.accountUrl, options.resumeDocument);
+    return decision(
+      state,
+      'resuming',
+      false,
+      options.accountUrl,
+      options.resumeDocument,
+    );
   }
 
   if (state.status === 'paused') {
@@ -127,7 +136,9 @@ export function reducePartnerAuthHandoff(
 }
 
 /** The user is completing sign-in. Automation and saves stay off. */
-export function partnerUserHasControl(status: PartnerAuthHandoffStatus): boolean {
+export function partnerUserHasControl(
+  status: PartnerAuthHandoffStatus,
+): boolean {
   return status === 'paused' || status === 'cancelled';
 }
 
@@ -135,25 +146,40 @@ export function partnerMaySaveSummary(
   status: PartnerAuthHandoffStatus,
   accountPage: boolean,
   resumeDocument: string | null = null,
-  messageDocument: string | null = null
+  messageDocument: string | null = null,
 ): boolean {
   if (partnerUserHasControl(status)) return false;
   if (status === 'resuming') {
-    return accountPage && Boolean(resumeDocument) && messageDocument === resumeDocument;
+    return (
+      accountPage &&
+      Boolean(resumeDocument) &&
+      messageDocument === resumeDocument
+    );
   }
   return status === 'automatic';
 }
 
 /** Paused or resuming enrichment must not complete through a fallback. */
-export function partnerMayFinishWithFallback(status: PartnerAuthHandoffStatus): boolean {
+export function partnerMayFinishWithFallback(
+  status: PartnerAuthHandoffStatus,
+): boolean {
   return status === 'automatic';
 }
 
-export function readPartnerPilotEnvelope(data: string): { document: string | null; payload: string } {
+export function readPartnerPilotEnvelope(data: string): {
+  document: string | null;
+  payload: string;
+} {
   if (data.length > 2048) return { document: null, payload: data };
   try {
-    const value = JSON.parse(data) as { handoffDocument?: unknown; payload?: unknown };
-    if (typeof value?.handoffDocument === 'string' && typeof value.payload === 'string') {
+    const value = JSON.parse(data) as {
+      handoffDocument?: unknown;
+      payload?: unknown;
+    };
+    if (
+      typeof value?.handoffDocument === 'string' &&
+      typeof value.payload === 'string'
+    ) {
       return { document: value.handoffDocument, payload: value.payload };
     }
   } catch {
@@ -162,7 +188,9 @@ export function readPartnerPilotEnvelope(data: string): { document: string | nul
   return { document: null, payload: data };
 }
 
-export function readPartnerPilotSignal(data: string): PartnerHandoffSignal | null {
+export function readPartnerPilotSignal(
+  data: string,
+): PartnerHandoffSignal | null {
   if (
     data === 'indigo-verification' ||
     data === 'air-india-verification' ||
@@ -219,7 +247,11 @@ export function readPartnerPilotSignal(data: string): PartnerHandoffSignal | nul
     ) {
       return 'summary';
     }
-    if (value?.type === 'air-india-enrichment' || value?.type === 'accor-enrichment') return 'enrichment';
+    if (
+      value?.type === 'air-india-enrichment' ||
+      value?.type === 'accor-enrichment'
+    )
+      return 'enrichment';
   } catch {
     return null;
   }
@@ -229,7 +261,7 @@ export function readPartnerPilotSignal(data: string): PartnerHandoffSignal | nul
 /** Runs before the observer so a partner reload during handoff stays paused. */
 export function partnerHandoffDocumentScript(
   status: PartnerAuthHandoffStatus,
-  resumeDocument: string | null = null
+  resumeDocument: string | null = null,
 ): string {
   const mode = partnerUserHasControl(status) ? 'paused' : 'active';
   const stamp =
@@ -271,7 +303,10 @@ export function partnerObserverResetScript(): string {
  * Continue can navigate before the WebView applies the resumed start script.
  * Re-stamp the loaded document and restart the observer so the first capture is kept.
  */
-export function partnerContinueLoadScript(resumeDocument: string, observerScript: string): string {
+export function partnerContinueLoadScript(
+  resumeDocument: string,
+  observerScript: string,
+): string {
   return (
     partnerHandoffDocumentScript('resuming', resumeDocument) +
     partnerObserverResetScript() +

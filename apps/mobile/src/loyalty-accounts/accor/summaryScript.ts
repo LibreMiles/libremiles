@@ -15,7 +15,7 @@ export type AccorPilotPhase = 'primary' | 'loyalty';
 
 export function buildAccorPilotScript(
   phase: AccorPilotPhase = 'primary',
-  allowedOrigin = 'https://all.accor.com'
+  allowedOrigin = 'https://all.accor.com',
 ): string {
   const phaseLiteral = JSON.stringify(phase);
   const originLiteral = JSON.stringify(allowedOrigin);

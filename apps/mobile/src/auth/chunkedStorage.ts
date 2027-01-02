@@ -19,7 +19,10 @@ export function normalizeSecureStoreKey(key: string): string {
   return key.replace(/[^a-zA-Z0-9._-]/g, '_');
 }
 
-export function splitIntoUtf8Chunks(value: string, maxBytes = DEFAULT_SECURE_CHUNK_BYTES): string[] {
+export function splitIntoUtf8Chunks(
+  value: string,
+  maxBytes = DEFAULT_SECURE_CHUNK_BYTES,
+): string[] {
   if (maxBytes < 4) {
     throw new Error('Chunk byte limit must be at least 4 bytes');
   }
@@ -57,7 +60,11 @@ export function splitIntoUtf8Chunks(value: string, maxBytes = DEFAULT_SECURE_CHU
 function parseChunkCount(raw: string | null): number {
   if (!raw) return 0;
   const parsed = Number.parseInt(raw, 10);
-  if (!Number.isFinite(parsed) || parsed <= 0 || String(parsed) !== raw.trim()) {
+  if (
+    !Number.isFinite(parsed) ||
+    parsed <= 0 ||
+    String(parsed) !== raw.trim()
+  ) {
     return 0;
   }
   return parsed;
@@ -69,22 +76,27 @@ function parseChunkCount(raw: string | null): number {
  */
 export function createChunkedSecureStorage(
   backing: RawSecureStore,
-  maxChunkBytes = DEFAULT_SECURE_CHUNK_BYTES
+  maxChunkBytes = DEFAULT_SECURE_CHUNK_BYTES,
 ): AuthStorageAdapter {
   const metaKeyFor = (safeKey: string) => `${safeKey}.__chunks`;
-  const chunkKeyFor = (safeKey: string, idx: number) => `${safeKey}.__chunk_${idx}`;
+  const chunkKeyFor = (safeKey: string, idx: number) =>
+    `${safeKey}.__chunk_${idx}`;
   let pending: Promise<void> = Promise.resolve();
 
   function serialize<T>(operation: () => Promise<T>): Promise<T> {
     const next = pending.then(operation, operation);
     pending = next.then(
       () => undefined,
-      () => undefined
+      () => undefined,
     );
     return next;
   }
 
-  async function deleteChunkRange(safeKey: string, fromIdx: number, count: number): Promise<void> {
+  async function deleteChunkRange(
+    safeKey: string,
+    fromIdx: number,
+    count: number,
+  ): Promise<void> {
     for (let i = fromIdx; i < count; i += 1) {
       await backing.removeItem(chunkKeyFor(safeKey, i));
     }
@@ -94,7 +106,9 @@ export function createChunkedSecureStorage(
     getItem(rawKey: string): Promise<string | null> {
       return serialize(async () => {
         const safeKey = normalizeSecureStoreKey(rawKey);
-        const chunkCount = parseChunkCount(await backing.getItem(metaKeyFor(safeKey)));
+        const chunkCount = parseChunkCount(
+          await backing.getItem(metaKeyFor(safeKey)),
+        );
         if (chunkCount > 0) {
           const parts: string[] = [];
           for (let i = 0; i < chunkCount; i += 1) {

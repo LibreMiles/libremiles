@@ -1,14 +1,26 @@
-import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
+import { useState } from 'react';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type ViewStyle,
+} from 'react-native';
 import { useWallet } from '../state/WalletContext';
-import { FONT_FAMILY, ThemePalette } from '../theme/tokens';
+import { FONT_FAMILY, type ThemePalette } from '../theme/tokens';
 import {
   formatDisplayDate,
   formatMonthYear,
   getMonthChip,
   getMonthYearChip,
 } from '../utils/dates';
-import { expiryCountdownDays, formatBalance, NextExpiryItem, partnerExpiryWindow } from '../utils/format';
+import {
+  expiryCountdownDays,
+  formatBalance,
+  type NextExpiryItem,
+  partnerExpiryWindow,
+} from '../utils/format';
 import { ExpiryDetailsModal } from './ExpiryDetailsModal';
 import { needsTextReflow, wrapGroupedNumber } from '../utils/readableText';
 
@@ -39,7 +51,13 @@ function DaysLeftChip({
   if (monthWindow === 'Month passed') {
     return (
       <View style={[styles.daysChip, { backgroundColor: palette.bg }]}>
-        <Text style={[styles.daysChipLabel, styles.monthWindowLabel, { color: daysLeftColor(0, palette) }]}>
+        <Text
+          style={[
+            styles.daysChipLabel,
+            styles.monthWindowLabel,
+            { color: daysLeftColor(0, palette) },
+          ]}
+        >
           {monthWindow.toUpperCase()}
         </Text>
       </View>
@@ -50,7 +68,9 @@ function DaysLeftChip({
     return (
       <View style={[styles.daysChip, { backgroundColor: palette.bg }]}>
         <Text style={[styles.daysChipNumber, { color: palette.dim }]}>—</Text>
-        <Text style={[styles.daysChipLabel, { color: palette.dim }]}>SCHEDULED</Text>
+        <Text style={[styles.daysChipLabel, { color: palette.dim }]}>
+          SCHEDULED
+        </Text>
       </View>
     );
   }
@@ -60,11 +80,16 @@ function DaysLeftChip({
   const label = daysLeft === 0 && !monthWindow ? 'TODAY' : `${unit} LEFT`;
 
   return (
-    <View style={[
-      styles.daysChip,
-      { backgroundColor: palette.bg },
-      monthWindow && [styles.monthCountdown, { borderColor: palette.switchOff }],
-    ]}>
+    <View
+      style={[
+        styles.daysChip,
+        { backgroundColor: palette.bg },
+        monthWindow && [
+          styles.monthCountdown,
+          { borderColor: palette.switchOff },
+        ],
+      ]}
+    >
       <Text style={[styles.daysChipNumber, { color }]}>{daysLeft}</Text>
       <Text style={[styles.daysChipLabel, { color }]}>{label}</Text>
     </View>
@@ -85,26 +110,42 @@ export function ExpirySummaryRow({
   const [showDetails, setShowDetails] = useState(false);
   const reflow = needsTextReflow(useWindowDimensions().fontScale);
   const monthYearChip =
-    item.precision === 'month-year' ? getMonthYearChip(item.month, item.year) : null;
+    item.precision === 'month-year'
+      ? getMonthYearChip(item.month, item.year)
+      : null;
   const dayChip = item.precision === 'day' ? getMonthChip(item.date) : null;
   const daysLeft = expiryCountdownDays(item, referenceToday);
-  const reportedDate = item.precision === 'day'
-    ? formatDisplayDate(item.date)
-    : formatMonthYear(item.month, item.year);
+  const reportedDate =
+    item.precision === 'day'
+      ? formatDisplayDate(item.date)
+      : formatMonthYear(item.month, item.year);
 
   return (
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityHint={item.precision === 'month-year' && !item.isManual
-          ? 'The exact day is unknown. Opens the possible expiry range.'
-          : undefined}
+        accessibilityHint={
+          item.precision === 'month-year' && !item.isManual
+            ? 'The exact day is unknown. Opens the possible expiry range.'
+            : undefined
+        }
         accessibilityLabel={`${item.programName}, ${formatBalance(item.amount)} ${item.unit}, ${reportedDate}, open expiry details`}
         onPress={() => setShowDetails(true)}
-        style={({ pressed }) => [styles.dueRow, reflow && styles.dueRowAtLargeType, style, pressed && { opacity: 0.72 }]}
+        style={({ pressed }) => [
+          styles.dueRow,
+          reflow && styles.dueRowAtLargeType,
+          style,
+          pressed && { opacity: 0.72 },
+        ]}
         testID={testID}
       >
-        <View style={[styles.dateChip, reflow && styles.dateChipAtLargeType, { backgroundColor: palette.bg }]}>
+        <View
+          style={[
+            styles.dateChip,
+            reflow && styles.dateChipAtLargeType,
+            { backgroundColor: palette.bg },
+          ]}
+        >
           {monthYearChip ? (
             <>
               <Text style={[styles.dateChipMonth, { color: palette.warning }]}>
@@ -113,50 +154,61 @@ export function ExpirySummaryRow({
               <Text style={[styles.dateChipYear, { color: palette.ink }]}>
                 {monthYearChip.yearText}
               </Text>
-          </>
-        ) : (
-          <>
-            <Text style={[styles.dateChipMonth, { color: palette.warning }]}>
-              {dayChip?.monthUpper}
-            </Text>
-            <Text style={[styles.dateChipDay, { color: palette.ink }]}>{dayChip?.day}</Text>
-          </>
-        )}
-      </View>
+            </>
+          ) : (
+            <>
+              <Text style={[styles.dateChipMonth, { color: palette.warning }]}>
+                {dayChip?.monthUpper}
+              </Text>
+              <Text style={[styles.dateChipDay, { color: palette.ink }]}>
+                {dayChip?.day}
+              </Text>
+            </>
+          )}
+        </View>
 
-      <View style={[styles.dueInfo, reflow && styles.dueInfoAtLargeType]}>
-        <Text style={[styles.dueAmount, { color: palette.ink }]}>
-          {reflow ? wrapGroupedNumber(formatBalance(item.amount)) : formatBalance(item.amount)} {item.unit}
-        </Text>
-        <Text style={[styles.dueProgram, { color: palette.dim }]} numberOfLines={reflow ? undefined : 1}>
-          {item.programName}
-        </Text>
-        {item.precision === 'day' ? (
-          <Text style={[styles.dateFormatted, { color: palette.dim }]}>
-            {formatDisplayDate(item.date)}
+        <View style={[styles.dueInfo, reflow && styles.dueInfoAtLargeType]}>
+          <Text style={[styles.dueAmount, { color: palette.ink }]}>
+            {reflow
+              ? wrapGroupedNumber(formatBalance(item.amount))
+              : formatBalance(item.amount)}{' '}
+            {item.unit}
           </Text>
-        ) : null}
-      </View>
+          <Text
+            style={[styles.dueProgram, { color: palette.dim }]}
+            numberOfLines={reflow ? undefined : 1}
+          >
+            {item.programName}
+          </Text>
+          {item.precision === 'day' ? (
+            <Text style={[styles.dateFormatted, { color: palette.dim }]}>
+              {formatDisplayDate(item.date)}
+            </Text>
+          ) : null}
+        </View>
 
-      <DaysLeftChip
-        daysLeft={daysLeft}
-        monthWindow={partnerExpiryWindow(item, referenceToday)}
-        palette={palette}
-      />
-    </Pressable>
-    {showDetails && (
-      <ExpiryDetailsModal
-        item={item}
-        palette={palette}
-        referenceToday={referenceToday}
-        isSample={isGuestMode}
-        onClose={() => setShowDetails(false)}
-        onViewAccount={onViewAccount && (() => {
-          setShowDetails(false);
-          onViewAccount();
-        })}
-      />
-    )}
+        <DaysLeftChip
+          daysLeft={daysLeft}
+          monthWindow={partnerExpiryWindow(item, referenceToday)}
+          palette={palette}
+        />
+      </Pressable>
+      {showDetails && (
+        <ExpiryDetailsModal
+          item={item}
+          palette={palette}
+          referenceToday={referenceToday}
+          isSample={isGuestMode}
+          onClose={() => setShowDetails(false)}
+          onViewAccount={
+            onViewAccount &&
+            (() => {
+              setShowDetails(false);
+              onViewAccount();
+            })
+          }
+        />
+      )}
     </>
   );
 }

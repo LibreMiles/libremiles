@@ -8,7 +8,9 @@
  * - Never reads username, password, cookies, storage, tokens, or network responses
  * - Never submits the login form or clicks LOG IN
  */
-export function buildKrisFlyerRememberMeScript(allowedOrigin = 'https://www.singaporeair.com'): string {
+export function buildKrisFlyerRememberMeScript(
+  allowedOrigin = 'https://www.singaporeair.com',
+): string {
   const originLiteral = JSON.stringify(allowedOrigin);
   return String.raw`
 (function () {

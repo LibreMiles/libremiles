@@ -182,7 +182,7 @@ test.each([
     );
     expect(preparePartnerStore).toHaveBeenCalledWith('owner', provider);
     expect(rtl.screen.getByTestId('native-browser').props).toMatchObject({
-      nativeID: 'libremiles-partner:' + binding,
+      nativeID: `libremiles-partner:${binding}`,
       sharedCookiesEnabled: false,
       onShouldStartLoadWithRequest: expect.any(Function),
       onMessage: expect.any(Function),

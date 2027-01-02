@@ -26,7 +26,7 @@ function completed(uid, sessionId) {
   return {
     ok: true,
     user,
-    session: { user, access_token: 'fixture.' + claims + '.unsigned' },
+    session: { user, access_token: `fixture.${claims}.unsigned` },
   };
 }
 

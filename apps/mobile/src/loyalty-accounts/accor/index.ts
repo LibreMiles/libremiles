@@ -1,4 +1,4 @@
-import { PartnerIntegrationAdapter } from '../types';
+import type { PartnerIntegrationAdapter } from '../types';
 import { ACCOR_TIER_BADGES } from './tiers';
 
 export const ACCOR_OFFICIAL_HOST = 'all.accor.com';
@@ -39,7 +39,10 @@ export const accorIntegration: PartnerIntegrationAdapter = {
   tierBadges: ACCOR_TIER_BADGES,
 };
 
-export const accorEntries = [ACCOR_ACCOUNT_URL, `${ACCOR_OFFICIAL_ORIGIN}/`] as const;
+export const accorEntries = [
+  ACCOR_ACCOUNT_URL,
+  `${ACCOR_OFFICIAL_ORIGIN}/`,
+] as const;
 
 export type AccorPilotPhase = 'primary' | 'loyalty';
 
@@ -47,27 +50,39 @@ export function accorHandoffResumeUrl(phase: AccorPilotPhase): string {
   return phase === 'loyalty' ? ACCOR_LOYALTY_PROGRAM_URL : ACCOR_ACCOUNT_URL;
 }
 
-export function isAccorHandoffResumeUrl(url: string, phase: AccorPilotPhase): boolean {
+export function isAccorHandoffResumeUrl(
+  url: string,
+  phase: AccorPilotPhase,
+): boolean {
   try {
     const target = new URL(url);
     const expected = new URL(accorHandoffResumeUrl(phase));
-    if (target.username || target.password || target.protocol !== 'https:') return false;
+    if (target.username || target.password || target.protocol !== 'https:')
+      return false;
     if (target.port && target.port !== '443') return false;
-    return target.origin === expected.origin && target.pathname === expected.pathname;
+    return (
+      target.origin === expected.origin && target.pathname === expected.pathname
+    );
   } catch {
     return false;
   }
 }
 
-export function accorRetryDelay(code: number, attempt: number, initialLoad: boolean): number | null {
-  if (!initialLoad || code !== -1005 || attempt >= accorEntries.length - 1) return null;
+export function accorRetryDelay(
+  code: number,
+  attempt: number,
+  initialLoad: boolean,
+): number | null {
+  if (!initialLoad || code !== -1005 || attempt >= accorEntries.length - 1)
+    return null;
   return attempt === 0 ? 1000 : 2500;
 }
 
 export function accorDestination(url: string): 'accor' | 'blocked' {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return 'blocked';
+    if (target.username || target.password || target.protocol !== 'https:')
+      return 'blocked';
     if (target.port && target.port !== '443') return 'blocked';
     if (target.origin === ACCOR_OFFICIAL_ORIGIN) return 'accor';
   } catch {
@@ -79,7 +94,8 @@ export function accorDestination(url: string): 'accor' | 'blocked' {
 export function isAccorDomainUrl(url: string): boolean {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return false;
+    if (target.username || target.password || target.protocol !== 'https:')
+      return false;
     if (target.port && target.port !== '443') return false;
     const host = target.hostname.toLowerCase();
     return host === ACCOR_ROOT_DOMAIN || host.endsWith(`.${ACCOR_ROOT_DOMAIN}`);
@@ -91,7 +107,8 @@ export function isAccorDomainUrl(url: string): boolean {
 export function isAccorLoginUrl(url: string): boolean {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return false;
+    if (target.username || target.password || target.protocol !== 'https:')
+      return false;
     if (target.port && target.port !== '443') return false;
     return (
       target.origin === ACCOR_LOGIN_ORIGIN ||
@@ -120,7 +137,7 @@ export interface AccorNavigationDecision {
  */
 export function shouldAllowAccorNavigation(
   url: string,
-  isTopFrame: boolean
+  isTopFrame: boolean,
 ): AccorNavigationDecision {
   if (!isTopFrame && url === 'about:blank') {
     return { allow: true, blockedTopFrame: false };
@@ -138,7 +155,8 @@ export function shouldAllowAccorNavigation(
 export function isAccorSummaryPath(url: string): boolean {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return false;
+    if (target.username || target.password || target.protocol !== 'https:')
+      return false;
     if (target.port && target.port !== '443') return false;
     if (target.origin !== ACCOR_OFFICIAL_ORIGIN) return false;
     if (ACCOR_MARKETING_PATH_RE.test(target.pathname)) return false;

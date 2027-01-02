@@ -120,46 +120,35 @@ test('derive UUIDv8 expiry keys even when the cloud account is UUIDv4', () => {
   });
 });
 
-test('first enrichment may retire only the exact initial expiry key and must preserve that tombstone', () => {
-  const migrated = n => {
-    const w = restore(n);
-    w.accounts[0].id = migratingAccount;
-    [...w.balance_history, ...w.expiries].forEach(row => { row.account_id = migratingAccount; });
-    w.expiries[0].id = n === 1 ? initialExpiry : canonicalExpiry;
-    if (n > 1) w.expiries.push({
-      ...w.expiries[0], id: initialExpiry, amount: 14500,
-      tombstone_at: at(2), revision: 2, updated_at: at(2),
-    });
-    return w;
-  };
-  const initial = snapshot(migrated(1), owner);
-  const before = { stage: 'android-mismatch', snapshot: initial };
-  const linked = migrated(2);
-  assert.equal(reached('ios-connect', initial, null), true);
-  assert.equal(reached('android-link', snapshot(linked, owner), before), true);
-  assert.equal(reached('ios-refresh', snapshot(migrated(3), owner), {
-    stage: 'android-link', snapshot: snapshot(linked, owner),
-  }), true);
-  const alteredTombstone = migrated(2);
-  alteredTombstone.expiries[1].amount = 14400;
-  assert.throws(() => reached('android-link', snapshot(alteredTombstone, owner), before), /expiry identity change/);
-  assert.throws(() => reached('ios-refresh', snapshot(migrated(3), owner), {
-    stage: 'android-link', snapshot: snapshot(alteredTombstone, owner),
-  }), /Retired cloud expiry changed/);
-  const noTombstone = structuredClone(linked);
-  noTombstone.expiries.pop();
-  assert.throws(() => reached('android-link', snapshot(noTombstone, owner), before), /expiry identity change/);
-  const duplicate = structuredClone(linked);
-  duplicate.expiries[1].tombstone_at = null;
-  assert.throws(() => snapshot(duplicate, owner), /one live/);
-  const unknown = structuredClone(linked);
-  unknown.expiries[0].id = owner;
-  assert.throws(() => snapshot(unknown, owner), /Unknown fixture expiry identity/);
-  const readOnly = migrated(3);
-  readOnly.expiries[1].revision = 8;
-  assert.throws(() => reached('android-saw-a', snapshot(readOnly, owner), {
-    stage: 'ios-refresh', snapshot: snapshot(migrated(3), owner),
-  }), /changed the cloud Wallet: expiry/);
+test('relink preserves the original expiry ID, and rejects replacement, duplication and tombstones', () => {
+  for (const id of [initialExpiry, canonicalExpiry]) {
+    const fixture = n => {
+      const w = restore(n);
+      w.accounts[0].id = migratingAccount;
+      [...w.balance_history, ...w.expiries].forEach(row => { row.account_id = migratingAccount; });
+      w.expiries[0].id = id;
+      return w;
+    };
+    const initial = snapshot(fixture(1), owner);
+    const before = { stage: 'android-mismatch', snapshot: initial };
+    const linked = snapshot(fixture(2), owner);
+    assert.equal(reached('ios-connect', initial, null), true);
+    assert.equal(reached('android-link', linked, before), true);
+    assert.equal(reached('ios-refresh', snapshot(fixture(3), owner), { stage: 'android-link', snapshot: linked }), true);
+    const replacement = fixture(2);
+    replacement.expiries[0].id = id === initialExpiry ? canonicalExpiry : initialExpiry;
+    assert.throws(() => reached('android-link', snapshot(replacement, owner), before), /expiry row identity changed/);
+    const missing = fixture(2);
+    missing.expiries = [];
+    assert.throws(() => reached('android-link', snapshot(missing, owner), before), /expiry row identity changed/);
+    replacement.expiries.push({ ...fixture(1).expiries[0] });
+    assert.throws(() => snapshot(replacement, owner), /at most one live exact fixture expiry/);
+    replacement.expiries[1].tombstone_at = at(2);
+    assert.throws(() => snapshot(replacement, owner), /no tombstones/);
+    const unknown = fixture(2);
+    unknown.expiries[0].id = owner;
+    assert.throws(() => snapshot(unknown, owner), /Unknown fixture expiry identity/);
+  }
 });
 
 test('wrong membership and device-only disconnect cannot modify account metadata, expiries or history', () => {

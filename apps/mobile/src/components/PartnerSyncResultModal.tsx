@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { POPULAR_PROVIDERS } from '../data/providers';
@@ -8,11 +8,13 @@ import {
   splitPartnerBalanceValue,
   type PartnerSyncResult,
 } from '../loyalty-accounts/partnerSyncResult';
+import { clearOwnedPartnerStores } from '../loyalty-accounts/partnerSession';
 import { getPartnerIntegration } from '../loyalty-accounts/registry';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY, RADII } from '../theme/tokens';
 import type { ProviderId } from '../types/wallet';
 import { wrapGroupedNumber } from '../utils/readableText';
+import { PARTNER_ACCOUNT_MISMATCH_MESSAGE } from '../utils/walletMessages';
 import {
   CheckCircleIcon,
   ExpiriesTabIcon,
@@ -41,14 +43,44 @@ export function PartnerSyncResultModal({
   result,
   onDone,
   onRetry,
+  signInScope,
 }: {
   result: PartnerSyncResult | null;
   onDone: () => void;
   onRetry?: () => void;
+  signInScope?: { ownerId: string; providerId: ProviderId };
 }) {
-  const { palette } = useWallet();
+  const { palette, authUser, sessionKind } = useWallet();
   const insets = useSafeAreaInsets();
+  const mismatch = result?.ok === false && result.message === PARTNER_ACCOUNT_MISMATCH_MESSAGE;
+  const signInScopeKey = mismatch && sessionKind === 'authenticated' && authUser?.id &&
+    authUser.id === signInScope?.ownerId
+    ? `${signInScope.ownerId}/${signInScope.providerId}`
+    : null;
+  const latest = useRef({ signInScopeKey, result, onRetry });
+  latest.current = { signInScopeKey, result, onRetry };
+  const pending = useRef(false);
+  const mounted = useRef(true);
+  const [resetStatus, setResetStatus] = useState<'idle' | 'resetting' | 'failed'>('idle');
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => setResetStatus('idle'), [result, signInScopeKey]);
   if (!result) return null;
+
+  const switchAccount = async () => {
+    if (!signInScopeKey || !signInScope || !onRetry || pending.current ||
+      latest.current.signInScopeKey !== signInScopeKey || latest.current.result !== result) return;
+    pending.current = true;
+    setResetStatus('resetting');
+    const outcome = await clearOwnedPartnerStores(signInScope.ownerId, signInScope.providerId);
+    pending.current = false;
+    if (!mounted.current || latest.current.signInScopeKey !== signInScopeKey ||
+      latest.current.result !== result) return;
+    setResetStatus(outcome === 'cleared' ? 'idle' : 'failed');
+    if (outcome === 'cleared') latest.current.onRetry?.();
+  };
 
   const providerId = resolveResultProviderId(result.programName);
   const officialHost = providerId ? getPartnerIntegration(providerId)?.loginEntry.officialHost : undefined;
@@ -108,6 +140,19 @@ export function PartnerSyncResultModal({
             <Text style={[styles.message, { color: palette.ink }]}>{result.message}</Text>
           ) : null}
 
+          {signInScopeKey && onRetry ? (
+            <Text style={[styles.message, { color: palette.dim }]}>
+              Use a different partner account to clear this partner’s sign-in on this device.
+              Your Wallet account and history will stay unchanged.
+            </Text>
+          ) : null}
+          {signInScopeKey && resetStatus === 'failed' ? (
+            <Text accessibilityRole="alert" style={[styles.message, { color: palette.warning }]}>
+              The sign-in couldn’t be reset. Close this screen, restart LibreMiles, and try again.
+              Your Wallet account has not changed.
+            </Text>
+          ) : null}
+
           {showSuccessCard ? (
             <View style={[styles.balanceCard, { backgroundColor: palette.ocean }]}>
               <View style={styles.balanceHeader}>
@@ -138,7 +183,12 @@ export function PartnerSyncResultModal({
               {expiryValue ? (
                 <View style={styles.expiryRow}>
                   <ExpiriesTabIcon color={palette.mintBadge} size={14} />
-                  <Text style={[styles.expiryText, { color: palette.mode === 'dark' ? palette.ink : palette.surface }]}>
+                  <Text
+                    testID="partner-sync-expiry"
+                    accessible
+                    accessibilityLabel={`Points expiry · ${expiryValue}`}
+                    style={[styles.expiryText, { color: palette.mode === 'dark' ? palette.ink : palette.surface }]}
+                  >
                     <Text style={styles.expiryLabel}>Points expiry</Text>
                     {` · ${expiryValue}`}
                   </Text>
@@ -173,7 +223,20 @@ export function PartnerSyncResultModal({
           ) : null}
         </ScrollView>
 
-        {!result.ok && onRetry ? (
+        {signInScopeKey && onRetry ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Use a different partner account"
+            accessibilityState={{ disabled: resetStatus === 'resetting', busy: resetStatus === 'resetting' }}
+            disabled={resetStatus === 'resetting'}
+            onPress={() => void switchAccount()}
+            style={[styles.primary, { backgroundColor: palette.accentButton }]}
+          >
+            <Text style={[styles.primaryText, { color: palette.accentButtonText }]}>
+              {resetStatus === 'resetting' ? 'Resetting partner sign-in…' : 'Use a different partner account'}
+            </Text>
+          </Pressable>
+        ) : !result.ok && onRetry && !mismatch ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Retry partner sync"
@@ -187,6 +250,8 @@ export function PartnerSyncResultModal({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={result.ok ? 'Done' : 'Close sync result'}
+          accessibilityState={{ disabled: resetStatus === 'resetting' }}
+          disabled={resetStatus === 'resetting'}
           onPress={onDone}
           style={[
             result.ok ? styles.primary : styles.secondary,

@@ -74,6 +74,12 @@ export interface RewardAccount {
   pointsExpiry?: PointsExpiryMonthYear;
   source: 'manual' | 'demo' | 'synced';
   syncMemberKey?: string;
+  /** True when the cloud Wallet has a private membership verifier for this row. Never the verifier itself. */
+  membershipEnrolled?: boolean;
+  /** Device-only retry for an observation actually made by this app. Never sent to cloud storage. */
+  pendingMembershipEnrollmentAt?: string;
+  /** Owner-scoped membership hash enrolled for cross-device linking. Never a raw member ID. */
+  enrolledMemberKey?: string;
   membershipId?: string;
   membershipTier?: string;
   syncStatus: SyncStatus;

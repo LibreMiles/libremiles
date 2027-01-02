@@ -55,19 +55,19 @@ export async function eraseDeviceWallet(
   if (removes.some((r) => r.status === 'rejected')) {
     throw new Error('Could not finish clearing this device’s saved wallet');
   }
-  if (Platform.OS !== 'ios') return 'cleared';
+  if (Platform.OS !== 'ios' && Platform.OS !== 'android') return 'cleared';
   // Both immediate confirmation and receipt recovery prove the same exact UID.
   // An abandoned sign-in has no Wallet row but does have a native owner binding.
   // Never clear the old default store automatically, even for a linked partner.
   if (await clearOwnedPartnerStores(receipt.ownerId) !== 'cleared') {
     throw new Error('Could not finish removing private partner sign-ins on this device');
   }
-  return (await hasPartnerSiteData()) === false ? 'cleared' : 'shared_signins_retained';
+  return Platform.OS === 'android' || (await hasPartnerSiteData()) === false ? 'cleared' : 'shared_signins_retained';
 }
 
 export async function eraseUnconfirmedDeviceWallet(ownerId: string): Promise<void> {
   // Caller requires explicit device-only consent while signed out. Cloud
-  // deletion isn't proven: don't revoke Auth, touch WebKit, or retire the UID.
+  // deletion isn't proven: don’t revoke Auth, alter browser profiles, or retire the UID.
   const results = await Promise.allSettled([
     clearLocalOwnerCloudState(AsyncStorage, ownerId),
     clearLocalOwnerReportingPreference(ownerId),

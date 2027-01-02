@@ -1,0 +1,21 @@
+appId: org.libremiles.smoke
+name: Restore the latest cloud British Airways balance
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: wallet-sheet-handle
+    timeout: 40000
+- runFlow:
+    when:
+      notVisible:
+        id: wallet-account-row
+    commands:
+      - tapOn:
+          id: wallet-sheet-handle
+- extendedWaitUntil:
+    visible:
+      id: wallet-account-row
+      text: '^British Airways Club,.*${BALANCE}.*$'
+    timeout: 20000
+- takeScreenshot: ${SIDE}-saw-${BALANCE}

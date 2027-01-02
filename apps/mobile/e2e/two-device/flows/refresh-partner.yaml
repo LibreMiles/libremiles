@@ -1,0 +1,35 @@
+appId: org.libremiles.smoke
+name: Refresh British Airways on the current linked device
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: wallet-sheet-handle
+    timeout: 35000
+- runFlow:
+    when:
+      notVisible:
+        id: wallet-account-row
+    commands:
+      - tapOn:
+          id: wallet-sheet-handle
+- extendedWaitUntil:
+    visible:
+      id: wallet-account-row
+    timeout: 20000
+- tapOn:
+    id: wallet-account-row
+    text: '^British Airways Club,.*$'
+- assertVisible: '^Sync now$'
+- tapOn: '^Sync now$'
+- runFlow:
+    when:
+      visible: 'Start synthetic sign-in'
+    commands:
+      - tapOn: 'Start synthetic sign-in'
+      - tapOn: "^I've signed in — continue$"
+- extendedWaitUntil:
+    visible: '^Balance updated$'
+    timeout: 30000
+- takeScreenshot: ${SIDE}-refresh
+- tapOn: '^Done$'

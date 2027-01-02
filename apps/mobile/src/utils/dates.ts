@@ -86,7 +86,27 @@ export function formatHistoryTimestamp(raw: string): string {
   const local = new Date(parsed.epochMs);
   const hours = String(local.getHours()).padStart(2, '0');
   const minutes = String(local.getMinutes()).padStart(2, '0');
-  return `${formatDisplayDate(parsed.isoDate)}, ${hours}:${minutes}`;
+  const seconds = STRICT_ISO_TIMESTAMP_RE.exec(raw.trim())?.[4];
+  const time = seconds === undefined ? `${hours}:${minutes}` : `${hours}:${minutes}:${seconds}`;
+  const offsetMinutes = -local.getTimezoneOffset();
+  const offsetHours = String(Math.floor(Math.abs(offsetMinutes) / 60)).padStart(2, '0');
+  const offsetRemainder = String(Math.abs(offsetMinutes) % 60).padStart(2, '0');
+  const offset = offsetMinutes === 0 ? 'UTC' : `UTC${offsetMinutes < 0 ? '−' : '+'}${offsetHours}:${offsetRemainder}`;
+  const formatter = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' });
+  const zone = formatter.resolvedOptions().timeZone;
+  const shortName = formatter.formatToParts(local).find((part) => part.type === 'timeZoneName')?.value;
+  const zoneCity = zone?.includes('/') && !zone.startsWith('Etc/')
+    ? zone.split('/').at(-1)?.replace(/_/g, ' ')
+    : undefined;
+  // ICU commonly returns GMT+5:30 for India; use IST only for India's named timezone.
+  const name =
+    zone === 'Asia/Kolkata' || zone === 'Asia/Calcutta'
+      ? 'IST'
+      : shortName && !/^(?:GMT|UTC)[+−-]/.test(shortName)
+        ? shortName
+        : zoneCity;
+  const timeZone = name && name !== offset ? `${name} (${offset})` : offset;
+  return `${formatDisplayDate(parsed.isoDate)}, ${time} ${timeZone}`;
 }
 
 export function formatDayMonth(isoDate: string): string {
@@ -150,8 +170,19 @@ export function daysUntilMonthYearExpiry(
   return Math.max(0, daysLeft);
 }
 
+/** Calendar-day range for an expiry with a known month, but no known day. */
+export function monthExpiryDayRange(month: number, year: number, today: string) {
+  const start = monthYearExpiryIsoDate(month, year);
+  if (!start) return null;
+  const end = formatIsoCalendarDate({ year, month, day: daysInMonth(year, month) });
+  const firstDay = daysBetweenCalendarDates(today, start);
+  const lastDay = daysBetweenCalendarDates(today, end);
+  if (firstDay === null || lastDay === null) return null;
+  return { start, end, firstDay, lastDay };
+}
+
 export function sanitizePointsExpiry(
-  raw: unknown
+  raw: unknown, maxAmount = 50_000_000
 ): { amount: number; month: number; year: number } | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const candidate = raw as { amount?: unknown; month?: unknown; year?: unknown };
@@ -159,7 +190,7 @@ export function sanitizePointsExpiry(
     typeof candidate.amount !== 'number' ||
     !Number.isSafeInteger(candidate.amount) ||
     candidate.amount < 0 ||
-    candidate.amount > 50_000_000
+    candidate.amount > maxAmount
   ) {
     return undefined;
   }

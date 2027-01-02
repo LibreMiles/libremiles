@@ -23,8 +23,7 @@ cleanup() {
 trap cleanup EXIT
 
 # Work from a throwaway copy, like the Android harness. No dotenv, no Sentry.
-rsync -a --exclude='node_modules' --exclude='android' --exclude='ios' --exclude='.expo' \
-  --exclude='.env*' "$root/apps/mobile/" "$build/"
+bash "$root/apps/mobile/e2e/copy-smoke-source.sh" "$build"
 (
   cd "$build"
   unset EXPO_PUBLIC_SENTRY_DSN SENTRY_AUTH_TOKEN

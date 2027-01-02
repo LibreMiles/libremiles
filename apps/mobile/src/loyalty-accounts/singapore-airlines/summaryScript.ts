@@ -46,7 +46,8 @@ export function buildKrisFlyerPilotScript(allowedOrigin = 'https://www.singapore
   const SUMMARY_HEADING_RE = /^(?:Account Summary|My Account|My KrisFlyer|Account Overview|Account|Dashboard|Profile|Overview|KrisFlyer|Singapore KrisFlyer|Singapore Airlines)$/i;
   const MEMBER_ID_RE = /^\d{10}$/;
   const MEMBER_LABEL_ONLY_RE = /^(?:KrisFlyer\s+(?:membership\s+)?(?:number|no\.?|id|#)|(?:Singapore\s+Airlines\s+)?(?:membership|member)\s+(?:number|no\.?|id|#))\s*:?$/i;
-  const MEMBER_INLINE_RE = /^(?:(KrisFlyer|Elite\s+Silver|Elite\s+Gold|Solitaire\s+PPS\s+Club|PPS\s+Club)(?:\s+(?:membership\s+)?(?:number|no\.?|id|#))?|KrisFlyer\s+(?:membership\s+)?(?:number|no\.?|id|#)|(?:Singapore\s+Airlines\s+)?(?:membership|member)\s+(?:number|no\.?|id|#))\s*:?\s*(\d[\d\s-]*\d)$/i;
+  // A branded number label does not say the member is on the base KrisFlyer tier.
+  const MEMBER_INLINE_RE = /^(?:KrisFlyer\s+(?:membership\s+)?(?:number|no\.?|id|#)|(?:Singapore\s+Airlines\s+)?(?:membership|member)\s+(?:number|no\.?|id|#)|(KrisFlyer|Elite\s+Silver|Elite\s+Gold|Solitaire\s+PPS\s+Club|PPS\s+Club)(?:\s+(?:membership\s+)?(?:number|no\.?|id|#))?)\s*:?\s*(\d[\d\s-]*\d)$/i;
   const QUALIFY_FOR_RE = /^(?:qualify\s+for|to\s+qualify\s+for|next\s+tier|upgrade\s+to)\s*:?$/i;
   const MILES_LABEL_RE = /^(?:KrisFlyer\s+miles|Available\s+miles|Miles\s+balance|Total\s+miles)\s*:?$/i;
   const MILES_INLINE_RE = /^(?:KrisFlyer\s+miles|Available\s+miles|Miles\s+balance|Total\s+miles)\s*:?\s*(\d{1,3}(?:[\s.,]\d{3})+|\d+)$/i;

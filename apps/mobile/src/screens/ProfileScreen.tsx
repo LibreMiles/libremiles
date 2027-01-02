@@ -35,6 +35,7 @@ import {
 } from '../components/Icons';
 import { GOOGLE_MARK_ICON } from '../data/assets';
 import { liveConnection } from '../data/feedConnection';
+import { useWalletRefreshControl } from '../components/useWalletRefreshControl';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { ThemePreference } from '../types/wallet';
@@ -63,6 +64,7 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
     beginAccountDeletion,
     cloudSync,
   } = useWallet();
+  const refreshControl = useWalletRefreshControl();
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [legacySignOutOwner, setLegacySignOutOwner] = useState<string | null>(null);
   const [deletionIntent, setDeletionIntent] = useState<AccountDeletionIntent | null>(null);
@@ -301,6 +303,7 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
 
         <ScrollView
           style={styles.sheetScroll}
+          refreshControl={refreshControl}
           contentContainerStyle={[
             styles.scrollContent,
             { paddingBottom: floatingTabBarClearance(insets.bottom) },

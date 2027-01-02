@@ -1,10 +1,11 @@
 import { StatusBar } from 'expo-status-bar';
 import { partnerPilotStyles as styles } from '../partnerPilotStyles';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { WebView } from 'react-native-webview';
 import { PartnerWebView } from '../PartnerWebView';
+import { supportsPartnerBrowser } from '../partnerSession';
 import { PartnerSyncResultModal } from '../../components/PartnerSyncResultModal';
 import type { PartnerSyncAttempt } from '../../observability/syncStatusEmit';
 import { useWallet } from '../../state/WalletContext';
@@ -34,7 +35,7 @@ import { parseBritishAirwaysExpiryDate } from './sync';
 import { formatDisplayDate } from '../../utils/dates';
 
 export const britishAirwaysBrowserPilotEnabled =
-  Platform.OS === 'ios' && britishAirwaysIntegration.automaticSyncAvailable;
+  supportsPartnerBrowser('british-airways') && britishAirwaysIntegration.automaticSyncAvailable;
 
 interface BritishAirwaysBrowserPilotProps {
   ownerId: string;
@@ -62,7 +63,7 @@ export function BritishAirwaysBrowserPilot({
   const [result, setResult] = useState<PartnerSyncResult | null>(null);
   const [blockedNavigation, setBlockedNavigation] = useState(false);
   const [blockedOrigin, setBlockedOrigin] = useState<string | null>(null);
-  const webView = useRef<WebView<unknown>>(null);
+  const webView = useRef<React.ComponentRef<typeof WebView>>(null);
   const handoff = useRef(status);
   const opened = useRef(true);
   const saving = useRef(false);
@@ -290,6 +291,9 @@ export function BritishAirwaysBrowserPilot({
             onContentProcessDidTerminate={() => {
               if (isCurrent(generation) && !saving.current) fail('The British Airways page closed. Try again.');
             }}
+            onRenderProcessGone={() => {
+              if (isCurrent(generation) && !saving.current) fail('The British Airways page closed. Try again.');
+            }}
             renderError={() => <View />}
           />
         )}
@@ -297,6 +301,7 @@ export function BritishAirwaysBrowserPilot({
           result={result}
           onDone={result?.ok ? finishSuccess : close}
           onRetry={result && !result.ok ? retry : undefined}
+          signInScope={{ ownerId, providerId: "british-airways" }}
         />
       </SafeAreaView>
     </Modal>

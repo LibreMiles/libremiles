@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { addAccountDirectory } from '../data/addAccountDirectory';
-import { DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY, FEED_ITEMS } from '../data/fixtures';
+import { isSyncPartner } from '../observability/syncStatusPayload';
+import { DEMO_ACCOUNTS, DEMO_PARTNER_HEALTH, DEMO_REFERENCE_TODAY, FEED_ITEMS } from '../data/fixtures';
 import {
   POPULAR_PROVIDERS,
   resolveProviderAccountTarget,
@@ -565,10 +566,13 @@ import {
   formatHistoryChange,
   formatPersonalGreeting,
   formatWalletAccountStatus,
+  getWalletSyncStatus,
   getNextUpcomingExpiry,
   getUpcomingExpiries,
   inferProviderAndCategory,
   summarizeByUnit,
+  undatedPartnerExpiryLabel,
+  partnerExpiryWindow,
   validateManualEntry,
 } from '../utils/format';
 import {
@@ -1297,7 +1301,7 @@ test('relative sync time formats valid timestamps, preserves timestamp across en
     },
     primary.account.id,
     laterEnrichmentIso,
-    { preserveSyncTimestamp: true }
+    { preserveSyncTimestamp: true, expectedLastSyncedAt: baseIso }
   );
   assert.ok(enriched);
   assert.equal(enriched.account.lastSyncedAt, baseIso);
@@ -1337,7 +1341,7 @@ test('relative sync time formats valid timestamps, preserves timestamp across en
       updatedAt: baseIso,
       lastSyncedAt: baseIso,
     }, baseMs),
-    'Stale · Reconnect Air India'
+    'Sign in to sync'
   );
   assert.equal(
     formatWalletAccountStatus({
@@ -1350,8 +1354,22 @@ test('relative sync time formats valid timestamps, preserves timestamp across en
   );
   assert.equal(
     formatWalletAccountStatus(DEMO_ACCOUNTS[0]!, baseMs),
-    'Synced 10:42'
+    'Synced 5 mins ago'
   );
+});
+
+test('restored Wallet status shows the partner observation time instead of the cloud update time', () => {
+  const restored = {
+    source: 'synced',
+    syncStatus: 'stale',
+    statusText: 'Cloud copy · View only here',
+    lastSyncedAt: '2027-01-01T09:00:00.000Z',
+    updatedAt: '2027-01-01T11:00:00.000Z',
+  } as const;
+  const now = Date.parse('2027-01-01T11:00:00.000Z');
+
+  assert.equal(formatWalletAccountStatus(restored, now), 'Synced 2 hours ago');
+  assert.equal(formatWalletAccountStatus({ ...restored, lastSyncedAt: undefined }, now), 'Saved balance');
 });
 
 test('inferProviderAndCategory resolves known providers and custom fallback', () => {
@@ -1524,22 +1542,60 @@ test('resolveProfileAvatarDisplay shows guest icon in guest mode and Google avat
 
 test('demo fixtures stay read-only and user sanitization strips demo accounts and mismatched owners', () => {
   assert.equal(DEMO_ACCOUNTS.length, 6);
-  const krisflyer = DEMO_ACCOUNTS.find((a) => a.id === 'demo-krisflyer');
-  assert.ok(krisflyer);
-  if (!krisflyer) throw new Error('Expected demo-krisflyer account');
-  assert.equal(krisflyer.batches?.length, 3);
-  const batchSum = krisflyer.batches!.reduce((sum, b) => sum + b.amount, 0);
-  assert.equal(batchSum, krisflyer.balance);
+  const ids = new Set();
+  for (const account of DEMO_ACCOUNTS) {
+    assert.equal(account.source, 'demo');
+    const membershipFormats = {
+      'air-india': /^\d{9}$/,
+      'qatar-airways': /^\d{9,11}$/,
+      'singapore-airlines': /^\d{10}$/,
+      indigo: /^\d{9}$/,
+      marriott: /^\d{9}$/,
+      accor: /^[A-Z0-9]{10,16}$/,
+    } as const;
+    const format = membershipFormats[account.providerId as keyof typeof membershipFormats];
+    assert.ok(format, `Missing sample ID format for ${account.providerId}`);
+    assert.match(account.membershipId ?? '', format);
+    ids.add(account.membershipId);
+    assert.equal(account.syncMemberKey, undefined);
+    assert.equal(account.membershipEnrolled, undefined);
+    assert.equal(resolvePartnerTierBadge(account.providerId, account.membershipTier, 'light')?.known, true);
+    assert.ok(isSyncPartner(account.providerId) && DEMO_PARTNER_HEALTH[account.providerId]);
+    assert.ok(account.lastSyncedAt);
+    assert.equal(account.historyEntries?.at(-1)?.balance, account.balance);
+  }
+  assert.equal(ids.size, DEMO_ACCOUNTS.length);
+  assert.equal(undatedPartnerExpiryLabel({ providerId: 'indigo', source: 'synced' }), 'No fixed expiry');
+  assert.equal(undatedPartnerExpiryLabel({ providerId: 'virgin-atlantic', source: 'synced' }), 'Never expire');
+  assert.equal(undatedPartnerExpiryLabel({ providerId: 'indigo', source: 'manual' }), null);
+  assert.equal(undatedPartnerExpiryLabel({ providerId: 'marriott', source: 'synced' }), null);
 
-  const nextDemoExpiry = getNextUpcomingExpiry(DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY);
-  assert.equal(nextDemoExpiry?.amount, 4500);
-  assert.equal(nextDemoExpiry?.date, '2026-12-31');
-  assert.equal(nextDemoExpiry?.daysLeft, 14);
+  // The four month-based partners report amount and month only. Qatar reports
+  // a specific day; the activity-based IndiGo example has no fixed deadline.
   const demoUpcoming = getUpcomingExpiries(DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY);
   assert.deepEqual(
-    demoUpcoming.map((item) => item.daysLeft),
-    [14, 104, 287, null]
+    demoUpcoming.map((item) => [item.providerId, item.precision]).sort(),
+    [
+      ['accor', 'month-year'], ['air-india', 'month-year'], ['marriott', 'month-year'],
+      ['qatar-airways', 'day'], ['singapore-airlines', 'month-year'],
+    ]
   );
+  const next = getNextUpcomingExpiry(DEMO_ACCOUNTS, DEMO_REFERENCE_TODAY);
+  assert.equal(next?.providerId, 'singapore-airlines');
+  assert.equal(next?.amount, 4500);
+  assert.equal(next?.date, undefined);
+  assert.equal(next?.daysLeft, null);
+  assert.equal(next?.confirmed, true);
+  assert.ok(next && next.precision === 'month-year');
+  assert.equal(partnerExpiryWindow(next, DEMO_REFERENCE_TODAY), 'This month');
+  assert.equal(partnerExpiryWindow(next, '2027-01-01'), 'Month passed');
+  assert.equal(partnerExpiryWindow(next, '2026-11-30'), '1 day until Dec');
+  assert.equal(partnerExpiryWindow(next, '2026-09-30'), '62 days until Dec');
+  assert.equal(partnerExpiryWindow({ ...next, isManual: true }, DEMO_REFERENCE_TODAY), null);
+
+  for (const item of demoUpcoming) {
+    assert.ok(item.amount > 0 && item.amount <= item.totalAccountBalance);
+  }
 
   assert.ok(FEED_ITEMS.length >= 4);
 
@@ -1695,4 +1751,49 @@ test('formats balance history changes with first record, signed delta, and perce
     secondary: null,
     tone: 'up',
   });
+});
+
+test('Wallet freshness uses the successful observation and changes at 30 and 90 days', () => {
+  const now = Date.parse('2027-01-02T10:00:00Z');
+  const account = {
+    source: 'synced',
+    syncStatus: 'synced',
+    statusText: 'Synced',
+    updatedAt: new Date(now).toISOString(),
+  } as const;
+  function atAge(days: number) {
+    return { ...account, lastSyncedAt: new Date(now - days * 86_400_000).toISOString() };
+  }
+
+  assert.deepEqual(getWalletSyncStatus(atAge(29), now), { label: 'Synced 29 days ago', kind: 'fresh' });
+  assert.deepEqual(getWalletSyncStatus(atAge(30), now), { label: 'Last synced 1 month ago', kind: 'aging' });
+  assert.deepEqual(getWalletSyncStatus(atAge(89), now), { label: 'Last synced 2 months ago', kind: 'aging' });
+  assert.deepEqual(getWalletSyncStatus(atAge(90), now), { label: 'Last synced 3 months ago', kind: 'old' });
+  assert.deepEqual(getWalletSyncStatus(atAge(365), now), { label: 'Last synced 1 year ago', kind: 'old' });
+  assert.deepEqual(getWalletSyncStatus(atAge(-1), now), { label: 'Saved balance', kind: 'neutral' });
+  assert.deepEqual(getWalletSyncStatus({ ...atAge(90), syncStatus: 'stale', statusText: 'Sign in to sync' }, now), {
+    label: 'Sign in to sync', kind: 'attention',
+  });
+  const cloudCopy = { ...atAge(90), syncStatus: 'stale', statusText: 'Cloud copy · View only here' } as const;
+  assert.deepEqual(getWalletSyncStatus(cloudCopy, now), { label: 'Last synced 3 months ago', kind: 'old' });
+  assert.deepEqual(getWalletSyncStatus({ ...cloudCopy, lastSyncedAt: undefined }, now), {
+    label: 'Saved balance', kind: 'neutral',
+  });
+});
+
+
+test('delayed Air India metadata cannot overwrite a newer observation or add history', () => {
+  const key = 'e'.repeat(64);
+  const before = '2026-12-18T14:00:00.123Z';
+  const initial = applyAirIndiaSync(createDefaultUserWalletState('test-owner'), key, { balance: 1000 }, undefined, before)!;
+  const next = applyAirIndiaSync(initial.state, key, { balance: 1200 }, initial.account.id, '2026-12-18T14:05:00Z')!;
+  const late = { balance: 1000, tier: 'Gold' as const };
+  assert.equal(applyAirIndiaSync(next.state, key, late, next.account.id, undefined,
+    { preserveSyncTimestamp: true, expectedLastSyncedAt: before }), null);
+  const same = applyAirIndiaSync(initial.state, key, late, initial.account.id, undefined,
+    { preserveSyncTimestamp: true, expectedLastSyncedAt: '2026-12-18T14:00:00.123+00:00' });
+  assert.ok(same);
+  assert.equal(same.account.history, initial.account.history);
+  assert.equal(same.account.historyEntries, initial.account.historyEntries);
+  assert.equal(same.account.membershipTier, 'Gold');
 });

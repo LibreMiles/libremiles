@@ -20,15 +20,13 @@ import { ExpirySummaryRow } from '../components/ExpirySummaryRow';
 import { PortfolioOverviewCard } from '../components/PortfolioOverviewCard';
 import {
   BadgeCheckIcon,
-  CheckCircleIcon,
-  ClockIcon,
   FilterIcon,
-  FlaskIcon,
   InfoIcon,
   PlusIcon,
   SearchIcon,
   TrendingUpIcon,
 } from '../components/Icons';
+import { WalletSyncStatusIcon, walletSyncStatusTextColor } from '../components/WalletSyncStatusIcon';
 import { ProviderMark } from '../components/ProviderMark';
 import { floatingTabBarClearance } from '../components/BottomTabBar';
 import { RouteMapHero } from '../components/RouteMapHero';
@@ -38,16 +36,20 @@ import {
   ProviderCatalogEntry,
   unmatchedCatalogProvidersForSearch,
 } from '../data/providers';
+import { manualEntryForProvider, supportsManualWallet } from '../data/addAccountDirectory';
+import { supportsPartnerBrowser } from '../loyalty-accounts/partnerSession';
 import { supportsPartnerSetup } from '../loyalty-accounts/registry';
+import { useWalletRefreshControl } from '../components/useWalletRefreshControl';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { AccountCategory, RewardAccount } from '../types/wallet';
 import {
   formatBalance,
   formatPersonalGreeting,
-  formatWalletAccountStatus,
+  getWalletSyncStatus,
   getUpcomingExpiries,
 } from '../utils/format';
+import { formatDisplayDate } from '../utils/dates';
 import { needsTextReflow, wrapGroupedNumber } from '../utils/readableText';
 
 type FilterOption = 'all' | AccountCategory;
@@ -73,19 +75,20 @@ export function WalletScreen() {
   const [showEstimateNote, setShowEstimateNote] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const hasSyncedPersonalAccount = useMemo(
-    () => accounts.some((account) => account.source === 'synced' && account.syncStatus === 'synced'),
+  const hasPartnerObservations = useMemo(
+    () => accounts.some((account) => account.source === 'synced' && (account.syncStatus === 'synced' || Boolean(account.lastSyncedAt))),
     [accounts]
   );
 
   useEffect(() => {
     setNowMs(Date.now());
-    if (!hasSyncedPersonalAccount) return;
+    if (!hasPartnerObservations) return;
     const timer = setInterval(() => setNowMs(Date.now()), 60_000);
     return () => clearInterval(timer);
-  }, [hasSyncedPersonalAccount, accounts]);
+  }, [hasPartnerObservations, accounts]);
 
   const isFirstRunEmpty = !isGuestMode && accounts.length === 0;
+  const refreshControl = useWalletRefreshControl(isFirstRunEmpty ? insets.top : undefined);
   const greeting = formatPersonalGreeting(authUser?.fullName);
 
   const searchTerm = query.trim().toLowerCase();
@@ -216,7 +219,8 @@ export function WalletScreen() {
           styles.firstRunScroll,
           { paddingBottom: floatingTabBarClearance(insets.bottom) },
         ]}
-        bounces={false}
+        refreshControl={refreshControl}
+        bounces={Boolean(refreshControl)}
       >
         <View style={[styles.firstRunHero, { minHeight: 356 + insets.top, paddingTop: insets.top }]}>
           <Image
@@ -278,7 +282,6 @@ export function WalletScreen() {
 
   const overviewCard = (
     <PortfolioOverviewCard
-      isGuestMode={isGuestMode}
       totalAccounts={accounts.length}
       summary={portfolioSummary}
       onInfoPress={() => setShowEstimateNote((v) => !v)}
@@ -334,13 +337,14 @@ export function WalletScreen() {
 
         <ScrollView
           style={styles.sheetScroll}
+          refreshControl={refreshControl}
           contentContainerStyle={[
             styles.scrollContent,
             { paddingBottom: floatingTabBarClearance(insets.bottom) },
           ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          bounces={false}
+          bounces={Boolean(refreshControl)}
           showsVerticalScrollIndicator={false}
         >
 
@@ -356,7 +360,7 @@ export function WalletScreen() {
                 Guest preview · Read-only
               </Text>
               <Text style={[styles.guestBannerSub, { color: palette.dim }]}>
-                Sample balances only. Sign in to track your own accounts.
+                Today (demo): {formatDisplayDate(referenceToday)}. Sign in to track your own accounts.
               </Text>
             </View>
             <Pressable
@@ -421,7 +425,7 @@ export function WalletScreen() {
                   </Text>
                 </View>
                 <Text style={[styles.changePeriod, { color: palette.dim }]}>
-                  {isGuestMode ? 'in 6 months' : 'since first'}
+                  since first
                 </Text>
               </View>
             )}
@@ -473,25 +477,17 @@ export function WalletScreen() {
         )}
 
         {/* Next Expiry Card */}
-        <Pressable
-          onPress={() => setActiveTab('expiries')}
-          accessibilityRole="button"
-          accessibilityLabel={
-            nextExpiry
-              ? `Next expiry, ${nextExpiry.programName}, view all expiries`
-              : 'No upcoming expiry'
-          }
-          style={({ pressed }) => [
-            styles.card,
-            !nextExpiry && styles.cardCompact,
-            {
-              backgroundColor: palette.surface,
-              borderColor: palette.border,
-            },
-            pressed && { opacity: 0.92 },
-          ]}
-        >
-          <View style={[styles.cardHeader, !nextExpiry && styles.cardHeaderCompact]}>
+        <View style={[
+          styles.card,
+          !nextExpiry && styles.cardCompact,
+          { backgroundColor: palette.surface, borderColor: palette.border },
+        ]}>
+          <Pressable
+            onPress={() => setActiveTab('expiries')}
+            accessibilityRole="button"
+            accessibilityLabel="Next expiry, view all expiries"
+            style={({ pressed }) => [styles.cardHeader, !nextExpiry && styles.cardHeaderCompact, pressed && { opacity: 0.72 }]}
+          >
             <Text style={[styles.cardTitleSmall, { color: palette.ink }]}>Next expiry</Text>
             {nextExpiry && nextExpiry.precision === 'day' ? (
               <View style={styles.validatedRow}>
@@ -503,16 +499,17 @@ export function WalletScreen() {
             ) : !nextExpiry ? (
               <Text style={[styles.unknownText, { color: palette.dim }]}>No upcoming expiry</Text>
             ) : null}
-          </View>
+          </Pressable>
 
           {nextExpiry ? (
             <ExpirySummaryRow
               item={nextExpiry}
               palette={palette}
               style={styles.nextExpiryRow}
+              onViewAccount={() => setModal({ type: 'details', accountId: nextExpiry.accountId })}
             />
           ) : null}
-        </Pressable>
+        </View>
 
         {/* Accounts List Card */}
         <View
@@ -613,11 +610,8 @@ export function WalletScreen() {
                 />
               ))}
               {unmatchedCatalogProviders.map((provider) => (
-                <CatalogSetupRow
-                  key={provider.id}
-                  provider={provider}
-                  canSetup={supportsPartnerSetup(provider.id, Platform.OS)}
-                  onSetup={() => setModal({ type: 'add', providerId: provider.id })}
+                <CatalogSetupRow key={provider.id} provider={provider}
+                  onSetup={(manual) => setModal(manual ? manualEntryForProvider(provider) : { type: 'add', providerId: provider.id })}
                 />
               ))}
             </>
@@ -631,21 +625,24 @@ export function WalletScreen() {
 
 function CatalogSetupRow({
   provider,
-  canSetup,
   onSetup,
 }: {
   provider: ProviderCatalogEntry;
-  canSetup: boolean;
-  onSetup: () => void;
+  onSetup: (manual: boolean) => void;
 }) {
   const { palette } = useWallet();
+  const hasConnect = Platform.OS === 'android'
+    ? supportsPartnerSetup(provider.id, 'ios') && supportsPartnerBrowser(provider.id)
+    : supportsPartnerSetup(provider.id, Platform.OS);
+  const manualOnly = supportsManualWallet(Platform.OS) && !hasConnect;
+  const canSetup = provider.setupAvailability !== 'planned' && (hasConnect || manualOnly);
   return (
     <Pressable
-      onPress={canSetup ? onSetup : undefined}
+      onPress={canSetup ? () => onSetup(manualOnly) : undefined}
       disabled={!canSetup}
       accessibilityRole="button"
       accessibilityLabel={
-        canSetup ? `Set up ${provider.programName}` : `${provider.programName}, coming soon`
+        canSetup ? `${manualOnly ? 'Add manually:' : 'Set up'} ${provider.programName}` : `${provider.programName}, coming soon`
       }
       accessibilityState={{ disabled: !canSetup }}
       style={({ pressed }) => [
@@ -672,7 +669,7 @@ function CatalogSetupRow({
         ]}
       >
         <Text style={[styles.setupPillText, { color: canSetup ? palette.accent : palette.warning }]}>
-          {canSetup ? 'Setup' : 'Coming soon'}
+          {canSetup ? (manualOnly ? 'Add manually' : 'Setup') : 'Coming soon'}
         </Text>
       </View>
     </Pressable>
@@ -690,14 +687,14 @@ function AccountRow({
 }) {
   const { palette } = useWallet();
   const reflow = needsTextReflow(useWindowDimensions().fontScale);
-  const statusLabel = formatWalletAccountStatus(account, nowMs);
+  const status = getWalletSyncStatus(account, nowMs);
 
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       testID="wallet-account-row"
-      accessibilityLabel={`${account.programName}${account.membershipTier ? `, ${account.membershipTier}` : ''}, ${statusLabel}, ${formatBalance(account.balance)} ${account.unit}`}
+      accessibilityLabel={`${account.programName}${account.membershipTier ? `, ${account.membershipTier}` : ''}, ${status.label}, ${formatBalance(account.balance)} ${account.unit}`}
       style={({ pressed }) => [
         styles.accountRow,
         reflow && styles.accountRowAtLargeType,
@@ -713,22 +710,16 @@ function AccountRow({
         </Text>
         <View style={styles.statusTierRow}>
           <View style={styles.statusRow}>
-            {account.syncStatus === 'stale' ? (
-              <ClockIcon color={palette.warning} size={13} />
-            ) : account.syncStatus === 'demo' ? (
-              <FlaskIcon color={palette.dim} size={13} />
-            ) : (
-              <CheckCircleIcon color={palette.accent} size={13} />
-            )}
+            <WalletSyncStatusIcon kind={status.kind} palette={palette} />
             <Text
               style={[
                 styles.statusText,
                 {
-                  color: account.syncStatus === 'stale' ? palette.warning : palette.dim,
+                  color: walletSyncStatusTextColor(status.kind, palette),
                 },
               ]}
             >
-              {statusLabel}
+              {status.label}
             </Text>
           </View>
           {account.membershipTier?.trim() ? (

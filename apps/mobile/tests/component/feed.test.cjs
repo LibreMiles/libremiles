@@ -143,3 +143,49 @@ test('editor with the wrong identity cannot render controls or read drafts', asy
   expect(rtl.screen.queryByText('Review queue')).not.toBeOnTheScreen();
   expect(liveConnection).not.toHaveBeenCalled();
 });
+
+async function pullToRefresh(testID) {
+  const [scroll] = rtl.screen.container.queryAll(
+    (element) => element.props.refreshControl?.props.testID === testID,
+  );
+  await act(() => scroll.props.refreshControl.props.onRefresh());
+}
+
+test('pulling down in a published article shows the latest revision', async () => {
+  const updated = { ...published, title: 'Updated published story' };
+  const latest = jest
+    .fn()
+    .mockResolvedValueOnce([published])
+    .mockResolvedValueOnce([updated])
+    .mockRejectedValueOnce(new Error('Offline'));
+  liveConnection.mockReturnValue({ latest });
+
+  await setup(FeedScreen);
+  await userEvent.setup().press(await rtl.screen.findByText(published.title));
+  await pullToRefresh('feed-pull-to-refresh');
+  expect(await rtl.screen.findByText(updated.title)).toBeVisible();
+
+  await pullToRefresh('feed-pull-to-refresh');
+  expect(
+    await rtl.screen.findByText(
+      'Couldn’t refresh this story. Pull down to try again.',
+    ),
+  ).toBeVisible();
+  expect(rtl.screen.getByText(updated.title)).toBeVisible();
+  expect(latest).toHaveBeenCalledTimes(3);
+});
+
+test('pulling down in the editor queue reloads drafts', async () => {
+  const revised = { ...draft, title: 'Updated queue draft' };
+  const drafts = jest
+    .fn()
+    .mockResolvedValueOnce([draft])
+    .mockResolvedValueOnce([revised]);
+  liveConnection.mockReturnValue({ drafts });
+
+  await setup(FeedEditorScreen, { owner, onClose: jest.fn() });
+  expect(await rtl.screen.findByText(draft.title)).toBeVisible();
+  await pullToRefresh('editor-pull-to-refresh');
+  expect(await rtl.screen.findByText(revised.title)).toBeVisible();
+  expect(drafts).toHaveBeenCalledTimes(2);
+});

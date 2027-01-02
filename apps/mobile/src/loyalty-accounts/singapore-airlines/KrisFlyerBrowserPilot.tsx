@@ -1,10 +1,11 @@
 import { partnerPilotStyles as styles } from '../partnerPilotStyles';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import type { WebView } from 'react-native-webview';
 import { PartnerWebView } from '../PartnerWebView';
+import { supportsPartnerBrowser } from '../partnerSession';
 import { PartnerSyncResultModal } from '../../components/PartnerSyncResultModal';
 import type { PartnerSyncAttempt } from '../../observability/syncStatusEmit';
 import { useWallet } from '../../state/WalletContext';
@@ -42,7 +43,7 @@ import { buildKrisFlyerRememberMeScript } from './rememberMeScript';
 import { buildKrisFlyerPilotScript } from './summaryScript';
 import { KrisFlyerSummary, readKrisFlyerSummary } from './sync';
 
-export const krisflyerBrowserPilotEnabled = Platform.OS === 'ios';
+export const krisflyerBrowserPilotEnabled = supportsPartnerBrowser('singapore-airlines');
 
 interface KrisFlyerBrowserPilotProps {
   ownerId: string;
@@ -504,6 +505,7 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
           result={result}
           onDone={result?.ok ? onSynced : close}
           onRetry={result && !result.ok ? retry : undefined}
+          signInScope={{ ownerId, providerId: "singapore-airlines" }}
         />
       </SafeAreaView>
     </Modal>

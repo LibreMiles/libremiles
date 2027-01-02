@@ -73,11 +73,22 @@ create table public.wallet_accounts (
     'singapore-airlines',
     'qatar-airways',
     'virgin-atlantic',
-    'hdfc',
-    'axis',
+    'british-airways',
+    'cathay-pacific',
+    'united',
+    'flying-blue',
+    'aeroplan',
+    'etihad',
+    'turkish-airlines',
+    'vietnam-airlines',
+    'ihg',
+    'hilton',
+    'itc',
+    'wyndham',
+    'radisson',
     'accor',
-    'amex',
     'emirates',
+    'hdfc', 'axis', 'amex',
     'custom'
   )),
   constraint wallet_accounts_category_chk check (category in ('airline', 'hotel', 'card', 'other')),
@@ -93,6 +104,15 @@ create table public.wallet_accounts (
 
 create index wallet_accounts_owner_id_idx
   on public.wallet_accounts (owner_id);
+
+-- Different devices can assign different row IDs before either restores.
+-- Serialize the provider slot via uniqueness, never by mixing unknown memberships.
+create unique index wallet_accounts_active_synced_provider_uq
+  on public.wallet_accounts (owner_id, provider)
+  where source = 'synced' and tombstone_at is null and provider in (
+    'air-india', 'indigo', 'accor', 'marriott', 'singapore-airlines',
+    'qatar-airways', 'virgin-atlantic', 'emirates', 'british-airways'
+  );
 
 comment on column public.wallet_accounts.last_partner_sync_at is
   'Timestamp of the latest successful partner observation for this account. Applies to any partner, not only airlines.';
@@ -188,6 +208,12 @@ set search_path = ''
 as $$
 begin
   if current_user is distinct from 'libremiles_wallet_rpc' then
+    if tg_op = 'DELETE'
+      and pg_catalog.pg_trigger_depth() > 1
+      and not exists (select from auth.users as owner_user where owner_user.id = old.owner_id)
+    then
+      return old;
+    end if;
     raise exception 'direct wallet writes are not permitted'
       using errcode = '42501';
   end if;
@@ -826,6 +852,7 @@ set row_security = on
 as $$
 declare
   v_uid uuid;
+  v_conflicting_constraint text;
   v_account_id uuid;
   v_existing public.wallet_accounts%rowtype;
   v_name text;
@@ -841,6 +868,10 @@ declare
   v_expiry jsonb;
   v_history jsonb;
   v_expiry_id uuid;
+  v_child_prefix text;
+  v_initial_expiry_id uuid;
+  v_full_expiry_id uuid;
+  v_existing_expiry_id uuid;
   v_history_id uuid;
   v_expiry_ids uuid[] := '{}';
   v_history_ids uuid[] := '{}';
@@ -857,6 +888,7 @@ declare
   v_hist_observed timestamptz;
   v_ordinal smallint := 0;
   v_row_account_id uuid;
+  v_enrichment boolean;
 begin
   v_uid := libremiles_private.current_auth_uid();
   if v_uid is null then
@@ -875,6 +907,7 @@ begin
     and (p_account->>'partner_balance_observation')::boolean then
     return libremiles_private.wallet_apply_partner_balance(v_uid, p_account);
   end if;
+  v_enrichment := coalesce(p_account->'partner_observation_enrichment' = 'true'::jsonb, false);
   if p_expected_revision is null or p_expected_revision < 0 then
     raise exception 'wallet revision conflict'
       using errcode = '40001';
@@ -918,7 +951,11 @@ begin
   if v_provider not in (
     'air-india', 'indigo', 'marriott', 'singapore-airlines',
     'qatar-airways', 'virgin-atlantic',
-    'hdfc', 'axis', 'accor', 'amex', 'emirates', 'custom'
+    'british-airways', 'cathay-pacific', 'united', 'flying-blue',
+    'aeroplan', 'etihad', 'turkish-airlines', 'vietnam-airlines',
+    'ihg', 'hilton', 'itc', 'wyndham', 'radisson',
+    'accor',
+    'emirates', 'hdfc', 'axis', 'amex', 'custom'
   ) or v_category not in ('airline', 'hotel', 'card', 'other')
     or v_source not in ('manual', 'synced', 'demo') then
     raise exception 'wallet account payload is invalid'
@@ -1119,7 +1156,34 @@ begin
   where id = v_account_id
   for update;
 
-  if not found then
+  if v_enrichment then
+    if not found or v_existing.tombstone_at is not null then
+      raise exception 'wallet account unavailable for partner enrichment'
+        using errcode = '40001';
+    end if;
+    if v_existing.owner_id is distinct from v_uid then
+      raise exception 'wallet owner mismatch'
+        using errcode = '42501';
+    end if;
+    -- Compare under the same lock used by writes and tombstones. Delayed
+    -- metadata must never replace a different observation or manual balance.
+    if v_existing.provider is distinct from v_provider
+      or v_existing.balance_origin is distinct from 'partner'
+      or v_existing.balance is distinct from v_balance
+      or v_synced_at is null
+      or v_existing.last_partner_sync_at is distinct from v_synced_at then
+      return libremiles_private.wallet_account_snapshot(v_uid, v_account_id);
+    end if;
+    if v_existing.revision <> p_expected_revision then
+      raise exception 'wallet revision conflict'
+        using errcode = '40001';
+    end if;
+    update public.wallet_accounts
+    set tier = coalesce(v_tier, tier),
+        revision = revision + 1,
+        updated_at = pg_catalog.now()
+    where id = v_account_id and owner_id = v_uid;
+  elsif not found then
     if p_expected_revision <> 0 then
       raise exception 'wallet revision conflict'
         using errcode = '40001';
@@ -1158,6 +1222,11 @@ begin
       );
     exception
       when unique_violation then
+        get stacked diagnostics v_conflicting_constraint = CONSTRAINT_NAME;
+        if v_conflicting_constraint = 'wallet_accounts_active_synced_provider_uq' then
+          raise exception 'A synced account for this partner is already in your Wallet.'
+            using errcode = 'LM001';
+        end if;
         raise exception 'wallet account id is not available'
           using errcode = '42501';
     end;
@@ -1180,7 +1249,15 @@ begin
     end;
     update public.wallet_accounts
     set account_name = v_name,
-        provider = v_provider,
+        -- Older clients restore unfamiliar catalog programs as custom.
+        provider = case
+          when v_provider = 'custom' and v_existing.provider in (
+            'british-airways', 'cathay-pacific', 'united', 'flying-blue',
+            'aeroplan', 'etihad', 'turkish-airlines', 'vietnam-airlines',
+            'ihg', 'hilton', 'itc', 'wyndham', 'radisson'
+          ) then v_existing.provider
+          else v_provider
+        end,
         category = v_category,
         unit = v_unit,
         balance = v_balance,
@@ -1205,6 +1282,7 @@ begin
   where e.owner_id = v_uid
     and e.account_id = v_account_id
     and e.tombstone_at is null
+    and not v_enrichment
     and not (e.id = any (v_expiry_ids));
 
   for v_expiry in
@@ -1230,6 +1308,46 @@ begin
       v_expires_on := null;
       v_month := (v_expiry->>'expiry_month')::smallint;
       v_year := (v_expiry->>'expiry_year')::smallint;
+    end if;
+
+    -- BA and Qatar report one confirmed, whole-balance expiry. The initial
+    -- and historical full writers used different IDs for that same first
+    -- child slot. Reuse an attributable live row instead of adding a second.
+    if v_enrichment and v_provider in ('british-airways', 'qatar-airways')
+      and v_confirmed and v_expires_on is not null and v_amount = v_balance
+      and v_exp_unit = v_existing.unit then
+      v_child_prefix := pg_catalog.replace(v_account_id::text, '-', '');
+      -- Mirror uuidFromSha256Hex's UUID version and variant normalization.
+      v_child_prefix := pg_catalog.substr(v_child_prefix, 1, 12) || '8'
+        || pg_catalog.substr(v_child_prefix, 14, 3)
+        || pg_catalog.substr('89ab', (pg_catalog.strpos('0123456789abcdef',
+          pg_catalog.substr(v_child_prefix, 17, 1)) - 1) % 4 + 1, 1)
+        || pg_catalog.substr(v_child_prefix, 18, 11);
+      v_initial_expiry_id := (v_child_prefix || '0001')::uuid;
+      v_full_expiry_id := (pg_catalog.substr(v_child_prefix, 1, 27) || '00001')::uuid;
+      if v_expiry_id in (v_initial_expiry_id, v_full_expiry_id) then
+        select e.id into v_existing_expiry_id
+        from public.wallet_expiries as e
+        where e.owner_id = v_uid and e.account_id = v_account_id
+          and e.id in (v_initial_expiry_id, v_full_expiry_id)
+          and e.tombstone_at is null and e.confirmed
+          and e.expires_on is not null and e.unit = v_exp_unit
+        order by (e.id = v_full_expiry_id) desc
+        limit 1;
+        if found then
+          v_expiry_id := v_existing_expiry_id;
+          -- Only the alternate ID for this same partner slot can be retired.
+          update public.wallet_expiries as e
+          set tombstone_at = pg_catalog.now(),
+              revision = e.revision + 1,
+              updated_at = pg_catalog.now()
+          where e.owner_id = v_uid and e.account_id = v_account_id
+            and e.id in (v_initial_expiry_id, v_full_expiry_id)
+            and e.id <> v_expiry_id
+            and e.tombstone_at is null and e.confirmed
+            and e.expires_on is not null and e.unit = v_exp_unit;
+        end if;
+      end if;
     end if;
 
     v_row_account_id := null;
@@ -1293,6 +1411,10 @@ begin
       end;
     end if;
   end loop;
+
+  if v_enrichment then
+    return libremiles_private.wallet_account_snapshot(v_uid, v_account_id);
+  end if;
 
   v_history_ids := '{}';
   for v_history in

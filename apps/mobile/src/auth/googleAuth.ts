@@ -3,7 +3,7 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import * as WebBrowser from 'expo-web-browser';
 import { AuthSessionUser } from '../types/wallet';
 import { normalizeSupabaseAuthUser, parseOAuthCallbackUrl } from './callback';
-import { AUTH_REDIRECT_URL, isLocalDevAuthEnabled } from './config';
+import { AUTH_REDIRECT_URL, isLocalDevAuthEnabled, localDevAuthErrorMessage } from './config';
 import { createIsolatedSupabaseAuthClient, getOwnerBoundAuthStorage, getSupabaseClient } from './supabase';
 
 try {
@@ -323,9 +323,10 @@ export async function signInWithLocalDevAuth(options?: {
       return {
         ok: false,
         cancelled: false,
-        error:
-          error.message ||
+        error: localDevAuthErrorMessage(
+          error,
           'Local dev sign-in failed. Confirm local Supabase is running with email signup enabled.',
+        ),
       };
     }
 
@@ -346,7 +347,7 @@ export async function signInWithLocalDevAuth(options?: {
     return {
       ok: false,
       cancelled: false,
-      error: toErrorMessage(err, 'Local dev sign-in failed unexpectedly.'),
+      error: localDevAuthErrorMessage(err, 'Local dev sign-in failed unexpectedly.'),
     };
   }
 }

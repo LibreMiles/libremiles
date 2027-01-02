@@ -191,22 +191,24 @@ export function CloudSyncPanel() {
                 { backgroundColor: palette.surfaceSoft, borderColor: palette.rule },
               ]}
             >
-              <Text style={[styles.actionButtonText, { color: palette.dim }]}>Keep cloud</Text>
+              <Text style={[styles.actionButtonText, { color: palette.dim }]}>{conflict.kind === 'partner_already_connected' ? 'Dismiss' : 'Keep cloud'}</Text>
             </Pressable>
-            <Pressable
-              onPress={() => {
-                void cloudSync.reapplyConflict(conflict.id);
-              }}
-              accessibilityRole="button"
-              style={[
-                styles.actionButton,
-                { backgroundColor: palette.tint, borderColor: palette.accent },
-              ]}
-            >
-              <Text style={[styles.actionButtonText, { color: palette.accent }]}>
-                Reapply mine
-              </Text>
-            </Pressable>
+            {conflict.kind !== 'partner_already_connected' ? (
+              <Pressable
+                onPress={() => {
+                  void cloudSync.reapplyConflict(conflict.id);
+                }}
+                accessibilityRole="button"
+                style={[
+                  styles.actionButton,
+                  { backgroundColor: palette.tint, borderColor: palette.accent },
+                ]}
+              >
+                <Text style={[styles.actionButtonText, { color: palette.accent }]}>
+                  Reapply mine
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
       ))}

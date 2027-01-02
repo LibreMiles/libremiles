@@ -1,0 +1,40 @@
+appId: org.libremiles.smoke
+name: Android independently signs in and refuses a different membership
+---
+- runFlow: ../../maestro/start-smoke-app.yaml
+- extendedWaitUntil:
+    visible:
+      id: welcome-local-auth
+    timeout: 30000
+- tapOn:
+    id: welcome-local-auth
+- extendedWaitUntil:
+    visible:
+      id: wallet-sheet-handle
+    timeout: 40000
+- tapOn:
+    id: wallet-sheet-handle
+- extendedWaitUntil:
+    visible:
+      id: wallet-account-row
+      text: '^British Airways Club,.*Synced.*14,500.*$'
+    timeout: 20000
+- takeScreenshot: android-restored
+- tapOn:
+    id: wallet-account-row
+    text: '^British Airways Club,.*14,500.*$'
+- assertVisible: '^Sync now$'
+- takeScreenshot: android-view-only-before-link
+- tapOn: '^Sync now$'
+- extendedWaitUntil:
+    visible: 'Start synthetic sign-in'
+    timeout: 25000
+- takeScreenshot: android-independent-sign-in
+- tapOn: 'Start synthetic alternate membership'
+- tapOn: "^I've signed in — continue$"
+- extendedWaitUntil:
+    visible: 'This membership doesn’t match your linked wallet account.*'
+    timeout: 30000
+- assertNotVisible: '^Balance updated$'
+- takeScreenshot: android-mismatch-refused
+- assertVisible: '^Use a different partner account$'

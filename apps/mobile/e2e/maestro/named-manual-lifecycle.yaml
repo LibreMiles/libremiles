@@ -1,0 +1,109 @@
+appId: org.libremiles.smoke
+name: Named manual account, cold relaunch, edit and remove
+---
+# Starts in the directory on an empty signed-in Wallet.
+- tapOn:
+    id: provider-search
+- inputText: Qatar
+- hideKeyboard
+- tapOn:
+    id: provider-add-qatar-airways
+- assertVisible:
+    id: manual-program-name
+    text: Qatar Privilege Club
+- assertVisible: 'Unit, Avios'
+- tapOn:
+    id: manual-balance
+- inputText: '1200'
+- hideKeyboard
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: manual-expiry-date
+- tapOn:
+    id: manual-expiry-date
+- inputText: '${EXPIRY_MONTH}'
+- hideKeyboard
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: manual-save
+- tapOn:
+    id: manual-save
+- extendedWaitUntil:
+    visible:
+      id: wallet-sheet-handle
+    timeout: 15000
+- stopApp
+- launchApp
+- tapOn:
+    id: wallet-sheet-handle
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: wallet-account-row
+      text: 'Qatar Privilege Club, .*, 1,200 Avios'
+- tapOn:
+    id: wallet-account-row
+    text: 'Qatar Privilege Club, .*, 1,200 Avios'
+- tapOn:
+    id: details-sheet-handle
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: account-edit-manual
+- tapOn:
+    id: account-edit-manual
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: manual-expiry-date
+- assertVisible:
+    id: manual-expiry-date
+    text: '${EXPIRY_MONTH}'
+- tapOn:
+    id: manual-expiry-date
+- eraseText
+- inputText: '${EXPIRY_DATE}'
+- hideKeyboard
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: manual-save
+- tapOn:
+    id: manual-save
+- tapOn:
+    id: wallet-sheet-handle
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: wallet-account-row
+      text: 'Qatar Privilege Club, .*, 1,200 Avios'
+- tapOn:
+    id: wallet-account-row
+    text: 'Qatar Privilege Club, .*, 1,200 Avios'
+- tapOn:
+    id: details-sheet-handle
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: account-edit-manual
+- tapOn:
+    id: account-edit-manual
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: manual-expiry-date
+- assertVisible:
+    id: manual-expiry-date
+    text: '${EXPIRY_DATE}'
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: manual-delete
+- tapOn:
+    id: manual-delete
+- tapOn:
+    id: manual-confirm-delete
+- assertVisible:
+    id: wallet-first-add

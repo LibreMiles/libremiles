@@ -1,6 +1,8 @@
+import { originalDeviceEnrollmentRetryAt } from './partnerMembershipEnrollment';
 import { AppSettings, PersistedWalletState, RewardAccount } from '../types/wallet';
 import { formatIsoCalendarDate, isValidIsoTimestamp, parseCalendarDate, sanitizePointsExpiry } from '../utils/dates';
 import { appendBalanceHistoryEntry, inferProviderAndCategory, MAX_BALANCE_HISTORY_ENTRIES, sanitizeHistoryEntries } from '../utils/format';
+import { CLOUD_COPY_VIEW_ONLY_STATUS } from '../utils/walletMessages';
 
 export const LEGACY_UNOWNED_STORAGE_KEY = 'libremiles.wallet.state.v1';
 export const USER_STORAGE_KEY_PREFIX = 'libremiles.wallet.user.v1:';
@@ -64,6 +66,7 @@ export interface ManualAccountInput {
   balance: number;
   unit: string;
   expiryDate: string | null;
+  pointsExpiry?: RewardAccount['pointsExpiry'];
   providerId?: RewardAccount['providerId'];
   category?: RewardAccount['category'];
 }
@@ -111,7 +114,7 @@ function canPersistAccount(account: RewardAccount): boolean {
 function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
   const historyEntries = sanitizeHistoryEntries(acc.historyEntries);
   if (acc.source !== 'synced') {
-    return historyEntries ? { ...acc, historyEntries } : { ...acc, historyEntries: undefined };
+    return { ...acc, historyEntries, pendingMembershipEnrollmentAt: undefined };
   }
   const pointsExpiry = sanitizePointsExpiry(acc.pointsExpiry);
   const exactExpiry = (acc.providerId === 'qatar-airways' || acc.providerId === 'british-airways') && typeof acc.expiryDate === 'string'
@@ -128,6 +131,9 @@ function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
   const lastSyncedAt = isValidIsoTimestamp(acc.lastSyncedAt) ? acc.lastSyncedAt.trim() : undefined;
   return {
     ...acc,
+    ...(isCloudCopySyncedAccount(acc)
+      ? { syncStatus: 'stale', statusText: CLOUD_COPY_VIEW_ONLY_STATUS }
+      : {}),
     expiryDate: exactExpiry ? formatIsoCalendarDate(exactExpiry) : null,
     expiryConfirmed: Boolean(exactExpiry && acc.expiryConfirmed),
     pointsExpiry: exactExpiry ? undefined : pointsExpiry,
@@ -135,6 +141,8 @@ function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
     membershipTier,
     lastSyncedAt,
     historyEntries,
+    membershipEnrolled: acc.membershipEnrolled === true ? true : undefined,
+    pendingMembershipEnrollmentAt: originalDeviceEnrollmentRetryAt(acc),
   };
 }
 
@@ -286,9 +294,7 @@ export async function saveUserWalletStateWithStore(
     ...state,
     version: 2,
     ownerUserId: normalizedUserId,
-    personalAccounts: state.personalAccounts
-      .filter((acc) => canPersistAccount(acc))
-      .map(sanitizePersistedAccount),
+    personalAccounts: state.personalAccounts.filter(canPersistAccount).map(sanitizePersistedAccount),
   };
 
   try {
@@ -359,6 +365,7 @@ export function upsertPersonalAccount(
     balance: number;
     unit: string;
     expiryDate: string | null;
+    pointsExpiry?: RewardAccount['pointsExpiry'];
   },
   nowIso: string = new Date().toISOString()
 ): { accounts: RewardAccount[]; saved: RewardAccount } {
@@ -379,7 +386,8 @@ export function upsertPersonalAccount(
         balance: draft.balance,
         unit: draft.unit,
         expiryDate: draft.expiryDate,
-        expiryConfirmed: Boolean(draft.expiryDate),
+        pointsExpiry: draft.pointsExpiry,
+        expiryConfirmed: Boolean(draft.expiryDate || draft.pointsExpiry),
         source: 'manual',
         syncStatus: 'manual',
         statusText: 'Manual · Updated locally',
@@ -402,7 +410,8 @@ export function upsertPersonalAccount(
     balance: draft.balance,
     unit: draft.unit,
     expiryDate: draft.expiryDate,
-    expiryConfirmed: Boolean(draft.expiryDate),
+    pointsExpiry: draft.pointsExpiry,
+    expiryConfirmed: Boolean(draft.expiryDate || draft.pointsExpiry),
     source: 'manual',
     syncStatus: 'manual',
     statusText: 'Manual · Saved locally',
@@ -417,16 +426,20 @@ export function upsertPersonalAccount(
   };
 }
 
+export function resolveManualProgram(input: Pick<ManualAccountInput, 'programName' | 'providerId' | 'category'>) {
+  const inferred = inferProviderAndCategory(input.programName);
+  return {
+    providerId: input.providerId && input.providerId !== 'custom' ? input.providerId : inferred.providerId,
+    category: input.category && input.category !== 'other' ? input.category : inferred.category,
+  };
+}
+
 export function applySaveManualAccount(
   prevState: PersistedWalletState,
   input: ManualAccountInput,
   nowIso: string = new Date().toISOString()
 ): { nextState: PersistedWalletState; saved: RewardAccount } {
-  const inferred = inferProviderAndCategory(input.programName);
-  const providerId =
-    input.providerId && input.providerId !== 'custom' ? input.providerId : inferred.providerId;
-  const category =
-    input.category && input.category !== 'other' ? input.category : inferred.category;
+  const { providerId, category } = resolveManualProgram(input);
 
   const result = upsertPersonalAccount(
     prevState.personalAccounts,
@@ -438,6 +451,7 @@ export function applySaveManualAccount(
       balance: input.balance,
       unit: input.unit,
       expiryDate: input.expiryDate,
+      pointsExpiry: input.pointsExpiry,
     },
     nowIso
   );

@@ -15,9 +15,21 @@ case "$phase" in
 esac
 scenario="${NATIVE_SMOKE_SCENARIO:-all}"
 case "$scenario" in
-  all|guest-light|guest-dark|wallet|wallet-add|wallet-restore) ;;
-  *) echo 'NATIVE_SMOKE_SCENARIO must be guest-light, guest-dark, wallet, wallet-add, wallet-restore, or all.' >&2; exit 2 ;;
+  all|guest-light|guest-dark|wallet|wallet-add|wallet-restore|partner-synthetic|partner-matrix) ;;
+  *) echo 'NATIVE_SMOKE_SCENARIO must be guest-light, guest-dark, wallet, wallet-add, wallet-restore, partner-synthetic, partner-matrix, or all.' >&2; exit 2 ;;
 esac
+case "$phase:$scenario" in
+  local:wallet-add|local:wallet-restore)
+    echo 'Use NATIVE_SMOKE_SCENARIO=wallet locally so add and restore use the same disposable fixture.' >&2
+    exit 2
+    ;;
+esac
+build_id="$root/apps/mobile/e2e/android-smoke-build-id.mjs"
+variant="$(node "$build_id" variant "$scenario")"
+if [[ "$phase" != local && "$variant" != stock ]]; then
+  echo 'Partner fixture APKs may only run as separate local smoke scenarios.' >&2
+  exit 2
+fi
 app_id=org.libremiles.smoke
 api="${DISPOSABLE_SUPABASE_URL:?Use supabase/tests/with-local-stack.sh}"
 key="${DISPOSABLE_SUPABASE_PUBLISHABLE_KEY:?Use supabase/tests/with-local-stack.sh}"
@@ -94,28 +106,25 @@ cleanup() {
 }
 trap cleanup EXIT
 
+fixture_expiry() {
+  node -p 'new Date(Date.now() + 30 * 86400000).toISOString().slice(0,10)'
+}
+
 fixture_fingerprint() {
-  node --input-type=module - "$abi" "$1" <<'JS'
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-const { DB_TEST_PROJECT, DISPOSABLE_SUPABASE_URL, DISPOSABLE_SUPABASE_PUBLISHABLE_KEY } = process.env;
-const config = [process.argv[2], DB_TEST_PROJECT, DISPOSABLE_SUPABASE_URL, DISPOSABLE_SUPABASE_PUBLISHABLE_KEY];
-const digest = createHash('sha256').update(JSON.stringify(config));
-for await (const bytes of createReadStream(process.argv[3])) digest.update(bytes);
-process.stdout.write(digest.digest('hex'));
-JS
+  node "$build_id" fingerprint "$abi" "$variant" "$1"
 }
 
 build_apk() {
   build="$(mktemp -d "${TMPDIR:-/tmp}/libremiles-android-smoke.XXXXXX")"
   # Work from a throwaway copy. Do not build from existing native folders or dotenv files.
-  rsync -a --exclude='node_modules' --exclude='android' --exclude='ios' --exclude='.expo' \
-    --exclude='.env*' "$root/apps/mobile/" "$build/"
+  bash "$root/apps/mobile/e2e/copy-smoke-source.sh" "$build"
   (
     cd "$build"
     unset EXPO_PUBLIC_SENTRY_DSN SENTRY_AUTH_TOKEN
     export EXPO_NO_DOTENV=1 EXPO_NO_TELEMETRY=1 SENTRY_DISABLE_AUTO_UPLOAD=true CI=true
     export EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=true EXPO_PUBLIC_DEBUG_MODE=false
+    unset EXPO_PUBLIC_ANDROID_PARTNER_SMOKE
+    if [[ "$variant" == partner-fixtures ]]; then export EXPO_PUBLIC_ANDROID_PARTNER_SMOKE=true; fi
     export EXPO_PUBLIC_SUPABASE_URL="${api/127.0.0.1/10.0.2.2}"
     export EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$key"
     node -e 'const fs = require("node:fs"); const config = require("./app.json"); config.expo.android.package = "org.libremiles.smoke"; config.expo.scheme = "libremiles-smoke"; fs.writeFileSync("app.json", JSON.stringify(config));'
@@ -151,13 +160,14 @@ case "$phase" in
     build_apk
     cp "$apk" "$DB_TEST_WORKDIR/android-smoke.apk"
     fixture_fingerprint "$DB_TEST_WORKDIR/android-smoke.apk" > "$DB_TEST_WORKDIR/android-smoke-build-id"
+    fixture_expiry > "$DB_TEST_WORKDIR/android-smoke-expiry"
     exit 0
     ;;
   run)
     apk="$DB_TEST_WORKDIR/android-smoke.apk"
     [[ "$abi" == "$NATIVE_SMOKE_ABI" && -s "$apk" && -s "$DB_TEST_WORKDIR/android-smoke-build-id" ]] \
       && [[ "$(cat "$DB_TEST_WORKDIR/android-smoke-build-id")" == "$(fixture_fingerprint "$apk")" ]] || {
-      echo 'The prebuilt smoke APK does not match this emulator ABI and disposable backend.' >&2; exit 2;
+      echo 'The prebuilt smoke APK does not match this build variant, emulator ABI, and disposable backend.' >&2; exit 2;
     }
     ;;
   local) build_apk ;;
@@ -173,7 +183,13 @@ probe_device install "$apk"
 installed=true
 
 flow_dir="$root/apps/mobile/e2e/maestro"
-expiry_date="$(node -p 'new Date(Date.now() + 30 * 86400000).toISOString().slice(0,10)')"
+if [[ "$phase" == run ]]; then
+  # The add and restore lanes (and restore retries) share this exact date and stack.
+  expiry_date="$(cat "$DB_TEST_WORKDIR/android-smoke-expiry")"
+else
+  expiry_date="$(fixture_expiry)"
+fi
+[[ "$expiry_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
 # Wait briefly only for an already-selected disposable emulator to reconnect.
 wait_for_emulator() {
   local stable=0 attempt
@@ -230,10 +246,18 @@ run_flow_attempt() {
   "${device[@]}" logcat -T 1 -b crash -v threadtime '*:V' \
     > "$dir/crash-logcat.txt" 2>&1 &
   crash_pid=$!
-  maestro --device "$serial" test \
-    --test-output-dir "$dir" --debug-output "$dir/debug" \
-    --format junit --output "$dir/results.xml" --env "EXPIRY_DATE=$expiry_date" \
-    --env "SMOKE_THEME=$theme" "$flow_dir/$flow.yaml" || rc=$?
+  maestro_cmd=(
+    maestro --device "$serial" test
+    --test-output-dir "$dir" --debug-output "$dir/debug"
+    --format junit --output "$dir/results.xml" --env "EXPIRY_DATE=$expiry_date"
+    --env "EXPIRY_MONTH=${expiry_date%-*}" --env "SMOKE_THEME=$theme" "$flow_dir/$flow.yaml"
+  )
+  if [[ "$flow" == partner-synthetic-matrix ]]; then
+    node "$root/apps/mobile/e2e/partner-matrix-progress.mjs" \
+      --debug-output "$dir/debug" -- "${maestro_cmd[@]}" || rc=$?
+  else
+    "${maestro_cmd[@]}" || rc=$?
+  fi
   kill "$logcat_pid" "$crash_pid" 2>/dev/null || true
   wait "$logcat_pid" "$crash_pid" 2>/dev/null || true
   host_snapshot "after-$flow-exit-$rc" || true
@@ -298,7 +322,14 @@ run_selected_scenario() {
   case "$scenario" in
     guest-light) run_flow guest guest-light light ;;
     guest-dark) run_flow guest guest-dark dark ;;
-    wallet-add) run_flow wallet-add wallet-add ;;
+    partner-synthetic) run_flow partner-synthetic partner-synthetic ;;
+    partner-matrix) run_flow partner-synthetic-matrix partner-matrix ;;
+    wallet-add)
+      run_flow wallet-add wallet-add
+      # Keep the app alive until its queued write has reached Supabase. The
+      # restore emulator cannot recover writes from an uninstalled app.
+      node "$root/apps/mobile/e2e/wait-wallet-upload.mjs" "$expiry_date"
+      ;;
     wallet-restore)
       # The add flow ran on an earlier emulator; wait for its write to reach the
       # disposable stack before clearing app data and restoring.

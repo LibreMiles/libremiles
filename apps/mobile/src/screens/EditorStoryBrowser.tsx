@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, Image, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  Animated, Image, PanResponder, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -133,6 +133,15 @@ export function EditorStoryBrowser({
           </Pressable>
         </View>
         <ScrollView ref={list} style={s.list} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
+          refreshControl={Platform.OS === 'web' ? undefined : (
+            <RefreshControl
+              testID="editor-pull-to-refresh"
+              refreshing={busy}
+              onRefresh={() => { if (!busy) onRefresh(); }}
+              colors={[p.accent]}
+              tintColor={p.accent}
+            />
+          )}
           automaticallyAdjustKeyboardInsets contentContainerStyle={[s.listContent, { paddingBottom: floatingTabBarClearance(insets.bottom) + 12 }]}>
           <View style={[s.search, { backgroundColor: p.surfaceSoft, borderColor: p.border }]}>
             <SearchIcon color={p.dim} size={17} />

@@ -70,6 +70,8 @@ export function readAirIndiaEnrichment(data: string): AirIndiaEnrichment | null 
 
 export interface ApplyAirIndiaSyncOptions {
   preserveSyncTimestamp?: boolean;
+  expectedLastSyncedAt?: string;
+  observedAt?: string;
 }
 
 export function applyAirIndiaSync(
@@ -89,26 +91,27 @@ export function applyAirIndiaSync(
   )) return null;
   if (linked && linked.source !== 'synced') return null;
 
-  const prevHistory = linked?.history && linked.history.length > 0 ? linked.history : undefined;
+  if (options?.preserveSyncTimestamp) {
+    const expected = Date.parse(options.expectedLastSyncedAt ?? '');
+    if (!linked || !Number.isFinite(expected) || Date.parse(linked.lastSyncedAt ?? '') !== expected ||
+        linked.balance !== summary.balance) return null;
+    const account: RewardAccount = {
+      ...linked,
+      pointsExpiry: sanitizePointsExpiry(summary.pointsExpiry) ?? linked.pointsExpiry,
+      membershipTier: summary.tier ?? linked.membershipTier,
+    };
+    return {
+      account,
+      state: { ...state, personalAccounts: state.personalAccounts.map((entry) => entry.id === account.id ? account : entry) },
+    };
+  }
+
+  const prevHistory = linked?.history ?? [];
   const validSyncedAt = isValidIsoTimestamp(syncedAt) ? syncedAt : new Date().toISOString();
-  const preserveSyncTimestamp = Boolean(options?.preserveSyncTimestamp && linked);
-  const history = prevHistory
-    ? (preserveSyncTimestamp && prevHistory[prevHistory.length - 1] === summary.balance
-        ? prevHistory
-        : [...prevHistory.slice(-(MAX_BALANCE_HISTORY_ENTRIES - 1)), summary.balance])
-    : [summary.balance];
-  const lastSyncedAt = preserveSyncTimestamp
-    ? (linked?.lastSyncedAt ?? (isValidIsoTimestamp(linked?.updatedAt) ? linked.updatedAt : undefined))
-    : validSyncedAt;
-  const updatedAt = preserveSyncTimestamp
-    ? (linked?.updatedAt ?? validSyncedAt)
-    : validSyncedAt;
-  const historyEntries = appendBalanceHistoryEntry(
-    linked?.historyEntries,
-    summary.balance,
-    lastSyncedAt ?? updatedAt,
-    { alwaysAppend: !preserveSyncTimestamp }
-  );
+  const history = [...prevHistory.slice(-(MAX_BALANCE_HISTORY_ENTRIES - 1)), summary.balance];
+  const lastSyncedAt = validSyncedAt;
+  const updatedAt = validSyncedAt;
+  const historyEntries = appendBalanceHistoryEntry(linked?.historyEntries, summary.balance, validSyncedAt, { alwaysAppend: true });
 
   const account: RewardAccount = {
     ...linked,

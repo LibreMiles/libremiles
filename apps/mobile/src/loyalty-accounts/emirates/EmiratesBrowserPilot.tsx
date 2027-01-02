@@ -5,6 +5,7 @@ import { ActivityIndicator, Modal, Platform, Pressable, Text, View } from 'react
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { WebView } from 'react-native-webview';
 import { PartnerWebView } from '../PartnerWebView';
+import { supportsPartnerBrowser } from '../partnerSession';
 import { PartnerSyncResultModal } from '../../components/PartnerSyncResultModal';
 import type { PartnerSyncAttempt } from '../../observability/syncStatusEmit';
 import { useWallet } from '../../state/WalletContext';
@@ -27,7 +28,7 @@ import { emiratesPage, EMIRATES_PROFILE_URL, shouldAllowEmiratesNavigation } fro
 import { shouldStartPrivateEmiratesSignIn } from './signInRecovery';
 import { buildEmiratesObserver, readEmiratesSummary } from './summaryScript';
 
-export const emiratesBrowserPilotEnabled = Platform.OS === 'ios';
+export const emiratesBrowserPilotEnabled = supportsPartnerBrowser('emirates');
 
 interface EmiratesBrowserPilotProps {
   ownerId: string;
@@ -51,7 +52,7 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
   const [blockedNavigation, setBlockedNavigation] = useState(false);
   const [blockedOrigin, setBlockedOrigin] = useState<string | null>(null);
   const memberInteracted = useRef(false);
-  const webView = useRef<WebView<unknown>>(null);
+  const webView = useRef<React.ComponentRef<typeof WebView>>(null);
   const handoff = useRef(status);
   const opened = useRef(true);
   const saving = useRef(false);
@@ -181,7 +182,7 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
 
   const handleLogin = (url: string) => {
     if (!isCurrent(generation) || saving.current || failed.current) return false;
-    if (shouldStartPrivateEmiratesSignIn(url, handoff.current.status, privateSignIn, memberInteracted.current)) {
+    if (Platform.OS === 'ios' && shouldStartPrivateEmiratesSignIn(url, handoff.current.status, privateSignIn, memberInteracted.current)) {
       setPrivateSignIn(true);
       retry();
       return false;
@@ -295,6 +296,9 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
             onContentProcessDidTerminate={() => {
               if (isCurrent(generation) && !saving.current) fail('The Emirates page closed. Try again.');
             }}
+            onRenderProcessGone={() => {
+              if (isCurrent(generation) && !saving.current) fail('The Emirates page closed. Try again.');
+            }}
             renderError={() => <View />}
           />
         )}
@@ -302,6 +306,7 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
           result={result}
           onDone={result?.ok ? finishSuccess : close}
           onRetry={result && !result.ok ? retry : undefined}
+          signInScope={{ ownerId, providerId: "emirates" }}
         />
       </SafeAreaView>
     </Modal>

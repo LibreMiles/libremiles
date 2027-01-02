@@ -12,13 +12,16 @@ import {
   Animated,
   Modal,
   PanResponder,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAndroidBack } from '../components/useAndroidBack';
 import { ContinuousHeader } from '../components/ContinuousHeader';
 import { ExpirySummaryRow } from '../components/ExpirySummaryRow';
 import {
@@ -27,7 +30,10 @@ import {
 } from '../components/PartnerHeroBackdrop';
 import { PortfolioOverviewCard } from '../components/PortfolioOverviewCard';
 import {
+  ArrowRightIcon,
   BadgeCheckIcon,
+  ChevronDownIcon,
+  CheckCircleIcon,
   ChevronLeftIcon,
   ExpiriesTabIcon,
   InfoIcon,
@@ -70,17 +76,35 @@ import {
   PortfolioInrSummary,
 } from '../data/valuations';
 import type { PartnerSyncAttempt } from '../observability/syncStatusEmit';
+import { useWalletRefreshControl } from '../components/useWalletRefreshControl';
 import { useWallet } from '../state/WalletContext';
-import { FONT_FAMILY } from '../theme/tokens';
+import { supportsManualWallet } from '../data/addAccountDirectory';
+import { DEMO_WALLET_NOW_MS } from '../data/fixtures';
+import { FONT_FAMILY, type ThemePalette } from '../theme/tokens';
 import {
   daysBetweenCalendarDates,
   formatDisplayDate,
   formatHistoryTimestamp,
   formatMonthYearExpiry,
+  formatRelativeSyncTime,
   getMonthChip,
   parseSyncTimestamp,
 } from '../utils/dates';
-import { formatBalance, formatHistoryChange, NextExpiryItem, sortHistoryEntries } from '../utils/format';
+import { formatBalance, formatHistoryChange, formatWalletAccountStatus, type HistoryChangeDisplay, NextExpiryItem, sortHistoryEntries, undatedPartnerExpiryLabel } from '../utils/format';
+import {
+  CLOUD_COPY_LEGACY_NOTICE,
+  CLOUD_COPY_VIEW_ONLY_NOTICE,
+  WALLET_REMOVAL_NOTICE,
+} from '../utils/walletMessages';
+import { canLinkPartnerMembershipOnThisDevice } from '../loyalty-accounts/partnerMembershipLink';
+import { needsTextReflow } from '../utils/readableText';
+
+type HistoryRow = {
+  balance: number;
+  date: string | null;
+  syncedAt: string | null;
+  prevBalance: number | null;
+};
 
 interface AccountDetailsScreenProps {
   accountId: string;
@@ -89,6 +113,7 @@ interface AccountDetailsScreenProps {
 
 export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScreenProps) {
   const insets = useSafeAreaInsets();
+  const historyReflow = needsTextReflow(useWindowDimensions().fontScale);
   const {
     palette,
     resolvedTheme,
@@ -99,12 +124,25 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     isGuestMode,
     exitGuestToSignIn,
     removePersonalAccount,
+    disconnectPartnerOnThisDevice,
+    setModal,
     beginPartnerSyncAttempt,
   } = useWallet();
+  const refreshControl = useWalletRefreshControl();
+  const [historySelection, setHistorySelection] = useState<{ accountId: string; row: HistoryRow } | null>(null);
+  const selectedHistoryRow = historySelection?.accountId === accountId ? historySelection.row : null;
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
   const [browserBusy, setBrowserBusy] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const [removalError, setRemovalError] = useState<string | null>(null);
+  const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [disconnectError, setDisconnectError] = useState<string | null>(null);
   const [pilotSession, setPilotSession] = useState<{ userId: string; attempt?: PartnerSyncAttempt } | null>(null);
   const [showValuationNote, setShowValuationNote] = useState(false);
   const [showTierInfo, setShowTierInfo] = useState(false);
@@ -277,27 +315,27 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       lastDate: points[points.length - 1]?.date ?? null,
     };
   }, [account]);
-  const canSyncAirIndia = airIndiaBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'air-india' && account.source === 'synced' && authUser;
-  const canSyncIndiGo = indigoBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'indigo' && account.source === 'synced' && authUser;
-  const canSyncAccor = accorBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'accor' && account.source === 'synced' && authUser;
-  const canSyncMarriott = marriottBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'marriott' && account.source === 'synced' && authUser;
-  const canSyncKrisFlyer = krisflyerBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'singapore-airlines' && account.source === 'synced' && authUser;
-  const canSyncQatar = qatarBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'qatar-airways' && account.source === 'synced' && authUser;
-  const canSyncVirginAtlantic = virginAtlanticBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'virgin-atlantic' && account.source === 'synced' && authUser;
-  const canSyncEmirates = emiratesBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'emirates' && account.source === 'synced' && Boolean(account.syncMemberKey) && authUser;
-  const canSyncBritishAirways = britishAirwaysBrowserPilotEnabled && sessionKind === 'authenticated' &&
-    account?.providerId === 'british-airways' && account.source === 'synced' &&
-    Boolean(account.syncMemberKey) && authUser;
-  const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || canSyncMarriott || canSyncKrisFlyer || canSyncQatar || canSyncVirginAtlantic || canSyncEmirates || canSyncBritishAirways || null;
   const partnerIntegration = account ? getPartnerIntegration(account.providerId) : undefined;
+  const isSyncedPartner = account?.source === 'synced' && Boolean(partnerIntegration);
+  const isRestoredPartnerCopy = isSyncedPartner && !account?.syncMemberKey;
+  const canLinkOnThisDevice = Boolean(
+    account && authUser?.id && canLinkPartnerMembershipOnThisDevice(account, authUser.id)
+  );
+  const partnerSyncUser = sessionKind === 'authenticated' && isSyncedPartner && (!isRestoredPartnerCopy || canLinkOnThisDevice)
+    ? authUser
+    : null;
+  const canSyncAirIndia = airIndiaBrowserPilotEnabled && account?.providerId === 'air-india' && partnerSyncUser;
+  const canSyncIndiGo = indigoBrowserPilotEnabled && account?.providerId === 'indigo' && partnerSyncUser;
+  const canSyncAccor = accorBrowserPilotEnabled && account?.providerId === 'accor' && partnerSyncUser;
+  const canSyncMarriott = marriottBrowserPilotEnabled && account?.providerId === 'marriott' && partnerSyncUser;
+  const canSyncKrisFlyer = krisflyerBrowserPilotEnabled && account?.providerId === 'singapore-airlines' && partnerSyncUser;
+  const canSyncQatar = qatarBrowserPilotEnabled && account?.providerId === 'qatar-airways' && partnerSyncUser;
+  const canSyncVirginAtlantic = virginAtlanticBrowserPilotEnabled && account?.providerId === 'virgin-atlantic' && partnerSyncUser;
+  const canSyncEmirates = emiratesBrowserPilotEnabled && account?.providerId === 'emirates' && partnerSyncUser;
+  const canSyncBritishAirways = britishAirwaysBrowserPilotEnabled && account?.providerId === 'british-airways' && partnerSyncUser;
+  const activeSyncUser = canSyncAirIndia || canSyncIndiGo || canSyncAccor || canSyncMarriott || canSyncKrisFlyer || canSyncQatar || canSyncVirginAtlantic || canSyncEmirates || canSyncBritishAirways || null;
+  const partnerOpen = Boolean(activeSyncUser && pilotSession?.userId === activeSyncUser.id);
+  useAndroidBack(!partnerOpen && !removingId && !showTierInfo && !selectedHistoryRow, onClose);
   const canCheckOfficialPortal =
     !isGuestMode &&
     sessionKind === 'authenticated' &&
@@ -470,10 +508,81 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       prevBalance: idx > 0 ? arr[idx - 1]!.balance : null,
     }))
     .reverse();
+  const historyDates = historyRows.map(
+    (row) => parseSyncTimestamp(row.syncedAt)?.isoDate ?? parseSyncTimestamp(row.date)?.isoDate ?? null,
+  );
+  const historyYears = historyDates.map((date) => date?.slice(0, 4));
+  const selectedHistoryChange = selectedHistoryRow
+    ? formatHistoryChange(selectedHistoryRow.balance, selectedHistoryRow.prevBalance)
+    : null;
+  const selectedHistoryTone = selectedHistoryChange ? historyToneColors(selectedHistoryChange, palette) : null;
+  const isSamplePartner = isGuestMode && account.source === 'demo' && Boolean(partnerIntegration);
+  const hasPartnerHistory = isSyncedPartner || isSamplePartner;
+  const historyNowMs = isSamplePartner ? DEMO_WALLET_NOW_MS : nowMs;
+  const selectedHistoryTime = selectedHistoryRow
+    ? historyRelativeTime(selectedHistoryRow, hasPartnerHistory, historyNowMs)
+    : null;
   const canRemoveAccount =
     sessionKind === 'authenticated' && Boolean(authUser) &&
     (account.source === 'manual' || account.source === 'synced');
-  const unlinksOnRemoval = account.source === 'synced' && Boolean(partnerIntegration);
+  const unlinksOnRemoval = isSyncedPartner;
+  const canDisconnectOnThisDevice = Boolean(isSyncedPartner && account.syncMemberKey && account.membershipEnrolled === true && authUser);
+  const clearThisDevicePartnerSession = async () => {
+    if (!account || !authUser) return false;
+    if (account.source === 'synced' && (
+      account.providerId === 'air-india' ||
+      account.providerId === 'indigo' ||
+      account.providerId === 'accor' ||
+      account.providerId === 'marriott' ||
+      account.providerId === 'singapore-airlines' ||
+      account.providerId === 'qatar-airways' ||
+      account.providerId === 'virgin-atlantic' ||
+      account.providerId === 'emirates' ||
+      account.providerId === 'british-airways'
+    )) {
+      const providerLabel =
+        account.providerId === 'indigo'
+          ? 'IndiGo'
+          : account.providerId === 'accor'
+            ? 'ALL Accor'
+            : account.providerId === 'marriott'
+              ? 'Marriott Bonvoy'
+              : account.providerId === 'singapore-airlines'
+                ? 'Singapore KrisFlyer'
+                : account.providerId === 'qatar-airways'
+                  ? 'Qatar Privilege Club'
+                  : account.providerId === 'virgin-atlantic'
+                    ? 'Virgin Atlantic Flying Club'
+                    : account.providerId === 'emirates'
+                      ? 'Emirates Skywards'
+                      : account.providerId === 'british-airways' ? 'British Airways Club' : 'Air India';
+      const clearResult = await clearOwnedPartnerStores(authUser.id, account.providerId);
+      if (clearResult === 'unavailable') {
+        setRemovalError(`Open the latest installed LibreMiles app to clear your ${providerLabel} session.`);
+        setDisconnectError(`Open the latest installed LibreMiles app to clear your ${providerLabel} session.`);
+        return false;
+      }
+      if (clearResult !== 'cleared') throw new Error('Session still active');
+    }
+    return true;
+  };
+  const disconnectThisDevice = async () => {
+    if (disconnecting || !canDisconnectOnThisDevice || !authUser || !account) return;
+    setDisconnecting(true);
+    setDisconnectError(null);
+    try {
+      if (!(await clearThisDevicePartnerSession())) return;
+      const current = sessionSnapshotRef.current;
+      if (!mountedRef.current || current.sessionKind !== 'authenticated' || current.userId !== authUser.id ||
+          !current.accounts.some(entry => entry.id === account.id && entry.source === account.source)) return;
+      if (!disconnectPartnerOnThisDevice(authUser.id, account.id)) return;
+      setDisconnectingId(null);
+    } catch {
+      setDisconnectError('Couldn’t clear the browser session. This device is still linked. Please retry.');
+    } finally {
+      if (mountedRef.current) setDisconnecting(false);
+    }
+  };
   const removeAccount = async () => {
     if (removing || !canRemoveAccount || !authUser) return;
     setRemoving(true);
@@ -516,7 +625,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       const current = sessionSnapshotRef.current;
       if (!mountedRef.current || current.sessionKind !== 'authenticated' || current.userId !== authUser.id ||
           !current.accounts.some(entry => entry.id === account.id && entry.source === account.source)) return;
-      removePersonalAccount(account.id);
+      if (!removePersonalAccount(authUser.id, account.id, account.source)) return;
       onClose();
     } catch {
       setRemovalError(account.source === 'synced'
@@ -526,7 +635,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       if (mountedRef.current) setRemoving(false);
     }
   };
-  const partnerExactExpiryDate = account.source === 'synced' &&
+  const partnerExactExpiryDate = (account.source === 'synced' || isSamplePartner) &&
     (account.providerId === 'qatar-airways' || account.providerId === 'british-airways') ? account.expiryDate : null;
   const batches =
     account.batches && account.batches.length > 0
@@ -584,7 +693,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     ? resolvePartnerTierBadge(account.providerId, account.membershipTier, resolvedTheme)
     : null;
   const providerSyncStatus =
-    !isGuestMode && account.source === 'manual' && !isCustomProgram
+    !supportsManualWallet(Platform.OS) && !isGuestMode && account.source === 'manual' && !isCustomProgram
       ? getProviderAutoSyncStatus(account.providerId)
       : null;
 
@@ -615,14 +724,14 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             <Text style={styles.backText}>Back</Text>
           </Pressable>
 
-          {activeSyncUser ? (
+          {activeSyncUser || isSamplePartner ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Sync now"
-              onPress={() => setPilotSession({
+              onPress={() => activeSyncUser ? setPilotSession({
                 userId: activeSyncUser.id,
                 attempt: beginPartnerSyncAttempt(activeSyncUser.id),
-              })}
+              }) : exitGuestToSignIn()}
               style={({ pressed }) => [styles.headerSyncBtn, pressed && { opacity: 0.78 }]}
             >
               <RefreshIcon color="#FFFFFF" size={14} />
@@ -651,7 +760,6 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
         ]}
       >
         <PortfolioOverviewCard
-          isGuestMode={isGuestMode}
           totalAccounts={1}
           summary={partnerSummary}
           onInfoPress={() => setShowValuationNote((v) => !v)}
@@ -675,6 +783,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           {...panResponder.panHandlers}
           accessible
           accessibilityRole="button"
+          testID="details-sheet-handle"
           accessibilityLabel="Drag or tap to expand or collapse account details"
           style={styles.grabberWrap}
         >
@@ -683,6 +792,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
 
         <ScrollView
           style={styles.sheetScroll}
+          refreshControl={refreshControl}
           contentContainerStyle={{ paddingBottom: Math.max(32, insets.bottom + 24) }}
           showsVerticalScrollIndicator={false}
         >
@@ -706,8 +816,9 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                   {account.programName}
                 </Text>
                 <Text style={[styles.compactPartnerMeta, { color: palette.dim }]} numberOfLines={1}>
-                  {account.statusText}
-                  {updatedLabel ? ` · ${updatedLabel}` : ''}
+                  {hasPartnerHistory
+                    ? formatWalletAccountStatus(account, historyNowMs)
+                    : `${account.statusText}${updatedLabel ? ` · ${updatedLabel}` : ''}`}
                 </Text>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
@@ -734,12 +845,10 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           )}
 
           <View style={styles.sheetBody}>
-            {!isGuestMode && (
-              <PartnerSyncStatusLine key={account.providerId} providerId={account.providerId} />
-            )}
-            {(isConnectedBritishAirways || isConnectedEmirates) && !account.syncMemberKey && (
+            <PartnerSyncStatusLine key={account.providerId} providerId={account.providerId} />
+            {isRestoredPartnerCopy && !activeSyncUser && (
               <Text style={[styles.statusBody, { color: palette.dim }]}>
-                This cloud copy has no verified membership on this device. To reconnect, remove the copy below and connect again from Add account.
+                {account.membershipEnrolled ? CLOUD_COPY_VIEW_ONLY_NOTICE : CLOUD_COPY_LEGACY_NOTICE}
               </Text>
             )}
 
@@ -771,11 +880,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                         { color: isConnectedIndiGo || isConnectedVirginAtlantic ? palette.accent : palette.dim },
                       ]}
                     >
-                      {isConnectedIndiGo
-                        ? 'No fixed expiry'
-                        : isConnectedVirginAtlantic
-                          ? 'Never expire'
-                          : 'Unavailable'}
+                      {undatedPartnerExpiryLabel(account) ?? 'Unavailable'}
                     </Text>
                   </View>
                 )}
@@ -812,7 +917,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                       unit: account.unit,
                       month: account.pointsExpiry.month,
                       year: account.pointsExpiry.year,
-                      confirmed: account.source === 'synced',
+                      confirmed: account.source === 'synced' || isSamplePartner,
                       isManual: false,
                       totalAccountBalance: account.balance,
                       daysLeft: null,
@@ -920,7 +1025,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     ]}
                   >
                     <Text
-                      selectable
+                      selectable={!isGuestMode}
                       style={[
                         styles.memberIdText,
                         {
@@ -1019,10 +1124,10 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                     },
                   ]}
                 >
-                  {providerSyncStatus ? providerSyncStatus.label : 'Custom program'}
+                  {supportsManualWallet(Platform.OS) ? 'Manual tracking' : providerSyncStatus ? providerSyncStatus.label : 'Custom program'}
                 </Text>
               </View>
-              {!providerSyncStatus?.supported ? (
+              {!supportsManualWallet(Platform.OS) && !providerSyncStatus?.supported ? (
                 <Text style={[styles.statusInlineNote, { color: palette.dim }]}>
                   Saved locally
                 </Text>
@@ -1085,12 +1190,19 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
                 </Pressable>
 
               </>
-            ) : (
+            ) : !supportsManualWallet(Platform.OS) ? (
               <Text style={[styles.statusBody, { color: palette.dim }]}>
                 {isCustomProgram
                   ? 'Stored on this device. You can remove this account anytime.'
                   : 'You can remove this saved account anytime.'}
               </Text>
+            ) : null}
+            {supportsManualWallet(Platform.OS) && (
+              <Pressable accessibilityRole="button" accessibilityLabel="Edit balance and expiry" testID="account-edit-manual"
+                onPress={() => setModal({ type: 'manual', accountId: account.id })}
+                style={({ pressed }) => [styles.quietEditBtn, { borderColor: palette.rule }, pressed && { opacity: 0.78 }]}>
+                <Text style={[styles.quietEditText, { color: palette.accent }]}>Edit balance and expiry</Text>
+              </Pressable>
             )}
           </View>
         )}
@@ -1142,98 +1254,59 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           </View>
           <View style={styles.historyList}>
             {historyRows.map((row, idx) => {
-              const chip = row.date ? getMonthChip(row.date) : null;
+              const date = historyDates[idx];
+              const year = historyYears[idx];
+              const showYear = year && year !== historyYears[idx - 1];
+              const monthColor = year
+                ? palette.historyYearMonthColors[Number(year) % palette.historyYearMonthColors.length]
+                : palette.dim;
+              const chip = date ? getMonthChip(date) : null;
+              const { label: timeLabel, isSyncedEntry } = historyRelativeTime(row, hasPartnerHistory, historyNowMs);
               const change = formatHistoryChange(row.balance, row.prevBalance);
-              const deltaColor =
-                change.tone === 'up'
-                  ? palette.accent
-                  : change.tone === 'down'
-                    ? palette.warning
-                    : palette.dim;
-              const pillFill =
-                change.tone === 'up'
-                  ? palette.tint
-                  : change.tone === 'down'
-                    ? palette.warningTint
-                    : palette.surfaceSoft;
-              const stackedLabel = change.tone === 'first' || change.tone === 'flat';
+              const changeLabel = [change.primary, change.secondary].filter(Boolean).join(' ');
               return (
-                <View
-                  key={`${row.syncedAt ?? row.date ?? 'prior'}-${idx}-${row.balance}`}
-                  style={[
-                    styles.historyRow,
-                    idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule },
-                  ]}
-                >
-                  <View style={[styles.historyDateChip, { backgroundColor: palette.bg }]}>
-                    <Text style={[styles.historyDateMonth, { color: palette.accent }]}>
-                      {chip ? chip.monthUpper : '---'}
-                    </Text>
-                    <Text style={[styles.historyDateDay, { color: palette.ink }]}>
-                      {chip ? chip.day : '--'}
-                    </Text>
-                  </View>
-
-                  <View style={styles.historyInfo}>
-                    <Text style={[styles.historyAmount, { color: palette.ink }]}>
-                      {formatBalance(row.balance)} {account.unit}
-                    </Text>
-                    <Text style={[styles.historyDateText, { color: palette.dim }]}>
-                      {row.syncedAt
-                        ? formatHistoryTimestamp(row.syncedAt)
-                        : row.date
-                          ? formatDisplayDate(row.date)
-                          : 'Recorded earlier'}
-                    </Text>
-                  </View>
-
-                  {change.primary ? (
-                    <View
-                      style={[
-                        styles.historyPill,
-                        { backgroundColor: pillFill },
-                      ]}
-                      accessible
-                      accessibilityLabel={
-                        change.tone === 'flat'
-                          ? 'No change'
-                          : change.tone === 'first'
-                            ? 'First record'
-                            : change.secondary
-                              ? `${change.primary}, ${change.secondary}`
-                              : change.primary
-                      }
+                <React.Fragment key={`${row.syncedAt ?? row.date ?? 'prior'}-${idx}-${row.balance}`}>
+                  {showYear && (
+                    <Text
+                      accessibilityRole="header"
+                      style={[styles.historyYear, { color: palette.dim }]}
                     >
-                      {change.tone === 'up' ? (
-                        <TrendingUpIcon color={deltaColor} size={13} />
-                      ) : change.tone === 'down' ? (
-                        <TrendingDownIcon color={deltaColor} size={13} />
-                      ) : null}
-                      <View style={[styles.historyPillText, stackedLabel && styles.historyPillTextCentered]}>
-                        <Text
-                          style={[
-                            styles.historyDelta,
-                            stackedLabel && styles.historyPillLabelCentered,
-                            { color: deltaColor },
-                          ]}
-                        >
-                          {change.primary}
-                        </Text>
-                        {change.secondary ? (
-                          <Text
-                            style={[
-                              styles.historyRightSub,
-                              stackedLabel && styles.historyPillLabelCentered,
-                              { color: deltaColor },
-                            ]}
-                          >
-                            {change.secondary}
-                          </Text>
-                        ) : null}
+                      {year}
+                    </Text>
+                  )}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${formatBalance(row.balance)} ${account.unit}, ${timeLabel}, ${changeLabel}`}
+                    accessibilityHint="Shows the balance history entry details"
+                    onPress={() => setHistorySelection({ accountId, row })}
+                    style={({ pressed }) => [
+                      styles.historyRow,
+                      idx > 0 && !showYear && { borderTopWidth: 1, borderTopColor: palette.rule },
+                      pressed && { opacity: 0.72 },
+                    ]}
+                  >
+                    <View style={[styles.historyDateChip, { backgroundColor: palette.bg }]}>
+                      <Text style={[styles.historyDateMonth, { color: monthColor }]}>
+                        {chip ? chip.monthUpper : '---'}
+                      </Text>
+                      <Text style={[styles.historyDateDay, { color: palette.ink }]}>
+                        {chip ? chip.day : '--'}
+                      </Text>
+                    </View>
+
+                    <View style={styles.historyInfo}>
+                      <Text style={[styles.historyAmount, { color: palette.ink }]}>
+                        {formatBalance(row.balance)} {account.unit}
+                      </Text>
+                      <View style={styles.historyTiming}>
+                        {isSyncedEntry && <CheckCircleIcon color={palette.accent} size={13} />}
+                        <Text style={[styles.historyDateText, { color: palette.dim }]}>{timeLabel}</Text>
                       </View>
                     </View>
-                  ) : null}
-                </View>
+
+                    <HistoryChangePill change={change} palette={palette} />
+                  </Pressable>
+                </React.Fragment>
               );
             })}
           </View>
@@ -1249,7 +1322,14 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
         >
           <Text style={[styles.panelTitle, { color: palette.ink }]}>Expiry batches</Text>
 
-          {batches.length === 0 ? (
+          {batches.length === 0 && account.source === 'manual' && account.pointsExpiry && pointsExpiryMonthYear ? (
+            <ExpirySummaryRow item={{
+              precision: 'month-year', id: `${account.id}:points-expiry`, accountId: account.id,
+              programName: account.programName, providerId: account.providerId, unit: account.unit,
+              ...account.pointsExpiry, confirmed: account.expiryConfirmed,
+              isManual: true, totalAccountBalance: account.balance, daysLeft: null,
+            }} palette={palette} />
+          ) : batches.length === 0 ? (
             <View style={styles.unknownBox}>
               <Text style={[styles.unknownTitle, { color: palette.ink }]}>No expiry date set</Text>
               <Text style={[styles.unknownSub, { color: palette.dim }]}>
@@ -1289,6 +1369,26 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
           )}
         </View>
         )}
+        {canDisconnectOnThisDevice && (
+          <View style={[styles.statusCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setDisconnectError(null);
+                setDisconnectingId(account.id);
+              }}
+              style={({ pressed }) => [
+                styles.quietEditBtn,
+                { borderColor: palette.rule },
+                pressed && { opacity: 0.78 },
+              ]}
+            >
+              <Text style={[styles.quietEditText, { color: palette.ink }]}>
+                Disconnect on this device
+              </Text>
+            </Pressable>
+          </View>
+        )}
         {canRemoveAccount && (
           <View style={[styles.statusCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
             <Pressable
@@ -1323,6 +1423,152 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       onClose={() => setShowTierInfo(false)}
     />
 
+    {selectedHistoryRow && selectedHistoryChange && selectedHistoryTone && selectedHistoryTime && (
+      <Modal transparent animationType="fade" onRequestClose={() => setHistorySelection(null)}>
+        <View style={styles.modalBackdrop}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss balance history entry"
+            onPress={() => setHistorySelection(null)}
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            accessibilityViewIsModal
+            testID="balance-history-dialog"
+            style={[styles.confirmCard, styles.historyDialogCard, { backgroundColor: palette.surface, borderColor: palette.border }]}
+          >
+            <ScrollView contentContainerStyle={styles.historyDialogBody}>
+              <View style={styles.historyDialogHeader}>
+                <ProviderMark providerId={account.providerId} programName={account.programName} size={42} />
+                <View style={styles.historyInfo}>
+                  <Text
+                    accessibilityRole="header"
+                    accessibilityLabel={`Balance history entry, ${account.programName}`}
+                    style={[styles.panelTitle, { color: palette.ink }]}
+                  >
+                    {account.programName}
+                  </Text>
+                  <Text style={[styles.historyDateText, { color: palette.dim }]}>
+                    {historyAbsoluteTime(selectedHistoryRow)}
+                  </Text>
+                  <View style={styles.historyTiming}>
+                    {selectedHistoryTime.isSyncedEntry && <CheckCircleIcon color={palette.accent} size={13} />}
+                    <Text style={[styles.historyDateText, { color: palette.dim }]}>{selectedHistoryTime.label}</Text>
+                  </View>
+                </View>
+              </View>
+
+              <View style={[styles.historyComparison, historyReflow && styles.historyComparisonStack]}>
+                {selectedHistoryRow.prevBalance !== null && (
+                  <>
+                    <HistoryBalanceTile
+                      label="Previous balance"
+                      balance={selectedHistoryRow.prevBalance}
+                      unit={account.unit}
+                      fill={palette.surfaceSoft}
+                      color={palette.ink}
+                      palette={palette}
+                      reflow={historyReflow}
+                    />
+                    {historyReflow
+                      ? <ChevronDownIcon color={selectedHistoryTone.color} size={18} />
+                      : <ArrowRightIcon color={selectedHistoryTone.color} size={18} />}
+                  </>
+                )}
+                <HistoryBalanceTile
+                  label={selectedHistoryRow.prevBalance === null ? 'Recorded balance' : 'New balance'}
+                  balance={selectedHistoryRow.balance}
+                  unit={account.unit}
+                  fill={selectedHistoryTone.fill}
+                  color={selectedHistoryChange.tone === 'up' || selectedHistoryChange.tone === 'down'
+                    ? selectedHistoryTone.color
+                    : palette.ink}
+                  palette={palette}
+                  reflow={historyReflow}
+                />
+              </View>
+              <View style={styles.historyDialogChange}>
+                <HistoryChangePill change={selectedHistoryChange} palette={palette} split />
+              </View>
+            </ScrollView>
+            <View style={styles.confirmActions}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setHistorySelection(null)}
+                style={[styles.confirmBtn, { borderColor: palette.rule, backgroundColor: palette.surfaceSoft }]}
+              >
+                <Text style={[styles.quietEditText, { color: palette.ink }]}>Done</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    )}
+
+    <Modal
+      visible={Boolean(disconnectingId)}
+      transparent
+      animationType="fade"
+      onRequestClose={() => {
+        if (disconnecting) return;
+        setDisconnectingId(null);
+        setDisconnectError(null);
+      }}
+    >
+      <View style={styles.modalBackdrop}>
+        <View
+          style={[
+            styles.confirmCard,
+            { backgroundColor: palette.surface, borderColor: palette.border },
+          ]}
+        >
+          <Text accessibilityRole="header" style={[styles.panelTitle, { color: palette.ink }]}>
+            Disconnect {account.programName} on this device?
+          </Text>
+          <Text style={[styles.statusBody, { color: palette.dim }]}>
+            This clears the saved partner sign-in on this device and keeps the Wallet row view-only here. It does not remove the account from other signed-in devices.
+          </Text>
+          {disconnectError ? (
+            <Text accessibilityRole="alert" style={[styles.confirmError, { color: palette.warning }]}>
+              {disconnectError}
+            </Text>
+          ) : null}
+          <View style={styles.confirmActions}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={disconnecting}
+              onPress={() => {
+                setDisconnectingId(null);
+                setDisconnectError(null);
+              }}
+              style={({ pressed }) => [
+                styles.confirmBtn,
+                { borderColor: palette.rule, backgroundColor: palette.surfaceSoft },
+                pressed && { opacity: 0.78 },
+              ]}
+            >
+              <Text style={[styles.quietEditText, { color: palette.ink }]}>Cancel</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={disconnecting}
+              onPress={disconnectThisDevice}
+              style={({ pressed }) => [
+                styles.confirmBtn,
+                { borderColor: palette.rule, backgroundColor: palette.surfaceSoft },
+                disconnecting && { opacity: 0.65 },
+                !disconnecting && pressed && { opacity: 0.82 },
+              ]}
+            >
+              <Text style={[styles.quietEditText, { color: palette.ink }]}>
+                {disconnecting ? 'Disconnecting…' : 'Disconnect this device'}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+
     <Modal
       visible={Boolean(removingId)}
       transparent
@@ -1344,28 +1590,21 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
             {unlinksOnRemoval ? 'Unlink and remove' : 'Remove'} {account.programName}?
           </Text>
           <Text style={[styles.statusBody, { color: palette.dim }]}>
-            {account.source === 'manual'
-              ? 'This removes the saved balance and history from your LibreMiles wallet.'
-              : account.providerId === 'air-india'
-              ? 'This clears your Air India sign-in, balance and history from LibreMiles on this device. Your membership and points stay with Air India.'
-              : account.providerId === 'indigo'
-                ? 'This clears your IndiGo sign-in, balance and history from LibreMiles on this device. Your membership and BluChips stay with IndiGo.'
-                : account.providerId === 'accor'
-                  ? 'This clears your ALL Accor sign-in, balance and history from LibreMiles on this device. Your membership and Reward points stay with Accor.'
-                  : account.providerId === 'marriott'
-                    ? 'This clears your Marriott Bonvoy sign-in, balance and history from LibreMiles on this device. Your membership and Points stay with Marriott Bonvoy.'
-                    : account.providerId === 'singapore-airlines'
-                      ? 'This clears your Singapore Airlines sign-in, balance and history from LibreMiles on this device. Your KrisFlyer membership and miles stay with Singapore Airlines.'
-                    : account.providerId === 'qatar-airways'
-                      ? 'This clears your Qatar Airways sign-in, balance and history from LibreMiles on this device. Your Privilege Club membership and Avios stay with Qatar Airways.'
-                    : account.providerId === 'virgin-atlantic'
-                      ? 'This clears your Virgin Atlantic sign-in, balance and history from LibreMiles on this device. Your Flying Club membership and Virgin Points stay with Virgin Atlantic.'
-                      : account.providerId === 'emirates'
-                        ? 'This clears your Emirates sign-in, balance and history from LibreMiles on this device. Your Skywards membership and miles stay with Emirates.'
-                      : account.providerId === 'british-airways'
-                        ? 'This clears your British Airways sign-in, balance and history from LibreMiles on this device. Your Club membership and Avios stay with British Airways.'
-                        : 'This removes the balance and history from LibreMiles on this device. Your membership and points stay with the provider.'}
+            {WALLET_REMOVAL_NOTICE}
           </Text>
+          {(unlinksOnRemoval || !isCustomProgram) && (
+            <Text style={[styles.statusBody, { color: palette.dim }]}>
+              {unlinksOnRemoval
+                ? 'This also clears the saved partner sign-in in LibreMiles on this device. '
+                : ''}
+              Your loyalty membership and points stay with the provider.
+            </Text>
+          )}
+          {unlinksOnRemoval && Platform.OS === 'android' ? (
+            <Text style={[styles.statusBody, { color: palette.dim }]}>
+              This sign-in stops working immediately. If Android keeps the old browser data in memory, LibreMiles removes it the next time you restart the app.
+            </Text>
+          ) : null}
           {removalError ? (
             <Text accessibilityRole="alert" style={[styles.confirmError, { color: palette.warning }]}>
               {removalError}
@@ -1407,6 +1646,106 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
       </View>
     </Modal>
     </>
+  );
+}
+
+function historyRelativeTime(row: HistoryRow, syncedAccount: boolean, nowMs: number) {
+  const relativeTime = formatRelativeSyncTime(row.syncedAt ?? row.date, nowMs);
+  const isSyncedEntry = syncedAccount && relativeTime !== null;
+  const label = (isSyncedEntry ? relativeTime : relativeTime?.replace(/^Synced /, 'Recorded ')) ?? 'Recorded earlier';
+  return { label, isSyncedEntry };
+}
+
+function historyAbsoluteTime(row: HistoryRow): string {
+  const timestamp = parseSyncTimestamp(row.syncedAt ?? row.date);
+  if (timestamp?.kind === 'timestamp' && row.syncedAt) {
+    return formatHistoryTimestamp(row.syncedAt);
+  }
+  return timestamp ? `${formatDisplayDate(timestamp.isoDate)} · Time not recorded` : 'Date and time unavailable';
+}
+
+function historyToneColors(change: HistoryChangeDisplay, palette: ThemePalette) {
+  if (change.tone === 'up') return { color: palette.accent, fill: palette.tint };
+  if (change.tone === 'down') return { color: palette.warning, fill: palette.warningTint };
+  return { color: palette.dim, fill: palette.surfaceSoft };
+}
+
+function HistoryChangePill({ change, palette, split = false }: { change: HistoryChangeDisplay; palette: ThemePalette; split?: boolean }) {
+  const { color, fill } = historyToneColors(change, palette);
+  const stacked = change.tone === 'first' || change.tone === 'flat';
+  const label = [change.primary, change.secondary].filter(Boolean).join(' ');
+  const singlePill = split && stacked;
+  const amountPill = (
+    <View
+      accessible
+      accessibilityLabel={split && !singlePill ? change.primary : label}
+      style={[styles.historyPill, { backgroundColor: fill }]}
+    >
+      {change.tone === 'up' && <TrendingUpIcon color={color} size={13} />}
+      {change.tone === 'down' && <TrendingDownIcon color={color} size={13} />}
+      {split ? (
+        <Text style={[styles.historyDelta, { color }]}>
+          {singlePill ? label : change.primary}
+        </Text>
+      ) : (
+        <View style={[styles.historyPillText, stacked && styles.historyPillTextCentered]}>
+          <Text style={[styles.historyDelta, stacked && styles.historyPillLabelCentered, { color }]}>
+            {change.primary}
+          </Text>
+          {change.secondary && (
+            <Text style={[styles.historyRightSub, stacked && styles.historyPillLabelCentered, { color }]}>
+              {change.secondary}
+            </Text>
+          )}
+        </View>
+      )}
+    </View>
+  );
+
+  if (!split || singlePill || !change.secondary) return amountPill;
+  return (
+    <View style={styles.historySplitPills}>
+      {amountPill}
+      <View accessible accessibilityLabel={change.secondary} style={[styles.historyPill, { backgroundColor: fill }]}>
+        <Text style={[styles.historyDelta, { color }]}>{change.secondary}</Text>
+      </View>
+    </View>
+  );
+}
+
+function HistoryBalanceTile({
+  label, balance, unit, fill, color, palette, reflow,
+}: {
+  label: string;
+  balance: number;
+  unit: string;
+  fill: string;
+  color: string;
+  palette: ThemePalette;
+  reflow: boolean;
+}) {
+  const amount = formatBalance(balance);
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${label}, ${amount} ${unit}`}
+      style={[
+        styles.historyBalanceTile,
+        reflow && styles.historyBalanceTileStack,
+        { backgroundColor: fill },
+      ]}
+    >
+      <Text style={[styles.historyBalanceCaption, { color: palette.dim }]}>{label}</Text>
+      <Text
+        adjustsFontSizeToFit={!reflow}
+        minimumFontScale={0.7}
+        numberOfLines={reflow ? undefined : 1}
+        style={[styles.historyBalanceValue, { color }]}
+      >
+        {amount}
+      </Text>
+      <Text style={[styles.historyBalanceCaption, { color: palette.dim }]}>{unit}</Text>
+    </View>
   );
 }
 
@@ -1792,6 +2131,50 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 12,
   },
+  historyDialogCard: {
+    maxHeight: '82%',
+  },
+  historyDialogBody: {
+    gap: 16,
+  },
+  historyDialogHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+  },
+  historyComparison: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  historyComparisonStack: {
+    flexDirection: 'column',
+  },
+  historyBalanceTile: {
+    flex: 1,
+    minWidth: 0,
+    alignSelf: 'stretch',
+    justifyContent: 'center',
+    borderRadius: 16,
+    padding: 10,
+    gap: 3,
+  },
+  historyBalanceTileStack: {
+    flex: 0,
+  },
+  historyBalanceCaption: {
+    fontFamily: FONT_FAMILY.medium,
+    fontSize: 12,
+  },
+  historyBalanceValue: {
+    fontFamily: FONT_FAMILY.bold,
+    fontSize: 23,
+    letterSpacing: -0.6,
+    fontVariant: ['tabular-nums'],
+  },
+  historyDialogChange: {
+    alignItems: 'center',
+  },
   confirmError: {
     fontSize: 13,
     lineHeight: 18,
@@ -1827,6 +2210,11 @@ const styles = StyleSheet.create({
   },
   historyListAfterSpark: {
     marginTop: 10,
+  },
+  historyYear: {
+    fontSize: 13,
+    fontFamily: FONT_FAMILY.bold,
+    paddingTop: 8,
   },
   historyRow: {
     flexDirection: 'row',
@@ -1866,10 +2254,16 @@ const styles = StyleSheet.create({
     letterSpacing: -0.4,
     fontVariant: ['tabular-nums'],
   },
+  historyTiming: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 2,
+  },
   historyDateText: {
+    flexShrink: 1,
     fontSize: 12.5,
     fontFamily: FONT_FAMILY.regular,
-    marginTop: 2,
   },
   historyPill: {
     flexDirection: 'row',
@@ -1879,6 +2273,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     flexShrink: 0,
+  },
+  historySplitPills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
   },
   historyPillText: {
     alignItems: 'flex-end',

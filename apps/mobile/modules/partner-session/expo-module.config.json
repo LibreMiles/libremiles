@@ -1,4 +1,5 @@
 {
-  "platforms": ["apple"],
-  "apple": { "modules": ["PartnerSessionModule"] }
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["PartnerSessionModule"] },
+  "android": { "modules": ["org.libremiles.partnersession.PartnerSessionModule"] }
 }

@@ -1,0 +1,87 @@
+appId: org.libremiles.smoke
+name: Android native partner sign-in, refresh, unlink and fresh reconnect
+---
+- runFlow: start-smoke-app.yaml
+- extendedWaitUntil:
+    visible:
+      id: welcome-local-auth
+    timeout: 30000
+- tapOn:
+    id: welcome-local-auth
+- extendedWaitUntil:
+    visible:
+      id: wallet-first-add
+    timeout: 30000
+- tapOn:
+    id: wallet-first-add
+- tapOn:
+    id: provider-search
+- inputText: Emirates
+- hideKeyboard
+- tapOn:
+    id: provider-add-emirates
+- assertVisible:
+    id: provider-preview-manual
+- takeScreenshot: android-partner-chooser
+- tapOn: '^Connect Emirates Skywards$'
+- extendedWaitUntil:
+    visible: '^Start synthetic sign-in$'
+    timeout: 30000
+- takeScreenshot: android-partner-synthetic-sign-in
+- assertVisible: "^I've signed in — continue$"
+- tapOn: '^Start synthetic sign-in$'
+- assertNotVisible: '^Balance updated$'
+- tapOn: "^I've signed in — continue$"
+- extendedWaitUntil:
+    visible: '^Balance updated$'
+    timeout: 12000
+- assertVisible: '^12,340 Skywards Miles$'
+- assertVisible: '^Gold$'
+- takeScreenshot: android-partner-synthetic-connect
+- tapOn: '^Done$'
+- scrollUntilVisible:
+    direction: DOWN
+    element:
+      id: wallet-account-row
+      text: '^Emirates Skywards,.*12,340.*$'
+- tapOn:
+    id: wallet-account-row
+    text: '^Emirates Skywards,.*12,340.*$'
+- tapOn: '^Sync now$'
+- extendedWaitUntil:
+    visible: '^Balance updated$'
+    timeout: 12000
+- assertVisible: '^12,440 Skywards Miles$'
+- assertNotVisible: '^Start synthetic sign-in$'
+- takeScreenshot: android-partner-synthetic-refresh
+- tapOn: '^Done$'
+- scrollUntilVisible:
+    direction: DOWN
+    element: '^Unlink and remove account$'
+- tapOn: '^Unlink and remove account$'
+- tapOn: '^Unlink and remove$'
+- extendedWaitUntil:
+    visible:
+      id: wallet-first-add
+    timeout: 12000
+- waitForAnimationToEnd
+- tapOn:
+    id: wallet-first-add
+- tapOn:
+    id: provider-search
+- inputText: Emirates
+- hideKeyboard
+- tapOn:
+    id: provider-add-emirates
+- tapOn: '^Connect Emirates Skywards$'
+- extendedWaitUntil:
+    visible: '^Start synthetic sign-in$'
+    timeout: 15000
+- assertNotVisible: '^Balance updated$'
+- takeScreenshot: android-partner-synthetic-reconnect
+- back
+- assertNotVisible: '^Balance updated$'
+- tapOn: '^Back$'
+- tapOn: '^Back$'
+- assertVisible:
+    id: wallet-first-add

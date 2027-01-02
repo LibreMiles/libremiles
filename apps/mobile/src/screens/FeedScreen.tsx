@@ -10,6 +10,7 @@ import {
   Platform,
   PanResponder,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -86,16 +87,29 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
 
   const [stories, setStories] = useState<ReadStory[]>([]);
   const [load, setLoad] = useState<'loading'|'ready'|'error'>('loading');
-  const [attempt,retry] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+  const [openArticle, setOpenArticle] = useState<DisplayStory | null>(null);
+  const refreshStories = () => {
+    if (demo || load === 'loading') return;
+    setLoad('loading');
+    setAttempt((current) => current + 1);
+  };
+
   useEffect(() => {
     if (demo) return;
     let active = true;
-    setLoad('loading');
-    Promise.resolve().then(() => liveConnection().latest()).then(items => {
-      if (active) {setStories(items);setLoad('ready');}
-    }).catch(()=> { if (active) {setStories([]);setLoad('error');} });
-    return () => {active = false;};
-  },[attempt,demo]);
+    Promise.resolve().then(() => liveConnection().latest()).then((items) => {
+      if (!active) return;
+      setStories(items);
+      setOpenArticle((article) => {
+        if (!article) return null;
+        const current = items.find((item) => item.id === article.id);
+        return current ? asReaderStory(current) : null;
+      });
+      setLoad('ready');
+    }).catch(() => { if (active) setLoad('error'); });
+    return () => { active = false; };
+  }, [attempt, demo]);
   const [subTab, setSubTab] = useState<'for-you' | 'latest'>('latest');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<Topic>('all');
@@ -104,7 +118,6 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
   const [draftCategory, setDraftCategory] = useState<FeedCategory>('transfers');
   const [draftImageId, setDraftImageId] = useState('transfer-plane');
   const [draftTitle, setDraftTitle] = useState('Sample points story');
-  const [openArticle, setOpenArticle] = useState<DisplayStory | null>(null);
   const closeArticle = useCallback(() => setOpenArticle(null), []);
 
 
@@ -285,7 +298,26 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
     );
   }
 
-  if (openArticle) return <ReaderArticle story={openArticle} demo={demo} onBack={closeArticle}/>;
+  const refreshControl = !demo && Platform.OS !== 'web' ? (
+    <RefreshControl
+      testID="feed-pull-to-refresh"
+      refreshing={attempt > 0 && load === 'loading'}
+      onRefresh={refreshStories}
+      progressViewOffset={openArticle ? insets.top : undefined}
+      colors={[palette.accent]}
+      tintColor={palette.accent}
+    />
+  ) : undefined;
+
+  if (openArticle) return (
+    <ReaderArticle
+      story={openArticle}
+      demo={demo}
+      onBack={closeArticle}
+      refreshControl={refreshControl}
+      refreshFailed={load === 'error'}
+    />
+  );
 
   return (
     <View style={[styles.container, { backgroundColor: palette.surface }]} onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}>
@@ -396,7 +428,7 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
             <Text style={[styles.filterLabel, reflow && styles.filterLabelAtLargeType, { color: palette.accent }]}>Filter{activeCount ? ` (${activeCount})` : ''}</Text>
           </Pressable>
         </View>
-        <ScrollView ref={list} style={styles.container} contentContainerStyle={[styles.feedList, { paddingBottom: floatingTabBarClearance(insets.bottom) }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
+        <ScrollView ref={list} style={styles.container} refreshControl={refreshControl} contentContainerStyle={[styles.feedList, { paddingBottom: floatingTabBarClearance(insets.bottom) }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
 
         <View style={[styles.searchBox, { backgroundColor: palette.surfaceSoft, borderColor: palette.border }]}>
           <SearchIcon color={palette.dim} size={17} />
@@ -445,10 +477,11 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
          {onSwitchGuest && <Pressable accessibilityRole="button" onPress={onSwitchGuest} style={styles.draftEntry}><Text style={[styles.filterLabel,{color:palette.accent}]}>{demo ? 'Read public feed' : 'Return to guest demo'}</Text></Pressable>}
         {demo && __DEV__ && <Pressable accessibilityRole="button" onPress={() => setShowDraftPreview(true)} style={styles.draftEntry}><Text style={[styles.filterLabel, { color: palette.accent }]}>Try draft image picker · developer demo</Text></Pressable>}
 
-        {!demo && load !== 'ready' ? (
+        {!demo && (load === 'error' || (load === 'loading' && stories.length === 0)) && (
           <View style={styles.emptyBox}><Text accessibilityLiveRegion="polite" style={[styles.emptyText,{color:palette.dim}]}>{load === 'loading' ? 'Loading published stories…' : 'Couldn’t load the feed. Check your connection.'}</Text>
-          {load === 'error' && <Pressable accessibilityRole="button" onPress={()=>retry(n=>n+1)} style={styles.draftEntry}><Text style={{color:palette.accent}}>Retry</Text></Pressable>}</View>
-        ) : visible.length === 0 ? (
+          {load === 'error' && <Pressable accessibilityRole="button" onPress={refreshStories} style={styles.draftEntry}><Text style={{color:palette.accent}}>Retry</Text></Pressable>}</View>
+        )}
+        {(demo || load === 'ready' || stories.length > 0) && (visible.length === 0 ? (
           <View style={styles.emptyBox}>
             <Text style={[styles.emptyText, { color: palette.dim }]}>
               {filtering ? 'No stories match. Try another search or clear the filters.' : subTab === 'for-you' ? 'No published stories match your wallet programs yet.' : 'No stories have been published yet.'}
@@ -487,9 +520,9 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
               </Pressable>
             );
           })
-        )}
+        ))}
 
-        {!demo && load === 'ready' && <Pressable accessibilityRole="button" onPress={()=>retry(n=>n+1)} style={styles.draftEntry}><Text style={[styles.filterLabel,{color:palette.accent}]}>Refresh stories</Text></Pressable>}
+        {!demo && load === 'ready' && <Pressable accessibilityRole="button" onPress={refreshStories} style={styles.draftEntry}><Text style={[styles.filterLabel,{color:palette.accent}]}>Refresh stories</Text></Pressable>}
         <View style={[styles.localFoot, { borderTopColor: palette.rule }]}>
           <InfoIcon color={palette.dim} size={15} />
           <Text style={[styles.localFootText, { color: palette.dim }]}>
@@ -503,7 +536,16 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
   );
 }
 
-export function ReaderArticle({story:openArticle,demo=false,preview=false,onBack:closeArticle}:{story:DisplayStory;demo?:boolean;preview?:boolean;onBack:()=>void}) {
+export function ReaderArticle({
+  story: openArticle, demo = false, preview = false, onBack: closeArticle, refreshControl, refreshFailed,
+}: {
+  story: DisplayStory;
+  demo?: boolean;
+  preview?: boolean;
+  onBack: () => void;
+  refreshControl?: React.ReactElement;
+  refreshFailed?: boolean;
+}) {
   const { palette,exitGuestToSignIn } = useWallet();
   const insets=useSafeAreaInsets();
   const swipeBack=useSwipeBack(true,closeArticle);
@@ -512,6 +554,7 @@ export function ReaderArticle({story:openArticle,demo=false,preview=false,onBack
       <ScrollView
         style={[styles.container, { backgroundColor: palette.surface }]}
         contentContainerStyle={{ paddingBottom: floatingTabBarClearance(insets.bottom) }}
+        refreshControl={refreshControl}
         showsVerticalScrollIndicator={false}
       >
         <View style={[styles.articleHero, { minHeight: 336 + insets.top, paddingTop: insets.top }]}>
@@ -563,6 +606,11 @@ export function ReaderArticle({story:openArticle,demo=false,preview=false,onBack
         </View>
 
         <View style={[styles.sheet, { backgroundColor: palette.surface }]}>
+          {refreshFailed && (
+            <Text accessibilityLiveRegion="polite" style={[styles.articleBody, { color: palette.warning }]}>
+              Couldn’t refresh this story. Pull down to try again.
+            </Text>
+          )}
           <Text style={[styles.articleIntro, { color: palette.ink }]}>
             {openArticle.summary}
           </Text>

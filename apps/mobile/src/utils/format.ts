@@ -1,13 +1,18 @@
-import { AccountCategory, BalanceHistoryEntry, ProviderId, RewardAccount } from '../types/wallet';
+import { AccountCategory, PointsExpiryMonthYear, BalanceHistoryEntry, ProviderId, RewardAccount } from '../types/wallet';
 import {
   daysBetweenCalendarDates,
+  daysUntilMonthYearExpiry,
   formatIsoCalendarDate,
+  formatDayMonth,
+  monthYearExpiryIsoDate,
   formatRelativeSyncTime,
   getTodayCalendarDate,
   parseCalendarDate,
   parseSyncTimestamp,
   sanitizePointsExpiry,
 } from './dates';
+import { DEMO_WALLET_NOW_MS } from '../data/fixtures';
+import { CLOUD_COPY_VIEW_ONLY_STATUS } from './walletMessages';
 
 export const MAX_BALANCE_HISTORY_ENTRIES = 64;
 
@@ -113,20 +118,53 @@ export function formatHistoryChange(
   };
 }
 
-/**
- * Formats the Wallet account row status line.
- * Synced accounts show compact relative timing without fabricating times for date-only records;
- * stale, manual, and demo accounts retain their explicit status semantics.
- */
-export function formatWalletAccountStatus(
-  account: Pick<RewardAccount, 'source' | 'syncStatus' | 'statusText' | 'updatedAt' | 'lastSyncedAt'>,
-  nowMs: number = Date.now()
-): string {
-  if (account.source === 'synced' && account.syncStatus === 'synced') {
-    const rawTimestamp = account.lastSyncedAt ?? account.updatedAt;
-    return formatRelativeSyncTime(rawTimestamp, nowMs, account.statusText) ?? account.statusText;
+type WalletSyncAccount = Pick<RewardAccount, 'source' | 'syncStatus' | 'statusText' | 'updatedAt' | 'lastSyncedAt'>;
+
+export type WalletSyncStatusDisplay = {
+  label: string;
+  kind: 'fresh' | 'aging' | 'old' | 'attention' | 'neutral' | 'demo';
+};
+
+/** Wallet freshness measures a successful partner observation, not the cloud upload time. */
+export function getWalletSyncStatus(account: WalletSyncAccount, nowMs = Date.now()): WalletSyncStatusDisplay {
+  if (account.syncStatus === 'demo') return { label: account.statusText, kind: 'demo' };
+  if (account.source === 'manual') return { label: account.statusText, kind: 'neutral' };
+
+  const cloudCopy = account.source === 'synced' && account.statusText === CLOUD_COPY_VIEW_ONLY_STATUS;
+  if (account.syncStatus === 'stale' && !cloudCopy) {
+    const needsSignIn = /^(?:Stale · )?(?:Reconnect|Sign in)\b/i.test(account.statusText);
+    return { label: needsSignIn ? 'Sign in to sync' : account.statusText, kind: 'attention' };
   }
-  return account.statusText;
+  if (account.syncStatus !== 'synced' && !cloudCopy) {
+    return { label: account.statusText, kind: 'neutral' };
+  }
+
+  const reference = account.source === 'demo' ? DEMO_WALLET_NOW_MS : nowMs;
+  const raw = account.lastSyncedAt ?? (cloudCopy ? undefined : account.updatedAt);
+  const observation = parseSyncTimestamp(raw);
+  if (!observation) return { label: 'Saved balance', kind: 'neutral' };
+  const ageDays = observation.kind === 'timestamp'
+    ? Math.floor(Math.max(0, reference - observation.epochMs) / 86_400_000)
+    : daysBetweenCalendarDates(observation.isoDate, getTodayCalendarDate(new Date(reference)));
+  if (ageDays === null) return { label: 'Saved balance', kind: 'neutral' };
+
+  if (ageDays < 30) {
+    // A future-dated record is not evidence of a recent successful sync.
+    const inFuture = observation.kind === 'timestamp' ? observation.epochMs > reference + 60_000 : ageDays < 0;
+    return inFuture
+      ? { label: 'Saved balance', kind: 'neutral' }
+      : { label: formatRelativeSyncTime(raw, reference) ?? 'Saved balance', kind: 'fresh' };
+  }
+  const quantity = ageDays >= 365 ? Math.floor(ageDays / 365) : Math.floor(ageDays / 30);
+  const unit = ageDays >= 365 ? 'year' : 'month';
+  return {
+    label: `Last synced ${quantity} ${unit}${quantity === 1 ? '' : 's'} ago`,
+    kind: ageDays >= 90 ? 'old' : 'aging',
+  };
+}
+
+export function formatWalletAccountStatus(account: WalletSyncAccount, nowMs = Date.now()): string {
+  return getWalletSyncStatus(account, nowMs).label;
 }
 
 /**
@@ -229,6 +267,7 @@ export interface ManualEntryInput {
 }
 
 export interface ValidatedManualEntry {
+  pointsExpiry?: PointsExpiryMonthYear;
   programName: string;
   balance: number;
   unit: string;
@@ -270,13 +309,17 @@ export function validateManualEntry(input: ManualEntryInput): ManualEntryValidat
   }
 
   let expiryDate: string | null = null;
+  let pointsExpiry: PointsExpiryMonthYear | undefined;
   const trimmedExpiry = input.expiryText.trim();
   if (trimmedExpiry) {
     const parsedDate = parseCalendarDate(trimmedExpiry);
-    if (!parsedDate) {
-      errors.expiry = 'Use a valid calendar date (YYYY-MM-DD or DD/MM/YYYY).';
-    } else {
+    const monthOnly = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(trimmedExpiry);
+    if (parsedDate) {
       expiryDate = formatIsoCalendarDate(parsedDate);
+    } else if (monthOnly && Number(monthOnly[1]) >= 2000 && Number(monthOnly[1]) <= 2100) {
+      pointsExpiry = { year: Number(monthOnly[1]), month: Number(monthOnly[2]), amount: Number(normalizedBalance) };
+    } else {
+      errors.expiry = 'Use YYYY-MM, YYYY-MM-DD or DD/MM/YYYY (years 2000–2100).';
     }
   }
 
@@ -292,6 +335,7 @@ export function validateManualEntry(input: ManualEntryInput): ManualEntryValidat
       balance: Number(normalizedBalance),
       unit,
       expiryDate,
+      ...(pointsExpiry ? { pointsExpiry } : {}),
     },
   };
 }
@@ -377,6 +421,38 @@ function getCandidateYearMonth(item: NextExpiryItem): number | null {
   return parts ? parts.year * 12 + parts.month : null;
 }
 
+// When a linked partner has no dated expiry observation, distinguish a known
+// program policy from missing data. Manual entries do not carry this evidence.
+export function undatedPartnerExpiryLabel(account: Pick<RewardAccount, 'source' | 'providerId'>) {
+  if (account.source !== 'synced' && account.source !== 'demo') return null;
+  if (account.providerId === 'indigo') return 'No fixed expiry';
+  if (account.providerId === 'virgin-atlantic') return 'Never expire';
+  return null;
+}
+
+/** A manually supplied month has no known day to count down to. */
+export function expiryCountdownDays(item: NextExpiryItem, referenceToday: string): number | null {
+  if (item.precision === 'day') return item.daysLeft;
+  return item.isManual ? null : daysUntilMonthYearExpiry(item.month, item.year, referenceToday);
+}
+
+// The adapter saw a month, not a deadline on its first day. Keep the actual
+// day-count language for exact dates and leave undated manual days unscheduled.
+export function partnerExpiryWindow(item: NextExpiryItem, referenceToday: string): string | null {
+  if (item.precision !== 'month-year' || item.isManual) return null;
+  const today = parseCalendarDate(referenceToday);
+  if (!today) return null;
+  const monthsAway = (item.year - today.year) * 12 + item.month - today.month;
+  if (monthsAway < 0) return 'Month passed';
+  if (monthsAway === 0) return 'This month';
+  const monthStart = monthYearExpiryIsoDate(item.month, item.year);
+  if (!monthStart) return null;
+  const days = daysBetweenCalendarDates(referenceToday, monthStart);
+  if (days === null) return null;
+  const month = formatDayMonth(monthStart).split(' ')[1];
+  return `${days} ${days === 1 ? 'day' : 'days'} until ${month}`;
+}
+
 export function getUpcomingExpiries(
   accounts: RewardAccount[],
   referenceIsoDate: string
@@ -393,7 +469,7 @@ export function getUpcomingExpiries(
 
   const upcomingMonthYears: NextExpiryItem[] = [];
   for (const account of accounts) {
-    const expiry = sanitizePointsExpiry(account.pointsExpiry);
+    const expiry = sanitizePointsExpiry(account.pointsExpiry, account.source === 'manual' ? 9_999_999_999 : undefined);
     if (!expiry) continue;
     const candidateYearMonth = expiry.year * 12 + expiry.month;
     if (refYearMonth !== null && candidateYearMonth < refYearMonth) {
@@ -409,7 +485,7 @@ export function getUpcomingExpiries(
       unit: account.unit,
       month: expiry.month,
       year: expiry.year,
-      confirmed: account.source === 'synced',
+      confirmed: account.source === 'synced' || account.source === 'demo' || account.expiryConfirmed,
       isManual: account.source === 'manual',
       totalAccountBalance: account.balance,
       daysLeft: null,

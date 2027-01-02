@@ -49,5 +49,6 @@ jobs:
         run: |
           bash supabase/tests/with-local-stack.sh bash -e -c '
             node supabase/tests/full-stack.mjs
+            bash supabase/tests/run-wallet-membership-link.sh
             node supabase/tests/delete-account-local.mjs
           '

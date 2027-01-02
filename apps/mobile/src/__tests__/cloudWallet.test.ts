@@ -10,6 +10,7 @@ import {
   enqueueCloudProfileUpdate,
   enqueueMissingLocalAccounts,
   getCloudWalletStatus,
+  getExistingCloudAccountMapping,
   reapplyCloudConflict,
   remoteIdForLocalAccount,
   runCloudWallet,
@@ -118,6 +119,19 @@ test('remote account ids are random, stable, and scoped to the owner', async () 
   assert.equal(reloaded.ok && reloaded.remoteAccountId, first.remoteAccountId);
 });
 
+test('membership relink reads only an existing, owner-scoped cloud account mapping', async () => {
+  const store = memoryStore();
+  await acceptCloudWalletNotice(store, OWNER_A, T1);
+  await acceptCloudWalletNotice(store, OWNER_B, T1);
+  const initial = new Map(store.dump());
+  assert.equal(await getExistingCloudAccountMapping(store, OWNER_A, 'original-local'), undefined);
+  assert.deepEqual(store.dump(), initial);
+  const saved = await remoteIdForLocalAccount(store, OWNER_A, 'original-local', ids('11111111-1111-4111-8111-'));
+  assert.ok(saved.ok);
+  assert.equal(await getExistingCloudAccountMapping(memoryStoreFrom(store), OWNER_A, 'original-local'), saved.remoteAccountId);
+  assert.equal(await getExistingCloudAccountMapping(store, OWNER_B, 'original-local'), undefined);
+});
+
 test('first restore runs before writes and a failed restore keeps the queue', async () => {
   const store = memoryStore();
   await acceptCloudWalletNotice(store, OWNER_A, T1);
@@ -216,9 +230,11 @@ test('queued observations follow observed time, not upload order, and keep confl
       };
     },
     async writeAccount(args) {
-      const account = args.p_account as { observed_at?: string; balance?: number; account_name?: string };
-      observed.push(`${account.observed_at}:${account.balance}`);
-      assert.equal(account.account_name, undefined);
+      const account = args.p_account as { observed_at?: string; balance?: number; account_name?: string; partner_balance_observation?: boolean };
+      if (account.partner_balance_observation) {
+        observed.push(`${account.observed_at}:${account.balance}`);
+        assert.equal(account.account_name, undefined);
+      }
       assert.equal('membershipId' in account, false);
       return { data: {}, error: null };
     },
@@ -226,6 +242,104 @@ test('queued observations follow observed time, not upload order, and keep confl
   const ran = await runCloudWallet(store, transport, OWNER_A, NOW);
   assert.equal(ran.ok, true);
   assert.deepEqual(observed, [`${T2}:200`, `${T3}:300`]);
+});
+
+test('a fresh partner observation carries supported tier and month expiry in observed-time order', async () => {
+  const store = memoryStore();
+  await acceptCloudWalletNotice(store, OWNER_A, T1);
+  const randomA = ids('11111111-1111-4111-8111-');
+  const later = await enqueueCloudBalanceObservation(store, OWNER_A, {
+    localAccountId: 'local-account',
+    accountName: 'Air India Maharaja Club',
+    provider: 'air-india',
+    category: 'airline',
+    unit: 'Points',
+    tier: 'Gold',
+    balance: 300,
+    pointsExpiry: { amount: 400, month: 11, year: 2030 },
+    observedAt: T3,
+    enqueuedAt: T2,
+  }, randomA);
+  const earlier = await enqueueCloudBalanceObservation(store, OWNER_A, {
+    localAccountId: 'local-account',
+    accountName: 'Air India Maharaja Club',
+    provider: 'air-india',
+    category: 'airline',
+    unit: 'Points',
+    tier: 'Silver',
+    balance: 200,
+    pointsExpiry: { amount: 200, month: 10, year: 2030 },
+    observedAt: T2,
+    enqueuedAt: T3,
+  }, randomA);
+  assert.equal(later.ok && earlier.ok, true);
+  if (!later.ok || !earlier.ok) return;
+
+  const writes: Array<{ observedAt?: string; tier?: unknown; month?: unknown; year?: unknown }> = [];
+  let current = restoredAccount(later.job.remoteAccountId, 100, T1, { account_name: 'Air India Maharaja Club', tier: 'Silver' });
+  let currentExpiries: Record<string, unknown>[] = [];
+  const transport: CloudWalletTransport = {
+    async restore() {
+      return {
+        data: {
+          owner_id: OWNER_A,
+          accounts: [current],
+          expiries: currentExpiries,
+          balance_history: [],
+        },
+        error: null,
+      };
+    },
+    async writeAccount(args) {
+      const account = args.p_account as {
+        observed_at?: string;
+        last_partner_sync_at?: string;
+        tier?: unknown;
+        balance?: number;
+      };
+      const expiry = Array.isArray(args.p_expiries) ? args.p_expiries[0] as { expiry_month?: unknown; expiry_year?: unknown } : undefined;
+      writes.push({
+        observedAt: account.observed_at ?? account.last_partner_sync_at,
+        tier: account.tier,
+        month: expiry?.expiry_month,
+        year: expiry?.expiry_year,
+      });
+      current = restoredAccount(
+        later.job.remoteAccountId,
+        typeof account.balance === 'number' ? account.balance : current.balance,
+        account.observed_at ?? account.last_partner_sync_at ?? current.last_partner_sync_at,
+        {
+          account_name: 'Air India Maharaja Club',
+          tier: typeof account.tier === 'string' ? account.tier : current.tier,
+          revision: current.revision + 1,
+        }
+      );
+      if (expiry) {
+        currentExpiries = [{
+          id: later.job.remoteAccountId,
+          owner_id: OWNER_A,
+          account_id: later.job.remoteAccountId,
+          amount: 400,
+          unit: 'Points',
+          expiry_month: expiry.expiry_month,
+          expiry_year: expiry.expiry_year,
+          expires_on: null,
+          confirmed: true,
+        }];
+      }
+      return {
+        data: { account: current, expiries: currentExpiries, balance_history: [] },
+        error: null,
+      };
+    },
+  };
+  const ran = await runCloudWallet(store, transport, OWNER_A, NOW);
+  assert.equal(ran.ok, true);
+  assert.deepEqual(
+    writes.filter((write) => write.tier == null && write.month == null).map((write) => write.observedAt),
+    [T2, T3]
+  );
+  assert.equal(writes.some((write) => write.tier === 'Gold' && write.month === 11 && write.year === 2030), true);
 });
 
 test('tombstones and manual balances are not written, and RPC errors stay queued', async () => {
@@ -480,7 +594,9 @@ test('manual upsert conflict keeps cloud value, strips private fields, and suppo
     expiryConfirmed: true,
     source: 'manual',
     membershipId: 'SECRET-MEMBER-ID',
+    pendingMembershipEnrollmentAt: T2,
     syncMemberKey: 'a'.repeat(64),
+    membershipEnrolled: true,
     syncStatus: 'manual',
     statusText: 'Manual',
     updatedAt: T2,
@@ -498,6 +614,9 @@ test('manual upsert conflict keeps cloud value, strips private fields, and suppo
   // Verify private fields are stripped from durable outbox.
   assert.equal('membershipId' in queued.job.account, false);
   assert.equal('syncMemberKey' in queued.job.account, false);
+  assert.equal('enrolledMemberKey' in queued.job.account, false);
+  assert.equal('membershipEnrolled' in queued.job.account, false);
+  assert.equal('pendingMembershipEnrollmentAt' in queued.job.account, false);
 
   const remoteId = queued.job.remoteAccountId;
   const conflictRun = await runCloudWallet(store, {
@@ -617,7 +736,8 @@ test('British Airways expiry retries preserve the accepted observation and remot
         assert.equal(account.balance, 750);
         assert.equal(account.last_partner_sync_at, T3);
         assert.equal((args.p_expiries as Record<string, unknown>[])[0]?.expires_on, '2029-11-12');
-        assert.equal((args.p_balance_history as Record<string, unknown>[])[0]?.id, historyId);
+        assert.equal(account.partner_observation_enrichment, true);
+        assert.deepEqual(args.p_balance_history, []);
         if (expiryWrites === 1) return { data: null, error: { message: 'Connection lost' } };
         expirySaved = true;
       }
@@ -628,6 +748,39 @@ test('British Airways expiry retries preserve the accepted observation and remot
   assert.equal((await runCloudWallet(store, transport, OWNER_A, NOW)).pendingCount, 0);
   assert.equal(observationWrites, 1);
   assert.equal(expiryWrites, 2);
+});
+
+test('enrichment-only queue writes no balance or history and skips stale or missing observations', async () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  for (const savedAt of [T2, T3, null]) {
+    const store = memoryStore();
+    await acceptCloudWalletNotice(store, OWNER_A, T1);
+    const account = restoredAccount(id, 750, savedAt, {
+      provider: 'british-airways', account_name: 'British Airways Club', unit: 'Avios', tier: 'Bronze',
+    });
+    const queued = await enqueueCloudBalanceObservation(store, OWNER_A, {
+      localAccountId: `cloud-${id}`, accountName: 'British Airways Club', provider: 'british-airways',
+      category: 'airline', unit: 'Avios', tier: 'Gold', balance: 750, observedAt: T2, enqueuedAt: T3,
+      enrichmentOnly: true,
+    }, ids('aaaaaaaa-1111-4111-8111-'));
+    assert.ok(queued.ok);
+    let writes = 0;
+    const result = await runCloudWallet(store, {
+      async restore() {
+        return { error: null, data: { owner_id: OWNER_A, accounts: savedAt ? [account] : [] } };
+      },
+      async writeAccount(args) {
+        writes += 1;
+        assert.equal((args.p_account as Record<string, unknown>).partner_observation_enrichment, true);
+        assert.deepEqual(args.p_expiries, []);
+        assert.deepEqual(args.p_balance_history, []);
+        return { error: null, data: {} };
+      },
+    }, OWNER_A, NOW);
+    assert.equal(result.ok, true);
+    assert.equal(result.pendingCount, 0);
+    assert.equal(writes, savedAt === T2 ? 1 : 0);
+  }
 });
 
 test('a locally removed account stays hidden through cloud restore and retries deletion', async () => {
@@ -732,7 +885,7 @@ test('restore binds cloud copies so a later import does not upload duplicate par
         expiryConfirmed: false,
         source: 'synced',
         syncStatus: 'stale',
-        statusText: 'Cloud copy · Reconnect to refresh',
+        statusText: 'Cloud copy · View only here',
         updatedAt: T2,
       },
     ],
@@ -806,7 +959,7 @@ test('restore rebinds a cloud copy even when an older local id already points at
         expiryConfirmed: false,
         source: 'synced',
         syncStatus: 'stale',
-        statusText: 'Cloud copy · Reconnect to refresh',
+        statusText: 'Cloud copy · View only here',
         updatedAt: T2,
       },
     ],
@@ -1132,3 +1285,166 @@ function memoryStoreFrom(store: KeyValueStore & { dump(): Map<string, string> })
     },
   };
 }
+
+test('a successful manual write reconciles its returned expiry and history, not the pre-write snapshot', async () => {
+  const store = memoryStore();
+  await acceptCloudWalletNotice(store, OWNER_A, T1);
+  const id = '11111111-1111-4111-8111-111111111111';
+  const other = '22222222-2222-4222-8222-222222222222';
+  const random = ids('33333333-3333-4333-8333-');
+  const accountRow = (accountId: string, revision: number) => restoredAccount(accountId, 1200, null,
+    { source: 'manual', balance_origin: 'manual', revision, updated_at: T3, account_name: 'Manual' });
+  const expiry = (accountId: string, date: string | null) => ({
+    id: accountId, owner_id: OWNER_A, account_id: accountId, amount: 1200, unit: 'Avios', confirmed: true,
+    expiry_month: date ? null : 11, expiry_year: date ? null : 2030, expires_on: date,
+  });
+  const history = (accountId: string, n: number) => ({
+    id: accountId, account_id: accountId, owner_id: OWNER_A, balance: n, balance_date: '2026-12-18', ordinal: 0,
+  });
+  let revision = 1;
+  let currentExpiries = [expiry(id, null)];
+  let currentHistory = [history(id, 1000)];
+  const transport: CloudWalletTransport = {
+    async restore() {
+      return { error: null, data: { owner_id: OWNER_A, accounts: [accountRow(id, revision), accountRow(other, 1)],
+        expiries: [...currentExpiries, expiry(other, '2031-04-02')], balance_history: [...currentHistory, history(other, 900)] } };
+    },
+    async writeAccount(args) {
+      assert.equal(args.p_expected_revision, revision++);
+      const submitted = args.p_expiries as { expires_on?: string }[];
+      currentExpiries = submitted.length ? [expiry(id, submitted[0]!.expires_on!)] : [];
+      currentHistory = [history(id, 1200)];
+      return { error: null, data: { account: accountRow(id, revision), expiries: currentExpiries, balance_history: currentHistory } };
+    },
+  };
+  await runCloudWallet(store, transport, OWNER_A, NOW);
+  for (const date of ['2030-11-07', null]) {
+    const account: RewardAccount = { id: `cloud-${id}`, programName: 'Manual', providerId: 'custom', category: 'other',
+      balance: 1200, unit: 'Avios', expiryDate: date, expiryConfirmed: Boolean(date), source: 'manual',
+      syncStatus: 'manual', statusText: 'Manual', updatedAt: T2, history: [1200] };
+    assert.ok((await enqueueCloudAccountUpsert(store, OWNER_A, { localAccountId: account.id, account, enqueuedAt: T2 }, random)).ok);
+    const flushed = await runCloudWallet(store, transport, OWNER_A, NOW);
+    assert.ok(flushed.ok && flushed.snapshot);
+    const local = { ...createDefaultUserWalletState(OWNER_A), personalAccounts: [account] };
+    const reconciled = reconcileCloudWalletIntoLocal(local, flushed.snapshot, flushed.remoteIds, new Set(), false);
+    const edited = reconciled.personalAccounts.find(a => a.id === account.id)!;
+    assert.equal(edited.expiryDate, date);
+    assert.equal(edited.pointsExpiry, undefined);
+    assert.deepEqual(edited.history, [1200]);
+    assert.deepEqual(flushed.snapshot.expiries.filter(row => row.accountId === other).map(row => row.expiresOn), ['2031-04-02']);
+    assert.deepEqual(flushed.snapshot.balanceHistory.filter(row => row.accountId === other).map(row => row.balance), [900]);
+  }
+});
+
+test('the completed partner sync keeps a new same-balance history entry before another restore', async () => {
+  const store = memoryStore();
+  await acceptCloudWalletNotice(store, OWNER_A, T1);
+  const id = '11111111-1111-4111-8111-111111111111';
+  const localId = `cloud-${id}`;
+  const balance = 10783;
+  const prior = restoredAccount(id, balance, T1, {
+    provider: 'indigo', account_name: 'IndiGo BluChip', unit: 'BluChips', tier: 'Blu 3',
+  });
+  const historyRow = (observedAt: string, ordinal: number) => ({
+    id: `observation-${ordinal}`,
+    owner_id: OWNER_A,
+    account_id: id,
+    balance,
+    balance_date: observedAt.slice(0, 10),
+    observed_at: observedAt,
+    ordinal,
+  });
+  const firstRow = historyRow(T1, 0);
+  const nextRow = historyRow(T2, 1);
+  let savedAccount = { ...prior, updated_at: T1 };
+  let savedHistory = [firstRow];
+  let restoreCount = 0;
+  const transport: CloudWalletTransport = {
+    async restore() {
+      restoreCount += 1;
+      return {
+        error: null,
+        data: {
+          owner_id: OWNER_A,
+          accounts: [{ ...savedAccount, membership_enrolled: true }],
+          balance_history: savedHistory,
+        },
+      };
+    },
+    async writeAccount(args) {
+      assert.equal((args.p_account as Record<string, unknown>).partner_balance_observation, true);
+      savedAccount = { ...prior, revision: 2, last_partner_sync_at: T2, updated_at: T3 };
+      savedHistory = [firstRow, nextRow];
+      return {
+        error: null,
+        data: {
+          account: savedAccount,
+          balance_observation: { applied: true, reason: 'newer' },
+          expiries: [],
+          balance_history: savedHistory,
+        },
+      };
+    },
+  };
+  assert.ok((await enqueueCloudBalanceObservation(store, OWNER_A, {
+    localAccountId: localId, accountName: 'IndiGo BluChip', provider: 'indigo',
+    category: 'airline', unit: 'BluChips', balance, tier: 'Blu 3', observedAt: T2, enqueuedAt: T2,
+  }, ids('33333333-3333-4333-8333-'))).ok);
+
+  const flushed = await runCloudWallet(store, transport, OWNER_A, NOW);
+  assert.ok(flushed.ok && flushed.snapshot);
+  assert.equal(restoreCount, 1);
+  const localAccount: RewardAccount = {
+    id: localId, programName: 'IndiGo BluChip', providerId: 'indigo', category: 'airline',
+    unit: 'BluChips', balance, expiryDate: null, expiryConfirmed: false, source: 'synced', syncStatus: 'synced',
+    statusText: 'Synced from IndiGo', updatedAt: T2, lastSyncedAt: T2, syncMemberKey: 'a'.repeat(64),
+    history: [balance, balance],
+    historyEntries: [firstRow, nextRow].map((row) => ({ balance, date: row.balance_date, syncedAt: row.observed_at })),
+  };
+  const local = { ...createDefaultUserWalletState(OWNER_A), personalAccounts: [localAccount] };
+  const reconciled = reconcileCloudWalletIntoLocal(local, flushed.snapshot, flushed.remoteIds, new Set(), false);
+  assert.deepEqual(reconciled.personalAccounts[0]?.historyEntries, localAccount.historyEntries);
+  assert.equal(reconciled.personalAccounts[0]?.membershipEnrolled, true);
+
+  const refreshed = await runCloudWallet(store, transport, OWNER_A, NOW);
+  assert.ok(refreshed.ok && refreshed.snapshot);
+  const restored = reconcileCloudWalletIntoLocal(reconciled, refreshed.snapshot, refreshed.remoteIds, new Set(), false);
+  assert.deepEqual(restored.personalAccounts[0]?.historyEntries, localAccount.historyEntries);
+});
+
+
+test('a competing partner connection keeps the canonical row and cannot be reapplied', async () => {
+  const store = memoryStore();
+  await acceptCloudWalletNotice(store, OWNER_A, T1);
+  const queued = await enqueueCloudBalanceObservation(store, OWNER_A, {
+    localAccountId: 'another-local-membership',
+    accountName: 'Air India Maharaja Club',
+    provider: 'air-india',
+    category: 'airline',
+    unit: 'Points',
+    balance: 21000,
+    observedAt: T2,
+    enqueuedAt: T3,
+  }, ids('11111111-1111-4111-8111-'));
+  assert.ok(queued.ok);
+  const canonical = restoredAccount('99999999-9999-4999-8999-999999999999', 900, T1);
+  let restoreCount = 0;
+  const result = await runCloudWallet(store, {
+    async restore() {
+      return { error: null, data: { owner_id: OWNER_A, accounts: ++restoreCount === 1 ? [] : [canonical] } };
+    },
+    async writeAccount() {
+      return { error: { code: 'LM001', message: 'Already connected' }, data: null };
+    },
+  }, OWNER_A, NOW);
+  assert.ok(result.ok);
+  assert.equal(result.pendingCount, 0);
+  assert.deepEqual(result.snapshot?.accounts.map(({ id, balance }) => [id, balance]), [[canonical.id, canonical.balance]]);
+  const conflict = result.conflicts[0];
+  assert.equal(conflict?.kind, 'partner_already_connected');
+  assert.ok(conflict);
+  const reloaded = await getCloudWalletStatus(memoryStoreFrom(store), OWNER_A);
+  assert.ok(reloaded.ok);
+  assert.equal(reloaded.status.conflicts[0]?.id, conflict.id);
+  assert.equal((await reapplyCloudConflict(store, OWNER_A, conflict.id, T3, ids('33333333-3333-4333-8333-'))).ok, false);
+});

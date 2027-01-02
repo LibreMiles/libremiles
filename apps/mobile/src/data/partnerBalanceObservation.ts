@@ -1,3 +1,4 @@
+import { CLOUD_COPY_VIEW_ONLY_STATUS } from '../utils/walletMessages';
 import {
   AccountCategory,
   AppSettings,
@@ -266,6 +267,7 @@ export interface CloudAccountRow extends PartnerBalanceAccount {
   unit: string;
   revision: number;
   updatedAt: string | null;
+  membershipEnrolled?: boolean;
 }
 
 export interface CloudExpiryRow {
@@ -402,6 +404,7 @@ export function parseCloudSnapshot(
       tombstoneAt: typeof a.tombstone_at === 'string' ? a.tombstone_at : null,
       revision: rev,
       updatedAt: typeof a.updated_at === 'string' ? a.updated_at : null,
+      membershipEnrolled: a.membership_enrolled === true,
       history: [],
     });
   }
@@ -678,6 +681,9 @@ export function mergeCloudAccountIntoLocal(
     pointsExpiry,
     source: effectiveSource,
     syncMemberKey: local?.syncMemberKey,
+    membershipEnrolled: remote.membershipEnrolled === true,
+    pendingMembershipEnrollmentAt: !remote.membershipEnrolled && hasLocalPartnerLink
+      ? local?.pendingMembershipEnrollmentAt : undefined,
     membershipId: local?.membershipId,
     membershipTier: remote.tier ?? local?.membershipTier,
     syncStatus,
@@ -685,7 +691,7 @@ export function mergeCloudAccountIntoLocal(
       syncStatus === 'synced'
         ? 'Synced'
         : syncStatus === 'stale'
-          ? 'Cloud copy · Reconnect to refresh'
+          ? CLOUD_COPY_VIEW_ONLY_STATUS
           : 'Manual · Synced',
     updatedAt: remote.updatedAt ?? local?.updatedAt ?? new Date().toISOString(),
     lastSyncedAt: useHistoryAsLatest
@@ -735,6 +741,10 @@ export function reconcileCloudWalletIntoLocal(
     nextAccounts.push(mergeCloudAccountIntoLocal(remote, local, snapshot.expiries, snapshot.balanceHistory, localId));
   }
 
+  const restoredProviders = new Set(nextAccounts.filter((account) =>
+    account.source === 'synced' && SYNCED_PARTNER_PROVIDERS.has(account.providerId)
+  ).map((account) => account.providerId));
+
   // A local unlink records explicit intent. Preserve a later reconnect while cloud
   // cleanup is pending so the caller can queue its replacement after deletion.
   const localRemovals = new Map((localState.pendingWalletRemovals ?? []).map(
@@ -749,6 +759,9 @@ export function reconcileCloudWalletIntoLocal(
     } else if (mapped && remoteAccountIds.has(mapped)) {
       continue;
     }
+    // A different remote row for this provider cannot establish membership
+    // continuity. Keep the authoritative row view-only until explicitly linked.
+    if (acc.source === 'synced' && restoredProviders.has(acc.providerId)) continue;
     nextAccounts.push(acc);
   }
 
@@ -802,95 +815,25 @@ function partnerAccountTimestamp(account: RewardAccount): string {
   return latestHistory ? historyEntryTimestamp(latestHistory) : (account.lastSyncedAt ?? account.updatedAt ?? '');
 }
 
-function mergeHistoryEntries(accounts: RewardAccount[]): BalanceHistoryEntry[] {
-  const merged: BalanceHistoryEntry[] = [];
-  for (const account of accounts) {
-    const entries =
-      account.historyEntries && account.historyEntries.length > 0
-        ? account.historyEntries
-        : [{
-            balance: account.balance,
-            date: (account.lastSyncedAt ?? account.updatedAt ?? '').slice(0, 10),
-            syncedAt: account.lastSyncedAt ?? account.updatedAt,
-          }];
-    for (const entry of entries) {
-      if (!entry.date) continue;
-      const stamp = historyEntryTimestamp(entry);
-      const existing = merged.find(
-        (item) => historyEntryTimestamp(item) === stamp && item.balance === entry.balance
-      );
-      if (!existing) merged.push({ ...entry });
-    }
-  }
-  return sortHistoryEntries(merged);
-}
-
 export function collapseSyncedPartnerAccounts(accounts: RewardAccount[]): RewardAccount[] {
-  const groups = new Map<string, RewardAccount[]>();
-  const passthrough: RewardAccount[] = [];
-  const order: Array<{ kind: 'keep'; account: RewardAccount } | { kind: 'group'; key: string }> = [];
-
+  const selected = new Map<ProviderId, RewardAccount>();
   for (const account of accounts) {
-    if (account.source === 'synced' && SYNCED_PARTNER_PROVIDERS.has(account.providerId)) {
-      const key = account.providerId;
-      const group = groups.get(key);
-      if (group) {
-        group.push(account);
-      } else {
-        groups.set(key, [account]);
-        order.push({ kind: 'group', key });
-      }
-      continue;
+    if (account.source !== 'synced' || !SYNCED_PARTNER_PROVIDERS.has(account.providerId)) continue;
+    const previous = selected.get(account.providerId);
+    // Never join data across IDs. In a legacy duplicate snapshot prefer a
+    // row with a device link, otherwise show the most recent row as-is.
+    if (!previous || (Boolean(account.syncMemberKey) && !previous.syncMemberKey) ||
+        (Boolean(account.syncMemberKey) === Boolean(previous.syncMemberKey) &&
+          partnerAccountTimestamp(account) > partnerAccountTimestamp(previous))) {
+      selected.set(account.providerId, account);
     }
-    passthrough.push(account);
-    order.push({ kind: 'keep', account });
   }
-
-  const collapsed: RewardAccount[] = [];
-  for (const item of order) {
-    if (item.kind === 'keep') {
-      collapsed.push(item.account);
-      continue;
-    }
-    const group = groups.get(item.key) ?? [];
-    if (group.length === 1) {
-      const account = group[0]!;
-      if (!account.historyEntries || account.historyEntries.length === 0) {
-        collapsed.push(account);
-        continue;
-      }
-      const historyEntries = mergeHistoryEntries([account]);
-      const latestEntry = historyEntries.at(-1);
-      const accountStamp = account.lastSyncedAt ?? account.updatedAt ?? '';
-      const latestStamp = latestEntry ? historyEntryTimestamp(latestEntry) : '';
-      const useLatest = Boolean(latestEntry && latestStamp >= accountStamp);
-      collapsed.push({
-        ...account,
-        balance: useLatest ? latestEntry!.balance : account.balance,
-        lastSyncedAt: useLatest ? (latestEntry?.syncedAt ?? account.lastSyncedAt) : account.lastSyncedAt,
-        historyEntries: historyEntries.length > 0 ? historyEntries : account.historyEntries,
-        history: historyEntries.length > 0
-          ? historyEntries.slice(-MAX_BALANCE_HISTORY_ENTRIES).map((entry) => entry.balance)
-          : account.history,
-      });
-      continue;
-    }
-    const latest = [...group].sort((a, b) => partnerAccountTimestamp(b).localeCompare(partnerAccountTimestamp(a)))[0]!;
-    const linked = group.find((account) => Boolean(account.syncMemberKey));
-    const historyEntries = mergeHistoryEntries(group);
-    const latestEntry = historyEntries.at(-1);
-    collapsed.push({
-      ...latest,
-      id: linked?.id ?? latest.id,
-      syncMemberKey: linked?.syncMemberKey ?? latest.syncMemberKey,
-      membershipId: linked?.membershipId ?? latest.membershipId,
-      syncStatus: linked?.syncMemberKey ? 'synced' : latest.syncStatus,
-      statusText: linked?.syncMemberKey ? 'Synced' : latest.statusText,
-      balance: latestEntry?.balance ?? latest.balance,
-      lastSyncedAt: latestEntry?.syncedAt ?? latest.lastSyncedAt,
-      historyEntries,
-      history: historyEntries.slice(-MAX_BALANCE_HISTORY_ENTRIES).map((entry) => entry.balance),
-    });
-  }
-  return collapsed;
+  const emitted = new Set<ProviderId>();
+  return accounts.flatMap((account) => {
+    const chosen = account.source === 'synced' ? selected.get(account.providerId) : undefined;
+    if (!chosen) return [account];
+    if (emitted.has(account.providerId)) return [];
+    emitted.add(account.providerId);
+    return [chosen];
+  });
 }

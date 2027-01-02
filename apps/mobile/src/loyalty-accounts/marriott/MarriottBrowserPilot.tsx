@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import type { WebView } from 'react-native-webview';
 import { PartnerWebView } from '../PartnerWebView';
+import { supportsPartnerBrowser } from '../partnerSession';
 import { PartnerSyncResultModal } from '../../components/PartnerSyncResultModal';
 import type { PartnerSyncAttempt } from '../../observability/syncStatusEmit';
 import { useWallet } from '../../state/WalletContext';
@@ -40,7 +41,7 @@ import {
 import { buildMarriottPilotScript } from './summaryScript';
 import { MarriottSummary, readMarriottSummary } from './sync';
 
-export const marriottBrowserPilotEnabled = Platform.OS === 'ios';
+export const marriottBrowserPilotEnabled = supportsPartnerBrowser('marriott');
 
 interface MarriottBrowserPilotProps {
   ownerId: string;
@@ -490,6 +491,7 @@ export function MarriottBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
           result={result}
           onDone={result?.ok ? onSynced : close}
           onRetry={result && !result.ok ? retry : undefined}
+          signInScope={{ ownerId, providerId: "marriott" }}
         />
       </SafeAreaView>
     </Modal>

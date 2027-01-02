@@ -18,10 +18,11 @@ import { ExpirySummaryRow } from '../components/ExpirySummaryRow';
 import { BellIcon } from '../components/Icons';
 import { ProviderMark } from '../components/ProviderMark';
 import { TabScreenHeader } from '../components/TabScreenHeader';
+import { useWalletRefreshControl } from '../components/useWalletRefreshControl';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { sanitizePointsExpiry } from '../utils/dates';
-import { formatBalance, getUpcomingExpiries } from '../utils/format';
+import { formatBalance, getUpcomingExpiries, undatedPartnerExpiryLabel } from '../utils/format';
 import { needsTextReflow } from '../utils/readableText';
 
 export function ExpiriesScreen() {
@@ -29,19 +30,20 @@ export function ExpiriesScreen() {
   const reflow = needsTextReflow(useWindowDimensions().fontScale);
   const { palette, accounts, isGuestMode, referenceToday, setModal, setActiveTab } =
     useWallet();
+  const refreshControl = useWalletRefreshControl();
 
   const upcomingExpiries = useMemo(
     () => getUpcomingExpiries(accounts, referenceToday),
     [accounts, referenceToday]
   );
 
-  const unknownExpiryAccounts = useMemo(
+  const undatedAccounts = useMemo(
     () =>
       accounts.filter(
         (acc) =>
           !acc.expiryDate &&
           (!acc.batches || acc.batches.length === 0) &&
-          !sanitizePointsExpiry(acc.pointsExpiry)
+          !sanitizePointsExpiry(acc.pointsExpiry, acc.source === 'manual' ? 9_999_999_999 : undefined)
       ),
     [accounts]
   );
@@ -200,7 +202,7 @@ export function ExpiriesScreen() {
       >
         <ExpiriesOverviewCard
           upcomingExpiries={upcomingExpiries}
-          unknownCount={unknownExpiryAccounts.length}
+          unknownCount={undatedAccounts.filter((account) => !undatedPartnerExpiryLabel(account)).length}
           onInfoPress={() => setShowInfoNote((v) => !v)}
         />
       </Animated.View>
@@ -220,6 +222,7 @@ export function ExpiriesScreen() {
 
         <ScrollView
           style={styles.sheetScroll}
+          refreshControl={refreshControl}
           contentContainerStyle={[
             styles.scrollContent,
             { paddingBottom: floatingTabBarClearance(insets.bottom) },
@@ -268,40 +271,34 @@ export function ExpiriesScreen() {
               </View>
             ) : (
               upcomingExpiries.map((item, idx) => (
-                <Pressable
+                <View
                   key={item.id}
-                  onPress={() => setModal({ type: 'details', accountId: item.accountId })}
-                  accessibilityRole="button"
-                  testID="expiries-upcoming-row"
-                  accessibilityLabel={`${item.programName}, ${formatBalance(item.amount)} ${item.unit}, open account details`}
-                  style={({ pressed }) => [
-                    styles.upcomingRowWrap,
-                    idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule },
-                    pressed && { opacity: 0.72 },
-                  ]}
+                  style={[styles.upcomingRowWrap, idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule }]}
                 >
                   <ExpirySummaryRow
                     item={item}
                     palette={palette}
+                    testID="expiries-upcoming-row"
+                    onViewAccount={() => setModal({ type: 'details', accountId: item.accountId })}
                   />
-                </Pressable>
+                </View>
               ))
             )}
           </View>
 
           {/* Unknown expiry dates kept distinct per docs/mobile.md */}
-          {unknownExpiryAccounts.length > 0 && (
+          {undatedAccounts.length > 0 && (
             <View
               style={[
                 styles.panel,
                 { backgroundColor: palette.surface, borderColor: palette.border },
               ]}
             >
-              <Text style={[styles.panelTitle, { color: palette.ink }]}>Unknown expiry date</Text>
+              <Text style={[styles.panelTitle, { color: palette.ink }]}>Accounts without a dated expiry</Text>
               <Text style={[styles.unknownHint, { color: palette.dim }]}>
-                These loyalty accounts have no expiry date set. Tap any loyalty account to inspect or add a date.
+                Tap an account to see its expiry details.
               </Text>
-              {unknownExpiryAccounts.map((acc, idx) => (
+              {undatedAccounts.map((acc, idx) => (
                 <Pressable
                   key={acc.id}
                   onPress={() => setModal({ type: 'details', accountId: acc.id })}
@@ -321,7 +318,7 @@ export function ExpiriesScreen() {
                       {acc.programName}
                     </Text>
                     <Text style={[styles.expiryMeta, { color: palette.dim }]}>
-                      {formatBalance(acc.balance)} {acc.unit} · Date not set
+                      {formatBalance(acc.balance)} {acc.unit} · {undatedPartnerExpiryLabel(acc) ?? 'Date not set'}
                     </Text>
                   </View>
                 </Pressable>

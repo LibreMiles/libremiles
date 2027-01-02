@@ -1281,3 +1281,27 @@ test('KRISFLYER_REMEMBER_ME_SCRIPT does not re-check Remember Me after the membe
   assert.equal(checked, false);
   assert.equal(clicks, 1);
 });
+
+
+test('KrisFlyer number labels do not override an explicit membership tier', () => {
+  const cases = [
+    { member: 'KrisFlyer Number: 0000000201', tierLine: 'Current tier: Elite Silver', tier: 'Elite Silver' },
+    { member: 'KrisFlyer Membership Number: 0000000201', tierLine: '', tier: undefined },
+    { member: 'KrisFlyer 0000000201', tierLine: '', tier: 'KrisFlyer' },
+    { member: 'Elite Silver Membership Number: 0000000201', tierLine: '', tier: 'Elite Silver' },
+  ];
+  for (const { member, tierLine, tier } of cases) {
+    const result = runKrisFlyerScript({
+      origin: KRISFLYER_OFFICIAL_ORIGIN,
+      pathname: '/krisflyer/account-summary',
+      innerText: ['Account Summary', member, tierLine, 'KrisFlyer miles: 31400',
+        '1,000 KrisFlyer miles expire in November 2030'].join('\n'),
+      elapsedMs: 9000,
+    });
+    const summary = readKrisFlyerSummary(result.messages[1]!);
+    assert.equal(summary?.memberId, '0000000201', member);
+    assert.equal(summary?.balance, 31400, member);
+    assert.equal(summary?.tier, tier, member);
+    assert.deepEqual(summary?.pointsExpiry, { amount: 1000, month: 11, year: 2030 }, member);
+  }
+});

@@ -93,14 +93,14 @@ function assertSafePublicEnvValue(key, value) {
 
   if (key === 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY') {
     if (value.startsWith('sb_secret_')) {
-      throw new Error('Refusing to bundle a Supabase secret key into the iOS app.');
+      throw new Error('Refusing to bundle a Supabase secret key into the mobile app.');
     }
     if (value.startsWith('GOCSPX-')) {
-      throw new Error('Refusing to bundle a Google OAuth client secret into the iOS app.');
+      throw new Error('Refusing to bundle a Google OAuth client secret into the mobile app.');
     }
     const role = inspectJwtRole(value);
     if (role && role !== 'anon') {
-      throw new Error(`Refusing to bundle non-public Supabase key role "${role}" into the iOS app.`);
+      throw new Error(`Refusing to bundle non-public Supabase key role "${role}" into the mobile app.`);
     }
   }
 
@@ -149,14 +149,13 @@ function resolvePublicEnvValues(getValue) {
   return { values, presentKeys, missingKeys };
 }
 
-function resolveIPhonePublicEnv(sourceDir) {
-  const filename = '.env.iphone';
+function resolveDevicePublicEnv(sourceDir, filename) {
   let parsed;
   try {
     parsed = parseDotEnvContent(fs.readFileSync(path.join(sourceDir, filename), 'utf8'));
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
-    throw new Error('Create apps/mobile/.env.iphone from apps/mobile/.env.example for USB installs. See docs/environment.md.');
+    throw new Error(`Create apps/mobile/${filename} from apps/mobile/.env.example. See docs/environment.md.`);
   }
   const missingKeys = PUBLIC_SUPABASE_ENV_KEYS.filter((key) => !parsed[key]?.trim());
   if (missingKeys.length) {
@@ -168,7 +167,7 @@ function resolveIPhonePublicEnv(sourceDir) {
     const role = inspectJwtRole(raw.trim());
     if (SECRET_NAME_RE.test(key) || /^\s*(?:sb_secret_|GOCSPX-|-----BEGIN [A-Z ]*PRIVATE KEY-----)/.test(raw) ||
         (role && role !== 'anon')) {
-      throw new Error(`Refusing to bundle a secret or non-public credential from ${key} into the iOS app.`);
+      throw new Error(`Refusing to bundle a secret or non-public credential from ${key} into the mobile app.`);
     }
     if (/[\r\n\0]/.test(raw)) {
       throw new Error(`${key} contains unsupported control or newline characters.`);
@@ -179,8 +178,8 @@ function resolveIPhonePublicEnv(sourceDir) {
   }
   const [urlKey, keyKey] = PUBLIC_SUPABASE_ENV_KEYS;
   const url = new URL(values[urlKey]);
-  if (url.protocol !== 'https:' || LOCAL_SUPABASE_HOST_RE.test(url.hostname) ||
-      url.hostname.endsWith('.invalid') || url.hostname.endsWith('.localhost')) {
+  if (filename !== '.env.local' && (url.protocol !== 'https:' || LOCAL_SUPABASE_HOST_RE.test(url.hostname) ||
+      url.hostname.endsWith('.invalid') || url.hostname.endsWith('.localhost'))) {
     throw new Error(`${filename} must contain the hosted HTTPS Supabase URL, not a local URL or placeholder.`);
   }
   const key = values[keyKey];
@@ -248,7 +247,8 @@ module.exports = {
   buildSanitizedXcodeEnv,
   parseDotEnvContent,
   resolveSanitizedPublicSupabaseEnv,
-  resolveIPhonePublicEnv,
+  resolveDevicePublicEnv,
+  resolveIPhonePublicEnv: (sourceDir) => resolveDevicePublicEnv(sourceDir, '.env.iphone'),
   stageResolvedPublicEnv,
   stageSanitizedPublicEnv,
 };

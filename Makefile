@@ -1,7 +1,10 @@
 .DEFAULT_GOAL := help
 
 MOBILE_DIR := apps/mobile
-MOBILE_PORT ?= 8091
+ANDROID_METRO_PORT := 8091
+IOS_METRO_PORT := 8092
+WEB_METRO_PORT := 8093
+MOBILE_RESTART := node $(MOBILE_DIR)/scripts/restart-metro.cjs
 MOBILE_NPM := npm --prefix $(MOBILE_DIR)
 WEBSITE_PORT ?= 8000
 DOCS_DIR := docs/site
@@ -12,22 +15,28 @@ SUPABASE ?= npx supabase
 NAME ?=
 DB_URL ?=
 
-.PHONY: help website docs-install docs-build docs-test docs-serve mobile-install mobile-port-free mobile-ios mobile-ios-install mobile-android mobile-web mobile-typecheck mobile-test-unit \
+.PHONY: help website docs-install docs-build docs-test docs-serve mobile-install mobile-port-free mobile-ios mobile-ios-go mobile-ios-install mobile-android mobile-android-go mobile-android-install mobile-simulators mobile-two-device-sync mobile-web mobile-typecheck mobile-test-unit \
 	sb-start sb-up sb-stop sb-restart sb-status sb-reset sb-push sb-migration-new sb-diff sb-login db-test db-test-integration mobile-lint mobile-format-check mobile-test-component
 
 help:
 	@echo "make website           Serve the website at http://localhost:$(WEBSITE_PORT)"
 	@echo "make mobile-install    Install locked mobile dependencies"
 	@echo "make mobile-ios        Build and open LibreMiles native dev app on iOS Simulator"
+	@echo "make mobile-ios-go     Open the lightweight iOS Expo Go preview (no partner sync)"
 	@echo "make mobile-ios-install Build with apps/mobile/.env.iphone and install on a USB-connected iPhone"
-	@echo "make mobile-android    Open LibreMiles in Expo Go on Android Emulator"
+	@echo "make mobile-android    Build and open LibreMiles native dev app on an Android emulator"
+	@echo "make mobile-android-go Open the lightweight Expo Go preview (no partner sync)"
+	@echo "make mobile-android-install Install standalone QA app on a USB Android phone using .env.android"
+	@echo "make mobile-simulators Build and open both native simulators in parallel"
+	@echo "make mobile-two-device-sync Verify Wallet sync across fresh synthetic iOS and Android devices"
+	@echo "Set ANDROID_SERIAL to select a specific device from adb devices -l."
 	@echo "make mobile-web        Open the Expo web preview"
 	@echo "make mobile-typecheck  Check mobile TypeScript"
 	@echo "make mobile-test-unit Run mobile unit tests (automatically discovered)"
 	@echo "make mobile-test-component Run React Native behavior tests"
 	@echo "make mobile-lint      Lint mobile code and tests"
 	@echo "make mobile-format-check Check formatting for the test tooling"
-	@echo "Set MOBILE_PORT to override the default Metro port ($(MOBILE_PORT))."
+	@echo "Metro defaults: Android $(ANDROID_METRO_PORT), iOS $(IOS_METRO_PORT), web $(WEB_METRO_PORT). Set MOBILE_PORT to override."
 	@echo "Set WEBSITE_PORT to override the website port ($(WEBSITE_PORT))."
 	@echo ""
 	@echo "Developer handbook:"
@@ -72,30 +81,13 @@ mobile-install:
 	$(MOBILE_NPM) ci
 
 mobile-port-free:
-	@pids=$$(lsof -tiTCP:$(MOBILE_PORT) -sTCP:LISTEN 2>/dev/null || true); \
-	if [ -n "$$pids" ]; then \
-		for pid in $$pids; do \
-			cmd=$$(ps -p $$pid -o command= 2>/dev/null || true); \
-			case "$$cmd" in \
-				*expo*|*metro*|*apps/mobile*) \
-					echo "Stopping existing Expo/Metro process $$pid on port $(MOBILE_PORT)…"; \
-					kill $$pid 2>/dev/null || true; \
-					for _ in 1 2 3 4 5 6 7 8 9 10; do \
-						kill -0 $$pid 2>/dev/null || break; \
-						sleep 0.2; \
-					done; \
-					kill -9 $$pid 2>/dev/null || true; \
-					;; \
-				*) \
-					echo "Port $(MOBILE_PORT) is in use by another process ($$pid): $$cmd"; \
-					exit 1; \
-					;; \
-			esac; \
-		done; \
-	fi
+	$(MOBILE_RESTART) "$(or $(MOBILE_PORT),$(IOS_METRO_PORT))"
 
 mobile-ios: mobile-port-free
-	cd $(MOBILE_DIR) && ./node_modules/.bin/expo run:ios --port $(MOBILE_PORT)
+	cd $(MOBILE_DIR) && ./node_modules/.bin/expo run:ios --port "$(or $(MOBILE_PORT),$(IOS_METRO_PORT))"
+
+mobile-ios-go: mobile-port-free
+	cd $(MOBILE_DIR) && ./node_modules/.bin/expo start --go --ios --localhost --port "$(or $(MOBILE_PORT),$(IOS_METRO_PORT))"
 
 mobile-ios-install:
 	@lock="$(MOBILE_DIR)/.expo/ios-device/install.lock"; \
@@ -110,11 +102,33 @@ mobile-ios-install:
 	# USB test installs do not need Sentry build artifact uploads.
 	SENTRY_DISABLE_AUTO_UPLOAD="$${SENTRY_DISABLE_AUTO_UPLOAD:-true}" node $(MOBILE_DIR)/scripts/install-ios-device.cjs
 
+mobile-simulators:
+ifneq ($(strip $(MOBILE_PORT)),)
+	@echo "mobile-simulators needs separate ports; unset MOBILE_PORT (iOS $(IOS_METRO_PORT), Android $(ANDROID_METRO_PORT))." >&2
+	@exit 2
+else
+	+$(MAKE) -j2 mobile-ios mobile-android
+endif
+
+mobile-two-device-sync:
+	@python3 apps/mobile/e2e/two-device/run.py
+
+mobile-android-go:
+	node $(MOBILE_DIR)/scripts/ensure-android-emulator.cjs
+	$(MOBILE_RESTART) "$(or $(MOBILE_PORT),$(ANDROID_METRO_PORT))"
+	node $(MOBILE_DIR)/scripts/start-android-go.cjs "$(or $(MOBILE_PORT),$(ANDROID_METRO_PORT))"
+
 mobile-android:
-	$(MOBILE_NPM) run android -- --go --localhost --port $(MOBILE_PORT)
+	node $(MOBILE_DIR)/scripts/ensure-android-emulator.cjs
+	$(MOBILE_RESTART) "$(or $(MOBILE_PORT),$(ANDROID_METRO_PORT))"
+	node $(MOBILE_DIR)/scripts/run-android.cjs emulator "$(or $(MOBILE_PORT),$(ANDROID_METRO_PORT))"
+
+mobile-android-install:
+	node $(MOBILE_DIR)/scripts/run-android.cjs usb
 
 mobile-web:
-	$(MOBILE_NPM) run web -- --localhost --port $(MOBILE_PORT)
+	$(MOBILE_RESTART) "$(or $(MOBILE_PORT),$(WEB_METRO_PORT))"
+	$(MOBILE_NPM) run web -- --localhost --port "$(or $(MOBILE_PORT),$(WEB_METRO_PORT))"
 
 mobile-typecheck:
 	$(MOBILE_NPM) run typecheck
@@ -136,7 +150,7 @@ db-test:
 	$(DB_TEST_NPM) test
 
 db-test-integration:
-	bash supabase/tests/with-local-stack.sh node supabase/tests/full-stack.mjs
+	bash supabase/tests/with-local-stack.sh bash -e -c 'node supabase/tests/full-stack.mjs && bash supabase/tests/run-wallet-membership-link.sh'
 
 sb-migration-new: ## Create a new migration: make sb-migration-new NAME=describe_change
 	@test -n "$(NAME)" || (echo "NAME is required. Example: make sb-migration-new NAME=add_profile_indexes" && exit 1)

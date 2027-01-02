@@ -1,0 +1,21 @@
+appId: org.libremiles.smoke
+name: Android independently signs in and links the same membership
+---
+# Continue from the mismatch result left on-screen by the preceding stage.
+# Use the same app and Wallet; only this owner's British Airways sign-in is reset.
+- tapOn: '^Use a different partner account$'
+- extendedWaitUntil:
+    visible: 'Start synthetic sign-in'
+    timeout: 25000
+- takeScreenshot: android-correct-independent-sign-in
+- tapOn: 'Start synthetic sign-in'
+- tapOn: "^I've signed in — continue$"
+- extendedWaitUntil:
+    visible: '^Balance updated$'
+    timeout: 30000
+- assertVisible: '^15,600(?: .*)?$'
+- assertVisible: '^(?:Membership tier )?Silver$'
+- takeScreenshot: android-linked
+- tapOn: '^Done$'
+- assertVisible: '^Sync now$'
+- takeScreenshot: android-linked-details

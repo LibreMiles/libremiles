@@ -1,0 +1,123 @@
+---
+title: LIP-8 Android review
+description: Android emulator screenshots and verification status for the Wallet and partner sync milestones.
+---
+
+import manualWallet from './images/lip8-android-review/manual-wallet.png';
+import restoredWallet from './images/lip8-android-review/manual-wallet-restored.png';
+import restoredExpiry from './images/lip8-android-review/manual-expiry-restored.png';
+import partnerChooser from './images/lip8-android-review/partner-chooser.png';
+import partnerSignIn from './images/lip8-android-review/partner-fixture-sign-in.png';
+import partnerConnected from './images/lip8-android-review/partner-connected.png';
+import partnerRefreshed from './images/lip8-android-review/partner-refreshed.png';
+import partnerReconnect from './images/lip8-android-review/partner-reconnect.png';
+import indigoFrame from './images/lip8-android-review/indigo-sign-in-frame.png';
+import qatarFrame from './images/lip8-android-review/qatar-sign-in-frame.png';
+
+[Proposal and milestones](https://github.com/LibreMiles/libremiles/wiki/LIP%E2%80%908-Android-Launch-%5BIN%E2%80%90PROGRESS%5D) · [Manual Wallet PR #71](https://github.com/LibreMiles/libremiles/pull/71)
+
+This page separates what the Android emulator showed from what still needs live partner or physical-device verification. All screenshots use synthetic accounts and balances.
+
+## Milestone 1: Manual Wallet on iOS and Android
+
+**Verified on Android 15 / API 35** with Expo Go 58.0.7, app commit `182d219`, and a disposable local Supabase stack. This was not a signed release build. The combined branch also enables the same manual editor on iOS. iOS component tests cover add, edit and removal plus the existing Connect option; these images are Android only.
+
+- Added a named Qatar account through **Add manually** using the prefilled Avios unit. **November 2030** stayed a month-only expiry after reopening.
+- Changed the expiry to **7 November 2030**. The form and backend showed the exact date after saving. Confirmed removal hid the Qatar account and it stayed removed after restore.
+- Added a custom account with **1,234 points** and **7 November 2030**. Clearing app data and signing back into the disposable backend restored both. The first two screenshots look alike because restoring the same data is the expected result.
+
+<div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem'}}>
+  <figure style={{margin: 0}}>
+    <img src={manualWallet} alt="Android Wallet after manually adding synthetic Native Smoke Rewards with 1,234 points" width="270" loading="lazy" />
+    <figcaption>1. Wallet after adding the custom program.</figcaption>
+  </figure>
+  <figure style={{margin: 0}}>
+    <img src={restoredWallet} alt="The same Android Wallet restored with 1,234 points after clearing app data" width="270" loading="lazy" />
+    <figcaption>2. Wallet after clearing app data and restoring.</figcaption>
+  </figure>
+  <figure style={{margin: 0}}>
+    <img src={restoredExpiry} alt="Android Expiries after restore, showing 7 November 2030 for the synthetic program" width="270" loading="lazy" />
+    <figcaption>3. Exact expiry after cloud restore.</figcaption>
+  </figure>
+</div>
+
+## Milestone 2: Android partner sync
+
+**Standalone Android test APK.** The test uses the real Android WebView and Wallet code with a synthetic partner page and a disposable backend. The screenshots show that **Connect** opens the embedded flow and **Add manually** remains available. The simulated sign-in page is test content, not the live Emirates site. The emulator connected after explicit Continue, saved **12,340 Skywards Miles / Gold**, reused that test session to refresh to **12,440**, and verified the refreshed balance in the disposable database. Confirmed unlink removed the Wallet entry, and reconnect required signing in again rather than reusing the retired browser profile. Cancelling the fresh sign-in left the Wallet empty. In a separate two-owner run, the second owner started with a fresh sign-in, and unlinking their account did not sign out the first owner.
+
+<div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem'}}>
+  <figure style={{margin: 0}}>
+    <img src={partnerChooser} alt="Android Emirates setup showing Connect and Add manually" width="270" loading="lazy" />
+    <figcaption>1. Connect or add the account manually.</figcaption>
+  </figure>
+  <figure style={{margin: 0}}>
+    <img src={partnerSignIn} alt="Synthetic Emirates sign-in page inside the Android partner WebView" width="270" loading="lazy" />
+    <figcaption>2. Synthetic sign-in in the Android WebView.</figcaption>
+  </figure>
+  <figure style={{margin: 0}}>
+    <img src={partnerConnected} alt="Android partner success sheet after saving 12,340 synthetic Skywards Miles and Gold tier" width="270" loading="lazy" />
+    <figcaption>3. First save: 12,340 Miles and Gold.</figcaption>
+  </figure>
+  <figure style={{margin: 0}}>
+    <img src={partnerRefreshed} alt="Android partner success sheet showing the updated synthetic balance of 12,440 Skywards Miles" width="270" loading="lazy" />
+    <figcaption>4. Refresh: 12,440 Miles without another sign-in.</figcaption>
+  </figure>
+  <figure style={{margin: 0}}>
+    <img src={partnerReconnect} alt="Fresh synthetic Emirates sign-in after unlinking the previous test session" width="270" loading="lazy" />
+    <figcaption>5. A fresh sign-in is required after unlinking.</figcaption>
+  </figure>
+</div>
+
+### iOS and Android feature matrix
+
+This matrix compares current iOS partner behavior with native Android. Fixture results use the dedicated smoke APK, synthetic pages, and a disposable backend. They do not verify a live partner login.
+
+| Feature | Supported | Verified | Gap | Release blocker |
+| --- | --- | --- | --- | --- |
+| Connect the nine implemented adapters | Yes, on iOS and native Android with isolated profiles | Android fixture matrix and directory tests | Live partner pages unverified | Yes, for any live-parity claim |
+| Saved-session **Sync now** refresh of balance and tier | Yes, shared pilots and Wallet writes | All nine Android fixtures refreshed without another sign-in | Live refresh unverified | Yes, for any live-parity claim |
+| Pause for member sign-in or verification, then **Continue** | Yes, shared handoff | All nine fixtures paused after the saved synthetic session expired, then resumed after Continue | Live OTP or partner verification unverified | Yes, for any live-parity claim |
+| Capture expiry when the adapter supports it | Yes for Air India, IndiGo, Accor, Marriott, KrisFlyer, Qatar, and British Airways. Virgin Atlantic currently publishes no expiry. Emirates keeps a previously saved expiry and does not read a new one. | Android fixtures asserted expiry for the seven adapters that capture it | Virgin Atlantic and Emirates expiry capture remain the current iOS behavior | No |
+| Isolated partner cookies and web storage per owner and program | Yes. iOS uses WebKit data stores. Android uses WebView profiles. Shared TypeScript does not read cookies. | All nine fixtures required a fresh sign-in after unlink. Unit tests kept separate fixture stores apart. | Physical-device profile cleanup still open | Yes, until a physical Android pass |
+| Restored cloud copy stays view-only without a local membership link | Yes | Component tests hide **Sync now** for restored copies that have no enrolled verifier | Legacy rows without a trusted verifier stay view-only. LibreMiles will not enroll them from an asserted key | Yes, until **Link on this device** is verified |
+| **Link on this device** for the same owner-scoped Wallet row | Implemented in this worktree: independently verify the same membership, match it on the server, keep one row and its history, refuse mismatch or ownership change, and do not copy partner sessions. Enrollment is bound to a fresh original-device observation of the canonical row. The server stores a private scoped verifier | Unit tests cover restore without a verifier, observation-bound original-device enrollment, no cloud-cycle enroll, server-matched attach, missing identity, ownership change, duplicate refusal, local disconnect, and no cookie or session copy. Disposable SQL covers scoped enroll, match, restore with no verifier, mismatch, deletion, legacy refusal, owner-change rejection, and concurrent enroll. Not yet verified on a native iOS or Android run | Live partner login and a two-device native pass are unverified. Client parsing is not provider attestation | Yes, until verified |
+| Sync All or scheduled background partner sync | No. Current iOS has neither. | Code search found no Sync All or background partner job | Separate from this Android-first refresh path | No |
+| Shared registry, parsers, handoff, and Wallet writes | Yes. Those modules stay platform-neutral TypeScript. Navigation, messages, and cookie or profile storage stay in WebKit or Android WebView code. | Unit tests cover parsers, handoff, and Wallet writes | Chrome extension reuse is later work | No |
+| Emirates private sign-in fallback | iOS only. Android uses the scoped profile and the same Continue handoff. | Android Emirates fixture used the scoped profile | Live Emirates blank-login case unverified on Android | No, unless a live Android Emirates login fails |
+
+### Nine-partner Android fixture results
+
+All nine partner adapters passed the local Android 15 / API 35 standalone APK test on `emulator-5554`: connect through a synthetic partner page, save balance and tier, refresh from the saved session, pause after that session expired, resume after Continue, unlink, and require a fresh sign-in on reconnect. Expiry was asserted where the adapter captures it. The network-blocked test APK was built from this worktree on top of `d9f1f73`. The test build did not contact any live loyalty site.
+
+| Partner | Connect, refresh, fallback, unlink, reconnect | Extra check |
+| --- | --- | --- |
+| Air India Maharaja Club | Passed | Expiry `400 in Nov 2030` |
+| IndiGo BluChip | Passed | Approved embedded frame; refused as main page. Expiry `400 in Nov 2030` |
+| ALL Accor | Passed | Expiry `in Nov 2030` |
+| Marriott Bonvoy | Passed | Expiry `1,000 in Nov 2030` |
+| Singapore KrisFlyer | Passed | Elite Silver retained independently of the membership number. Expiry `1,000 in Nov 2030` |
+| Qatar Privilege Club | Passed | Approved embedded frame; refused as main page. Expiry `7 Nov 2030` |
+| Virgin Atlantic Flying Club | Passed | Adapter does not capture expiry |
+| Emirates Skywards | Passed | Earlier native fixture also verified two-owner isolation. Adapter does not capture a new expiry |
+| British Airways Club | Passed | Expiry `7 Nov 2030` |
+
+### Embedded sign-in on Android
+
+The IndiGo and Qatar fixture pages each loaded an approved synthetic sign-in frame. Opening that same address as the main page was rejected, and the original sign-in view remained open. These tests check the Android app's handling of navigation events; they do not sign into a partner site or cover every kind of network request.
+
+<div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem'}}>
+  <figure style={{margin: 0}}>
+    <img src={indigoFrame} alt="IndiGo synthetic embedded frame loaded while main-page navigation was refused" width="270" loading="lazy" />
+    <figcaption>IndiGo: the embedded frame loads and the main-page attempt stays blocked.</figcaption>
+  </figure>
+  <figure style={{margin: 0}}>
+    <img src={qatarFrame} alt="Qatar synthetic embedded frame loaded while main-page navigation was refused" width="270" loading="lazy" />
+    <figcaption>Qatar: the same check passes in its sign-in flow.</figcaption>
+  </figure>
+</div>
+
+## Still to verify before beta or parity claims
+
+- Signed release candidate: physical Android install and upgrade, TalkBack and large text, Google sign-in and account deletion against separate staging.
+- Partner sync: member-controlled verification and permission for individual live partners. A fixture pass confirms the app path, not that the partner's live site will work. Live login needs the account owner and remains unverified.
+- **Link on this device**: keep this a release blocker until a two-device native pass shows one owner-scoped Wallet row, independent membership verification, no copied sessions, and refusal of mismatch or ownership change.

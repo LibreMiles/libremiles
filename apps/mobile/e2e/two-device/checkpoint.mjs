@@ -103,14 +103,9 @@ export function snapshot(wallet, owner) {
   requireThat(entries.every((h, i) => h.ordinal === i && (!i || h.observedAt > entries[i - 1].observedAt)), 'History not strictly chronological or out of ordinal order');
   requireThat(Number.isSafeInteger(account.balance) && validTimestamp(account.last_partner_sync_at), 'Invalid account observation');
   const ids = allowedExpiryIds(account.id);
-  const live = expiries.filter(row => row.tombstone_at === null);
-  const retired = expiries.filter(row => row.tombstone_at !== null);
-  requireThat(live.length <= 1 && retired.length <= 1, 'Expected one live exact fixture expiry and at most one legacy tombstone');
-  const [expiry] = live, [retiredExpiry] = retired;
-  const expiryContent = row => {
-    const { tombstone_at, revision, updated_at, ...content } = row;
-    return digest(content);
-  };
+  requireThat(expiries.length <= 1 && expiries.every(row => row.tombstone_at === null),
+    'Expected at most one live exact fixture expiry and no tombstones');
+  const [expiry] = expiries;
   for (const row of expiries) {
     requireThat(row.confirmed === true && row.expires_on === expiryDate &&
       row.expiry_month === null && row.expiry_year === null &&
@@ -119,18 +114,10 @@ export function snapshot(wallet, owner) {
   if (expiry) {
     requireThat(expiry.id === ids.initial || expiry.id === ids.canonical, 'Unknown fixture expiry identity');
   }
-  if (retiredExpiry) {
-    requireThat(ids.initial !== ids.canonical && retiredExpiry.id === ids.initial && expiry?.id === ids.canonical &&
-      validTimestamp(retiredExpiry.tombstone_at), 'Unexpected retired fixture expiry');
-  }
-
   return {
     accountId: account.id, balance: account.balance, enrolled: account.membership_enrolled,
     observedAt: new Date(account.last_partner_sync_at).toISOString(), history: entries,
-    expiry: expiry ? { date: expiryDate, amount: expiry.amount,
-      kind: expiry.id === ids.canonical ? 'canonical' : 'initial',
-      identity: digest(expiry.id), content: expiryContent(expiry) } : null,
-    retiredExpiry: retiredExpiry ? { oldContent: expiryContent(retiredExpiry), row: digest(retiredExpiry) } : null,
+    expiry: expiry ? { date: expiryDate, amount: expiry.amount, identity: digest(expiry.id) } : null,
     fingerprints: { account: digest(account), history: digest(history), expiry: digest(expiries) },
     state: digest([accounts, history, expiries]),
   };
@@ -173,19 +160,10 @@ export function reached(stage, current, previous) {
   }
   // BA writes the balance and exact expiry in separate RPC calls. Do not use
   // the intermediate observation as the baseline for a later read-only stage.
-  if (!before) {
-    requireThat(!current.retiredExpiry, 'Original connect unexpectedly retired an expiry');
-  } else if (current.expiry?.identity !== before.expiry?.identity) {
-    // First enrichment may replace its initial derived key with the canonical
-    // key. The old expiry must be preserved exactly except for tombstone and
-    // the known revision/timestamp updates from the full-account write.
-    requireThat(stage === 'android-link' && before.expiry?.kind === 'initial' &&
-      current.expiry?.kind === 'canonical' && !before.retiredExpiry &&
-      current.retiredExpiry?.oldContent === before.expiry.content, 'Unexpected cloud expiry identity change');
-  } else {
-    requireThat(before.retiredExpiry?.row === current.retiredExpiry?.row, 'Retired cloud expiry changed');
-    requireThat(stage !== 'android-link' || current.expiry?.kind === 'canonical' ||
-      current.expiry?.amount !== current.balance, 'First enrichment did not use the canonical expiry key');
+  // Refreshes update the existing exact-expiry row in place. Either known
+  // key may be present on first observation, but relink must never replace it.
+  if (before) {
+    requireThat(current.expiry?.identity === before.expiry?.identity, 'Cloud expiry row identity changed');
   }
   if (current.expiry?.amount !== current.balance) {
     requireThat(before ? current.expiry?.amount === before.balance : !current.expiry, 'Unexpected balance on fixture expiry');

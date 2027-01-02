@@ -36,6 +36,15 @@ async function project() {
   const p = d.organization.projectV2;
   return { id: p.id, fieldId: p.field.id, options: Object.fromEntries(p.field.options.map(o => [o.name, o.id])) };
 }
+export function isSubIssue(item) { return !!item.parent; }
+async function removeFromBoard(proj, contentId, label) {
+  console.log(`${label} -> removed (sub-issue; epic card shows progress)`);
+  if (dry) return;
+  const added = await gql(`mutation($p:ID!,$c:ID!){addProjectV2ItemById(input:{projectId:$p,contentId:$c}){item{id}}}`,
+    { p: proj.id, c: contentId });
+  await gql(`mutation($p:ID!,$i:ID!){deleteProjectV2Item(input:{projectId:$p,itemId:$i}){deletedItemId}}`,
+    { p: proj.id, i: added.addProjectV2ItemById.item.id });
+}
 async function sync(proj, contentId, status, label) {
   console.log(`${label} -> ${status}`);
   if (dry) return;
@@ -54,12 +63,12 @@ async function sync(proj, contentId, status, label) {
 function normalize(node, kind, extra = {}) {
   return { kind, state: node.state.toLowerCase(), merged: !!node.merged,
     draft: !!node.isDraft, assignees: node.assignees?.nodes ?? [],
-    labels: (node.labels?.nodes ?? []).map(l => l.name), ...extra };
+    labels: (node.labels?.nodes ?? []).map(l => l.name), parent: node.parent ?? null, ...extra };
 }
 async function fetchNode(number) {
   const d = await gql(`query($n:Int!){repository(owner:"LibreMiles",name:"libremiles"){
     issueOrPullRequest(number:$n){__typename
-    ... on Issue{id state assignees(first:5){nodes{login}} labels(first:20){nodes{name}}}
+    ... on Issue{id state parent{id} assignees(first:5){nodes{login}} labels(first:20){nodes{name}}}
     ... on PullRequest{id state merged isDraft body assignees(first:5){nodes{login}} labels(first:20){nodes{name}}}}}}`, { n: number });
   return d.repository.issueOrPullRequest;
 }
@@ -69,15 +78,15 @@ async function main() {
   const event = process.env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')) : {};
   if (process.env.RECONCILE === '1' || (!event.issue && !event.pull_request)) {
     const d = await gql(`query{repository(owner:"LibreMiles",name:"libremiles"){
-      issues(first:100,states:[OPEN]){nodes{id number state assignees(first:5){nodes{login}} labels(first:20){nodes{name}}}}
+      issues(first:100,states:[OPEN]){nodes{id number state parent{id} assignees(first:5){nodes{login}} labels(first:20){nodes{name}}}}
       pullRequests(first:100,states:[OPEN]){nodes{id number state merged isDraft body labels(first:20){nodes{name}}}}}}`);
     if (dry) { console.log('[dry-run] reconcile open issues/PRs'); return; }
-    for (const i of d.repository.issues.nodes) await sync(proj, i.id, desiredStatus(normalize(i, 'issue')), `#${i.number}`);
+    for (const i of d.repository.issues.nodes) { const it = normalize(i, 'issue'); if (isSubIssue(it)) await removeFromBoard(proj, i.id, `#${i.number}`); else await sync(proj, i.id, desiredStatus(it), `#${i.number}`); }
     for (const p of d.repository.pullRequests.nodes) {
       const s = desiredStatus(normalize(p, 'pr'));
       await sync(proj, p.id, s, `PR #${p.number}`);
       for (const n of linkedIssueNumbers(p.body)) { const node = await fetchNode(n);
-        if (node?.__typename === 'Issue' && node.state === 'OPEN') await sync(proj, node.id, s, `linked #${n}`); }
+        if (node?.__typename === 'Issue' && node.state === 'OPEN' && !node.parent) await sync(proj, node.id, s, `linked #${n}`); }
     }
     return;
   }
@@ -90,10 +99,11 @@ async function main() {
     assignees: { nodes: subject.assignees ?? [] }, labels: { nodes: subject.labels ?? [] } },
     isPr ? 'pr' : 'issue', { review, reopened: event.action === 'reopened' });
   const status = desiredStatus(item);
+  if (!isPr && isSubIssue(item)) { await removeFromBoard(proj, node?.id ?? subject.node_id, `#${subject.number}`); return; }
   await sync(proj, node?.id ?? subject.node_id, status, `#${subject.number}`);
   if (isPr) for (const n of linkedIssueNumbers(`${subject.title}\n${subject.body ?? ''}`)) {
     const linked = dry ? null : await fetchNode(n);
-    if (dry || (linked?.__typename === 'Issue' && linked.state === 'OPEN'))
+    if (dry || (linked?.__typename === 'Issue' && linked.state === 'OPEN' && !linked.parent))
       await sync(proj, linked?.id ?? `issue-${n}`, status === 'Archive' ? 'In progress' : status, `linked #${n}`);
   }
 }

@@ -11,3 +11,4 @@ __pycache__/
 design/brand/dist/
 design/brand/*.zip
 node_modules
+hidden_files/

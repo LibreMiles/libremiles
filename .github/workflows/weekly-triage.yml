@@ -1,0 +1,28 @@
+name: Weekly issue triage
+on:
+  schedule:
+    - cron: "30 3 * * 1" # Mondays 09:00 IST
+  workflow_dispatch:
+permissions:
+  issues: write
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const issues = await github.paginate(github.rest.issues.listForRepo,
+              {owner: context.repo.owner, repo: context.repo.repo, state: 'open', per_page: 100});
+            const cats = ['bug','chore','documentation','partner','enhancement','epic'];
+            const needs = issues.filter(i => !i.pull_request && !i.milestone &&
+              !i.labels.some(l => l.name.startsWith('LIP-')) &&
+              !i.labels.some(l => cats.includes(l.name)));
+            const title = 'Weekly triage: uncategorised issues';
+            const body = needs.length
+              ? 'These open issues have no milestone, no LIP label and no category label. Triage: assign a LIP, a category (bug/chore/documentation/partner), or a milestone if release-gating.\n\n' +
+                needs.map(i => `- #${i.number} ${i.title}`).join('\n')
+              : 'All open issues are categorised (LIP, category label, or milestone). Nothing to triage this week.';
+            const existing = issues.find(i => i.title === title);
+            if (existing) await github.rest.issues.update({owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, body});
+            else await github.rest.issues.create({owner: context.repo.owner, repo: context.repo.repo, title, body, labels: ['chore']});

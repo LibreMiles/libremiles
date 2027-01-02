@@ -10,7 +10,7 @@
   },
   "linter": {
     "rules": {
-      "preset": "none",
+      "preset": "recommended",
       "correctness": {
         "noUnusedVariables": "error"
       },

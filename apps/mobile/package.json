@@ -11,8 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node scripts/test-unit.cjs",
     "test:component": "jest --ci --runInBand",
-    "lint": "biome lint --max-diagnostics=200 src tests scripts/test-unit.cjs jest.config.cjs",
-    "format:check": "biome format src tests/component scripts/test-unit.cjs jest.config.cjs tsconfig.unit.json biome.json",
+    "lint": "biome lint --max-diagnostics=200 App.tsx index.ts src tests scripts/test-unit.cjs jest.config.cjs",
+    "format:check": "biome format App.tsx index.ts src tests/component scripts/test-unit.cjs jest.config.cjs tsconfig.unit.json biome.json",
     "postinstall": "node scripts/install-ios-webview-patch.cjs"
   },
   "dependencies": {

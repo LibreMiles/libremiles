@@ -31,10 +31,11 @@ Copy this record to the release gate issues. **Blank fields mean not verified.**
 - [ ] With owner approval, select the **release tag**, not main, for the manual Deploy Supabase run while the release is a draft. Confirm the run's checked-out SHA matches the tested SHA. Record migration versions, deployed functions, Auth health and one privacy-safe test alert delivered to the intended channel. If a write partly succeeds, hold publication and use the reviewed fix-forward/restore plan, not a blind rerun.
 - [ ] On an isolated physical phone/profile, compare the downloaded draft production APK to the locally recorded production digest and signer. Install **those exact bytes**, verify real Google sign-in/return, fresh Wallet, and a basic save/relaunch with approved test data. Record only sanitized observations. Do not rebuild to pass this check.
 
+- [ ] **Before publishing**, verify the release-notes [privacy and deletion instructions](privacy.md#permanently-deleting-your-libremiles-account), the in-app deletion route, community help, bug form and private security contact as a new tester. Hold publication for a broken or misleading support link.
+
 ## Public verification, then announcements
 
 - [ ] Publish the checked draft as a **GitHub prerelease**. Prerelease publication intentionally skips automatic Supabase deploy. Download the APK and sidecar while signed out, recheck independent hash and signer, then install and complete onboarding/basic Wallet on a physical Android phone. If either check fails, hold announcements and investigate; never swap the APK silently.
-- [ ] Test privacy policy, in-app [deletion route](privacy.md#permanently-deleting-your-libremiles-account), community help, bug form and private security contact as a new tester.
 - [ ] Only then switch website/docs/repo download copy and invite the first 20 testers through approved channels. Link the **exact release tag**. Do not claim Play, iOS, F-Droid, background sync or untested live integrations.
 
 ### Draft release notes (fill before publishing)

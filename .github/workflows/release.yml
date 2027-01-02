@@ -10,8 +10,9 @@
 # DRAFT GitHub Release. Failure leaves the bump on main but creates no
 # tag/draft; rerun the failed merged-PR workflow after investigating.
 #
-# Publishing the draft is the deliberate Supabase production deploy gate
-# (deploy-supabase.yml). Nothing deploys from a draft.
+# A stable publication can trigger Supabase deployment. For the APK beta,
+# manually deploy the tested tag after approval; publish as a prerelease only
+# after private production QA. Creating a draft does not deploy.
 #
 # Token note: the bump PR is created with the PROJECT_TOKEN secret when
 # configured, because PRs opened with the default GITHUB_TOKEN do not
@@ -119,7 +120,7 @@ jobs:
             --title "chore(release): v${VERSION}" \
             --body "Manual $BUMP_TYPE release bump: v${PREVIOUS} -> v${VERSION}.
 
-          Auto-merge is enabled. After this PR merges, the Release workflow runs Android smoke on the exact merge commit. If it passes, the workflow tags that commit \`v${VERSION}\` and creates a **draft** GitHub Release. Publishing that draft is the gate for the Supabase deploy; nothing deploys from the draft.")"
+          Auto-merge is enabled. After this PR merges, the Release workflow runs Android smoke on the exact merge commit. If it passes, the workflow tags that commit \`v${VERSION}\` and creates a **draft** GitHub Release. For an APK beta follow docs/android-release.md: deploy the tested tag after approval and validate before prerelease publication. A draft alone never deploys.")"
           echo "Opened $pr_url"
           echo "## Release v${VERSION}" >> "$GITHUB_STEP_SUMMARY"
           echo "Bump PR: $pr_url (tag and draft require Android smoke on the merged commit)" >> "$GITHUB_STEP_SUMMARY"

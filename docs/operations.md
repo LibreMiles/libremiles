@@ -9,9 +9,9 @@ flowchart TD
     Manual["Manual Release workflow"] --> Patch["Bump PR -> tag + draft GitHub Release"]
     Merge --> Site["Website deploy if apps/website or its workflow changed"]
     Merge --> Docs["Handbook deploy if docs changed"]
-    Patch --> Publish{"Release published?"}
-    Publish -->|No| Wait["Draft only; backend unchanged"]
-    Publish -->|Yes| Dry["supabase db push --remote --dry-run"]
+    Patch --> Wait["Draft only; backend unchanged"]
+    Wait -->|APK beta: owner approves exact tagged deploy after staging QA| Dry["Preview production migrations"]
+    Wait -->|Stable release published| Dry
     Dry --> Apply["Apply migrations and Edge Functions"]
     Apply --> Verify["supabase migration list"]
     classDef public stroke-width:1.5px
@@ -27,10 +27,11 @@ flowchart TD
 | Trigger | What ships |
 | --- | --- |
 | Merge to `main` | Website if `apps/website` or its workflow changed. Handbook if docs changed. |
-| Published GitHub Release | Production Supabase migrations, then Edge Functions when present. |
+| Published stable GitHub Release | Production Supabase migrations, then Edge Functions when present. A prerelease skips this automatic deployment. |
+| Owner-approved manual Deploy Supabase | For the Android APK beta use the exact smoke-tested tag after staging QA, before publication. |
 | Store accounts | TestFlight / Play internal later. Store production stays a manual promotion. **Planned.** |
 
-Website and handbook deploys are **implemented**. Production Supabase deploy on published release is **implemented** as a workflow. Store builds are **planned**. Confirm applied production migrations from the release workflow rather than from a dated note in this page.
+Website and handbook deploys are **implemented**. Production Supabase deploy on stable release publication or manual dispatch is **implemented**. Store builds are **planned**. Confirm applied production migrations from the release workflow rather than from a dated note in this page.
 
 ## Inventory
 
@@ -55,16 +56,13 @@ was noise.) To cut a release:
    mirrors it to `apps/mobile/package.json` on a `release/vX.Y.Z` branch,
    opens a bump PR, and enables auto-merge so it passes the required gate
    and merge queue like any other PR.
-2. When that PR merges, the workflow runs all three Android smoke scenarios
+2. When that PR merges, the workflow runs the Android guest and Wallet smoke jobs
    on the exact merge commit. Only after they pass does it tag that commit
    `vX.Y.Z` and create a **draft** GitHub Release with generated notes.
    If smoke fails, the bump stays on `main` without a tag or draft. Investigate,
    then rerun the failed Release workflow on that same commit.
 3. The static website and handbook still deploy independently on merge.
-   **Publishing the release is the gate** for the backend and app: Supabase
-   deploy now; TestFlight / Play internal later once store accounts exist;
-   store production rollout stays a manual promotion of the tested build.
-   Prereleases deploy nothing.
+   For the GitHub APK beta follow the [candidate build and verification runbook](android-release.md). The owner approves a manual exact-tag backend deployment after staging QA, verifies the unchanged production APK privately, then publishes a prerelease. Prerelease publication does not deploy again; stable publication can.
 
 The bump PR is opened with the `PROJECT_TOKEN` secret when configured
 (PRs opened with the default `GITHUB_TOKEN` do not trigger `pull_request`
@@ -72,11 +70,11 @@ workflows, so the required gate would never run). `PROJECT_TOKEN` therefore
 also needs repository **Contents: read and write** and **Pull requests:
 read and write**, on top of its Kanban Projects permissions.
 
-## Production deploys — release-triggered (locked 21 Dec 2026)
+## Production backend deploys
 
-Production Supabase changes ship **only when a GitHub Release is published**:
+Production Supabase changes ship on stable release publication or an explicitly authorized manual workflow run:
 
-- GitHub Actions runs on `release: [published]`; prereleases are skipped; `workflow_dispatch` is the manual fallback. The [deploy workflow](../.github/workflows/deploy-supabase.yml) verifies the release commit is on `main`, previews pending migrations (`supabase db push --remote --dry-run`), applies them, deploys Edge Functions when present, and verifies with `supabase migration list --remote`. The CLI is pinned to 3.8.0; the actual workflow passes the configured project ref explicitly on every hosted command. The read-only partner sync preflight checks Cron and refuses earlier preview schemas.
+- GitHub Actions runs on `release: [published]`; prereleases are skipped; `workflow_dispatch` is the manual fallback. The [deploy workflow](../.github/workflows/deploy-supabase.yml) checks main ancestry when the ref is a tag (select the exact release tag for the APK beta), previews pending migrations (`supabase db push --remote --dry-run`), applies them, deploys Edge Functions when present, and verifies with `supabase migration list --remote`. The CLI is pinned to 3.8.0; the actual workflow passes the configured project ref explicitly on every hosted command. The read-only partner sync preflight checks Cron and refuses earlier preview schemas.
 - Merges to `main` and tag pushes alone do not deploy Supabase. Hotfixes ship as patch releases.
 - Supabase's built-in GitHub integration is **intentionally disabled** — it only supports deploy-on-merge, with no release trigger. Leave it unconnected.
 - Credentials live in the GitHub `production` environment: `SUPABASE_ACCESS_TOKEN` (scoped token: this project only, read-only settings/API keys, Edge Functions read-write), `SUPABASE_DB_PASSWORD` (used by `db push` over direct Postgres), and variable `SUPABASE_PROJECT_ID`.
@@ -84,7 +82,7 @@ Production Supabase changes ship **only when a GitHub Release is published**:
 - Publishing does not currently build or attach an Android APK automatically.
   The smoke APK uses synthetic data, is not a distribution build, and is
   never uploaded. See [Android APK releases](android-release.md) for the
-  planned build and signing steps.
+  manual signed build and verification steps.
 
 ## Observability — locked, implementation started (21 Dec 2026)
 

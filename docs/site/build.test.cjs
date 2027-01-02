@@ -22,6 +22,8 @@ const handbookRoutes = [
   '/feed-publish-backend/',
   '/feed-search-and-illustrations/',
   '/operations/',
+  '/android-release/',
+  '/android-beta-checklist/',
   '/documentation-site/',
   '/design/',
   '/design-icons/',

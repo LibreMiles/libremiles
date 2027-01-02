@@ -1,4 +1,4 @@
-# Deploys Supabase migrations + Edge Functions only when a GitHub Release is published.
+# Deploys Supabase migrations + Edge Functions on manual dispatch or stable release publication.
 # Requires in the GitHub "production" environment:
 #   secrets: SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD
 #   vars:    SUPABASE_PROJECT_ID
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   deploy:
-    # Drafts never trigger; prereleases are skipped so beta builds don't touch production.
+    # Drafts never trigger a deployment; publishing a prerelease skips the automatic run.
     if: github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false
     runs-on: ubuntu-latest
     environment: production

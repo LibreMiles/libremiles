@@ -29,7 +29,12 @@ test('redactObservabilityText strips emails, tokens, ids, balances and URL queri
   ]) {
     assert.equal(redacted.includes(secret), false, `leaked: ${secret}`);
   }
-  assert.equal(redacted.includes('https://www.airindia.com/my-account'), true);
+  const redactedUrlMatch = redacted.match(/https?:\/\/\S+/);
+  assert.notEqual(redactedUrlMatch, null);
+  const redactedUrl = new URL(redactedUrlMatch![0].replace(/[),.;!?]+$/, ''));
+  assert.equal(redactedUrl.protocol, 'https:');
+  assert.equal(redactedUrl.hostname, 'www.airindia.com');
+  assert.equal(redactedUrl.pathname, '/my-account');
 });
 
 test('scrubSentryEvent keeps only allowlisted fields', () => {

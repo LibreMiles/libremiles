@@ -151,6 +151,7 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     return () => clearTimeout(timer);
   }, [retryDelay, ownerId]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: The deadline restarts for a new balance URL or attempt, not for handlers recreated on every render.
   useEffect(() => {
     if (
       handoffStatus === 'paused' ||

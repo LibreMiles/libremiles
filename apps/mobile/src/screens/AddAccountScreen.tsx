@@ -143,6 +143,7 @@ export function AddAccountScreen({ onClose, initialProviderId }: AddAccountScree
     };
   }, []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Reset the displayed results after the list of personal accounts changes.
   useEffect(() => {
     setNowMs(Date.now());
     const timer = setInterval(() => setNowMs(Date.now()), 60_000);

@@ -15,6 +15,7 @@ export function ProfileAvatar({ variant = 'header', size = 36, selected = false 
   const { palette, isGuestMode, authUser } = useWallet();
   const [imageLoadFailed, setImageLoadFailed] = useState(false);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Reset the image failure state only when the avatar or guest mode changes.
   useEffect(() => {
     setImageLoadFailed(false);
   }, [authUser?.avatarUrl, isGuestMode]);

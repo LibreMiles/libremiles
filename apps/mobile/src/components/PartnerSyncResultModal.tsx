@@ -66,6 +66,7 @@ export function PartnerSyncResultModal({
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Clear reset status whenever the result or its owner/provider scope changes.
   useEffect(() => setResetStatus('idle'), [result, signInScopeKey]);
   if (!result) return null;
 

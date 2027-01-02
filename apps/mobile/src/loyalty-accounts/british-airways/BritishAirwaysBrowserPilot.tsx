@@ -93,6 +93,7 @@ export function BritishAirwaysBrowserPilot({
     return () => { opened.current = false; };
   }, []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: This deadline is tied to the current attempt and stage, not to handler identities recreated on every render.
   useEffect(() => {
     if (status.status === 'paused' || busy || error || result) return;
     const timeout = setTimeout(() => {

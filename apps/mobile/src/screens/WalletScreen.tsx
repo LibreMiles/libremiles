@@ -80,6 +80,7 @@ export function WalletScreen() {
     [accounts]
   );
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Refresh relative sync times immediately when the account bubbles change.
   useEffect(() => {
     setNowMs(Date.now());
     if (!hasPartnerObservations) return;

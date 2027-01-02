@@ -96,6 +96,7 @@ function FeedReader({demo,onSwitchGuest}:{demo:boolean;onSwitchGuest?:()=>void})
     setAttempt((current) => current + 1);
   };
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: The retry counter explicitly restarts the request even if the query is unchanged.
   useEffect(() => {
     if (demo) return;
     let active = true;

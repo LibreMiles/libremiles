@@ -483,7 +483,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         setCloudSyncing(false);
       }
     }
-  }, []);
+  }, [enrollPendingOriginalDeviceMemberships]);
 
   const refreshCloudStatusForOwner = useCallback(async (ownerId: string, epoch: number) => {
     const isCurrent = () =>
@@ -616,6 +616,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     } catch { return 'unknown' as const; }
   }, []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Restore retry intentionally restarts auth subscription and hydration without reading the counter.
   useEffect(() => {
     mountedRef.current = true;
     installDebugErrorHandler();

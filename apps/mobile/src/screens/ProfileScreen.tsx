@@ -73,6 +73,7 @@ export function ProfileScreen({ onOpenFeedEditor }: ProfileScreenProps) {
   const owner = !isGuestMode ? authUser?.id : undefined;
   const [editorOwner, setEditorOwner] = useState<string | null>(null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Discard a pending sign-out selection whenever the authenticated owner changes.
   useEffect(() => { setLegacySignOutOwner(null); }, [owner]);
 
   useEffect(() => {

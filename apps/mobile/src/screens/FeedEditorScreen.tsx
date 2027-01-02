@@ -166,6 +166,7 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
       if (alive.current) setBusy(false);
     }
   }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Load once per mounted editor; changing owner remounts the editor.
   useEffect(() => {
     alive.current = true;
     void run(reload);
@@ -173,6 +174,7 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
       alive.current = false;
     };
   }, []); // The Feed editor unmounts on sign-out and remounts when the owner changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Scroll to the top whenever pagination changes.
   useEffect(() => {
     list.current?.scrollTo({ y: 0, animated: false });
   }, [page]);

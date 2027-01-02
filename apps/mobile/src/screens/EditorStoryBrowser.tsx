@@ -61,6 +61,7 @@ export function EditorStoryBrowser({
   const dragTop = useRef(lowered);
   const list = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Recalculate pagination when either raised or lowered story ordering changes.
   useEffect(() => {
     position.stopAnimation();
     position.setValue(bounds.current[current.current]);

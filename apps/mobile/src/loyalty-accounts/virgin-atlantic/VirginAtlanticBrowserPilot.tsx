@@ -144,6 +144,7 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
     return () => clearTimeout(timer);
   }, [retryDelay, ownerId]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: This deadline is tied to the current attempt and stage, not to handler identities recreated on every render.
   useEffect(() => {
     if (
       handoffStatus === 'paused' ||

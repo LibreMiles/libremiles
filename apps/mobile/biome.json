@@ -13,7 +13,8 @@
       "preset": "none",
       "correctness": {
         "noUnusedVariables": "error",
-        "noUnusedImports": "error"
+        "noUnusedImports": "error",
+        "useExhaustiveDependencies": "error"
       },
       "style": {
         "useImportType": "error",
@@ -22,6 +23,9 @@
       "suspicious": {
         "noDebugger": "error",
         "noExplicitAny": "error"
+      },
+      "nursery": {
+        "noFloatingPromises": "error"
       }
     }
   }

@@ -8,6 +8,7 @@ export function useWalletRefreshControl(progressViewOffset?: number) {
   const pending = useRef<symbol | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Clear the refresh spinner when the authenticated owner changes.
   useEffect(() => {
     setRefreshing(false);
     return () => { pending.current = null; };

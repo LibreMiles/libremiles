@@ -10,6 +10,7 @@ import {
   enqueueCloudProfileUpdate,
   enqueueMissingLocalAccounts,
   getCloudWalletStatus,
+  getExistingCloudAccountMapping,
   reapplyCloudConflict,
   remoteIdForLocalAccount,
   runCloudWallet,
@@ -116,6 +117,19 @@ test('remote account ids are random, stable, and scoped to the owner', async () 
   assert.notEqual(first.remoteAccountId, otherOwner.remoteAccountId);
   const reloaded = await remoteIdForLocalAccount(memoryStoreFrom(store), OWNER_A, 'shared-local-id', ids('33333333-3333-4333-8333-'));
   assert.equal(reloaded.ok && reloaded.remoteAccountId, first.remoteAccountId);
+});
+
+test('membership relink reads only an existing, owner-scoped cloud account mapping', async () => {
+  const store = memoryStore();
+  await acceptCloudWalletNotice(store, OWNER_A, T1);
+  await acceptCloudWalletNotice(store, OWNER_B, T1);
+  const initial = new Map(store.dump());
+  assert.equal(await getExistingCloudAccountMapping(store, OWNER_A, 'original-local'), undefined);
+  assert.deepEqual(store.dump(), initial);
+  const saved = await remoteIdForLocalAccount(store, OWNER_A, 'original-local', ids('11111111-1111-4111-8111-'));
+  assert.ok(saved.ok);
+  assert.equal(await getExistingCloudAccountMapping(memoryStoreFrom(store), OWNER_A, 'original-local'), saved.remoteAccountId);
+  assert.equal(await getExistingCloudAccountMapping(store, OWNER_B, 'original-local'), undefined);
 });
 
 test('first restore runs before writes and a failed restore keeps the queue', async () => {
@@ -720,7 +734,8 @@ test('British Airways expiry retries preserve the accepted observation and remot
         assert.equal(account.balance, 750);
         assert.equal(account.last_partner_sync_at, T3);
         assert.equal((args.p_expiries as Record<string, unknown>[])[0]?.expires_on, '2029-11-12');
-        assert.equal((args.p_balance_history as Record<string, unknown>[])[0]?.id, historyId);
+        assert.equal(account.partner_observation_enrichment, true);
+        assert.deepEqual(args.p_balance_history, []);
         if (expiryWrites === 1) return { data: null, error: { message: 'Connection lost' } };
         expirySaved = true;
       }
@@ -731,6 +746,39 @@ test('British Airways expiry retries preserve the accepted observation and remot
   assert.equal((await runCloudWallet(store, transport, OWNER_A, NOW)).pendingCount, 0);
   assert.equal(observationWrites, 1);
   assert.equal(expiryWrites, 2);
+});
+
+test('enrichment-only queue writes no balance or history and skips stale or missing observations', async () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  for (const savedAt of [T2, T3, null]) {
+    const store = memoryStore();
+    await acceptCloudWalletNotice(store, OWNER_A, T1);
+    const account = restoredAccount(id, 750, savedAt, {
+      provider: 'british-airways', account_name: 'British Airways Club', unit: 'Avios', tier: 'Bronze',
+    });
+    const queued = await enqueueCloudBalanceObservation(store, OWNER_A, {
+      localAccountId: `cloud-${id}`, accountName: 'British Airways Club', provider: 'british-airways',
+      category: 'airline', unit: 'Avios', tier: 'Gold', balance: 750, observedAt: T2, enqueuedAt: T3,
+      enrichmentOnly: true,
+    }, ids('aaaaaaaa-1111-4111-8111-'));
+    assert.ok(queued.ok);
+    let writes = 0;
+    const result = await runCloudWallet(store, {
+      async restore() {
+        return { error: null, data: { owner_id: OWNER_A, accounts: savedAt ? [account] : [] } };
+      },
+      async writeAccount(args) {
+        writes += 1;
+        assert.equal((args.p_account as Record<string, unknown>).partner_observation_enrichment, true);
+        assert.deepEqual(args.p_expiries, []);
+        assert.deepEqual(args.p_balance_history, []);
+        return { error: null, data: {} };
+      },
+    }, OWNER_A, NOW);
+    assert.equal(result.ok, true);
+    assert.equal(result.pendingCount, 0);
+    assert.equal(writes, savedAt === T2 ? 1 : 0);
+  }
 });
 
 test('a locally removed account stays hidden through cloud restore and retries deletion', async () => {

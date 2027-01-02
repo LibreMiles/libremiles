@@ -47,6 +47,7 @@ export interface CloudBalanceJob {
   balance: number;
   expiryDate?: string;
   pointsExpiry?: { amount: number; month: number; year: number };
+  enrichmentOnly?: boolean;
   observedAt: string;
   enqueuedAt: string;
   attempts: number;
@@ -497,6 +498,19 @@ export async function acceptCloudWalletNotice(
   });
 }
 
+// Relinking can only use an existing mapping. Do not allocate a replacement ID.
+export async function getExistingCloudAccountMapping(
+  store: KeyValueStore,
+  ownerId: string,
+  localAccountId: string
+): Promise<string | undefined> {
+  return withOwnerLock(ownerId, async () => {
+    const loaded = await loadState(store, ownerId);
+    if (!loaded.ok || !loaded.state.noticeAcceptedAt) return undefined;
+    return loaded.state.remoteIds[localAccountId];
+  });
+}
+
 export async function remoteIdForLocalAccount(
   store: KeyValueStore,
   ownerId: string,
@@ -529,6 +543,7 @@ export async function enqueueCloudBalanceObservation(
     balance: number;
     expiryDate?: string;
     pointsExpiry?: { amount: number; month: number; year: number };
+    enrichmentOnly?: boolean;
     observedAt: string;
     enqueuedAt: string;
     replaceTombstonedRemoteId?: boolean;
@@ -567,6 +582,7 @@ export async function enqueueCloudBalanceObservation(
       balance: input.balance,
       expiryDate: input.expiryDate,
       pointsExpiry: input.pointsExpiry,
+      enrichmentOnly: input.enrichmentOnly,
       observedAt: input.observedAt,
       enqueuedAt: input.enqueuedAt,
       attempts: 0,
@@ -1149,6 +1165,7 @@ export async function runCloudWallet(
         const monthExpiry = balanceJob.pointsExpiry;
         const sameObservation = (account: CloudAccountRow | undefined): account is CloudAccountRow =>
           account?.balanceOrigin === 'partner' && !account.tombstoneAt &&
+          account.provider === balanceJob.provider &&
           account.balance === balanceJob.balance &&
           Date.parse(account.lastPartnerSyncAt ?? '') === Date.parse(balanceJob.observedAt);
         const needsEnrichment = Boolean(
@@ -1159,8 +1176,22 @@ export async function runCloudWallet(
           )
         );
 
+        if (balanceJob.enrichmentOnly && !sameObservation(known)) {
+          const outcome: CloudJobOutcome = {
+            jobId: balanceJob.id,
+            remoteAccountId: balanceJob.remoteAccountId,
+            applied: false,
+            reason: 'older_or_equal',
+            error: null,
+          };
+          outcomes.push(outcome);
+          state.settled.push(outcome);
+          remaining.delete(balanceJob.id);
+          continue;
+        }
+
         if (needsEnrichment && known && (decision.applied || sameObservation(known))) {
-          if (decision.applied) {
+          if (decision.applied && !balanceJob.enrichmentOnly) {
             const observed = await transport.writeAccount({
               p_owner_id: ownerId,
               ...mapPartnerObservationArgs(balanceJob.remoteAccountId, balanceJob.balance, balanceJob.observedAt),
@@ -1169,7 +1200,7 @@ export async function runCloudWallet(
             if (observed.error) return finishWithError(balanceJob, observed.error.message, observed.error.code ?? null);
             if (!(await refreshAfterConflict())) {
               if (!isCurrent()) return fencedResult(true);
-              return finishWithError(balanceJob, 'Cloud wallet could not refresh the saved Avios observation.');
+              return finishWithError(balanceJob, 'Cloud wallet could not refresh the saved partner observation.');
             }
           }
           const current = state.accounts[balanceJob.remoteAccountId];
@@ -1182,14 +1213,8 @@ export async function runCloudWallet(
               row.accountId === balanceJob.remoteAccountId && !row.tombstoneAt &&
               row.expiresOn === expiry && row.amount === balanceJob.balance && row.confirmed);
           const tierAlreadySaved = !balanceJob.tier || current?.tier === balanceJob.tier;
-          if (sameObservation(current) && (!expiryAlreadySaved || !tierAlreadySaved)) {
-            const history = state.balanceHistory
-              .filter((row) => row.accountId === current.id && !row.tombstoneAt)
-              .sort((a, b) => a.ordinal - b.ordinal);
-            if (history.length > 64) {
-              return finishWithError(balanceJob, 'Cloud wallet has too many balance entries to update expiry safely.');
-            }
-            const expiryArgs = mapFullAccountWriteArgs(
+          if (sameObservation(current) && ((Boolean(monthExpiry || expiry) && !expiryAlreadySaved) || !tierAlreadySaved)) {
+            const expiryArgs = mapInitialAccountArgs(
               {
                 ...initialAccount(balanceJob),
                 expiryDate: expiry ?? null,
@@ -1197,21 +1222,21 @@ export async function runCloudWallet(
                 membershipTier: balanceJob.tier ?? undefined,
                 historyEntries: [],
               },
-              current.id,
-              current.revision
+              current.id
             );
             const written = await transport.writeAccount({
               p_owner_id: ownerId,
               ...expiryArgs,
-              p_balance_history: history.map((row) => ({
-                id: row.id, balance: row.balance, balance_date: row.balanceDate, observed_at: row.observedAt,
-              })),
+              p_expected_revision: current.revision,
+              p_account: { ...expiryArgs.p_account, partner_observation_enrichment: true },
+              p_expiries: expiryAlreadySaved ? [] : expiryArgs.p_expiries,
+              p_balance_history: [],
             });
             if (!isCurrent()) return fencedResult(true);
             if (written.error) return finishWithError(balanceJob, written.error.message, written.error.code ?? null);
             if (!(await refreshAfterConflict())) {
               if (!isCurrent()) return fencedResult(true);
-              return finishWithError(balanceJob, 'Cloud wallet could not refresh the saved Avios expiry.');
+              return finishWithError(balanceJob, 'Cloud wallet could not refresh the saved partner details.');
             }
           }
           const outcome: CloudJobOutcome = {
@@ -1288,12 +1313,14 @@ export async function runCloudWallet(
       if (kind === 'account_upsert') {
         const upsertJob = job as CloudAccountUpsertJob;
         const known = state.accounts[upsertJob.remoteAccountId];
-        if (known?.tombstoneAt) {
+        // Older clients queued enrichment as a full replacement. Do not replay
+        // those unsafe jobs; the next partner refresh produces a scoped patch.
+        if (known?.tombstoneAt || upsertJob.preserveLastPartnerSyncAt === null) {
           const outcome: CloudJobOutcome = {
             jobId: upsertJob.id,
             remoteAccountId: upsertJob.remoteAccountId,
             applied: false,
-            reason: 'tombstone',
+            reason: known?.tombstoneAt ? 'tombstone' : 'older_or_equal',
             error: null,
           };
           outcomes.push(outcome);

@@ -94,9 +94,12 @@ test('Make restarts this checkout’s Metro but leaves other listeners alone', {
       if (child.exitCode === null && child.signalCode === null) child.kill();
     });
     const port = await new Promise((resolve, reject) => {
-      child.stdout.once('data', (line) =>
-        resolve(Number(String(line).trim().split(':').pop())),
-      );
+      let output = '';
+      child.stdout.on('data', (chunk) => {
+        output += String(chunk);
+        const portLine = /^fixture-port:(\d+)\n/m.exec(output);
+        if (portLine) resolve(Number(portLine[1]));
+      });
       child.once('error', reject);
       child.once('exit', (code) =>
         reject(new Error(`Fixture exited with ${code}`)),

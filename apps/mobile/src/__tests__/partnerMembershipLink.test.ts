@@ -6,10 +6,12 @@ import { applyBritishAirwaysSync } from '../loyalty-accounts/british-airways/syn
 import {
   attachVerifiedPartnerLink,
   canLinkPartnerMembershipOnThisDevice,
+  rebaseVerifiedPartnerSave,
   resolvePartnerSaveState,
   walletStateForPartnerSave,
 } from '../loyalty-accounts/partnerMembershipLink';
 import {
+  existingRemoteAccountId,
   membershipEnrollmentRequests,
   originalDeviceEnrollmentRequest,
 } from '../data/partnerMembershipEnrollment';
@@ -245,4 +247,44 @@ test('linking a restored copy does not copy partner cookies or session material'
   assert.equal('partnerSession' in account, false);
   assert.equal(account.membershipId, undefined);
   assert.equal(account.enrolledMemberKey, undefined);
+});
+
+
+test('original-device relink verifies the mapped remote row and preserves a concurrent unrelated edit', async () => {
+  const localId = 'british-airways-local';
+  const remoteId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const target = restoredCopy({ id: localId });
+  const other = restoredCopy({ id: 'qatar-local', providerId: 'qatar-airways' });
+  const original = { ...createDefaultUserWalletState(OWNER), personalAccounts: [target, other] };
+  assert.equal(existingRemoteAccountId(target, {}), null);
+  const verified = await resolvePartnerSaveState(original, localId, MEMBER_KEY, OWNER, async (entry) => {
+    assert.equal(existingRemoteAccountId(entry, { [localId]: remoteId }), remoteId);
+    return true;
+  });
+  assert.ok(verified);
+  const concurrentEdit = { ...other, balance: 28_000 };
+  const latest = { ...original, savedFeedIds: ['saved-while-linking'], personalAccounts: [target, concurrentEdit] };
+  const rebased = rebaseVerifiedPartnerSave(original, verified, latest, localId, 'british-airways', MEMBER_KEY, OWNER);
+  assert.ok(rebased);
+  assert.equal(rebased.personalAccounts[0]?.id, localId);
+  assert.equal(rebased.personalAccounts[0]?.syncMemberKey, MEMBER_KEY);
+  assert.deepEqual(rebased.personalAccounts[0]?.history, target.history);
+  assert.equal(rebased.personalAccounts[1], concurrentEdit);
+  assert.equal(rebased.savedFeedIds, latest.savedFeedIds);
+});
+
+test('a partner save aborts instead of restoring a removed or changed row', async () => {
+  const row = restoredCopy();
+  const original = { ...createDefaultUserWalletState(OWNER), personalAccounts: [row] };
+  const verified = await resolvePartnerSaveState(original, row.id, MEMBER_KEY, OWNER, async () => true);
+  assert.ok(verified);
+  for (const current of [
+    { ...original, personalAccounts: [] },
+    { ...original, personalAccounts: [{ ...row, balance: 28_000 }] },
+    { ...original, ownerUserId: OTHER_OWNER },
+  ]) {
+    assert.equal(rebaseVerifiedPartnerSave(original, verified, current, row.id, 'british-airways', MEMBER_KEY, OWNER), null);
+  }
+  const empty = { ...original, personalAccounts: [] };
+  assert.equal(rebaseVerifiedPartnerSave(empty, empty, original, undefined, 'british-airways', MEMBER_KEY, OWNER), null);
 });

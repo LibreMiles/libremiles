@@ -21,7 +21,7 @@ import java.util.WeakHashMap
 import java.util.UUID
 
 class PartnerSessionModule : Module() {
-  private val owners = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+  private val owners = PartnerProfileScope.uuid
   private val providers = setOf("air-india", "indigo", "accor", "marriott", "singapore-airlines",
     "qatar-airways", "virgin-atlantic", "emirates", "british-airways")
   private val bindings = WeakHashMap<WebView, String>()
@@ -64,7 +64,7 @@ class PartnerSessionModule : Module() {
     context.getSharedPreferences("libremiles-partner-profiles", Context.MODE_PRIVATE)
 
   private fun isProfileForSlot(name: String, slot: String) =
-    name.startsWith("$slot-") && owners.matches(name.removePrefix("$slot-"))
+    PartnerProfileScope.matches(name, slot)
 
   private fun purgeRetired(markers: SharedPreferences, slot: String? = null): Boolean {
     val pending = markers.all.keys.filter { key ->
@@ -115,7 +115,10 @@ class PartnerSessionModule : Module() {
         browser.settings.blockNetworkLoads = true
         PartnerWebViewClient.parseFixturePages(smokePages) ?: return "unavailable"
       } else null
-      browser.webViewClient = PartnerWebViewClient(pages)
+      val client = PartnerWebViewClient(provider, pages) {
+        sendEvent("partnerNavigationBlocked", mapOf("tag" to tag))
+      }
+      browser.webViewClient = client
       // The standard RN Android bridge gives only origin, not the full document
       // URL, and accepts iframe messages. Preserve the pilot's exact-page check
       // using native sender metadata, never a URL supplied in the payload.
@@ -126,7 +129,7 @@ class PartnerSessionModule : Module() {
         }
         val payload = try { message.data } catch (_: IllegalStateException) { null }
         val url = view.url ?: return@addWebMessageListener
-        if (payload == null || payload.length > 65_536 || url.length > 4_096) return@addWebMessageListener
+        if (payload == null || payload.length > 65_536 || url.length > 4_096 || !client.permitsDocument(url)) return@addWebMessageListener
         val current = Uri.parse(url)
         if (current.scheme != "https" || current.scheme != sourceOrigin.scheme ||
           current.host != sourceOrigin.host || effectivePort(current) != effectivePort(sourceOrigin) ||
@@ -154,11 +157,29 @@ class PartnerSessionModule : Module() {
       val markers = markers(context)
       val activeKey = "active:$slot"
       val name = markers.getString(activeKey, null)
-      if (name != null && (!isProfileForSlot(name, slot) ||
-        !markers.edit().remove(activeKey).putBoolean("retired:$name", true).commit())) return "failed"
-      // The old sign-in is no longer addressable even if WebKit cannot yet delete
-      // its files. A reconnect always binds a fresh profile, never a retired one.
-      if (purgeRetired(markers, slot)) "cleared" else "retired"
+      if (name != null && !isProfileForSlot(name, slot)) return "failed"
+      val discovered = try {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+          ProfileStore.getInstance().let { it to it.allProfileNames }
+        } else null
+      } catch (_: RuntimeException) {
+        null
+      }
+      // Profile names encode the exact owner/provider slot independently of the
+      // registry. Include orphaned generations without touching any other slot.
+      val profiles = PartnerProfileScope.retirementCandidates(slot, name, discovered?.second.orEmpty())
+      val editor = markers.edit().remove(activeKey)
+      for (profile in profiles) editor.putBoolean("retired:$profile", true)
+      if (!editor.commit()) return "failed"
+      // Even when we could revoke the known binding, absence of an inventory
+      // cannot prove there are no additional retired or orphaned profiles.
+      val store = discovered?.first ?: return "failed"
+      // Revocation is durable even if Chromium cannot remove a file until restart.
+      if (purgeRetired(markers, slot) && store.allProfileNames.none { isProfileForSlot(it, slot) }) {
+        "cleared"
+      } else {
+        "retired"
+      }
     } catch (_: RuntimeException) {
       "failed"
     }
@@ -166,7 +187,7 @@ class PartnerSessionModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("PartnerSession")
-    Events("partnerMessage", "partnerKeyboardOverlap")
+    Events("partnerMessage", "partnerKeyboardOverlap", "partnerNavigationBlocked")
     OnCreate {
       Handler(Looper.getMainLooper()).post {
         val context = appContext.reactContext ?: return@post

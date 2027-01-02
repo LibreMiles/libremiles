@@ -176,12 +176,38 @@ async function walletContracts() {
   const stale = await observe(800, older);
   assert.equal(stale.balance_observation.reason, 'older_or_equal');
   assert.deepEqual(await restore(one), newest, 'Late arrival of an older observation is a no-op');
+  const enrich = (observedAt, revision, tier, expiries = []) => rpc('wallet_write_account', {
+    ...first,
+    p_expected_revision: revision,
+    p_account: {
+      ...first.p_account, balance: 90, last_partner_sync_at: observedAt, tier,
+      partner_observation_enrichment: true,
+    },
+    p_expiries: expiries,
+    p_balance_history: [],
+  }, one);
+  const observationRevision = byId(newest, id).revision;
+  await enrich(older, observationRevision, 'Stale tier');
+  assert.deepEqual(await restore(one), newest, 'Enrichment for an older timestamp is a no-op even at the current revision');
+  await enrich(newer, observationRevision, 'Gold');
+  const enriched = await restore(one);
+  assert.equal(byId(enriched, id).tier, 'Gold');
+  assert.equal(byId(enriched, id).last_partner_sync_at, byId(newest, id).last_partner_sync_at);
+  assert.deepEqual(enriched.expiries, newest.expiries, 'Tier-only patch keeps all expiry rows');
+  assert.deepEqual(enriched.balance_history, newest.balance_history, 'Tier-only patch keeps all balance observations');
+  const newExpiry = { id: randomUUID(), amount: 15, unit: 'Points', expires_on: '2099-06-30', confirmed: true };
+  await enrich(newer, byId(enriched, id).revision, null, [newExpiry]);
+  const withExpiry = await restore(one);
+  assert.equal(byId(withExpiry, id).tier, 'Gold', 'Omitted tier is not cleared by expiry enrichment');
+  assert.deepEqual(withExpiry.expiries.filter(row => row.id !== newExpiry.id), newest.expiries);
+  assert.ok(withExpiry.expiries.some(row => row.id === newExpiry.id));
+  assert.deepEqual(withExpiry.balance_history, newest.balance_history);
   const conflict = await rpc('wallet_write_account', {
     ...first, p_expected_revision: 1, p_account: { ...first.p_account, account_name: 'Stale rename' },
   }, one, [400, 409, 500]);
   assert.equal(conflict.code, '40001');
   await rpc('wallet_delete_account', {
-    p_owner_id: one.id, p_account_id: id, p_expected_revision: byId(newest, id).revision,
+    p_owner_id: one.id, p_account_id: id, p_expected_revision: byId(withExpiry, id).revision,
   }, one);
   const deleted = await restore(one);
   assert.ok(!byId(deleted, id) || byId(deleted, id).tombstone_at);

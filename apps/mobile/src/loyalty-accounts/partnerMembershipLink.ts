@@ -116,3 +116,31 @@ export async function resolvePartnerSaveState(
   if (!(await match(account, memberKey))) return null;
   return attachVerifiedPartnerLink(state, accountId, memberKey, ownerId);
 }
+
+
+// Only carry the verified membership attachment forward, never the pre-request
+// wallet snapshot. An edit/removal/relink of this provider invalidates the attempt.
+export function rebaseVerifiedPartnerSave(
+  original: PersistedWalletState,
+  verified: PersistedWalletState,
+  current: PersistedWalletState,
+  accountId: string | undefined,
+  provider: RewardAccount['providerId'],
+  memberKey: string,
+  ownerId: string
+): PersistedWalletState | null {
+  if (original.ownerUserId !== ownerId || current.ownerUserId !== ownerId) return null;
+  if (accountId) {
+    const previous = original.personalAccounts.find((entry) => entry.id === accountId);
+    const latest = current.personalAccounts.find((entry) => entry.id === accountId);
+    if (!latest || latest !== previous || latest.providerId !== provider) return null;
+    if (verified !== original) return attachVerifiedPartnerLink(current, accountId, memberKey, ownerId);
+  } else {
+    const synced = (state: PersistedWalletState) =>
+      state.personalAccounts.filter((entry) => entry.providerId === provider && entry.source === 'synced');
+    const prev = synced(original);
+    const next = synced(current);
+    if (prev.length !== next.length || prev.some((entry) => !next.includes(entry))) return null;
+  }
+  return current;
+}

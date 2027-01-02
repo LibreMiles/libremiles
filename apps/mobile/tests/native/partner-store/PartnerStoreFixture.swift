@@ -170,5 +170,14 @@ struct FixtureError: Error, CustomStringConvertible { let description: String; i
 
     try check(try await registry.retry(),"empty recovery retry is idempotent")
     probe.close()
+
+    try check(try await registry.retire(owner:A,provider:primary),"empty target can be verified with another owner's tracked store")
+    let b = try id(B,primary)
+    let dir = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:false)
+    try FileManager.default.removeItem(at: dir.appendingPathComponent("LibreMilesPartnerStores/index-v1.json"))
+    try check(!(try await registry.retire(owner:A,provider:primary)),"missing index with orphaned WebKit data is not reported cleared")
+    try check(!(try await registry.retire(owner:A,provider:nil)),"an empty replacement index does not hide orphaned data during owner erase")
+    try check((await WKWebsiteDataStore.allDataStoreIdentifiers).contains(UUID(uuidString:b)!), "unattributed physical store remains untouched")
+    try check(PartnerStoreRegistry.store(for:b,privateSession:false) == nil, "unattributed binding cannot be reopened")
   }
 }

@@ -88,11 +88,27 @@ final class PartnerStoreRegistry: NSObject {
     }
     // A failed physical removal cannot resurrect the binding even after process death.
     try save(ledger)
-    return await drain(ledger.pending.filter { matches($0.value) }.keys.compactMap(UUID.init(uuidString:)))
+    guard await drain(ledger.pending.filter { matches($0.value) }.keys.compactMap(UUID.init(uuidString:))) else { return false }
+
+    // UUIDs don't encode ownership. If the index was lost or partially
+    // restored, don't delete unattributed stores or report a verified erase.
+    let remaining = await listedStoreIdentifiers()
+    let latest = try read()
+    let known = Set(latest.active.values).union(latest.pending.keys.compactMap(UUID.init(uuidString:)))
+    return remaining.isSubset(of: known)
+      && !latest.active.keys.contains(where: matches)
+      && !latest.pending.values.contains(where: matches)
   }
 
   func retry() async throws -> Bool {
     await drain(try read().pending.keys.compactMap(UUID.init(uuidString:)))
+  }
+
+  private func listedStoreIdentifiers() async -> Set<UUID> {
+    // On cold launch iOS 26.5 can crash if enumeration is the first
+    // WebKit call. Bootstrap on the main actor without touching the default store.
+    _ = enumerationBootstrap.isPersistent
+    return Set(await WKWebsiteDataStore.allDataStoreIdentifiers)
   }
 
   private func drain(_ ids: [UUID]) async -> Bool {
@@ -105,11 +121,7 @@ final class PartnerStoreRegistry: NSObject {
           defer { self.removals.removeValue(forKey: id) }
           do {
             // If a crash occurred between WebKit deletion and saving, absence is success.
-            // On cold process launch iOS 26.5 can crash when enumeration is the
-            // first WebKit call. Initialize a private store on the main actor first;
-            // this opens no website and never touches the default or another owner.
-            _ = self.enumerationBootstrap.isPersistent
-            if await WKWebsiteDataStore.allDataStoreIdentifiers.contains(id) {
+            if await self.listedStoreIdentifiers().contains(id) {
               try await WKWebsiteDataStore.remove(forIdentifier: id)
             }
             var latest = try self.read()

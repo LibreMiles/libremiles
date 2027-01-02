@@ -11,6 +11,7 @@ type AndroidPartnerKeyboardOverlap = { tag: number; bottomInset: number };
 interface PartnerSessionNativeModule {
   addListener?(event: 'partnerMessage', listener: (message: AndroidPartnerMessage) => void): { remove(): void };
   addListener?(event: 'partnerKeyboardOverlap', listener: (event: AndroidPartnerKeyboardOverlap) => void): { remove(): void };
+  addListener?(event: 'partnerNavigationBlocked', listener: (event: { tag: number }) => void): { remove(): void };
   supportsAndroidProfiles?(): boolean;
   isAndroidSmokeBuild?(): boolean;
   isIOSSmokeBuild?(): boolean;
@@ -142,4 +143,8 @@ export function observeAndroidPartnerMessages(listener: (message: AndroidPartner
 
 export function observeAndroidPartnerKeyboardOverlap(listener: (event: AndroidPartnerKeyboardOverlap) => void) {
   return partnerSessionModule?.addListener?.('partnerKeyboardOverlap', listener);
+}
+
+export function observeAndroidPartnerNavigationBlocked(listener: (event: { tag: number }) => void) {
+  return partnerSessionModule?.addListener?.('partnerNavigationBlocked', listener);
 }

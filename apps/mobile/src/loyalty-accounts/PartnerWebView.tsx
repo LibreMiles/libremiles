@@ -16,6 +16,7 @@ import {
   bindAndroidPartnerProfile,
   observeAndroidPartnerKeyboardOverlap,
   observeAndroidPartnerMessages,
+  observeAndroidPartnerNavigationBlocked,
   preparePartnerStore,
   supportsPartnerBrowser,
   usesIOSPartnerFixture,
@@ -70,8 +71,15 @@ const AndroidBrowserAttempt = forwardRef<Browser, PartnerWebViewProps & { onRetr
     }, [partnerId]);
     const [laidOut, setLaidOut] = useState(false);
     const [result, setResult] = useState<
-      'initializing' | 'ready' | 'unavailable' | 'renderer-exited'
+      'initializing' | 'ready' | 'unavailable' | 'renderer-exited' | 'navigation-blocked'
     >('initializing');
+
+    useEffect(() => {
+      const subscription = observeAndroidPartnerNavigationBlocked(({ tag }) => {
+        if (tag === findNodeHandle(hostRef.current)) setResult('navigation-blocked');
+      });
+      return () => subscription?.remove();
+    }, []);
 
     useEffect(() => {
       if (result !== 'initializing' || !laidOut) return undefined;
@@ -102,10 +110,12 @@ const AndroidBrowserAttempt = forwardRef<Browser, PartnerWebViewProps & { onRetr
         style={{ flex: 1, paddingBottom: keyboardOverlap }}
         onLayout={() => setLaidOut(true)}
       >
-        {result === 'renderer-exited' ? (
+        {result === 'renderer-exited' || result === 'navigation-blocked' ? (
           <View style={{ padding: 16, gap: 12 }}>
             <Text accessibilityRole="alert" style={{ color: palette.ink }}>
-              The partner sign-in page closed unexpectedly.
+              {result === 'navigation-blocked'
+                ? 'This page isn’t an approved sign-in page for this partner.'
+                : 'The partner sign-in page closed unexpectedly.'}
             </Text>
             <Pressable accessibilityRole="button" onPress={onRetryRenderer} style={{ alignSelf: 'flex-start', paddingVertical: 10 }}>
               <Text style={{ color: palette.accent }}>Retry partner sign-in</Text>
@@ -152,7 +162,7 @@ const AndroidBrowserAttempt = forwardRef<Browser, PartnerWebViewProps & { onRetr
               onRenderProcessGone={(event) => {
                 // The old WebView is unusable. A retry mounts a fresh host and
                 // goes through owner/profile binding again before any load.
-                setResult('renderer-exited');
+                setResult((old) => old === 'navigation-blocked' ? old : 'renderer-exited');
                 if (result === 'ready') props.onRenderProcessGone?.(event);
               }}
             />

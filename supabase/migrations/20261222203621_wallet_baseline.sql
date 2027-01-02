@@ -874,6 +874,7 @@ declare
   v_hist_observed timestamptz;
   v_ordinal smallint := 0;
   v_row_account_id uuid;
+  v_enrichment boolean;
 begin
   v_uid := libremiles_private.current_auth_uid();
   if v_uid is null then
@@ -892,6 +893,7 @@ begin
     and (p_account->>'partner_balance_observation')::boolean then
     return libremiles_private.wallet_apply_partner_balance(v_uid, p_account);
   end if;
+  v_enrichment := coalesce(p_account->'partner_observation_enrichment' = 'true'::jsonb, false);
   if p_expected_revision is null or p_expected_revision < 0 then
     raise exception 'wallet revision conflict'
       using errcode = '40001';
@@ -1140,7 +1142,34 @@ begin
   where id = v_account_id
   for update;
 
-  if not found then
+  if v_enrichment then
+    if not found or v_existing.tombstone_at is not null then
+      raise exception 'wallet account unavailable for partner enrichment'
+        using errcode = '40001';
+    end if;
+    if v_existing.owner_id is distinct from v_uid then
+      raise exception 'wallet owner mismatch'
+        using errcode = '42501';
+    end if;
+    -- Compare under the same lock used by writes and tombstones. Delayed
+    -- metadata must never replace a different observation or manual balance.
+    if v_existing.provider is distinct from v_provider
+      or v_existing.balance_origin is distinct from 'partner'
+      or v_existing.balance is distinct from v_balance
+      or v_synced_at is null
+      or v_existing.last_partner_sync_at is distinct from v_synced_at then
+      return libremiles_private.wallet_account_snapshot(v_uid, v_account_id);
+    end if;
+    if v_existing.revision <> p_expected_revision then
+      raise exception 'wallet revision conflict'
+        using errcode = '40001';
+    end if;
+    update public.wallet_accounts
+    set tier = coalesce(v_tier, tier),
+        revision = revision + 1,
+        updated_at = pg_catalog.now()
+    where id = v_account_id and owner_id = v_uid;
+  elsif not found then
     if p_expected_revision <> 0 then
       raise exception 'wallet revision conflict'
         using errcode = '40001';
@@ -1234,6 +1263,7 @@ begin
   where e.owner_id = v_uid
     and e.account_id = v_account_id
     and e.tombstone_at is null
+    and not v_enrichment
     and not (e.id = any (v_expiry_ids));
 
   for v_expiry in
@@ -1322,6 +1352,10 @@ begin
       end;
     end if;
   end loop;
+
+  if v_enrichment then
+    return libremiles_private.wallet_account_snapshot(v_uid, v_account_id);
+  end if;
 
   v_history_ids := '{}';
   for v_history in

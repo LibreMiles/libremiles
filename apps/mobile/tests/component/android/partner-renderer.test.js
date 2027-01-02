@@ -8,6 +8,7 @@ jest.mock('../../../src/state/WalletContext', () => ({
 jest.mock('../../../src/loyalty-accounts/partnerSession', () => ({
   bindAndroidPartnerProfile: jest.fn(async () => 'ready'),
   observeAndroidPartnerMessages: () => ({ remove() {} }),
+  observeAndroidPartnerNavigationBlocked: jest.fn(() => ({ remove() {} })),
   observeAndroidPartnerKeyboardOverlap: () => ({ remove() {} }),
   supportsPartnerBrowser: () => true,
 }));
@@ -29,9 +30,11 @@ const {
 } = require('../../../src/loyalty-accounts/PartnerWebView');
 const {
   bindAndroidPartnerProfile,
+  observeAndroidPartnerNavigationBlocked,
 } = require('../../../src/loyalty-accounts/partnerSession');
 
 test('retry replaces the closed Android renderer and rebinds the private store before loading', async () => {
+  bindAndroidPartnerProfile.mockClear();
   const nativeHandle = jest.spyOn(native, 'findNodeHandle').mockReturnValue(17);
   const source = { uri: 'https://partner.example.test/sign-in' };
   try {
@@ -62,6 +65,34 @@ test('retry replaces the closed Android renderer and rebinds the private store b
       [17, 'fixture-owner', 'british-airways'],
       [17, 'fixture-owner', 'british-airways'],
     ]);
+  } finally {
+    nativeHandle.mockRestore();
+  }
+});
+
+test('an unavailable navigation closes only its own Android sign-in view', async () => {
+  observeAndroidPartnerNavigationBlocked.mockClear();
+  const nativeHandle = jest.spyOn(native, 'findNodeHandle').mockReturnValue(17);
+  try {
+    await rtl.render(
+      React.createElement(PartnerWebView, {
+        ownerId: 'fixture-owner',
+        partnerId: 'british-airways',
+        source: { uri: 'https://www.britishairways.com/sign-in' },
+      }),
+    );
+    await rtl.fireEvent(
+      rtl.screen.getByTestId('fake-webview').parent,
+      'layout',
+    );
+    const onBlocked = observeAndroidPartnerNavigationBlocked.mock.calls[0][0];
+    await rtl.act(() => onBlocked({ tag: 18 }));
+    expect(rtl.screen.queryByTestId('fake-webview')).not.toBeNull();
+    await rtl.act(() => onBlocked({ tag: 17 }));
+    expect(rtl.screen.queryByTestId('fake-webview')).toBeNull();
+    expect(rtl.screen.getByRole('alert')).toHaveTextContent(
+      'This page isn’t an approved sign-in page for this partner.',
+    );
   } finally {
     nativeHandle.mockRestore();
   }

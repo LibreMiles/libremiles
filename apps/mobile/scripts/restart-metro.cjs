@@ -41,8 +41,15 @@ function ownedListener(port, mobile) {
   try {
     const listener = lsof([`-iTCP:${port}`, '-sTCP:LISTEN', '-Fpc']);
     const pids = listener.filter((line) => /^p\d+$/.test(line));
-    if (pids.length !== 1 || !listener.includes('cnode')) return null;
+    if (pids.length !== 1) return null;
     const pid = Number(pids[0].slice(1));
+    // Linux lsof may report Node's thread name (MainThread), not its executable.
+    // Compare the kernel's executable identity rather than trusting that label.
+    const isNode =
+      process.platform === 'linux'
+        ? realpathSync(`/proc/${pid}/exe`) === realpathSync(process.execPath)
+        : listener.includes('cnode');
+    if (!isNode) return null;
     const cwd = lsof(['-a', '-p', String(pid), '-d', 'cwd', '-Fn']).find(
       (line) => line.startsWith('n'),
     );

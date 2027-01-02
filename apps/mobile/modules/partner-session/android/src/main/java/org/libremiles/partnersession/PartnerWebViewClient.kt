@@ -1,6 +1,8 @@
 package org.libremiles.partnersession
 
+import android.graphics.Bitmap
 import android.net.Uri
+import android.view.View
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -9,9 +11,60 @@ import org.json.JSONObject
 
 /** Reuses the pinned RNC policy callback, adding Android's trusted request frame flag. */
 internal class PartnerWebViewClient(
+  private val provider: String,
   private val fixturePages: Map<String, String>?,
+  private val onBlocked: () -> Unit,
 ) : GuardedPartnerNavigationClient() {
+  // Request interception is off the UI thread; only touch the view on its own
+  // thread. A rejected main document is never passed to the RN script hooks.
+  @Volatile private var blocked = false
+
+  fun permitsDocument(url: String): Boolean = !blocked && PartnerTopFramePolicy.allows(provider, url)
+
+  private fun quarantine(view: WebView) {
+    if (blocked) return
+    blocked = true
+    view.visibility = View.INVISIBLE
+    view.stopLoading()
+    onBlocked()
+  }
+
+  override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+    if (permitsDocument(url)) super.onPageStarted(view, url, favicon)
+    else quarantine(view)
+  }
+
+  override fun onPageCommitVisible(view: WebView, url: String) {
+    if (permitsDocument(url)) super.onPageCommitVisible(view, url)
+    else quarantine(view)
+  }
+
+  override fun onPageFinished(view: WebView, url: String) {
+    if (permitsDocument(url)) super.onPageFinished(view, url)
+    else quarantine(view)
+  }
+
+  override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+    if (permitsDocument(url)) super.doUpdateVisitedHistory(view, url, isReload)
+    else quarantine(view)
+  }
+
+  @Suppress("DEPRECATION")
+  override fun onReceivedError(view: WebView, errorCode: Int, description: String, failingUrl: String) {
+    // The framework forwards only main-frame errors to this legacy callback.
+    if (permitsDocument(failingUrl)) super.onReceivedError(view, errorCode, description, failingUrl)
+    else quarantine(view)
+  }
+
   override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+    if (request.isForMainFrame && !permitsDocument(request.url.toString())) {
+      view.post { quarantine(view) }
+      return WebResourceResponse(
+        "text/plain", "UTF-8", 403, "Forbidden",
+        mapOf("Cache-Control" to "no-store", "Content-Security-Policy" to "default-src 'none'"),
+        "Partner navigation blocked.".byteInputStream(Charsets.UTF_8),
+      )
+    }
     val pages = fixturePages ?: return super.shouldInterceptRequest(view, request)
     // The smoke client never delegates to the network; unmatched URLs and
     // subresources fail locally even if the normal browser policy allows them.

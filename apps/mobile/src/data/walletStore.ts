@@ -1,3 +1,4 @@
+import { originalDeviceEnrollmentRetryAt } from './partnerMembershipEnrollment';
 import { AppSettings, PersistedWalletState, RewardAccount } from '../types/wallet';
 import { formatIsoCalendarDate, isValidIsoTimestamp, parseCalendarDate, sanitizePointsExpiry } from '../utils/dates';
 import { appendBalanceHistoryEntry, inferProviderAndCategory, MAX_BALANCE_HISTORY_ENTRIES, sanitizeHistoryEntries } from '../utils/format';
@@ -113,7 +114,7 @@ function canPersistAccount(account: RewardAccount): boolean {
 function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
   const historyEntries = sanitizeHistoryEntries(acc.historyEntries);
   if (acc.source !== 'synced') {
-    return historyEntries ? { ...acc, historyEntries } : { ...acc, historyEntries: undefined };
+    return { ...acc, historyEntries, pendingMembershipEnrollmentAt: undefined };
   }
   const pointsExpiry = sanitizePointsExpiry(acc.pointsExpiry);
   const exactExpiry = (acc.providerId === 'qatar-airways' || acc.providerId === 'british-airways') && typeof acc.expiryDate === 'string'
@@ -141,6 +142,7 @@ function sanitizePersistedAccount(acc: RewardAccount): RewardAccount {
     lastSyncedAt,
     historyEntries,
     membershipEnrolled: acc.membershipEnrolled === true ? true : undefined,
+    pendingMembershipEnrollmentAt: originalDeviceEnrollmentRetryAt(acc),
   };
 }
 
@@ -292,9 +294,7 @@ export async function saveUserWalletStateWithStore(
     ...state,
     version: 2,
     ownerUserId: normalizedUserId,
-    personalAccounts: state.personalAccounts
-      .filter((acc) => canPersistAccount(acc))
-      .map(sanitizePersistedAccount),
+    personalAccounts: state.personalAccounts.filter(canPersistAccount).map(sanitizePersistedAccount),
   };
 
   try {

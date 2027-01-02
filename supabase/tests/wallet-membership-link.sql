@@ -54,8 +54,8 @@ begin
     0,
     pg_catalog.jsonb_build_object(
       'id', v_unobserved,
-      'account_name', 'British Airways Club',
-      'provider', 'british-airways',
+      'account_name', 'Qatar Airways Privilege Club',
+      'provider', 'qatar-airways',
       'category', 'airline',
       'unit', 'Avios',
       'balance', 50,
@@ -65,7 +65,7 @@ begin
     '[]'::jsonb
   );
   begin
-    perform public.wallet_enroll_membership(v_owner, v_unobserved, 'british-airways', v_hash, v_observed);
+    perform public.wallet_enroll_membership(v_owner, v_unobserved, 'qatar-airways', v_hash, v_observed);
     raise exception 'enrollment accepted a row with no fresh partner observation';
   exception
     when invalid_parameter_value then
@@ -98,7 +98,10 @@ begin
   if v_snapshot::text like '%identity_hash%' or v_snapshot::text like v_hash or v_snapshot::text like v_stored then
     raise exception 'restore exposed the enrolled membership verifier';
   end if;
-  if (v_snapshot->'accounts'->0->>'membership_enrolled') is distinct from 'true' then
+  if not exists (
+    select 1 from pg_catalog.jsonb_array_elements(v_snapshot->'accounts') as account(row)
+    where account.row->>'id' = v_account::text and account.row->>'membership_enrolled' = 'true'
+  ) then
     raise exception 'restore did not report that a membership verifier is enrolled';
   end if;
   if v_snapshot::text like '%12345678%' then
@@ -136,32 +139,6 @@ begin
     when insufficient_privilege then
       null;
     when invalid_parameter_value then
-      null;
-  end;
-
-  perform public.wallet_write_account(
-    v_owner,
-    0,
-    pg_catalog.jsonb_build_object(
-      'id', v_legacy,
-      'account_name', 'British Airways Club',
-      'provider', 'british-airways',
-      'category', 'airline',
-      'unit', 'Avios',
-      'balance', 222,
-      'source', 'synced',
-      'last_partner_sync_at', '2026-12-25T08:00:00.000Z'
-    ),
-    '[]'::jsonb,
-    '[]'::jsonb
-  );
-  insert into libremiles_private.wallet_membership_legacy (owner_id, account_id)
-  values (v_owner, v_legacy);
-  begin
-    perform public.wallet_enroll_membership(v_owner, v_legacy, 'british-airways', v_hash, v_observed);
-    raise exception 'a legacy row was enrolled from an asserted key';
-  exception
-    when insufficient_privilege then
       null;
   end;
 
@@ -205,6 +182,32 @@ begin
   if v_account_count is distinct from 0 then
     raise exception 'a refused tombstone match recreated the wallet row';
   end if;
+
+  perform public.wallet_write_account(
+    v_owner,
+    0,
+    pg_catalog.jsonb_build_object(
+      'id', v_legacy,
+      'account_name', 'British Airways Club',
+      'provider', 'british-airways',
+      'category', 'airline',
+      'unit', 'Avios',
+      'balance', 222,
+      'source', 'synced',
+      'last_partner_sync_at', '2026-12-25T08:00:00.000Z'
+    ),
+    '[]'::jsonb,
+    '[]'::jsonb
+  );
+  insert into libremiles_private.wallet_membership_legacy (owner_id, account_id)
+  values (v_owner, v_legacy);
+  begin
+    perform public.wallet_enroll_membership(v_owner, v_legacy, 'british-airways', v_hash, v_observed);
+    raise exception 'a legacy row was enrolled from an asserted key';
+  exception
+    when insufficient_privilege then
+      null;
+  end;
 
   perform pg_catalog.set_config(
     'request.jwt.claims',

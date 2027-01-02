@@ -594,6 +594,7 @@ test('manual upsert conflict keeps cloud value, strips private fields, and suppo
     expiryConfirmed: true,
     source: 'manual',
     membershipId: 'SECRET-MEMBER-ID',
+    pendingMembershipEnrollmentAt: T2,
     syncMemberKey: 'a'.repeat(64),
     membershipEnrolled: true,
     syncStatus: 'manual',
@@ -615,6 +616,7 @@ test('manual upsert conflict keeps cloud value, strips private fields, and suppo
   assert.equal('syncMemberKey' in queued.job.account, false);
   assert.equal('enrolledMemberKey' in queued.job.account, false);
   assert.equal('membershipEnrolled' in queued.job.account, false);
+  assert.equal('pendingMembershipEnrollmentAt' in queued.job.account, false);
 
   const remoteId = queued.job.remoteAccountId;
   const conflictRun = await runCloudWallet(store, {
@@ -1408,4 +1410,41 @@ test('the completed partner sync keeps a new same-balance history entry before a
   assert.ok(refreshed.ok && refreshed.snapshot);
   const restored = reconcileCloudWalletIntoLocal(reconciled, refreshed.snapshot, refreshed.remoteIds, new Set(), false);
   assert.deepEqual(restored.personalAccounts[0]?.historyEntries, localAccount.historyEntries);
+});
+
+
+test('a competing partner connection keeps the canonical row and cannot be reapplied', async () => {
+  const store = memoryStore();
+  await acceptCloudWalletNotice(store, OWNER_A, T1);
+  const queued = await enqueueCloudBalanceObservation(store, OWNER_A, {
+    localAccountId: 'another-local-membership',
+    accountName: 'Air India Maharaja Club',
+    provider: 'air-india',
+    category: 'airline',
+    unit: 'Points',
+    balance: 21000,
+    observedAt: T2,
+    enqueuedAt: T3,
+  }, ids('11111111-1111-4111-8111-'));
+  assert.ok(queued.ok);
+  const canonical = restoredAccount('99999999-9999-4999-8999-999999999999', 900, T1);
+  let restoreCount = 0;
+  const result = await runCloudWallet(store, {
+    async restore() {
+      return { error: null, data: { owner_id: OWNER_A, accounts: ++restoreCount === 1 ? [] : [canonical] } };
+    },
+    async writeAccount() {
+      return { error: { code: 'LM001', message: 'Already connected' }, data: null };
+    },
+  }, OWNER_A, NOW);
+  assert.ok(result.ok);
+  assert.equal(result.pendingCount, 0);
+  assert.deepEqual(result.snapshot?.accounts.map(({ id, balance }) => [id, balance]), [[canonical.id, canonical.balance]]);
+  const conflict = result.conflicts[0];
+  assert.equal(conflict?.kind, 'partner_already_connected');
+  assert.ok(conflict);
+  const reloaded = await getCloudWalletStatus(memoryStoreFrom(store), OWNER_A);
+  assert.ok(reloaded.ok);
+  assert.equal(reloaded.status.conflicts[0]?.id, conflict.id);
+  assert.equal((await reapplyCloudConflict(store, OWNER_A, conflict.id, T3, ids('33333333-3333-4333-8333-'))).ok, false);
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -78,8 +78,10 @@ async function waitFor(predicate, timeoutMs = 4000) {
   throw new Error('timed out');
 }
 
-test('stub runner prints live progress and exits with the child status', async () => {
+test('stub runner prints live progress and exits with the child status', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'partner-matrix-progress-'));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const heartbeatAck = join(dir, 'heartbeat-seen');
   const debug = join(dir, 'debug');
   const logDir = join(debug, '.maestro', 'tests', 'run');
   await mkdir(logDir, { recursive: true });
@@ -89,7 +91,11 @@ set -euo pipefail
 log="$1"
 mkdir -p "$(dirname "$log")"
 printf '%s\\n' 'Inputting text: Emirates' >> "$log"
-sleep 0.2
+for ((attempt=0; attempt<200; attempt++)); do
+  [[ ! -e "$2" ]] || break
+  sleep 0.05
+done
+[[ -e "$2" ]]
 printf '%s\\n' 'Inputting text: IndiGo' >> "$log"
 printf '%s\\n' 'Waiting for flows to complete...'
 exit "\${STUB_EXIT:-0}"
@@ -100,12 +106,20 @@ exit "\${STUB_EXIT:-0}"
     '--debug-output', debug,
     '--heartbeat-ms', '80',
     '--',
-    'bash', stub, join(logDir, 'maestro.log'),
+    'bash', stub, join(logDir, 'maestro.log'), heartbeatAck,
   ], { stdio: ['ignore', 'pipe', 'pipe'] });
 
   let stdout = '';
   child.stdout.on('data', (chunk) => { stdout += chunk; });
-  const code = await new Promise((resolve) => child.on('close', resolve));
+  const closed = new Promise((resolve) => child.on('close', resolve));
+  try {
+    await waitFor(() => /Emirates — Connect.*still waiting/.test(stdout), 8000);
+    await writeFile(heartbeatAck, 'ready');
+  } finally {
+    // The stub also has a deadline if an assertion fails before acknowledgment.
+    if (!stdout.includes('still waiting')) child.kill('SIGTERM');
+  }
+  const code = await closed;
   assert.equal(code, 0);
   assert.match(stdout, /\[1\/9] Emirates — Connect \(0 done, 8 after this\)/);
   assert.match(stdout, /\[2\/9] IndiGo — Connect \(1 done, 7 after this\)/);

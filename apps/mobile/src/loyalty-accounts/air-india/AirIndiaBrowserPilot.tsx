@@ -82,6 +82,7 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
   const saving = stage === 'saving' && !error;
   const active = useRef(true);
   const captured = useRef(false);
+  const primaryObservedAt = useRef<string | undefined>(undefined);
   const baseSummaryRef = useRef<AirIndiaSummary | null>(null);
   const inFlight = useRef(false);
   const webRef = useRef<React.ComponentRef<typeof WebView>>(null);
@@ -356,7 +357,8 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
       baseSummaryRef.current = summary;
       inFlight.current = true;
       setStage('saving');
-      const issue = await persistSummary(summary);
+      primaryObservedAt.current = new Date().toISOString();
+      const issue = await persistSummary(summary, { observedAt: primaryObservedAt.current });
       inFlight.current = false;
       if (
         !active.current ||
@@ -409,7 +411,10 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
     if (updatedOptional) {
       if (partnerUserHasControl(handoffRef.current.status)) return;
       inFlight.current = true;
-      const issue = await persistSummary(merged, { preserveSyncTimestamp: true });
+      const issue = await persistSummary(
+        { memberId: base.memberId, balance: base.balance, tier: enrichment.tier, pointsExpiry: enrichment.pointsExpiry },
+        { preserveSyncTimestamp: true, expectedLastSyncedAt: primaryObservedAt.current }
+      );
       inFlight.current = false;
       if (
         !active.current ||
@@ -543,6 +548,7 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
           result={result}
           onDone={result?.ok ? onSynced : close}
           onRetry={result && !result.ok ? retry : undefined}
+          signInScope={{ ownerId, providerId: "air-india" }}
         />
       </SafeAreaView>
     </Modal>

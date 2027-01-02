@@ -25,8 +25,11 @@ class PartnerSessionModule : Module() {
   private val providers = setOf("air-india", "indigo", "accor", "marriott", "singapore-airlines",
     "qatar-airways", "virgin-atlantic", "emirates", "british-airways")
   private val bindings = WeakHashMap<WebView, String>()
+  private val pristineKey = "pristine-install-v1"
+  private val profileRegistryLock = Any()
 
   private fun supportsProfiles(): Boolean = try {
+    runCatching { appContext.reactContext?.let(::rememberPristineInstall) }
     WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
       WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
   } catch (_: RuntimeException) {
@@ -62,6 +65,22 @@ class PartnerSessionModule : Module() {
 
   private fun markers(context: Context) =
     context.getSharedPreferences("libremiles-partner-profiles", Context.MODE_PRIVATE)
+
+  @Suppress("DEPRECATION")
+  private fun installedAt(context: Context): Long =
+    context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+
+  // Capture affirmative evidence before asking AndroidX about features: the
+  // query itself can initialize the default WebView data directory.
+  private fun rememberPristineInstall(context: Context): Unit = synchronized(profileRegistryLock) {
+    val registry = markers(context)
+    if (PartnerProfileScope.canEstablishPristineInventory(
+        registry.all.keys, context.dataDir.list(),
+        context.createDeviceProtectedStorageContext().dataDir.list(),
+      )) {
+      registry.edit().putLong(pristineKey, installedAt(context)).commit()
+    }
+  }
 
   private fun isProfileForSlot(name: String, slot: String) =
     PartnerProfileScope.matches(name, slot)
@@ -108,7 +127,12 @@ class PartnerSessionModule : Module() {
       if (savedProfile != null && !isProfileForSlot(savedProfile, slot)) return "unavailable"
       val name = savedProfile ?: "$slot-${UUID.randomUUID()}"
       bindings[browser]?.let { return if (it == name) "ready" else "unavailable" }
-      if (savedProfile == null && !markers.edit().putString(activeKey, name).commit()) return "unavailable"
+      val bindingRecorded = synchronized(profileRegistryLock) {
+        // Invalidate the pristine proof in the same durable transaction that
+        // records this binding, before native WebView can create any profile.
+        markers.edit().remove(pristineKey).putString(activeKey, name).commit()
+      }
+      if (!bindingRecorded) return "unavailable"
       WebViewCompat.setProfile(browser, name)
       // The dedicated smoke package never sends partner traffic even if fixture code is wrong.
       val pages = if (smoke && smokePages != null) {
@@ -154,12 +178,22 @@ class PartnerSessionModule : Module() {
     val slot = slotName(owner, provider) ?: return "failed"
     val context = appContext.reactContext ?: return "failed"
     return try {
+      runCatching { rememberPristineInstall(context) }
       val markers = markers(context)
       val activeKey = "active:$slot"
       val name = markers.getString(activeKey, null)
       if (name != null && !isProfileForSlot(name, slot)) return "failed"
+      val multiProfile = try {
+        WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+      } catch (_: RuntimeException) {
+        null
+      }
+      if (multiProfile == false && PartnerProfileScope.canConfirmEmptyWithoutInventory(
+          multiProfile, markers.all, pristineKey, installedAt(context),
+        )) return "cleared"
+
       val discovered = try {
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+        if (multiProfile == true) {
           ProfileStore.getInstance().let { it to it.allProfileNames }
         } else null
       } catch (_: RuntimeException) {

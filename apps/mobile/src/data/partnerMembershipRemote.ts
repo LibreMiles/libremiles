@@ -22,8 +22,12 @@ export async function enrollOriginalDeviceMembership(
   const request = originalDeviceEnrollmentRequest(ownerId, account, remoteIds, observedAt);
   if (!lookup.client || !request) return false;
   const result = await lookup.client.rpc('wallet_enroll_membership', request);
-  return !result.error;
+  const data = result.data as { enrolled?: unknown; account_id?: unknown } | null;
+  return !result.error && data?.enrolled === true &&
+    typeof data.account_id === 'string' && data.account_id.toLowerCase() === request.p_account_id.toLowerCase();
 }
+
+export class PartnerMembershipVerificationUnavailable extends Error {}
 
 export async function matchLinkedPartnerMembership(
   ownerId: string,
@@ -32,14 +36,21 @@ export async function matchLinkedPartnerMembership(
   identityHash: string
 ): Promise<boolean> {
   const lookup = getSupabaseClient();
-  if (!lookup.client || !isEnrolledMemberKey(identityHash)) return false;
+  if (!lookup.client || !isEnrolledMemberKey(identityHash)) {
+    throw new PartnerMembershipVerificationUnavailable();
+  }
   const result = await lookup.client.rpc('wallet_match_membership', {
     p_owner_id: ownerId,
     p_account_id: accountId,
     p_provider: provider,
     p_identity_hash: identityHash,
   });
-  return !result.error && (result.data as { matched?: unknown } | null)?.matched === true;
+  const data = result.data as { matched?: unknown; account_id?: unknown } | null;
+  if (result.error || typeof data?.matched !== 'boolean' ||
+      typeof data.account_id !== 'string' || data.account_id.toLowerCase() !== accountId.toLowerCase()) {
+    throw new PartnerMembershipVerificationUnavailable();
+  }
+  return data.matched;
 }
 
 export async function resolvePartnerSaveState(
@@ -52,7 +63,7 @@ export async function resolvePartnerSaveState(
 ): Promise<PersistedWalletState | null> {
   return resolveMatchedPartnerSaveState(state, accountId, memberKey, ownerId, async (account, key) => {
     const remoteAccountId = existingRemoteAccountId(account, remoteIds);
-    if (!remoteAccountId) return false;
+    if (!remoteAccountId) throw new PartnerMembershipVerificationUnavailable();
     return match(ownerId, remoteAccountId, account.providerId, key);
   });
 }

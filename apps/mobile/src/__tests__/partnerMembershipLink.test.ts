@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDefaultUserWalletState } from '../data/walletStore';
-import { parseCloudSnapshot } from '../data/partnerBalanceObservation';
+import { createDefaultUserWalletState, loadUserWalletStateWithStore, saveUserWalletStateWithStore } from '../data/walletStore';
+import { parseCloudSnapshot, reconcileCloudWalletIntoLocal } from '../data/partnerBalanceObservation';
 import { applyBritishAirwaysSync } from '../loyalty-accounts/british-airways/sync';
 import {
   attachVerifiedPartnerLink,
@@ -14,6 +14,10 @@ import {
   existingRemoteAccountId,
   membershipEnrollmentRequests,
   originalDeviceEnrollmentRequest,
+  originalDeviceEnrollmentRetryAt,
+  markOriginalDeviceEnrollmentPending,
+  finishOriginalDeviceEnrollment,
+  samePartnerObservation,
 } from '../data/partnerMembershipEnrollment';
 import { disconnectPartnerMembershipOnThisDevice } from '../loyalty-accounts/partnerMembershipLink';
 import type { RewardAccount } from '../types/wallet';
@@ -287,4 +291,77 @@ test('a partner save aborts instead of restoring a removed or changed row', asyn
   }
   const empty = { ...original, personalAccounts: [] };
   assert.equal(rebaseVerifiedPartnerSave(empty, empty, original, undefined, 'british-airways', MEMBER_KEY, OWNER), null);
+});
+
+
+test('pending enrollment survives a restart and matches equivalent Postgres timestamps', async () => {
+  const previous = createDefaultUserWalletState(OWNER);
+  const localObservation = '2027-01-02T04:00:00.123Z';
+  const restoredObservation = '2027-01-02T09:30:00.123000+05:30';
+  const account = restoredCopy({
+    id: 'local-original',
+    membershipEnrolled: false,
+    syncMemberKey: MEMBER_KEY,
+    lastSyncedAt: localObservation,
+  });
+  const next = { ...previous, personalAccounts: [account] };
+  const pending = markOriginalDeviceEnrollmentPending(previous, next, account);
+  const ownerStore = new Map<string, string>();
+  const storage = {
+    async getItem(key: string) { return ownerStore.get(key) ?? null; },
+    async setItem(key: string, value: string) { ownerStore.set(key, value); },
+  };
+  assert.equal(await saveUserWalletStateWithStore(OWNER, pending, storage).then(({ ok }) => ok), true);
+  assert.deepEqual((await loadUserWalletStateWithStore(OTHER_OWNER, storage)).state.personalAccounts, []);
+  const fromDisk = (await loadUserWalletStateWithStore(OWNER, storage)).state;
+  const remoteId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const mapping = { 'local-original': remoteId };
+  const parsed = parseCloudSnapshot({
+    owner_id: OWNER,
+    profile: null,
+    accounts: [{
+      id: remoteId,
+      owner_id: OWNER,
+      account_name: account.programName,
+      provider: account.providerId,
+      category: account.category,
+      unit: account.unit,
+      balance: account.balance,
+      source: 'synced',
+      balance_origin: 'partner',
+      revision: 1,
+      last_partner_sync_at: restoredObservation,
+      membership_enrolled: false,
+    }],
+    expiries: [],
+    balance_history: [],
+  }, OWNER);
+  assert.ok(parsed.ok);
+  const reconciledState = reconcileCloudWalletIntoLocal(fromDisk, parsed.snapshot, mapping, new Set(), false);
+  const reconciled = reconciledState.personalAccounts[0]!;
+  assert.equal(reconciled.lastSyncedAt, restoredObservation);
+  const observedAt = originalDeviceEnrollmentRetryAt(reconciled);
+  assert.equal(observedAt, localObservation);
+  assert.equal(originalDeviceEnrollmentRequest(OWNER, reconciled, mapping, observedAt!)?.p_observed_at, localObservation);
+  assert.equal(disconnectPartnerMembershipOnThisDevice(reconciledState, reconciled.id, OWNER), null);
+  const confirmed = finishOriginalDeviceEnrollment(reconciledState, observedAt!, reconciled);
+  assert.equal(confirmed.personalAccounts[0]?.membershipEnrolled, true);
+  assert.equal(originalDeviceEnrollmentRetryAt(confirmed.personalAccounts[0]!), undefined);
+  assert.ok(disconnectPartnerMembershipOnThisDevice(confirmed, reconciled.id, OWNER));
+  assert.equal(originalDeviceEnrollmentRetryAt({ ...reconciled, lastSyncedAt: '2027-01-02T04:00:00.124Z' }), undefined);
+  assert.equal(samePartnerObservation(localObservation, '2027-01-02T04:00:00.123001Z'), false);
+  assert.equal(samePartnerObservation('2027-01-02', '2027-01-02'), false);
+});
+
+test('stale enrollment completion cannot bless a newer observation or a replacement link', () => {
+  const account = restoredCopy({
+    id: 'local-original',
+    membershipEnrolled: false,
+    syncMemberKey: MEMBER_KEY,
+    lastSyncedAt: SECOND_TIME,
+    pendingMembershipEnrollmentAt: SECOND_TIME,
+  });
+  const state = { ...createDefaultUserWalletState(OWNER), personalAccounts: [account] };
+  assert.equal(finishOriginalDeviceEnrollment(state, FIRST_TIME, account), state);
+  assert.equal(finishOriginalDeviceEnrollment(state, SECOND_TIME, { ...account, syncMemberKey: 'b'.repeat(64) }), state);
 });

@@ -505,6 +505,7 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
           result={result}
           onDone={result?.ok ? onSynced : close}
           onRetry={result && !result.ok ? retry : undefined}
+          signInScope={{ ownerId, providerId: "singapore-airlines" }}
         />
       </SafeAreaView>
     </Modal>

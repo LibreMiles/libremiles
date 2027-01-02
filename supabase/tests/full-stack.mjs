@@ -123,6 +123,21 @@ function makeWallet(actor, balance) {
 const byId = (snapshot, id) => snapshot.accounts.find(row => row.id === id);
 
 async function walletContracts() {
+  const racer = await signUp('wallet-partner-race');
+  const candidates = [100, 200].map((balance) => {
+    const candidate = makeWallet(racer, balance);
+    candidate.p_account.source = 'synced';
+    candidate.p_balance_history.push({ balance, balance_date: '2025-01-15' });
+    return candidate;
+  });
+  const attempts = await Promise.all(candidates.map((candidate) =>
+    rpc('wallet_write_account', candidate, racer, [200, 400])
+  ));
+  assert.equal(attempts.filter((item) => item?.code === 'LM001').length, 1);
+  const storedRace = await restore(racer);
+  assert.equal(storedRace.accounts.length, 1);
+  assert.deepEqual(storedRace.balance_history.map((entry) => entry.balance), [storedRace.accounts[0].balance]);
+
   const one = await signUp('wallet-a');
   const two = await signUp('wallet-b');
   const first = makeWallet(one, 100);
@@ -214,6 +229,44 @@ async function walletContracts() {
   const replay = await rpc('wallet_write_account', first, one, [400, 409, 500]);
   assert.ok(['40001', '23505'].includes(replay.code));
   assert.deepEqual(await restore(one), deleted);
+  for (const provider of ['british-airways', 'qatar-airways']) {
+    const partner = makeWallet(one, 1200);
+    const partnerId = partner.p_account.id;
+    // The final retained nibble must differ from zero to exercise both writer IDs.
+    partner.p_account.id = partnerId.slice(0, 31) + 'a' + partnerId.slice(32);
+    const remoteHex = partner.p_account.id.replaceAll('-', '');
+    const child = prefix => {
+      const digits = (prefix + '0001').split('');
+      digits[12] = '8';
+      digits[16] = ((Number.parseInt(digits[16], 16) & 3) | 8).toString(16);
+      return digits.join('').replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5');
+    };
+    const initialId = child(remoteHex.slice(0, 28));
+    const fullId = child(remoteHex.slice(0, 27) + '0');
+    assert.notEqual(initialId, fullId);
+    Object.assign(partner.p_account, { provider, unit: 'Avios', source: 'synced', last_partner_sync_at: newer });
+    const olderExpiry = { id: fullId, amount: 1100, unit: 'Avios', expires_on: '2099-06-30', confirmed: true };
+    const otherExpiry = { id: randomUUID(), amount: 100, unit: 'Avios', expires_on: '2099-04-30', confirmed: true };
+    partner.p_expiries = provider === 'qatar-airways'
+      ? [olderExpiry, { ...olderExpiry, id: initialId }, otherExpiry]
+      : [olderExpiry, otherExpiry];
+    await rpc('wallet_write_account', partner, one);
+    const beforePatch = await restore(one);
+    const patch = {
+      ...partner,
+      p_expected_revision: byId(beforePatch, partner.p_account.id).revision,
+      p_account: { ...partner.p_account, partner_observation_enrichment: true },
+      p_expiries: [{ ...olderExpiry, id: initialId, amount: 1200, expires_on: '2099-07-31' }],
+      p_balance_history: [],
+    };
+    await rpc('wallet_write_account', patch, one);
+    const afterPatch = await restore(one);
+    const exactRows = afterPatch.expiries.filter(row => row.account_id === partner.p_account.id && !row.tombstone_at);
+    assert.equal(exactRows.length, 2, `${provider} does not add a duplicate exact expiry`);
+    assert.equal(exactRows.find(row => row.id === fullId)?.expires_on, '2099-07-31');
+    assert.equal(exactRows.find(row => row.id === fullId)?.amount, 1200);
+    assert.deepEqual(exactRows.find(row => row.id === otherExpiry.id), beforePatch.expiries.find(row => row.id === otherExpiry.id));
+  }
   const liveAccount = makeWallet(one, 110);
   seedHistory(liveAccount, 105);
   await rpc('wallet_write_account', liveAccount, one);

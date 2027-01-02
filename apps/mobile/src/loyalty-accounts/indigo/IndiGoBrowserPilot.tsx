@@ -464,6 +464,7 @@ export function IndiGoBrowserPilot({ ownerId, syncAttempt, accountId, onClose, o
           result={result}
           onDone={result?.ok ? onSynced : close}
           onRetry={result && !result.ok ? retry : undefined}
+          signInScope={{ ownerId, providerId: "indigo" }}
         />
       </SafeAreaView>
     </Modal>

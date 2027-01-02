@@ -849,7 +849,7 @@ test('failed or mismatched sync preserves prior balance, tier, expiry precision,
     { balance: 42850 },
     airGood.account.id,
     '2026-12-19T02:00:00.000Z',
-    { preserveSyncTimestamp: true }
+    { preserveSyncTimestamp: true, expectedLastSyncedAt: priorTime }
   );
   assert.ok(airPartial);
   assert.equal(airPartial.account.balance, 42850);

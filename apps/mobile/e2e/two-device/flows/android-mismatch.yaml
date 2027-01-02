@@ -37,7 +37,4 @@ name: Android independently signs in and refuses a different membership
     timeout: 30000
 - assertNotVisible: '^Balance updated$'
 - takeScreenshot: android-mismatch-refused
-- tapOn: 'Close sync result'
-- extendedWaitUntil:
-    visible: '^Sync now$'
-    timeout: 15000
+- assertVisible: '^Use a different partner account$'

@@ -491,6 +491,7 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
           result={result}
           onDone={result?.ok ? onSynced : close}
           onRetry={result && !result.ok ? retry : undefined}
+          signInScope={{ ownerId, providerId: "virgin-atlantic" }}
         />
       </SafeAreaView>
     </Modal>

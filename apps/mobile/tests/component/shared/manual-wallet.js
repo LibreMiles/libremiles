@@ -539,7 +539,13 @@ const partnerPrograms = [
   ['british-airways', 'British Airways Club', 'airline'],
 ];
 
-async function showSyncedPartner(providerId, programName, category, linked) {
+async function showSyncedPartner(
+  providerId,
+  programName,
+  category,
+  linked,
+  enrolled = linked,
+) {
   const state = createDefaultUserWalletState(owner.id);
   const remoteId = '130e6b91-7d4a-4db5-8a75-123456789abc';
   await storage.setItem(
@@ -559,6 +565,7 @@ async function showSyncedPartner(providerId, programName, category, linked) {
           syncStatus: linked ? 'synced' : 'stale',
           statusText: linked ? 'Synced' : 'Cloud copy · Reconnect to refresh',
           syncMemberKey: linked ? 'a'.repeat(64) : undefined,
+          membershipEnrolled: enrolled,
           updatedAt: new Date().toISOString(),
           lastSyncedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
         },
@@ -603,6 +610,20 @@ test.each(partnerPrograms)(
   },
 );
 
+test('disconnect is hidden until cross-device membership enrollment is confirmed', async () => {
+  await showSyncedPartner(
+    'british-airways',
+    'British Airways Club',
+    'airline',
+    true,
+    false,
+  );
+  expect(rtl.screen.queryByText('Disconnect on this device')).toBeNull();
+  if (Platform.OS === 'ios') {
+    expect(rtl.screen.getByLabelText('Sync now')).toBeOnTheScreen();
+  }
+});
+
 test('a linked partner can disconnect on this device without removing the Wallet row', async () => {
   await showSyncedPartner(
     'british-airways',
@@ -618,10 +639,16 @@ test('a linked partner can disconnect on this device without removing the Wallet
     ),
   ).toBeOnTheScreen();
   await rtl.fireEvent.press(rtl.screen.getByText('Disconnect this device'));
-  expect(await snapshot()).toMatchObject([
-    { providerId: 'british-airways', balance: 12000 },
+  const accounts = await snapshot();
+  expect(accounts).toMatchObject([
+    { providerId: 'british-airways', balance: 12000, membershipEnrolled: true },
   ]);
-  expect(rtl.screen.queryByLabelText('Sync now')).toBeNull();
+  expect(accounts[0].syncMemberKey).toBeUndefined();
+  expect(rtl.screen.queryByText('Disconnect on this device')).toBeNull();
+  if (Platform.OS === 'ios') {
+    // A verified Wallet row can be linked again, even after removing the local key.
+    expect(rtl.screen.getByLabelText('Sync now')).toBeOnTheScreen();
+  }
 });
 
 if (Platform.OS === 'ios') {

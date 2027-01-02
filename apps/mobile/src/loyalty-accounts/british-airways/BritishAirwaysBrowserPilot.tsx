@@ -301,6 +301,7 @@ export function BritishAirwaysBrowserPilot({
           result={result}
           onDone={result?.ok ? finishSuccess : close}
           onRetry={result && !result.ok ? retry : undefined}
+          signInScope={{ ownerId, providerId: "british-airways" }}
         />
       </SafeAreaView>
     </Modal>

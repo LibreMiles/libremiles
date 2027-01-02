@@ -8,3 +8,6 @@ export const CLOUD_COPY_LEGACY_NOTICE =
 
 export const WALLET_REMOVAL_NOTICE =
   'This removes the account, balance, expiry details and history from this Wallet. If the entry is saved in your cloud Wallet, it will also be removed from your other signed-in devices after they sync.';
+
+export const PARTNER_ACCOUNT_MISMATCH_MESSAGE =
+  'This membership doesn’t match your linked wallet account. Your saved balance is unchanged. Sign in with the linked membership, or unlink it from Wallet before syncing another.';

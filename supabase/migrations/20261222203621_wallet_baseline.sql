@@ -105,6 +105,15 @@ create table public.wallet_accounts (
 create index wallet_accounts_owner_id_idx
   on public.wallet_accounts (owner_id);
 
+-- Different devices can assign different row IDs before either restores.
+-- Serialize the provider slot via uniqueness, never by mixing unknown memberships.
+create unique index wallet_accounts_active_synced_provider_uq
+  on public.wallet_accounts (owner_id, provider)
+  where source = 'synced' and tombstone_at is null and provider in (
+    'air-india', 'indigo', 'accor', 'marriott', 'singapore-airlines',
+    'qatar-airways', 'virgin-atlantic', 'emirates', 'british-airways'
+  );
+
 comment on column public.wallet_accounts.last_partner_sync_at is
   'Timestamp of the latest successful partner observation for this account. Applies to any partner, not only airlines.';
 
@@ -843,6 +852,7 @@ set row_security = on
 as $$
 declare
   v_uid uuid;
+  v_conflicting_constraint text;
   v_account_id uuid;
   v_existing public.wallet_accounts%rowtype;
   v_name text;
@@ -858,6 +868,10 @@ declare
   v_expiry jsonb;
   v_history jsonb;
   v_expiry_id uuid;
+  v_child_prefix text;
+  v_initial_expiry_id uuid;
+  v_full_expiry_id uuid;
+  v_existing_expiry_id uuid;
   v_history_id uuid;
   v_expiry_ids uuid[] := '{}';
   v_history_ids uuid[] := '{}';
@@ -1208,6 +1222,11 @@ begin
       );
     exception
       when unique_violation then
+        get stacked diagnostics v_conflicting_constraint = CONSTRAINT_NAME;
+        if v_conflicting_constraint = 'wallet_accounts_active_synced_provider_uq' then
+          raise exception 'A synced account for this partner is already in your Wallet.'
+            using errcode = 'LM001';
+        end if;
         raise exception 'wallet account id is not available'
           using errcode = '42501';
     end;
@@ -1289,6 +1308,46 @@ begin
       v_expires_on := null;
       v_month := (v_expiry->>'expiry_month')::smallint;
       v_year := (v_expiry->>'expiry_year')::smallint;
+    end if;
+
+    -- BA and Qatar report one confirmed, whole-balance expiry. The initial
+    -- and historical full writers used different IDs for that same first
+    -- child slot. Reuse an attributable live row instead of adding a second.
+    if v_enrichment and v_provider in ('british-airways', 'qatar-airways')
+      and v_confirmed and v_expires_on is not null and v_amount = v_balance
+      and v_exp_unit = v_existing.unit then
+      v_child_prefix := pg_catalog.replace(v_account_id::text, '-', '');
+      -- Mirror uuidFromSha256Hex's UUID version and variant normalization.
+      v_child_prefix := pg_catalog.substr(v_child_prefix, 1, 12) || '8'
+        || pg_catalog.substr(v_child_prefix, 14, 3)
+        || pg_catalog.substr('89ab', (pg_catalog.strpos('0123456789abcdef',
+          pg_catalog.substr(v_child_prefix, 17, 1)) - 1) % 4 + 1, 1)
+        || pg_catalog.substr(v_child_prefix, 18, 11);
+      v_initial_expiry_id := (v_child_prefix || '0001')::uuid;
+      v_full_expiry_id := (pg_catalog.substr(v_child_prefix, 1, 27) || '00001')::uuid;
+      if v_expiry_id in (v_initial_expiry_id, v_full_expiry_id) then
+        select e.id into v_existing_expiry_id
+        from public.wallet_expiries as e
+        where e.owner_id = v_uid and e.account_id = v_account_id
+          and e.id in (v_initial_expiry_id, v_full_expiry_id)
+          and e.tombstone_at is null and e.confirmed
+          and e.expires_on is not null and e.unit = v_exp_unit
+        order by (e.id = v_full_expiry_id) desc
+        limit 1;
+        if found then
+          v_expiry_id := v_existing_expiry_id;
+          -- Only the alternate ID for this same partner slot can be retired.
+          update public.wallet_expiries as e
+          set tombstone_at = pg_catalog.now(),
+              revision = e.revision + 1,
+              updated_at = pg_catalog.now()
+          where e.owner_id = v_uid and e.account_id = v_account_id
+            and e.id in (v_initial_expiry_id, v_full_expiry_id)
+            and e.id <> v_expiry_id
+            and e.tombstone_at is null and e.confirmed
+            and e.expires_on is not null and e.unit = v_exp_unit;
+        end if;
+      end if;
     end if;
 
     v_row_account_id := null;

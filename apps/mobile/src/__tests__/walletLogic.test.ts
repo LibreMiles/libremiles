@@ -1301,7 +1301,7 @@ test('relative sync time formats valid timestamps, preserves timestamp across en
     },
     primary.account.id,
     laterEnrichmentIso,
-    { preserveSyncTimestamp: true }
+    { preserveSyncTimestamp: true, expectedLastSyncedAt: baseIso }
   );
   assert.ok(enriched);
   assert.equal(enriched.account.lastSyncedAt, baseIso);
@@ -1779,4 +1779,21 @@ test('Wallet freshness uses the successful observation and changes at 30 and 90 
   assert.deepEqual(getWalletSyncStatus({ ...cloudCopy, lastSyncedAt: undefined }, now), {
     label: 'Saved balance', kind: 'neutral',
   });
+});
+
+
+test('delayed Air India metadata cannot overwrite a newer observation or add history', () => {
+  const key = 'e'.repeat(64);
+  const before = '2026-12-18T14:00:00.123Z';
+  const initial = applyAirIndiaSync(createDefaultUserWalletState('test-owner'), key, { balance: 1000 }, undefined, before)!;
+  const next = applyAirIndiaSync(initial.state, key, { balance: 1200 }, initial.account.id, '2026-12-18T14:05:00Z')!;
+  const late = { balance: 1000, tier: 'Gold' as const };
+  assert.equal(applyAirIndiaSync(next.state, key, late, next.account.id, undefined,
+    { preserveSyncTimestamp: true, expectedLastSyncedAt: before }), null);
+  const same = applyAirIndiaSync(initial.state, key, late, initial.account.id, undefined,
+    { preserveSyncTimestamp: true, expectedLastSyncedAt: '2026-12-18T14:00:00.123+00:00' });
+  assert.ok(same);
+  assert.equal(same.account.history, initial.account.history);
+  assert.equal(same.account.historyEntries, initial.account.historyEntries);
+  assert.equal(same.account.membershipTier, 'Gold');
 });

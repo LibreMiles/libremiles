@@ -1,4 +1,6 @@
-import { enrollOriginalDeviceMembership, resolvePartnerSaveState } from '../data/partnerMembershipRemote';
+import { PARTNER_ACCOUNT_MISMATCH_MESSAGE } from '../utils/walletMessages';
+import { enrollOriginalDeviceMembership, PartnerMembershipVerificationUnavailable, resolvePartnerSaveState } from '../data/partnerMembershipRemote';
+import { finishOriginalDeviceEnrollment, markOriginalDeviceEnrollmentPending, originalDeviceEnrollmentRetryAt } from '../data/partnerMembershipEnrollment';
 import { canLinkPartnerMembershipOnThisDevice, disconnectPartnerMembershipOnThisDevice, rebaseVerifiedPartnerSave } from '../loyalty-accounts/partnerMembershipLink';
 import { applyEmiratesSync } from '../loyalty-accounts/emirates/sync';
 import type { EmiratesSummary } from '../loyalty-accounts/emirates/summaryScript';
@@ -230,9 +232,6 @@ interface WalletContextValue {
   cloudSync: CloudSyncContextValue;
 }
 
-const PARTNER_ACCOUNT_MISMATCH_MESSAGE =
-  'This membership doesn’t match your linked wallet account. Your saved balance is unchanged. Sign in with the linked membership, or unlink it from Wallet before syncing another.';
-
 const WalletContext = createContext<WalletContextValue | null>(null);
 type DeletionSession = { ownerId: string; sessionId: string };
 type DeletionOperation = { intent: AccountDeletionIntent; origin: DeletionSession; grant?: DeletionReauthGrant };
@@ -301,7 +300,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   cloudNoticeAcceptedRef.current = cloudNoticeAccepted;
   const cloudSyncingRef = useRef(false);
   cloudSyncingRef.current = cloudSyncing;
-  const pendingOriginalDeviceEnrollmentsRef = useRef(new Map<string, string>());
   const cloudPendingCountRef = useRef(0);
   cloudPendingCountRef.current = cloudPendingCount;
   const cloudLastErrorRef = useRef<string | null>(null);
@@ -322,18 +320,31 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     epoch: number,
     remoteIds: Record<string, string>
   ) => {
-    if (!mountedRef.current || authUserRef.current?.id !== ownerId || sessionEpochRef.current !== epoch) return;
-    const accounts = coordinatorRef.current.getSnapshot().state?.personalAccounts ?? [];
-    for (const [accountId, observedAt] of [...pendingOriginalDeviceEnrollmentsRef.current.entries()]) {
-      const account = accounts.find((entry) => entry.id === accountId);
-      if (!account) {
-        pendingOriginalDeviceEnrollmentsRef.current.delete(accountId);
+    const isCurrent = () => mountedRef.current && authUserRef.current?.id === ownerId &&
+      sessionEpochRef.current === epoch && deletingOwnerRef.current !== ownerId && !deletedOwnersRef.current.has(ownerId);
+    const coordinator = coordinatorRef.current;
+    const accounts = coordinator.getSnapshot().state?.personalAccounts ?? [];
+    for (const entry of accounts) {
+      if (!isCurrent()) return;
+      const state = coordinator.getSnapshot().state;
+      if (!state || state.ownerUserId !== ownerId) return;
+      const account = state.personalAccounts.find((candidate) => candidate.id === entry.id);
+      const observedAt = account && originalDeviceEnrollmentRetryAt(account);
+      if (!account || !observedAt) continue;
+      let enrolled = false;
+      try {
+        enrolled = await enrollOriginalDeviceMembership(ownerId, account, remoteIds, observedAt);
+      } catch {
+        // Preserve the device-only retry across offline/restart or transient failure.
         continue;
       }
-      const enrolled = await enrollOriginalDeviceMembership(ownerId, account, remoteIds, observedAt);
-      if (enrolled && authUserRef.current?.id === ownerId && sessionEpochRef.current === epoch) {
-        pendingOriginalDeviceEnrollmentsRef.current.delete(accountId);
-      }
+      if (!enrolled || !isCurrent()) continue;
+      const current = coordinator.getSnapshot().state;
+      if (!current || current.ownerUserId !== ownerId) return;
+      const confirmed = finishOriginalDeviceEnrollment(current, observedAt, account);
+      if (confirmed === current) continue;
+      const committed = coordinator.commitForActiveUser(ownerId, () => confirmed);
+      if (committed.ok && isCurrent()) setWalletState(committed.state);
     }
   }, []);
 
@@ -432,7 +443,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
               }
             } else {
               recordDebugEvent('info', 'CloudSync', 'Cloud sync completed');
-              void enrollPendingOriginalDeviceMemberships(ownerId, epoch, flushed.remoteIds);
+              await enrollPendingOriginalDeviceMemberships(ownerId, epoch, flushed.remoteIds);
             }
             return flushed.ok;
           }
@@ -451,7 +462,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         recordDebugEvent('info', 'CloudSync', `Cloud sync completed (pending=${result.pendingCount}, conflicts=${result.conflicts.length})`);
-        void enrollPendingOriginalDeviceMemberships(ownerId, epoch, result.remoteIds);
+        await enrollPendingOriginalDeviceMemberships(ownerId, epoch, result.remoteIds);
       }
       return result.ok;
     } catch (error) {
@@ -833,9 +844,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     const syncObserved = Boolean(after.lastSyncedAt) && (!before || before.lastSyncedAt !== after.lastSyncedAt);
     if (syncObserved) attempt?.report({ partner: after.providerId, outcome: 'success', syncStep: 'save' });
     if (!cloudNoticeAcceptedRef.current) return;
-    if (syncObserved && after.syncMemberKey && after.lastSyncedAt) {
-      pendingOriginalDeviceEnrollmentsRef.current.set(after.id, after.lastSyncedAt);
-    }
     const balanceChanged = !before || before.balance !== after.balance;
     const enrichmentOnly = !balanceChanged && !syncObserved;
     const tierChanged = before?.membershipTier !== after.membershipTier;
@@ -987,7 +995,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     accountId: string | undefined,
     attempt: PartnerSyncAttempt | undefined,
     apply: (state: PersistedWalletState, key: string) =>
-      { state: PersistedWalletState; account: RewardAccount } | null
+      { state: PersistedWalletState; account: RewardAccount } | null,
+    invalidResult = PARTNER_ACCOUNT_MISMATCH_MESSAGE
   ): Promise<string | null> => {
     const epoch = sessionEpochRef.current;
     const coordinator = coordinatorRef.current;
@@ -1007,9 +1016,17 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       ? await getExistingCloudAccountMapping(AsyncStorage, ownerId, accountId)
       : undefined;
     if (!isCurrent()) return sessionChanged;
-    const verified = await resolvePartnerSaveState(
-      original.state, accountId, key, ownerId, accountId && mappedId ? { [accountId]: mappedId } : {}
-    );
+    let verified: PersistedWalletState | null;
+    try {
+      verified = await resolvePartnerSaveState(
+        original.state, accountId, key, ownerId, accountId && mappedId ? { [accountId]: mappedId } : {}
+      );
+    } catch (error) {
+      if (error instanceof PartnerMembershipVerificationUnavailable) {
+        return 'Couldn’t verify this membership right now. Sync your Wallet and try again.';
+      }
+      throw error;
+    }
     if (!isCurrent()) return sessionChanged;
     if (!verified) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
 
@@ -1020,8 +1037,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     const rebased = rebaseVerifiedPartnerSave(original.state, verified, latest.state, accountId, provider, key, ownerId);
     if (!rebased) return 'This Wallet account changed during sync. Start the update again.';
     const update = apply(rebased, key);
-    if (!update) return PARTNER_ACCOUNT_MISMATCH_MESSAGE;
-    const commit = coordinator.commitForActiveUser(ownerId, () => update.state);
+    if (!update) return invalidResult;
+    const nextState = cloudNoticeAcceptedRef.current
+      ? markOriginalDeviceEnrollmentPending(latest.state, update.state, update.account)
+      : update.state;
+    const commit = coordinator.commitForActiveUser(ownerId, () => nextState);
     if (!commit.ok) return commit.error;
     setWalletState(commit.state);
     const write = await commit.writePromise;
@@ -1050,7 +1070,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     attempt?: PartnerSyncAttempt
   ): Promise<string | null> => {
     return savePartnerObservation(ownerId, 'air-india', memberId, accountId, attempt,
-      (state, key) => applyAirIndiaSync(state, key, { ...summary, memberId }, accountId, undefined, options));
+      (state, key) => applyAirIndiaSync(state, key, { ...summary, memberId }, accountId, options?.observedAt, options),
+      options?.preserveSyncTimestamp ? 'A newer balance is already saved.' : undefined);
   }, [savePartnerObservation]);
 
   const saveIndiGoSync = useCallback(async (
@@ -1172,7 +1193,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         disconnectPartnerMembershipOnThisDevice(prev, accountId, ownerId) ?? prev
       );
       if (!next) return false;
-      pendingOriginalDeviceEnrollmentsRef.current.delete(accountId);
       return next.personalAccounts.some((account) => account.id === accountId && !account.syncMemberKey);
     },
     [commitForCurrentUser]

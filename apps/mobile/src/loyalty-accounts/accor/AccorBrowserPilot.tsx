@@ -609,6 +609,7 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
           result={result}
           onDone={result?.ok ? onSynced : close}
           onRetry={result && !result.ok ? retry : undefined}
+          signInScope={{ ownerId, providerId: "accor" }}
         />
       </SafeAreaView>
     </Modal>

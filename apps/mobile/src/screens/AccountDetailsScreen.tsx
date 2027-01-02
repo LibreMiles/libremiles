@@ -526,7 +526,7 @@ export function AccountDetailsScreen({ accountId, onClose }: AccountDetailsScree
     sessionKind === 'authenticated' && Boolean(authUser) &&
     (account.source === 'manual' || account.source === 'synced');
   const unlinksOnRemoval = isSyncedPartner;
-  const canDisconnectOnThisDevice = Boolean(isSyncedPartner && account?.syncMemberKey && authUser);
+  const canDisconnectOnThisDevice = Boolean(isSyncedPartner && account.syncMemberKey && account.membershipEnrolled === true && authUser);
   const clearThisDevicePartnerSession = async () => {
     if (!account || !authUser) return false;
     if (account.source === 'synced' && (

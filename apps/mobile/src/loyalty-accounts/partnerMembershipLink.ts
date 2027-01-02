@@ -70,7 +70,8 @@ export function disconnectPartnerMembershipOnThisDevice(
 ): PersistedWalletState | null {
   if (!ownerId || state.ownerUserId !== ownerId) return null;
   const account = state.personalAccounts.find((entry) => entry.id === accountId);
-  if (!account || account.source !== 'synced' || !isPartnerProvider(account.providerId) || !account.syncMemberKey) {
+  if (!account || account.source !== 'synced' || !isPartnerProvider(account.providerId) ||
+      !account.syncMemberKey || account.membershipEnrolled !== true) {
     return null;
   }
 

@@ -442,7 +442,7 @@ test('refresh updates the saved rows in place and accepts a confirmed zero witho
   assert.deepEqual(state.personalAccounts.map((a) => a.balance), [750, 300]);
 });
 
-test('reconcileCloudWalletIntoLocal keeps only the latest synced partner account and merges history', () => {
+test('reconcileCloudWalletIntoLocal keeps one synced row and never mixes distinct membership histories', () => {
   const ownerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const olderRemote = '11111111-1111-4111-8111-111111111111';
   const newerRemote = '22222222-2222-4222-8222-222222222222';
@@ -527,9 +527,16 @@ test('reconcileCloudWalletIntoLocal keeps only the latest synced partner account
   assert.equal(indigoAccounts[0]?.balance, 10800);
   assert.equal(indigoAccounts[0]?.id, `cloud-${newerRemote}`);
   assert.deepEqual(indigoAccounts[0]?.historyEntries, [
-    { balance: 10783, date: '2026-12-17' },
     { balance: 10800, date: '2026-12-19' },
   ]);
+
+  const deviceOnly = { ...indigoAccounts[0]!, id: 'different-local-member', balance: 2, syncMemberKey: 'a'.repeat(64) };
+  const competing = reconcileCloudWalletIntoLocal(
+    { ...localState, personalAccounts: [deviceOnly] }, { ...parsed.snapshot, accounts: [parsed.snapshot.accounts[1]!] },
+    { [deviceOnly.id]: '33333333-3333-4333-8333-333333333333' }, new Set(), false
+  );
+  assert.deepEqual(competing.personalAccounts.map((account) => [account.id, account.balance, account.syncMemberKey]),
+    [[`cloud-${newerRemote}`, 10800, undefined]]);
 });
 
 test('cloud profile restore applies theme and notification flags unless a profile write is pending', () => {

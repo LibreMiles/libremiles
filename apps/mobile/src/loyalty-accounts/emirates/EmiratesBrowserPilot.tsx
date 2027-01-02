@@ -306,6 +306,7 @@ export function EmiratesBrowserPilot({ ownerId, accountId, syncAttempt, onClose,
           result={result}
           onDone={result?.ok ? finishSuccess : close}
           onRetry={result && !result.ok ? retry : undefined}
+          signInScope={{ ownerId, providerId: "emirates" }}
         />
       </SafeAreaView>
     </Modal>

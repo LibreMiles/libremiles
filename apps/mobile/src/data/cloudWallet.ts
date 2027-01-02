@@ -96,6 +96,7 @@ export type CloudOutboxJob =
   | CloudProfileJob;
 
 export type CloudConflict =
+  | { id: string; kind: 'partner_already_connected'; title: string; message: string }
   | {
       id: string;
       kind: 'account_upsert';
@@ -277,7 +278,7 @@ function isCloudJob(job: unknown): job is CloudOutboxJob {
 function isCloudConflict(conflict: unknown): conflict is CloudConflict {
   if (!conflict || typeof conflict !== 'object') return false;
   const kind = (conflict as { kind?: unknown }).kind;
-  return kind === 'account_upsert' || kind === 'account_delete' || kind === 'profile_update';
+  return kind === 'account_upsert' || kind === 'account_delete' || kind === 'profile_update' || kind === 'partner_already_connected';
 }
 
 function sanitizeAccountForOutbox(account: RewardAccount): RewardAccount {
@@ -286,6 +287,7 @@ function sanitizeAccountForOutbox(account: RewardAccount): RewardAccount {
     syncMemberKey: _syncMemberKey,
     enrolledMemberKey: _enrolledMemberKey,
     membershipEnrolled: _membershipEnrolled,
+    pendingMembershipEnrollmentAt: _pendingMembershipEnrollmentAt,
     membershipId: _membershipId,
     batches,
     ...rest
@@ -811,6 +813,9 @@ export async function reapplyCloudConflict(
       return { ok: false, error: 'Cloud wallet conflict was not found.' };
     }
     const conflict = loaded.state.conflicts[index]!;
+    if (conflict.kind === 'partner_already_connected') {
+      return { ok: false, error: 'A different synced membership cannot replace the one in your Wallet.' };
+    }
     const jobId = randomUuid();
     if (!UUID_RE.test(jobId)) {
       return { ok: false, error: 'Cloud wallet could not assign a stable queue id.' };
@@ -1096,6 +1101,32 @@ export async function runCloudWallet(
       return true;
     };
 
+    const settleCompetingPartner = async (
+      job: CloudBalanceJob | CloudAccountUpsertJob,
+      provider: RewardAccount['providerId']
+    ): Promise<boolean> => {
+      if (!(await refreshAfterConflict())) return false;
+      const canonical = Object.values(state.accounts).find((row) =>
+        row.id !== job.remoteAccountId && !row.tombstoneAt && row.source === 'synced' && row.provider === provider
+      );
+      if (!canonical) return false;
+      if (!state.conflicts.some((conflict) => conflict.id === job.id)) {
+        state.conflicts.push({
+          id: job.id,
+          kind: 'partner_already_connected',
+          title: canonical.accountName,
+          message: 'A synced membership for this partner is already in your Wallet. The other sign-in was not synced. To update the saved account, open it and link the same membership on this device.',
+        });
+      }
+      const outcome: CloudJobOutcome = {
+        jobId: job.id, remoteAccountId: job.remoteAccountId, applied: false, reason: 'conflict', error: null,
+      };
+      outcomes.push(outcome);
+      state.settled.push(outcome);
+      remaining.delete(job.id);
+      return true;
+    };
+
     for (const job of jobs) {
       if (!isCurrent()) {
         state.jobs = state.jobs.filter((item) => remaining.has(item.id));
@@ -1275,6 +1306,10 @@ export async function runCloudWallet(
           return fencedResult(true);
         }
         if (written.error) {
+          if (written.error.code === 'LM001') {
+            if (await settleCompetingPartner(balanceJob, balanceJob.provider)) continue;
+            if (!isCurrent()) return fencedResult(true);
+          }
           if (isMissingAccountError(written.error) && known) {
             // Remote vanished mid-flight; retry next run after refresh.
             return finishWithError(balanceJob, written.error.message, written.error.code ?? null);
@@ -1341,6 +1376,10 @@ export async function runCloudWallet(
           return fencedResult(true);
         }
         if (written.error) {
+          if (written.error.code === 'LM001') {
+            if (await settleCompetingPartner(upsertJob, upsertJob.account.providerId)) continue;
+            if (!isCurrent()) return fencedResult(true);
+          }
           if (isRevisionConflict(written.error)) {
             await refreshAfterConflict();
             const latest = state.accounts[upsertJob.remoteAccountId];

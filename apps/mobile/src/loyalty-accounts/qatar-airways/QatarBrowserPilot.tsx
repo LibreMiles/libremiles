@@ -535,6 +535,7 @@ export function QatarBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
           result={result}
           onDone={result?.ok ? onSynced : close}
           onRetry={result && !result.ok ? retry : undefined}
+          signInScope={{ ownerId, providerId: "qatar-airways" }}
         />
       </SafeAreaView>
     </Modal>

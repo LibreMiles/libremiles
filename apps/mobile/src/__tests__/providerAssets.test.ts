@@ -15,6 +15,9 @@ test('provider asset bytes match the extensions used by native packaging', () =>
     const signature = signatures.get(extname(entry.name));
     if (!signature) continue;
     const bytes = readFileSync(join(directory, entry.name));
-    assert.ok(bytes.subarray(0, signature.length).equals(signature), `${entry.name}: image signature does not match its extension`);
+    assert.ok(
+      bytes.subarray(0, signature.length).equals(signature),
+      `${entry.name}: image signature does not match its extension`,
+    );
   }
 });

@@ -28,17 +28,21 @@ export {
 };
 export type { LoadWalletResult, ManualAccountInput, SaveWalletResult };
 
-export async function loadUserWalletState(userId: string): Promise<LoadWalletResult> {
+export async function loadUserWalletState(
+  userId: string,
+): Promise<LoadWalletResult> {
   return loadUserWalletStateWithStore(userId, AsyncStorage);
 }
 
 export async function saveUserWalletState(
   userId: string,
-  state: PersistedWalletState
+  state: PersistedWalletState,
 ): Promise<SaveWalletResult> {
   return saveUserWalletStateWithStore(userId, state, AsyncStorage);
 }
 
-export function createDeviceWalletCoordinator(onError?: (error: string | null) => void) {
+export function createDeviceWalletCoordinator(
+  onError?: (error: string | null) => void,
+) {
   return new ScopedWalletSessionCoordinator(AsyncStorage, onError);
 }

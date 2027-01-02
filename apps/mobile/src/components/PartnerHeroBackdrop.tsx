@@ -1,7 +1,14 @@
-
 import { StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Circle, Defs, Line, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, {
+  Circle,
+  Defs,
+  Line,
+  Path,
+  RadialGradient,
+  Rect,
+  Stop,
+} from 'react-native-svg';
 import type { ProviderId } from '../types/wallet';
 
 interface PartnerTheme {
@@ -147,7 +154,8 @@ export const PARTNER_BACKDROP_THEMES: Record<ProviderId, PartnerTheme> = {
 };
 
 export function getPartnerBackdropBaseColor(providerId: ProviderId): string {
-  return (PARTNER_BACKDROP_THEMES[providerId] ?? PARTNER_BACKDROP_THEMES.custom).solidBase;
+  return (PARTNER_BACKDROP_THEMES[providerId] ?? PARTNER_BACKDROP_THEMES.custom)
+    .solidBase;
 }
 
 interface PartnerHeroBackdropProps {
@@ -155,8 +163,12 @@ interface PartnerHeroBackdropProps {
   height: number;
 }
 
-export function PartnerHeroBackdrop({ providerId, height }: PartnerHeroBackdropProps) {
-  const theme = PARTNER_BACKDROP_THEMES[providerId] ?? PARTNER_BACKDROP_THEMES.custom;
+export function PartnerHeroBackdrop({
+  providerId,
+  height,
+}: PartnerHeroBackdropProps) {
+  const theme =
+    PARTNER_BACKDROP_THEMES[providerId] ?? PARTNER_BACKDROP_THEMES.custom;
 
   return (
     <View style={[styles.wrap, { height }]} pointerEvents="none">
@@ -186,55 +198,203 @@ export function PartnerHeroBackdrop({ providerId, height }: PartnerHeroBackdropP
         </Defs>
 
         <Rect x={0} y={0} width={390} height={320} fill="url(#partnerGlow)" />
-        <Rect x={0} y={0} width={390} height={320} fill="url(#partnerGlowLow)" />
+        <Rect
+          x={0}
+          y={0}
+          width={390}
+          height={320}
+          fill="url(#partnerGlowLow)"
+        />
 
         {/* Subtle unique geometric motif per partner (no text to clash with overview numbers) */}
         {providerId === 'air-india' && (
           <>
-            <Path d="M-20 250 Q160 120 420 55" fill="none" stroke={theme.stroke} strokeOpacity={0.18} strokeWidth={1.6} />
-            <Path d="M-20 290 Q190 155 420 95" fill="none" stroke={theme.stroke} strokeOpacity={0.12} strokeWidth={1.2} />
-            <Path d="M265 0 Q315 110 410 175" fill="none" stroke={theme.stroke} strokeOpacity={0.16} strokeWidth={2} />
+            <Path
+              d="M-20 250 Q160 120 420 55"
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.18}
+              strokeWidth={1.6}
+            />
+            <Path
+              d="M-20 290 Q190 155 420 95"
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.12}
+              strokeWidth={1.2}
+            />
+            <Path
+              d="M265 0 Q315 110 410 175"
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.16}
+              strokeWidth={2}
+            />
           </>
         )}
         {providerId === 'indigo' && (
           <>
-            <Line x1={230} y1={-10} x2={410} y2={150} stroke={theme.stroke} strokeOpacity={0.16} strokeWidth={1.5} />
-            <Line x1={180} y1={-10} x2={410} y2={195} stroke={theme.stroke} strokeOpacity={0.12} strokeWidth={1.2} />
-            <Path d="M-10 240 L190 70 L410 240" fill="none" stroke={theme.stroke} strokeOpacity={0.11} strokeWidth={1.4} />
+            <Line
+              x1={230}
+              y1={-10}
+              x2={410}
+              y2={150}
+              stroke={theme.stroke}
+              strokeOpacity={0.16}
+              strokeWidth={1.5}
+            />
+            <Line
+              x1={180}
+              y1={-10}
+              x2={410}
+              y2={195}
+              stroke={theme.stroke}
+              strokeOpacity={0.12}
+              strokeWidth={1.2}
+            />
+            <Path
+              d="M-10 240 L190 70 L410 240"
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.11}
+              strokeWidth={1.4}
+            />
           </>
         )}
         {providerId === 'singapore-airlines' && (
           <>
-            <Circle cx={335} cy={72} r={115} fill="none" stroke={theme.stroke} strokeOpacity={0.13} strokeWidth={1.2} />
-            <Circle cx={335} cy={72} r={175} fill="none" stroke={theme.stroke} strokeOpacity={0.09} strokeWidth={1} strokeDasharray="5 5" />
-            <Path d="M-20 205 Q195 25 410 165" fill="none" stroke={theme.stroke} strokeOpacity={0.15} strokeWidth={1.4} />
+            <Circle
+              cx={335}
+              cy={72}
+              r={115}
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.13}
+              strokeWidth={1.2}
+            />
+            <Circle
+              cx={335}
+              cy={72}
+              r={175}
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.09}
+              strokeWidth={1}
+              strokeDasharray="5 5"
+            />
+            <Path
+              d="M-20 205 Q195 25 410 165"
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.15}
+              strokeWidth={1.4}
+            />
           </>
         )}
         {providerId === 'emirates' && (
           <>
-            <Path d="M-20 220 Q120 130 250 185 T420 140" fill="none" stroke={theme.stroke} strokeOpacity={0.16} strokeWidth={1.5} />
-            <Path d="M-20 265 Q140 175 270 230 T420 185" fill="none" stroke={theme.stroke} strokeOpacity={0.11} strokeWidth={1.2} />
-            <Circle cx={330} cy={62} r={52} fill="none" stroke={theme.stroke} strokeOpacity={0.12} strokeWidth={1} />
+            <Path
+              d="M-20 220 Q120 130 250 185 T420 140"
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.16}
+              strokeWidth={1.5}
+            />
+            <Path
+              d="M-20 265 Q140 175 270 230 T420 185"
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.11}
+              strokeWidth={1.2}
+            />
+            <Circle
+              cx={330}
+              cy={62}
+              r={52}
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.12}
+              strokeWidth={1}
+            />
           </>
         )}
         {providerId === 'marriott' && (
           <>
-            <Circle cx={330} cy={80} r={86} fill="none" stroke={theme.stroke} strokeOpacity={0.14} strokeWidth={1.4} />
-            <Circle cx={280} cy={125} r={86} fill="none" stroke={theme.stroke} strokeOpacity={0.09} strokeWidth={1.2} />
-            <Circle cx={60} cy={270} r={110} fill="none" stroke={theme.stroke} strokeOpacity={0.09} strokeWidth={1} />
+            <Circle
+              cx={330}
+              cy={80}
+              r={86}
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.14}
+              strokeWidth={1.4}
+            />
+            <Circle
+              cx={280}
+              cy={125}
+              r={86}
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.09}
+              strokeWidth={1.2}
+            />
+            <Circle
+              cx={60}
+              cy={270}
+              r={110}
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.09}
+              strokeWidth={1}
+            />
           </>
         )}
         {providerId === 'accor' && (
           <>
-            <Path d="M310 10 L395 95 L310 180 L225 95 Z" fill="none" stroke={theme.stroke} strokeOpacity={0.15} strokeWidth={1.3} />
-            <Path d="M310 38 L367 95 L310 152 L253 95 Z" fill="none" stroke={theme.stroke} strokeOpacity={0.10} strokeWidth={1} />
-            <Path d="M65 180 L145 260 L65 340 L-15 260 Z" fill="none" stroke={theme.stroke} strokeOpacity={0.09} strokeWidth={1.1} />
+            <Path
+              d="M310 10 L395 95 L310 180 L225 95 Z"
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.15}
+              strokeWidth={1.3}
+            />
+            <Path
+              d="M310 38 L367 95 L310 152 L253 95 Z"
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.1}
+              strokeWidth={1}
+            />
+            <Path
+              d="M65 180 L145 260 L65 340 L-15 260 Z"
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.09}
+              strokeWidth={1.1}
+            />
           </>
         )}
         {providerId === 'custom' && (
           <>
-            <Circle cx={325} cy={76} r={98} fill="none" stroke={theme.stroke} strokeOpacity={0.12} strokeWidth={1.2} strokeDasharray="4 6" />
-            <Circle cx={70} cy={260} r={120} fill="none" stroke={theme.stroke} strokeOpacity={0.08} strokeWidth={1} />
+            <Circle
+              cx={325}
+              cy={76}
+              r={98}
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.12}
+              strokeWidth={1.2}
+              strokeDasharray="4 6"
+            />
+            <Circle
+              cx={70}
+              cy={260}
+              r={120}
+              fill="none"
+              stroke={theme.stroke}
+              strokeOpacity={0.08}
+              strokeWidth={1}
+            />
           </>
         )}
       </Svg>

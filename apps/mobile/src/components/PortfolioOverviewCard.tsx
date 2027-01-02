@@ -1,6 +1,18 @@
-
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Svg, { Circle, Defs, Line, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import Svg, {
+  Circle,
+  Defs,
+  Line,
+  LinearGradient as SvgLinearGradient,
+  Path,
+  Stop,
+} from 'react-native-svg';
 import { useWallet } from '../state/WalletContext';
 import {
   formatInrValue,
@@ -44,10 +56,15 @@ function buildChartGeometry(values: number[]) {
   const range = Math.max(1, maxVal - minVal);
   const points = values.map((val, idx) => ({
     x: (idx / (values.length - 1)) * CHART_WIDTH,
-    y: isFlat ? 30 : CHART_BOTTOM - ((val - minVal) / range) * (CHART_BOTTOM - CHART_TOP),
+    y: isFlat
+      ? 30
+      : CHART_BOTTOM - ((val - minVal) / range) * (CHART_BOTTOM - CHART_TOP),
   }));
   const linePath = points
-    .map((pt, idx) => `${idx === 0 ? 'M' : 'L'}${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
+    .map(
+      (pt, idx) =>
+        `${idx === 0 ? 'M' : 'L'}${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`,
+    )
     .join(' ');
   const areaPath = `${linePath} L${CHART_WIDTH} ${CHART_BASE} L0 ${CHART_BASE} Z`;
   return { points, linePath, areaPath };
@@ -79,17 +96,24 @@ export function PortfolioOverviewCard({
     }
     return formatSignedInrDelta(delta);
   };
-  const values = hasValuedAccounts ? summary.historyPoints.map((pt) => pt.valueInr) : [0];
+  const values = hasValuedAccounts
+    ? summary.historyPoints.map((pt) => pt.valueInr)
+    : [0];
   const chart = buildChartGeometry(values);
   const endPoint = chart.points[chart.points.length - 1]!;
   const hasMultiplePoints = summary.historyPoints.length >= 2;
   const isNegativeDelta = summary.deltaInr < 0;
   const deltaColor = isNegativeDelta ? '#FFB275' : '#88F5CE';
 
-  const spansYears = summary.firstDate?.slice(0, 4) !== summary.lastDate?.slice(0, 4);
+  const spansYears =
+    summary.firstDate?.slice(0, 4) !== summary.lastDate?.slice(0, 4);
   const dateLabel = spansYears ? formatDisplayDate : formatDayMonth;
-  const firstDateLabel = summary.firstDate ? dateLabel(summary.firstDate) : 'Start';
-  const lastDateLabel = summary.lastDate ? dateLabel(summary.lastDate) : 'Current';
+  const firstDateLabel = summary.firstDate
+    ? dateLabel(summary.firstDate)
+    : 'Start';
+  const lastDateLabel = summary.lastDate
+    ? dateLabel(summary.lastDate)
+    : 'Current';
   const totalLabel = hasValuedAccounts ? formatVal(summary.totalInr) : '—';
 
   return (
@@ -102,7 +126,10 @@ export function PortfolioOverviewCard({
           accessibilityLabel="Estimated portfolio value info"
           style={styles.eyebrowBtn}
         >
-          <Text style={[styles.eyebrow, reflow && styles.reflowText]} numberOfLines={reflow ? undefined : 1}>
+          <Text
+            style={[styles.eyebrow, reflow && styles.reflowText]}
+            numberOfLines={reflow ? undefined : 1}
+          >
             {eyebrowLabel}
           </Text>
           <InfoIcon color="#8FA9C2" size={14} />
@@ -127,7 +154,8 @@ export function PortfolioOverviewCard({
         ) : (
           <View style={styles.deltaPill}>
             <Text style={styles.deltaPillText}>
-              {badgeText ?? `${totalAccounts} ${totalAccounts === 1 ? 'account' : 'accounts'}`}
+              {badgeText ??
+                `${totalAccounts} ${totalAccounts === 1 ? 'account' : 'accounts'}`}
             </Text>
           </View>
         )}
@@ -137,14 +165,20 @@ export function PortfolioOverviewCard({
       <View style={[styles.valueRow, reflow && styles.valueRowAtLargeType]}>
         <Text
           style={styles.bigValue}
-          accessibilityLabel={reflow ? `${totalLabel}${isUnitsMode && unitLabel ? ` ${unitLabel}` : ''}` : undefined}
+          accessibilityLabel={
+            reflow
+              ? `${totalLabel}${isUnitsMode && unitLabel ? ` ${unitLabel}` : ''}`
+              : undefined
+          }
         >
           {reflow ? wrapGroupedNumber(totalLabel) : totalLabel}
           {isUnitsMode && unitLabel ? (
             <Text style={styles.bigUnit}> {unitLabel}</Text>
           ) : null}
         </Text>
-        <View style={[styles.valueRight, reflow && styles.valueRightAtLargeType]}>
+        <View
+          style={[styles.valueRight, reflow && styles.valueRightAtLargeType]}
+        >
           {!hasValuedAccounts ? (
             <>
               <Text style={styles.deltaPeriod}>No rate set</Text>
@@ -155,9 +189,7 @@ export function PortfolioOverviewCard({
               <Text style={[styles.deltaValue, { color: deltaColor }]}>
                 {formatDelta(summary.deltaInr)}
               </Text>
-              <Text style={styles.deltaPeriod}>
-                since {firstDateLabel}
-              </Text>
+              <Text style={styles.deltaPeriod}>since {firstDateLabel}</Text>
             </>
           ) : (
             <>
@@ -170,7 +202,11 @@ export function PortfolioOverviewCard({
 
       {/* Chart Area */}
       <View style={styles.chartWrap}>
-        <Svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_BASE}`} width="100%" height={52}>
+        <Svg
+          viewBox={`0 0 ${CHART_WIDTH} ${CHART_BASE}`}
+          width="100%"
+          height={52}
+        >
           <Defs>
             <SvgLinearGradient id="overviewFill" x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0%" stopColor="#88F5CE" stopOpacity="0.28" />
@@ -234,17 +270,27 @@ export function PortfolioOverviewCard({
         <View style={[styles.statCol, reflow && styles.statColAtLargeType]}>
           <Text style={styles.statLabel}>LOW</Text>
           <Text style={styles.statValue}>
-            {hasValuedAccounts ? (reflow ? wrapGroupedNumber(formatVal(summary.lowInr)) : formatVal(summary.lowInr)) : '—'}
+            {hasValuedAccounts
+              ? reflow
+                ? wrapGroupedNumber(formatVal(summary.lowInr))
+                : formatVal(summary.lowInr)
+              : '—'}
           </Text>
         </View>
         <View style={[styles.statCol, reflow && styles.statColAtLargeType]}>
           <Text style={styles.statLabel}>HIGH</Text>
           <Text style={styles.statValue}>
-            {hasValuedAccounts ? (reflow ? wrapGroupedNumber(formatVal(summary.highInr)) : formatVal(summary.highInr)) : '—'}
+            {hasValuedAccounts
+              ? reflow
+                ? wrapGroupedNumber(formatVal(summary.highInr))
+                : formatVal(summary.highInr)
+              : '—'}
           </Text>
         </View>
         <View style={[styles.statCol, reflow && styles.lastStatAtLargeType]}>
-          <Text style={styles.statLabel}>{thirdStat ? thirdStat.label : 'ACCOUNTS'}</Text>
+          <Text style={styles.statLabel}>
+            {thirdStat ? thirdStat.label : 'ACCOUNTS'}
+          </Text>
           <Text style={styles.statValue}>
             {thirdStat
               ? thirdStat.value

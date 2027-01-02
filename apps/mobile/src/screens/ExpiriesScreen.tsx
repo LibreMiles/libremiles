@@ -11,7 +11,13 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, {
+  Circle,
+  Defs,
+  RadialGradient,
+  Rect,
+  Stop,
+} from 'react-native-svg';
 import { floatingTabBarClearance } from '../components/BottomTabBar';
 import { ExpiriesOverviewCard } from '../components/ExpiriesOverviewCard';
 import { ExpirySummaryRow } from '../components/ExpirySummaryRow';
@@ -22,19 +28,29 @@ import { useWalletRefreshControl } from '../components/useWalletRefreshControl';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import { sanitizePointsExpiry } from '../utils/dates';
-import { formatBalance, getUpcomingExpiries, undatedPartnerExpiryLabel } from '../utils/format';
+import {
+  formatBalance,
+  getUpcomingExpiries,
+  undatedPartnerExpiryLabel,
+} from '../utils/format';
 import { needsTextReflow } from '../utils/readableText';
 
 export function ExpiriesScreen() {
   const insets = useSafeAreaInsets();
   const reflow = needsTextReflow(useWindowDimensions().fontScale);
-  const { palette, accounts, isGuestMode, referenceToday, setModal, setActiveTab } =
-    useWallet();
+  const {
+    palette,
+    accounts,
+    isGuestMode,
+    referenceToday,
+    setModal,
+    setActiveTab,
+  } = useWallet();
   const refreshControl = useWalletRefreshControl();
 
   const upcomingExpiries = useMemo(
     () => getUpcomingExpiries(accounts, referenceToday),
-    [accounts, referenceToday]
+    [accounts, referenceToday],
   );
 
   const undatedAccounts = useMemo(
@@ -43,22 +59,30 @@ export function ExpiriesScreen() {
         (acc) =>
           !acc.expiryDate &&
           (!acc.batches || acc.batches.length === 0) &&
-          !sanitizePointsExpiry(acc.pointsExpiry, acc.source === 'manual' ? 9_999_999_999 : undefined)
+          !sanitizePointsExpiry(
+            acc.pointsExpiry,
+            acc.source === 'manual' ? 9_999_999_999 : undefined,
+          ),
       ),
-    [accounts]
+    [accounts],
   );
 
   const [showInfoNote, setShowInfoNote] = useState(false);
   const [containerHeight, setContainerHeight] = useState(0);
   const [overviewHeight, setOverviewHeight] = useState(208);
-  const [sheetDetent, setSheetDetent] = useState<'overview' | 'expanded'>('overview');
+  const [sheetDetent, setSheetDetent] = useState<'overview' | 'expanded'>(
+    'overview',
+  );
 
   const expandedTop = insets.top + 56;
   const overviewCardTop = insets.top + 62;
   const rawOverviewTop = overviewCardTop + overviewHeight + 10;
   const overviewTop =
     containerHeight > 0
-      ? Math.min(rawOverviewTop, Math.max(expandedTop + 180, containerHeight - 150))
+      ? Math.min(
+          rawOverviewTop,
+          Math.max(expandedTop + 180, containerHeight - 150),
+        )
       : rawOverviewTop;
 
   const sheetTopAnim = useRef(new Animated.Value(overviewTop)).current;
@@ -89,7 +113,7 @@ export function ExpiriesScreen() {
         mass: 0.9,
       }).start();
     },
-    [sheetTopAnim]
+    [sheetTopAnim],
   );
 
   const panResponder = useRef(
@@ -104,14 +128,19 @@ export function ExpiriesScreen() {
       },
       onPanResponderMove: (_, gesture) => {
         const { expandedTop: exp, overviewTop: ov } = boundsRef.current;
-        const next = Math.max(exp - 16, Math.min(ov + 28, dragStartTopRef.current + gesture.dy));
+        const next = Math.max(
+          exp - 16,
+          Math.min(ov + 28, dragStartTopRef.current + gesture.dy),
+        );
         sheetTopRef.current = next;
         sheetTopAnim.setValue(next);
       },
       onPanResponderRelease: (_, gesture) => {
         const { expandedTop: exp, overviewTop: ov } = boundsRef.current;
         if (Math.abs(gesture.dy) < 6 && Math.abs(gesture.vy) < 0.15) {
-          snapSheetTo(detentRef.current === 'overview' ? 'expanded' : 'overview');
+          snapSheetTo(
+            detentRef.current === 'overview' ? 'expanded' : 'overview',
+          );
           return;
         }
         if (gesture.vy < -0.35) {
@@ -122,18 +151,26 @@ export function ExpiriesScreen() {
           snapSheetTo('overview');
           return;
         }
-        snapSheetTo(sheetTopRef.current < (exp + ov) / 2 ? 'expanded' : 'overview');
+        snapSheetTo(
+          sheetTopRef.current < (exp + ov) / 2 ? 'expanded' : 'overview',
+        );
       },
       onPanResponderTerminate: () => {
         const { expandedTop: exp, overviewTop: ov } = boundsRef.current;
-        snapSheetTo(sheetTopRef.current < (exp + ov) / 2 ? 'expanded' : 'overview');
+        snapSheetTo(
+          sheetTopRef.current < (exp + ov) / 2 ? 'expanded' : 'overview',
+        );
       },
-    })
+    }),
   ).current;
 
   const animRangeEnd = Math.max(expandedTop + 1, overviewTop);
   const overviewOpacity = sheetTopAnim.interpolate({
-    inputRange: [expandedTop, expandedTop + (animRangeEnd - expandedTop) * 0.45, animRangeEnd],
+    inputRange: [
+      expandedTop,
+      expandedTop + (animRangeEnd - expandedTop) * 0.45,
+      animRangeEnd,
+    ],
     outputRange: [0, 0.4, 1],
     extrapolate: 'clamp',
   });
@@ -151,7 +188,10 @@ export function ExpiriesScreen() {
       onLayout={(e) => setContainerHeight(e.nativeEvent.layout.height)}
     >
       {/* Warm amber-teal Expiries backdrop */}
-      <View style={[styles.backdropWrap, { height: backdropHeight }]} pointerEvents="none">
+      <View
+        style={[styles.backdropWrap, { height: backdropHeight }]}
+        pointerEvents="none"
+      >
         <LinearGradient
           colors={['#2E1E16', '#162A36', '#0A1A26']}
           locations={[0, 0.55, 1]}
@@ -159,7 +199,12 @@ export function ExpiriesScreen() {
           end={{ x: 0.1, y: 1 }}
           style={StyleSheet.absoluteFill}
         />
-        <Svg width="100%" height="100%" viewBox="0 0 390 320" preserveAspectRatio="xMidYMid slice">
+        <Svg
+          width="100%"
+          height="100%"
+          viewBox="0 0 390 320"
+          preserveAspectRatio="xMidYMid slice"
+        >
           <Defs>
             <RadialGradient id="expiryGlow" cx="85%" cy="18%" r="58%">
               <Stop offset="0%" stopColor="#FFB275" stopOpacity="0.28" />
@@ -171,9 +216,32 @@ export function ExpiriesScreen() {
             </RadialGradient>
           </Defs>
           <Rect x={0} y={0} width={390} height={320} fill="url(#expiryGlow)" />
-          <Rect x={0} y={0} width={390} height={320} fill="url(#expiryGlowLow)" />
-          <Circle cx={335} cy={62} r={96} fill="none" stroke="#FFD0A6" strokeOpacity={0.14} strokeWidth={1.2} />
-          <Circle cx={335} cy={62} r={150} fill="none" stroke="#FFD0A6" strokeOpacity={0.08} strokeWidth={1} strokeDasharray="5 5" />
+          <Rect
+            x={0}
+            y={0}
+            width={390}
+            height={320}
+            fill="url(#expiryGlowLow)"
+          />
+          <Circle
+            cx={335}
+            cy={62}
+            r={96}
+            fill="none"
+            stroke="#FFD0A6"
+            strokeOpacity={0.14}
+            strokeWidth={1.2}
+          />
+          <Circle
+            cx={335}
+            cy={62}
+            r={150}
+            fill="none"
+            stroke="#FFD0A6"
+            strokeOpacity={0.08}
+            strokeWidth={1}
+            strokeDasharray="5 5"
+          />
         </Svg>
       </View>
 
@@ -202,13 +270,22 @@ export function ExpiriesScreen() {
       >
         <ExpiriesOverviewCard
           upcomingExpiries={upcomingExpiries}
-          unknownCount={undatedAccounts.filter((account) => !undatedPartnerExpiryLabel(account)).length}
+          unknownCount={
+            undatedAccounts.filter(
+              (account) => !undatedPartnerExpiryLabel(account),
+            ).length
+          }
           onInfoPress={() => setShowInfoNote((v) => !v)}
         />
       </Animated.View>
 
       {/* Draggable 2-state Sheet */}
-      <Animated.View style={[styles.sheet, { backgroundColor: palette.bg, top: sheetTopAnim }]}>
+      <Animated.View
+        style={[
+          styles.sheet,
+          { backgroundColor: palette.bg, top: sheetTopAnim },
+        ]}
+      >
         <View
           {...panResponder.panHandlers}
           accessible
@@ -237,9 +314,10 @@ export function ExpiriesScreen() {
               ]}
             >
               <Text style={[styles.infoBannerText, { color: palette.dim }]}>
-                Estimated INR value at risk using reference partner redemption rates. Actual
-                value varies by booking. Month-and-year expiries are excluded from 90D AT RISK
-                because their exact day is not provided.
+                Estimated INR value at risk using reference partner redemption
+                rates. Actual value varies by booking. Month-and-year expiries
+                are excluded from 90D AT RISK because their exact day is not
+                provided.
               </Text>
             </View>
           )}
@@ -251,8 +329,22 @@ export function ExpiriesScreen() {
               { backgroundColor: palette.surface, borderColor: palette.border },
             ]}
           >
-            <View style={[styles.panelHeadRow, reflow && styles.panelHeadRowAtLargeType]}>
-              <Text testID="expiries-upcoming-heading" style={[styles.panelTitle, reflow && styles.panelTitleAtLargeType, { color: palette.ink }]}>Upcoming expiries</Text>
+            <View
+              style={[
+                styles.panelHeadRow,
+                reflow && styles.panelHeadRowAtLargeType,
+              ]}
+            >
+              <Text
+                testID="expiries-upcoming-heading"
+                style={[
+                  styles.panelTitle,
+                  reflow && styles.panelTitleAtLargeType,
+                  { color: palette.ink },
+                ]}
+              >
+                Upcoming expiries
+              </Text>
               {upcomingExpiries.length > 0 && (
                 <Text style={[styles.countText, { color: palette.dim }]}>
                   {upcomingExpiries.length}
@@ -273,13 +365,21 @@ export function ExpiriesScreen() {
               upcomingExpiries.map((item, idx) => (
                 <View
                   key={item.id}
-                  style={[styles.upcomingRowWrap, idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule }]}
+                  style={[
+                    styles.upcomingRowWrap,
+                    idx > 0 && {
+                      borderTopWidth: 1,
+                      borderTopColor: palette.rule,
+                    },
+                  ]}
                 >
                   <ExpirySummaryRow
                     item={item}
                     palette={palette}
                     testID="expiries-upcoming-row"
-                    onViewAccount={() => setModal({ type: 'details', accountId: item.accountId })}
+                    onViewAccount={() =>
+                      setModal({ type: 'details', accountId: item.accountId })
+                    }
                   />
                 </View>
               ))
@@ -291,20 +391,30 @@ export function ExpiriesScreen() {
             <View
               style={[
                 styles.panel,
-                { backgroundColor: palette.surface, borderColor: palette.border },
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.border,
+                },
               ]}
             >
-              <Text style={[styles.panelTitle, { color: palette.ink }]}>Accounts without a dated expiry</Text>
+              <Text style={[styles.panelTitle, { color: palette.ink }]}>
+                Accounts without a dated expiry
+              </Text>
               <Text style={[styles.unknownHint, { color: palette.dim }]}>
                 Tap an account to see its expiry details.
               </Text>
               {undatedAccounts.map((acc, idx) => (
                 <Pressable
                   key={acc.id}
-                  onPress={() => setModal({ type: 'details', accountId: acc.id })}
+                  onPress={() =>
+                    setModal({ type: 'details', accountId: acc.id })
+                  }
                   style={({ pressed }) => [
                     styles.expiryRow,
-                    idx > 0 && { borderTopWidth: 1, borderTopColor: palette.rule },
+                    idx > 0 && {
+                      borderTopWidth: 1,
+                      borderTopColor: palette.rule,
+                    },
                     pressed && { opacity: 0.72 },
                   ]}
                 >
@@ -318,7 +428,8 @@ export function ExpiriesScreen() {
                       {acc.programName}
                     </Text>
                     <Text style={[styles.expiryMeta, { color: palette.dim }]}>
-                      {formatBalance(acc.balance)} {acc.unit} · {undatedPartnerExpiryLabel(acc) ?? 'Date not set'}
+                      {formatBalance(acc.balance)} {acc.unit} ·{' '}
+                      {undatedPartnerExpiryLabel(acc) ?? 'Date not set'}
                     </Text>
                   </View>
                 </Pressable>
@@ -337,7 +448,9 @@ export function ExpiriesScreen() {
               pressed && { opacity: 0.84 },
             ]}
           >
-            <Text style={[styles.remindersText, { color: palette.accent }]}>Manage reminders</Text>
+            <Text style={[styles.remindersText, { color: palette.accent }]}>
+              Manage reminders
+            </Text>
             <BellIcon color={palette.accent} size={17} />
           </Pressable>
         </ScrollView>

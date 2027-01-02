@@ -11,7 +11,11 @@ import type {
   ThemePreference,
 } from '../types/wallet';
 import { parseSyncTimestamp } from '../utils/dates';
-import { historyEntryTimestamp, MAX_BALANCE_HISTORY_ENTRIES, sortHistoryEntries } from '../utils/format';
+import {
+  historyEntryTimestamp,
+  MAX_BALANCE_HISTORY_ENTRIES,
+  sortHistoryEntries,
+} from '../utils/format';
 
 function normalizeObservedAt(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -28,7 +32,8 @@ const OBSERVED_AT_RE =
   /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,6})?)?(Z|[+-][0-9]{2}:?[0-9]{2})$/;
 
 export type BalanceOrigin = 'partner' | 'manual';
-export type ObservationReason = 'newer' | 'older_or_equal' | 'tombstone' | 'manual_ambiguous';
+export type ObservationReason =
+  'newer' | 'older_or_equal' | 'tombstone' | 'manual_ambiguous';
 
 export interface PartnerBalanceAccount {
   balance: number;
@@ -87,7 +92,7 @@ function unchanged(account: PartnerBalanceAccount): PartnerBalanceAccount {
 export function resolvePartnerBalanceObservation(
   current: PartnerBalanceAccount,
   observation: PartnerBalanceObservation,
-  nowMs: number
+  nowMs: number,
 ): PartnerObservationResult {
   const observedAt = observation.observedAt.trim();
   if (!OBSERVED_AT_RE.test(observedAt)) {
@@ -97,7 +102,11 @@ export function resolvePartnerBalanceObservation(
   if (!Number.isFinite(observedMs)) {
     return { ok: false, error: 'invalid' };
   }
-  if (!Number.isSafeInteger(observation.balance) || observation.balance < 0 || observation.balance > 9_999_999_999) {
+  if (
+    !Number.isSafeInteger(observation.balance) ||
+    observation.balance < 0 ||
+    observation.balance > 9_999_999_999
+  ) {
     return { ok: false, error: 'invalid' };
   }
   if (observedMs > nowMs + OBSERVATION_FUTURE_SKEW_MS) {
@@ -106,18 +115,48 @@ export function resolvePartnerBalanceObservation(
 
   const keep = unchanged(current);
   if (current.tombstoneAt) {
-    return { ok: true, applied: false, idempotent: true, reason: 'tombstone', observedAt, account: keep };
+    return {
+      ok: true,
+      applied: false,
+      idempotent: true,
+      reason: 'tombstone',
+      observedAt,
+      account: keep,
+    };
   }
   if (current.balanceOrigin !== 'partner' || current.source !== 'synced') {
-    return { ok: true, applied: false, idempotent: true, reason: 'manual_ambiguous', observedAt, account: keep };
+    return {
+      ok: true,
+      applied: false,
+      idempotent: true,
+      reason: 'manual_ambiguous',
+      observedAt,
+      account: keep,
+    };
   }
-  const storedMs = current.lastPartnerSyncAt ? Date.parse(current.lastPartnerSyncAt) : null;
-  if (storedMs !== null && Number.isFinite(storedMs) && observedMs <= storedMs) {
-    return { ok: true, applied: false, idempotent: true, reason: 'older_or_equal', observedAt, account: keep };
+  const storedMs = current.lastPartnerSyncAt
+    ? Date.parse(current.lastPartnerSyncAt)
+    : null;
+  if (
+    storedMs !== null &&
+    Number.isFinite(storedMs) &&
+    observedMs <= storedMs
+  ) {
+    return {
+      ok: true,
+      applied: false,
+      idempotent: true,
+      reason: 'older_or_equal',
+      observedAt,
+      account: keep,
+    };
   }
 
   const history = current.history.map((entry) => ({ ...entry }));
-  history.push({ balance: observation.balance, date: utcBalanceDate(observedAt) });
+  history.push({
+    balance: observation.balance,
+    date: utcBalanceDate(observedAt),
+  });
   return {
     ok: true,
     applied: true,
@@ -137,7 +176,7 @@ export function resolvePartnerBalanceObservation(
 export function mapPartnerObservationArgs(
   remoteAccountId: string,
   balance: number,
-  observedAt: string
+  observedAt: string,
 ): {
   p_expected_revision: number;
   p_account: {
@@ -164,7 +203,7 @@ export function mapPartnerObservationArgs(
 
 export function mapInitialAccountArgs(
   account: RewardAccount,
-  remoteAccountId: string
+  remoteAccountId: string,
 ): {
   p_expected_revision: number;
   p_account: Record<string, unknown>;
@@ -172,7 +211,10 @@ export function mapInitialAccountArgs(
   p_balance_history: Record<string, unknown>[];
 } {
   const remoteHex = remoteAccountId.replace(/-/g, '');
-  const expiryId = (ordinal: number) => uuidFromSha256Hex(`${remoteHex.slice(0, 28)}${ordinal.toString(16).padStart(4, '0')}`);
+  const expiryId = (ordinal: number) =>
+    uuidFromSha256Hex(
+      `${remoteHex.slice(0, 28)}${ordinal.toString(16).padStart(4, '0')}`,
+    );
   const expiries: Record<string, unknown>[] = [];
   if (account.batches) {
     account.batches.forEach((batch, index) => {
@@ -233,10 +275,15 @@ export function reconcileLocalPartnerAccount(
     reason: ObservationReason;
     balance: number;
     lastPartnerSyncAt: string | null;
-  }
+  },
 ): RewardAccount {
   if (remote.applied) {
-    return after.lastSyncedAt === remote.lastPartnerSyncAt ? after : { ...after, lastSyncedAt: remote.lastPartnerSyncAt ?? after.lastSyncedAt };
+    return after.lastSyncedAt === remote.lastPartnerSyncAt
+      ? after
+      : {
+          ...after,
+          lastSyncedAt: remote.lastPartnerSyncAt ?? after.lastSyncedAt,
+        };
   }
   const balance = remote.balance;
   const lastSyncedAt = remote.lastPartnerSyncAt ?? before?.lastSyncedAt;
@@ -330,11 +377,18 @@ const VALID_PROVIDERS = new Set<ProviderId>([
   'emirates',
   'custom',
 ]);
-const VALID_CATEGORIES = new Set<AccountCategory>(['airline', 'hotel', 'card', 'other']);
+const VALID_CATEGORIES = new Set<AccountCategory>([
+  'airline',
+  'hotel',
+  'card',
+  'other',
+]);
 const VALID_THEMES = new Set<ThemePreference>(['light', 'dark', 'system']);
 
 function asObj(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+  return value && typeof value === 'object'
+    ? (value as Record<string, unknown>)
+    : null;
 }
 
 function asFiniteNumber(value: unknown): number | null {
@@ -342,23 +396,35 @@ function asFiniteNumber(value: unknown): number | null {
 }
 
 function asRevision(value: unknown): number | null {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 ? value : null;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1
+    ? value
+    : null;
 }
 
 export function parseCloudSnapshot(
   data: unknown,
-  ownerId: string
+  ownerId: string,
 ): { ok: true; snapshot: CloudSnapshot } | { ok: false; error: string } {
   const root = asObj(data);
-  if (!root) return { ok: false, error: 'Wallet restore reply was incomplete.' };
-  if (root.owner_id !== ownerId) return { ok: false, error: 'wallet owner mismatch' };
+  if (!root)
+    return { ok: false, error: 'Wallet restore reply was incomplete.' };
+  if (root.owner_id !== ownerId)
+    return { ok: false, error: 'wallet owner mismatch' };
 
   let profile: CloudProfileRow | null = null;
   if (root.profile !== null && root.profile !== undefined) {
     const p = asObj(root.profile);
     const rev = p ? asRevision(p.revision) : null;
-    if (!p || rev === null || p.owner_id !== ownerId || !VALID_THEMES.has(p.theme as ThemePreference)) {
-      return { ok: false, error: 'Wallet profile restore reply was incomplete.' };
+    if (
+      !p ||
+      rev === null ||
+      p.owner_id !== ownerId ||
+      !VALID_THEMES.has(p.theme as ThemePreference)
+    ) {
+      return {
+        ok: false,
+        error: 'Wallet profile restore reply was incomplete.',
+      };
     }
     profile = {
       ownerId,
@@ -372,7 +438,8 @@ export function parseCloudSnapshot(
   }
 
   const rawAccounts = Array.isArray(root.accounts) ? root.accounts : null;
-  if (!rawAccounts) return { ok: false, error: 'Wallet restore reply was incomplete.' };
+  if (!rawAccounts)
+    return { ok: false, error: 'Wallet restore reply was incomplete.' };
   const accounts: CloudAccountRow[] = [];
   for (const row of rawAccounts) {
     const a = asObj(row);
@@ -384,11 +451,15 @@ export function parseCloudSnapshot(
     const provider: ProviderId = VALID_PROVIDERS.has(a.provider as ProviderId)
       ? (a.provider as ProviderId)
       : 'custom';
-    const category: AccountCategory = VALID_CATEGORIES.has(a.category as AccountCategory)
+    const category: AccountCategory = VALID_CATEGORIES.has(
+      a.category as AccountCategory,
+    )
       ? (a.category as AccountCategory)
       : 'other';
-    const origin: BalanceOrigin = a.balance_origin === 'partner' ? 'partner' : 'manual';
-    const source = a.source === 'synced' || a.source === 'demo' ? a.source : 'manual';
+    const origin: BalanceOrigin =
+      a.balance_origin === 'partner' ? 'partner' : 'manual';
+    const source =
+      a.source === 'synced' || a.source === 'demo' ? a.source : 'manual';
     accounts.push({
       id: a.id,
       ownerId: typeof a.owner_id === 'string' ? a.owner_id : ownerId,
@@ -400,7 +471,10 @@ export function parseCloudSnapshot(
       tier: typeof a.tier === 'string' ? a.tier : null,
       source,
       balanceOrigin: origin,
-      lastPartnerSyncAt: typeof a.last_partner_sync_at === 'string' ? a.last_partner_sync_at : null,
+      lastPartnerSyncAt:
+        typeof a.last_partner_sync_at === 'string'
+          ? a.last_partner_sync_at
+          : null,
       tombstoneAt: typeof a.tombstone_at === 'string' ? a.tombstone_at : null,
       revision: rev,
       updatedAt: typeof a.updated_at === 'string' ? a.updated_at : null,
@@ -415,8 +489,17 @@ export function parseCloudSnapshot(
     const e = asObj(row);
     const amount = e ? asFiniteNumber(e.amount) : null;
     const rev = e && e.revision !== undefined ? asRevision(e.revision) : 1;
-    if (!e || typeof e.id !== 'string' || typeof e.account_id !== 'string' || amount === null || rev === null) {
-      return { ok: false, error: 'Wallet expiry restore reply was incomplete.' };
+    if (
+      !e ||
+      typeof e.id !== 'string' ||
+      typeof e.account_id !== 'string' ||
+      amount === null ||
+      rev === null
+    ) {
+      return {
+        ok: false,
+        error: 'Wallet expiry restore reply was incomplete.',
+      };
     }
     expiries.push({
       id: e.id,
@@ -434,7 +517,9 @@ export function parseCloudSnapshot(
     });
   }
 
-  const rawHistory = Array.isArray(root.balance_history) ? root.balance_history : [];
+  const rawHistory = Array.isArray(root.balance_history)
+    ? root.balance_history
+    : [];
   const balanceHistory: CloudBalanceHistoryRow[] = [];
   for (const row of rawHistory) {
     const h = asObj(row);
@@ -448,7 +533,10 @@ export function parseCloudSnapshot(
       typeof h.balance_date !== 'string' ||
       rev === null
     ) {
-      return { ok: false, error: 'Wallet balance history restore reply was incomplete.' };
+      return {
+        ok: false,
+        error: 'Wallet balance history restore reply was incomplete.',
+      };
     }
     balanceHistory.push({
       id: h.id,
@@ -469,14 +557,19 @@ export function parseCloudSnapshot(
   for (const h of balanceHistory) {
     if (h.tombstoneAt) continue;
     const list = activeHistoryByAccount.get(h.accountId) ?? [];
-    const entry: BalanceHistoryEntry = { balance: h.balance, date: h.balanceDate };
+    const entry: BalanceHistoryEntry = {
+      balance: h.balance,
+      date: h.balanceDate,
+    };
     const syncedAt = h.observedAt ?? normalizeObservedAt(h.updatedAt);
     if (syncedAt) entry.syncedAt = syncedAt;
     list.push(entry);
     activeHistoryByAccount.set(h.accountId, list);
   }
   for (const account of accounts) {
-    account.history = sortHistoryEntries(activeHistoryByAccount.get(account.id) ?? []);
+    account.history = sortHistoryEntries(
+      activeHistoryByAccount.get(account.id) ?? [],
+    );
   }
 
   return {
@@ -485,17 +578,26 @@ export function parseCloudSnapshot(
   };
 }
 
-export function deterministicChildUuid(remoteAccountId: string, kind: 'e' | 'h', ordinal: number): string {
+export function deterministicChildUuid(
+  remoteAccountId: string,
+  kind: 'e' | 'h',
+  ordinal: number,
+): string {
   const remoteHex = remoteAccountId.replace(/-/g, '').toLowerCase();
   const tag = kind === 'e' ? '0' : '1';
-  return uuidFromSha256Hex(`${remoteHex.slice(0, 27)}${tag}${ordinal.toString(16).padStart(4, '0')}`);
+  return uuidFromSha256Hex(
+    `${remoteHex.slice(0, 27)}${tag}${ordinal.toString(16).padStart(4, '0')}`,
+  );
 }
 
 export function mapFullAccountWriteArgs(
   account: RewardAccount,
   remoteAccountId: string,
   expectedRevision: number,
-  options?: { lastPartnerSyncAt?: string | null; omitBalanceHistoryIds?: boolean }
+  options?: {
+    lastPartnerSyncAt?: string | null;
+    omitBalanceHistoryIds?: boolean;
+  },
 ): {
   p_expected_revision: number;
   p_account: Record<string, unknown>;
@@ -571,7 +673,7 @@ export function mapFullAccountWriteArgs(
 export function mapProfileWriteArgs(
   ownerId: string,
   settings: AppSettings,
-  expectedRevision: number
+  expectedRevision: number,
 ): Record<string, unknown> {
   return {
     p_owner_id: ownerId,
@@ -588,12 +690,22 @@ export function mergeCloudAccountIntoLocal(
   local: RewardAccount | undefined,
   expiries: CloudExpiryRow[],
   historyRows: CloudBalanceHistoryRow[],
-  localAccountId: string
+  localAccountId: string,
 ): RewardAccount {
-  const activeExpiries = expiries.filter((e) => e.accountId === remote.id && !e.tombstoneAt);
+  const activeExpiries = expiries.filter(
+    (e) => e.accountId === remote.id && !e.tombstoneAt,
+  );
   const activeHistory = historyRows
     .filter((h) => h.accountId === remote.id && !h.tombstoneAt)
-    .sort((a, b) => a.ordinal - b.ordinal || (a.balanceDate < b.balanceDate ? -1 : a.balanceDate > b.balanceDate ? 1 : 0));
+    .sort(
+      (a, b) =>
+        a.ordinal - b.ordinal ||
+        (a.balanceDate < b.balanceDate
+          ? -1
+          : a.balanceDate > b.balanceDate
+            ? 1
+            : 0),
+    );
 
   let expiryDate: string | null = local?.expiryDate ?? null;
   let expiryConfirmed = local?.expiryConfirmed ?? false;
@@ -602,9 +714,14 @@ export function mergeCloudAccountIntoLocal(
 
   if (activeExpiries.length > 0) {
     const exactExpiries = activeExpiries.filter((e) => e.expiresOn !== null);
-    const monthYearExpiry = activeExpiries.find((e) => e.expiryMonth !== null && e.expiryYear !== null);
+    const monthYearExpiry = activeExpiries.find(
+      (e) => e.expiryMonth !== null && e.expiryYear !== null,
+    );
 
-    if (exactExpiries.length > 1 || (local?.batches && local.batches.length > 0 && exactExpiries.length >= 1)) {
+    if (
+      exactExpiries.length > 1 ||
+      (local?.batches && local.batches.length > 0 && exactExpiries.length >= 1)
+    ) {
       batches = exactExpiries.map((e, idx) => ({
         id: local?.batches?.[idx]?.id ?? e.id,
         amount: e.amount,
@@ -616,7 +733,11 @@ export function mergeCloudAccountIntoLocal(
       expiryDate = null;
       expiryConfirmed = false;
       pointsExpiry = undefined;
-    } else if (monthYearExpiry && monthYearExpiry.expiryMonth && monthYearExpiry.expiryYear) {
+    } else if (
+      monthYearExpiry &&
+      monthYearExpiry.expiryMonth &&
+      monthYearExpiry.expiryYear
+    ) {
       pointsExpiry = {
         amount: monthYearExpiry.amount,
         month: monthYearExpiry.expiryMonth,
@@ -642,23 +763,36 @@ export function mergeCloudAccountIntoLocal(
   const historyEntries: BalanceHistoryEntry[] = sortHistoryEntries(
     activeHistory.length > 0
       ? activeHistory.map((h) => {
-          const entry: BalanceHistoryEntry = { balance: h.balance, date: h.balanceDate };
+          const entry: BalanceHistoryEntry = {
+            balance: h.balance,
+            date: h.balanceDate,
+          };
           const syncedAt = h.observedAt ?? normalizeObservedAt(h.updatedAt);
           if (syncedAt) entry.syncedAt = syncedAt;
           return entry;
         })
-      : (local?.historyEntries ?? [{
-          balance: remote.balance,
-          date: (remote.lastPartnerSyncAt ?? remote.updatedAt ?? new Date().toISOString()).slice(0, 10),
-          syncedAt: remote.lastPartnerSyncAt ?? remote.updatedAt ?? undefined,
-        }])
+      : (local?.historyEntries ?? [
+          {
+            balance: remote.balance,
+            date: (
+              remote.lastPartnerSyncAt ??
+              remote.updatedAt ??
+              new Date().toISOString()
+            ).slice(0, 10),
+            syncedAt: remote.lastPartnerSyncAt ?? remote.updatedAt ?? undefined,
+          },
+        ]),
   ).slice(-MAX_BALANCE_HISTORY_ENTRIES);
 
   const history = historyEntries.map((e) => e.balance);
   const latestHistory = historyEntries.at(-1);
   const remoteStamp = remote.lastPartnerSyncAt ?? remote.updatedAt ?? '';
-  const historyStamp = latestHistory ? historyEntryTimestamp(latestHistory) : '';
-  const useHistoryAsLatest = Boolean(latestHistory && historyStamp >= remoteStamp);
+  const historyStamp = latestHistory
+    ? historyEntryTimestamp(latestHistory)
+    : '';
+  const useHistoryAsLatest = Boolean(
+    latestHistory && historyStamp >= remoteStamp,
+  );
   const effectiveSource = remote.source === 'synced' ? 'synced' : 'manual';
   const hasLocalPartnerLink = Boolean(local?.syncMemberKey);
   const syncStatus =
@@ -682,8 +816,10 @@ export function mergeCloudAccountIntoLocal(
     source: effectiveSource,
     syncMemberKey: local?.syncMemberKey,
     membershipEnrolled: remote.membershipEnrolled === true,
-    pendingMembershipEnrollmentAt: !remote.membershipEnrolled && hasLocalPartnerLink
-      ? local?.pendingMembershipEnrollmentAt : undefined,
+    pendingMembershipEnrollmentAt:
+      !remote.membershipEnrolled && hasLocalPartnerLink
+        ? local?.pendingMembershipEnrollmentAt
+        : undefined,
     membershipId: local?.membershipId,
     membershipTier: remote.tier ?? local?.membershipTier,
     syncStatus,
@@ -695,7 +831,9 @@ export function mergeCloudAccountIntoLocal(
           : 'Manual · Synced',
     updatedAt: remote.updatedAt ?? local?.updatedAt ?? new Date().toISOString(),
     lastSyncedAt: useHistoryAsLatest
-      ? (latestHistory?.syncedAt ?? remote.lastPartnerSyncAt ?? local?.lastSyncedAt)
+      ? (latestHistory?.syncedAt ??
+        remote.lastPartnerSyncAt ??
+        local?.lastSyncedAt)
       : (remote.lastPartnerSyncAt ?? local?.lastSyncedAt),
     history,
     historyEntries,
@@ -709,7 +847,7 @@ export function reconcileCloudWalletIntoLocal(
   pendingLocalAccountIds: Set<string>,
   hasPendingProfile: boolean,
   pendingDeleteRemoteAccountIds: readonly string[] = [],
-  completedWalletRemovalIds: readonly string[] = []
+  completedWalletRemovalIds: readonly string[] = [],
 ): PersistedWalletState {
   const removedRemoteIds = new Set(pendingDeleteRemoteAccountIds);
   for (const removal of localState.pendingWalletRemovals ?? []) {
@@ -727,7 +865,9 @@ export function reconcileCloudWalletIntoLocal(
   }
 
   const remoteAccountIds = new Set(snapshot.accounts.map((a) => a.id));
-  const tombstonedRemoteIds = new Set(snapshot.accounts.filter((a) => a.tombstoneAt).map((a) => a.id));
+  const tombstonedRemoteIds = new Set(
+    snapshot.accounts.filter((a) => a.tombstoneAt).map((a) => a.id),
+  );
   const nextAccounts: RewardAccount[] = [];
   for (const remote of snapshot.accounts) {
     if (remote.tombstoneAt || removedRemoteIds.has(remote.id)) continue;
@@ -738,21 +878,41 @@ export function reconcileCloudWalletIntoLocal(
       continue;
     }
     const localId = localIdByRemoteId.get(remote.id) ?? `cloud-${remote.id}`;
-    nextAccounts.push(mergeCloudAccountIntoLocal(remote, local, snapshot.expiries, snapshot.balanceHistory, localId));
+    nextAccounts.push(
+      mergeCloudAccountIntoLocal(
+        remote,
+        local,
+        snapshot.expiries,
+        snapshot.balanceHistory,
+        localId,
+      ),
+    );
   }
 
-  const restoredProviders = new Set(nextAccounts.filter((account) =>
-    account.source === 'synced' && SYNCED_PARTNER_PROVIDERS.has(account.providerId)
-  ).map((account) => account.providerId));
+  const restoredProviders = new Set(
+    nextAccounts
+      .filter(
+        (account) =>
+          account.source === 'synced' &&
+          SYNCED_PARTNER_PROVIDERS.has(account.providerId),
+      )
+      .map((account) => account.providerId),
+  );
 
   // A local unlink records explicit intent. Preserve a later reconnect while cloud
   // cleanup is pending so the caller can queue its replacement after deletion.
-  const localRemovals = new Map((localState.pendingWalletRemovals ?? []).map(
-    (removal) => [removal.accountId, Date.parse(removal.removedAt)]
-  ));
+  const localRemovals = new Map(
+    (localState.pendingWalletRemovals ?? []).map((removal) => [
+      removal.accountId,
+      Date.parse(removal.removedAt),
+    ]),
+  );
   for (const acc of localState.personalAccounts) {
     const mapped = remoteIds[acc.id];
-    if (mapped && (removedRemoteIds.has(mapped) || tombstonedRemoteIds.has(mapped))) {
+    if (
+      mapped &&
+      (removedRemoteIds.has(mapped) || tombstonedRemoteIds.has(mapped))
+    ) {
       const removedAt = localRemovals.get(acc.id);
       const observedAt = Date.parse(acc.lastSyncedAt ?? acc.updatedAt);
       if (removedAt === undefined || !(observedAt > removedAt)) continue;
@@ -761,17 +921,23 @@ export function reconcileCloudWalletIntoLocal(
     }
     // A different remote row for this provider cannot establish membership
     // continuity. Keep the authoritative row view-only until explicitly linked.
-    if (acc.source === 'synced' && restoredProviders.has(acc.providerId)) continue;
+    if (acc.source === 'synced' && restoredProviders.has(acc.providerId))
+      continue;
     nextAccounts.push(acc);
   }
 
   // Restore rows are ordered by remote ID, not by their existing Wallet
   // positions. Updating an account must not move it under the user's finger.
   // New cloud rows still follow the snapshot order after the existing rows.
-  const previousPosition = new Map(localState.personalAccounts.map((account, index) => [account.id, index]));
+  const previousPosition = new Map(
+    localState.personalAccounts.map((account, index) => [account.id, index]),
+  );
   const appendedPosition = localState.personalAccounts.length;
-  nextAccounts.sort((a, b) =>
-    (previousPosition.get(a.id) ?? appendedPosition) - (previousPosition.get(b.id) ?? appendedPosition));
+  nextAccounts.sort(
+    (a, b) =>
+      (previousPosition.get(a.id) ?? appendedPosition) -
+      (previousPosition.get(b.id) ?? appendedPosition),
+  );
   const collapsedAccounts = collapseSyncedPartnerAccounts(nextAccounts);
 
   const nextSettings: AppSettings =
@@ -788,7 +954,7 @@ export function reconcileCloudWalletIntoLocal(
     ...localState,
     personalAccounts: collapsedAccounts,
     pendingWalletRemovals: localState.pendingWalletRemovals?.filter(
-      (removal) => !completedWalletRemovalIds.includes(removal.id)
+      (removal) => !completedWalletRemovalIds.includes(removal.id),
     ),
     settings: nextSettings,
     // Feed data is strictly local-only.
@@ -809,28 +975,43 @@ const SYNCED_PARTNER_PROVIDERS = new Set<ProviderId>([
 ]);
 
 function partnerAccountTimestamp(account: RewardAccount): string {
-  const latestHistory = account.historyEntries && account.historyEntries.length > 0
-    ? sortHistoryEntries(account.historyEntries).at(-1)
-    : undefined;
-  return latestHistory ? historyEntryTimestamp(latestHistory) : (account.lastSyncedAt ?? account.updatedAt ?? '');
+  const latestHistory =
+    account.historyEntries && account.historyEntries.length > 0
+      ? sortHistoryEntries(account.historyEntries).at(-1)
+      : undefined;
+  return latestHistory
+    ? historyEntryTimestamp(latestHistory)
+    : (account.lastSyncedAt ?? account.updatedAt ?? '');
 }
 
-export function collapseSyncedPartnerAccounts(accounts: RewardAccount[]): RewardAccount[] {
+export function collapseSyncedPartnerAccounts(
+  accounts: RewardAccount[],
+): RewardAccount[] {
   const selected = new Map<ProviderId, RewardAccount>();
   for (const account of accounts) {
-    if (account.source !== 'synced' || !SYNCED_PARTNER_PROVIDERS.has(account.providerId)) continue;
+    if (
+      account.source !== 'synced' ||
+      !SYNCED_PARTNER_PROVIDERS.has(account.providerId)
+    )
+      continue;
     const previous = selected.get(account.providerId);
     // Never join data across IDs. In a legacy duplicate snapshot prefer a
     // row with a device link, otherwise show the most recent row as-is.
-    if (!previous || (Boolean(account.syncMemberKey) && !previous.syncMemberKey) ||
-        (Boolean(account.syncMemberKey) === Boolean(previous.syncMemberKey) &&
-          partnerAccountTimestamp(account) > partnerAccountTimestamp(previous))) {
+    if (
+      !previous ||
+      (Boolean(account.syncMemberKey) && !previous.syncMemberKey) ||
+      (Boolean(account.syncMemberKey) === Boolean(previous.syncMemberKey) &&
+        partnerAccountTimestamp(account) > partnerAccountTimestamp(previous))
+    ) {
       selected.set(account.providerId, account);
     }
   }
   const emitted = new Set<ProviderId>();
   return accounts.flatMap((account) => {
-    const chosen = account.source === 'synced' ? selected.get(account.providerId) : undefined;
+    const chosen =
+      account.source === 'synced'
+        ? selected.get(account.providerId)
+        : undefined;
     if (!chosen) return [account];
     if (emitted.has(account.providerId)) return [];
     emitted.add(account.providerId);

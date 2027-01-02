@@ -45,7 +45,10 @@ const GOLD: PartnerTierBadgeMeta = {
   },
 };
 
-export const VIRGIN_ATLANTIC_TIER_BADGES: Record<'red' | 'silver' | 'gold', PartnerTierBadgeMeta> = {
+export const VIRGIN_ATLANTIC_TIER_BADGES: Record<
+  'red' | 'silver' | 'gold',
+  PartnerTierBadgeMeta
+> = {
   red: RED,
   silver: SILVER,
   gold: GOLD,

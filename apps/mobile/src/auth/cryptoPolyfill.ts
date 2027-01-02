@@ -3,7 +3,7 @@ import * as ExpoCrypto from 'expo-crypto';
 
 type SubtleDigest = (
   algorithm: string | { name: string },
-  data: ArrayBuffer | ArrayBufferView
+  data: ArrayBuffer | ArrayBufferView,
 ) => Promise<ArrayBuffer>;
 
 type CryptoLike = {
@@ -13,7 +13,9 @@ type CryptoLike = {
   };
 };
 
-function toExactUint8Array(data: ArrayBuffer | ArrayBufferView): Uint8Array<ArrayBuffer> {
+function toExactUint8Array(
+  data: ArrayBuffer | ArrayBufferView,
+): Uint8Array<ArrayBuffer> {
   const source = ArrayBuffer.isView(data)
     ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
     : new Uint8Array(data);
@@ -44,7 +46,7 @@ export function installCryptoPolyfill(): void {
     try {
       cryptoObj.getRandomValues = <T extends ArrayBufferView>(array: T): T =>
         ExpoCrypto.getRandomValues(
-          array as unknown as Parameters<typeof ExpoCrypto.getRandomValues>[0]
+          array as unknown as Parameters<typeof ExpoCrypto.getRandomValues>[0],
         ) as unknown as T;
     } catch {
       // Ignore if host environment exposes read-only getRandomValues
@@ -56,13 +58,15 @@ export function installCryptoPolyfill(): void {
 
   if (!hasSubtleDigest) {
     const digest: SubtleDigest = async (algorithm, data) => {
-      const name = (typeof algorithm === 'string' ? algorithm : algorithm?.name ?? '').toUpperCase();
+      const name = (
+        typeof algorithm === 'string' ? algorithm : (algorithm?.name ?? '')
+      ).toUpperCase();
       if (name !== 'SHA-256') {
         throw new Error(`Unsupported crypto.subtle.digest algorithm: ${name}`);
       }
       return ExpoCrypto.digest(
         ExpoCrypto.CryptoDigestAlgorithm.SHA256,
-        toExactUint8Array(data)
+        toExactUint8Array(data),
       );
     };
 

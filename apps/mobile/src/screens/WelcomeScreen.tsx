@@ -1,4 +1,3 @@
-
 import { DeletionRecoveryNotice } from '../components/DeletionRecoveryNotice';
 import {
   ActivityIndicator,
@@ -11,7 +10,11 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BRAND_HEADER_ICON, GOOGLE_MARK_ICON, WING_HERO_IMAGE } from '../data/assets';
+import {
+  BRAND_HEADER_ICON,
+  GOOGLE_MARK_ICON,
+  WING_HERO_IMAGE,
+} from '../data/assets';
 import { ProviderMark } from '../components/ProviderMark';
 import { CompassIcon, ShieldCheckIcon } from '../components/Icons';
 import { useWallet } from '../state/WalletContext';
@@ -33,14 +36,16 @@ export function WelcomeScreen() {
     palette,
     enterGuestMode,
     authUser,
-    authBusy, accountDeletionNotice,
+    authBusy,
+    accountDeletionNotice,
     authError,
     clearAuthError,
     localDevAuthEnabled,
     signInWithGoogle,
     signInWithLocalDevAuth,
   } = useWallet();
-  const signInDisabled = authBusy || accountDeletionNotice === 'storage_unavailable';
+  const signInDisabled =
+    authBusy || accountDeletionNotice === 'storage_unavailable';
   const handleExploreAsGuest = () => {
     clearAuthError();
     enterGuestMode();
@@ -69,14 +74,18 @@ export function WelcomeScreen() {
               palette.bg,
               palette.bg,
             ]}
-            locations={[0, 0.30, 0.66, 0.90, 1]}
+            locations={[0, 0.3, 0.66, 0.9, 1]}
             style={StyleSheet.absoluteFill}
           />
 
           {/* Top brand header */}
           <View style={[styles.header, { paddingTop: insets.top + 6 }]}>
             <View style={styles.brandRow}>
-              <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
+              <Image
+                source={BRAND_HEADER_ICON}
+                style={styles.logo}
+                resizeMode="contain"
+              />
               <Text style={styles.brandText}>LibreMiles</Text>
               <View style={styles.guestPill}>
                 <Text style={styles.guestPillText}>SIGN IN</Text>
@@ -86,7 +95,9 @@ export function WelcomeScreen() {
 
           {/* Headline & Provider marks */}
           <View style={styles.heroBody}>
-            <Text style={styles.heroTitle}>One wallet for{'\n'}every journey.</Text>
+            <Text style={styles.heroTitle}>
+              One wallet for{'\n'}every journey.
+            </Text>
             <View style={styles.badgesRow}>
               {FEATURED_PROVIDERS.map((id) => (
                 <View key={id} style={styles.badgeFrame}>
@@ -111,7 +122,8 @@ export function WelcomeScreen() {
               Sign in to your wallet
             </Text>
             <Text style={[styles.introText, { color: palette.dim }]}>
-              Sign in with Google to see your miles, points and expiry dates together.
+              Sign in with Google to see your miles, points and expiry dates
+              together.
             </Text>
             <DeletionRecoveryNotice />
 
@@ -126,16 +138,23 @@ export function WelcomeScreen() {
               style={({ pressed }) => [
                 styles.googleBtn,
                 authBusy && { opacity: 0.72 },
-                !authBusy && pressed && { opacity: 0.88, transform: [{ scale: 0.99 }] },
+                !authBusy &&
+                  pressed && { opacity: 0.88, transform: [{ scale: 0.99 }] },
               ]}
             >
               {authBusy ? (
                 <ActivityIndicator size="small" color="#1F1F1F" />
               ) : (
-                <Image source={GOOGLE_MARK_ICON} style={styles.googleIcon} resizeMode="contain" />
+                <Image
+                  source={GOOGLE_MARK_ICON}
+                  style={styles.googleIcon}
+                  resizeMode="contain"
+                />
               )}
               <Text style={styles.googleBtnText}>
-                {authBusy && !accountDeletionNotice ? 'Signing in with Google…' : 'Continue with Google'}
+                {authBusy && !accountDeletionNotice
+                  ? 'Signing in with Google…'
+                  : 'Continue with Google'}
               </Text>
             </Pressable>
 
@@ -148,23 +167,40 @@ export function WelcomeScreen() {
                 accessibilityRole="button"
                 testID="welcome-local-auth"
                 accessibilityLabel="Continue with Local Dev Auth"
-                accessibilityState={{ disabled: signInDisabled, busy: authBusy }}
+                accessibilityState={{
+                  disabled: signInDisabled,
+                  busy: authBusy,
+                }}
                 style={({ pressed }) => [
                   styles.devAuthBtn,
-                  { backgroundColor: palette.tint, borderColor: palette.accent },
+                  {
+                    backgroundColor: palette.tint,
+                    borderColor: palette.accent,
+                  },
                   authBusy && { opacity: 0.6 },
                   !authBusy && pressed && { opacity: 0.85 },
                 ]}
               >
-                <Text style={[styles.devAuthBtnText, { color: palette.accent }]}>
+                <Text
+                  style={[styles.devAuthBtnText, { color: palette.accent }]}
+                >
                   Continue with Local Dev Auth
                 </Text>
               </Pressable>
             )}
 
             {authError ? (
-              <View style={[styles.authErrorBox, { backgroundColor: palette.warningTint }]}>
-                <Text style={[styles.authErrorText, { color: palette.warning }]}>{authError}</Text>
+              <View
+                style={[
+                  styles.authErrorBox,
+                  { backgroundColor: palette.warningTint },
+                ]}
+              >
+                <Text
+                  style={[styles.authErrorText, { color: palette.warning }]}
+                >
+                  {authError}
+                </Text>
               </View>
             ) : null}
 
@@ -178,12 +214,17 @@ export function WelcomeScreen() {
                 accessibilityState={{ disabled: authBusy }}
                 style={({ pressed }) => [
                   styles.secondaryBtn,
-                  { backgroundColor: palette.tint, borderColor: palette.border },
+                  {
+                    backgroundColor: palette.tint,
+                    borderColor: palette.border,
+                  },
                   authBusy && { opacity: 0.6 },
                   !authBusy && pressed && { opacity: 0.85 },
                 ]}
               >
-                <Text style={[styles.secondaryBtnText, { color: palette.accent }]}>
+                <Text
+                  style={[styles.secondaryBtnText, { color: palette.accent }]}
+                >
                   Explore as guest
                 </Text>
                 <CompassIcon color={palette.accent} size={18} />
@@ -194,8 +235,9 @@ export function WelcomeScreen() {
           <View style={styles.noticeRow}>
             <ShieldCheckIcon color={palette.accent} size={18} />
             <Text style={[styles.noticeText, { color: palette.dim }]}>
-              Free and open-source. LibreMiles never stores your loyalty account credentials. Enter
-              loyalty passwords only on each provider’s website.
+              Free and open-source. LibreMiles never stores your loyalty account
+              credentials. Enter loyalty passwords only on each provider’s
+              website.
             </Text>
           </View>
         </View>

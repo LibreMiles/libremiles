@@ -3,8 +3,16 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import * as WebBrowser from 'expo-web-browser';
 import type { AuthSessionUser } from '../types/wallet';
 import { normalizeSupabaseAuthUser, parseOAuthCallbackUrl } from './callback';
-import { AUTH_REDIRECT_URL, isLocalDevAuthEnabled, localDevAuthErrorMessage } from './config';
-import { createIsolatedSupabaseAuthClient, getOwnerBoundAuthStorage, getSupabaseClient } from './supabase';
+import {
+  AUTH_REDIRECT_URL,
+  isLocalDevAuthEnabled,
+  localDevAuthErrorMessage,
+} from './config';
+import {
+  createIsolatedSupabaseAuthClient,
+  getOwnerBoundAuthStorage,
+  getSupabaseClient,
+} from './supabase';
 
 try {
   WebBrowser.maybeCompleteAuthSession();
@@ -38,7 +46,10 @@ function isDeletedOrInvalidAuthError(err: {
   if (err.name === 'AuthRetryableFetchError') {
     return false;
   }
-  if (typeof err.status === 'number' && (err.status === 0 || err.status >= 500)) {
+  if (
+    typeof err.status === 'number' &&
+    (err.status === 0 || err.status >= 500)
+  ) {
     return false;
   }
   const code = (err.code ?? '').toLowerCase();
@@ -81,14 +92,22 @@ export async function restoreGoogleSession(): Promise<RestoreSessionResult> {
     // Validation may finish after an account switch. Never sign out the new
     // SDK session just because the captured restore token failed validation.
     const restoredToken = data.session.access_token;
-    const discardRestoredSession = () => getOwnerBoundAuthStorage()?.discardToken(restoredToken);
+    const discardRestoredSession = () =>
+      getOwnerBoundAuthStorage()?.discardToken(restoredToken);
 
     // Even getUser(explicitJWT) can clear its client's session on
     // session_not_found. Validate on an isolated, non-persisting SDK client
     // so A's slow 401 cannot erase B's new login before our scoped discard.
-    const { client: verifier } = createIsolatedSupabaseAuthClient('restore-validation');
-    if (!verifier) return { session: null, user: null, error: 'Could not verify the saved sign-in.' };
-    const { data: userData, error: userError } = await verifier.auth.getUser(restoredToken);
+    const { client: verifier } =
+      createIsolatedSupabaseAuthClient('restore-validation');
+    if (!verifier)
+      return {
+        session: null,
+        user: null,
+        error: 'Could not verify the saved sign-in.',
+      };
+    const { data: userData, error: userError } =
+      await verifier.auth.getUser(restoredToken);
     if (userError) {
       if (isDeletedOrInvalidAuthError(userError)) {
         await discardRestoredSession();
@@ -114,14 +133,15 @@ export async function restoreGoogleSession(): Promise<RestoreSessionResult> {
     };
   } catch (err) {
     return {
-      session: null, user: null,
+      session: null,
+      user: null,
       error: toErrorMessage(err, 'Could not restore Google session.'),
     };
   }
 }
 
 export function subscribeGoogleAuthChanges(
-  onChange: (user: AuthSessionUser | null, session: Session | null) => void
+  onChange: (user: AuthSessionUser | null, session: Session | null) => void,
 ): () => void {
   const { client } = getSupabaseClient();
   if (!client) {
@@ -153,7 +173,9 @@ export async function signInWithGoogle(options?: {
     };
   }
 
-  const { client, error: configError } = options ? { client: options.client, error: null } : getSupabaseClient();
+  const { client, error: configError } = options
+    ? { client: options.client, error: null }
+    : getSupabaseClient();
   if (!client) {
     return {
       ok: false,
@@ -168,7 +190,9 @@ export async function signInWithGoogle(options?: {
       options: {
         redirectTo: AUTH_REDIRECT_URL,
         skipBrowserRedirect: true,
-        ...(options?.reauthenticate ? { queryParams: { prompt: 'select_account' } } : {}),
+        ...(options?.reauthenticate
+          ? { queryParams: { prompt: 'select_account' } }
+          : {}),
       },
     });
 
@@ -176,7 +200,8 @@ export async function signInWithGoogle(options?: {
       return {
         ok: false,
         cancelled: false,
-        error: error?.message || 'Unable to start Google sign-in with Supabase.',
+        error:
+          error?.message || 'Unable to start Google sign-in with Supabase.',
       };
     }
 
@@ -189,7 +214,8 @@ export async function signInWithGoogle(options?: {
     }
 
     const browserResult = await WebBrowser.openAuthSessionAsync(
-      data.url, AUTH_REDIRECT_URL,
+      data.url,
+      AUTH_REDIRECT_URL,
       options?.reauthenticate ? { preferEphemeralSession: true } : undefined,
     );
     if (browserResult.type === 'cancel' || browserResult.type === 'dismiss') {
@@ -208,7 +234,10 @@ export async function signInWithGoogle(options?: {
       };
     }
 
-    const callback = parseOAuthCallbackUrl(browserResult.url, AUTH_REDIRECT_URL);
+    const callback = parseOAuthCallbackUrl(
+      browserResult.url,
+      AUTH_REDIRECT_URL,
+    );
     if (callback.status === 'cancelled') {
       return {
         ok: false,
@@ -224,14 +253,14 @@ export async function signInWithGoogle(options?: {
       };
     }
 
-    const { data: sessionData, error: exchangeError } = await client.auth.exchangeCodeForSession(
-      callback.code
-    );
+    const { data: sessionData, error: exchangeError } =
+      await client.auth.exchangeCodeForSession(callback.code);
     if (exchangeError) {
       return {
         ok: false,
         cancelled: false,
-        error: exchangeError.message || 'Could not complete PKCE session exchange.',
+        error:
+          exchangeError.message || 'Could not complete PKCE session exchange.',
       };
     }
 
@@ -251,7 +280,8 @@ export async function signInWithGoogle(options?: {
       return {
         ok: false,
         cancelled: false,
-        error: 'Google sign-in finished without an authenticated LibreMiles user.',
+        error:
+          'Google sign-in finished without an authenticated LibreMiles user.',
       };
     }
 
@@ -269,7 +299,9 @@ const LOCAL_DEV_AUTH_EMAIL = 'dev@libremiles.local';
 const LOCAL_DEV_AUTH_PASSWORD = 'libremiles-local-dev-only';
 
 export function isLocalDevAuthUser(email: string): boolean {
-  return isLocalDevAuthEnabled() && email.toLowerCase() === LOCAL_DEV_AUTH_EMAIL;
+  return (
+    isLocalDevAuthEnabled() && email.toLowerCase() === LOCAL_DEV_AUTH_EMAIL
+  );
 }
 
 export async function signInWithLocalDevAuth(options?: {
@@ -285,7 +317,9 @@ export async function signInWithLocalDevAuth(options?: {
     };
   }
 
-  const { client, error: configError } = options ? { client: options.client, error: null } : getSupabaseClient();
+  const { client, error: configError } = options
+    ? { client: options.client, error: null }
+    : getSupabaseClient();
   if (!client) {
     return {
       ok: false,
@@ -347,12 +381,18 @@ export async function signInWithLocalDevAuth(options?: {
     return {
       ok: false,
       cancelled: false,
-      error: localDevAuthErrorMessage(err, 'Local dev sign-in failed unexpectedly.'),
+      error: localDevAuthErrorMessage(
+        err,
+        'Local dev sign-in failed unexpectedly.',
+      ),
     };
   }
 }
 
-export async function signOutGoogle(): Promise<{ ok: boolean; error: string | null }> {
+export async function signOutGoogle(): Promise<{
+  ok: boolean;
+  error: string | null;
+}> {
   const { client } = getSupabaseClient();
   if (!client) {
     return { ok: true, error: null };
@@ -372,9 +412,15 @@ export async function signOutGoogle(): Promise<{ ok: boolean; error: string | nu
   }
 }
 
-export async function signOutDeletedOwner(ownerId: string, canSignOut: () => boolean): Promise<boolean> {
+export async function signOutDeletedOwner(
+  ownerId: string,
+  canSignOut: () => boolean,
+): Promise<boolean> {
   try {
-    return await getOwnerBoundAuthStorage()?.retireOwner(ownerId, canSignOut) ?? false;
+    return (
+      (await getOwnerBoundAuthStorage()?.retireOwner(ownerId, canSignOut)) ??
+      false
+    );
   } catch {
     return false;
   }

@@ -44,7 +44,8 @@ import { buildKrisFlyerRememberMeScript } from './rememberMeScript';
 import { buildKrisFlyerPilotScript } from './summaryScript';
 import { type KrisFlyerSummary, readKrisFlyerSummary } from './sync';
 
-export const krisflyerBrowserPilotEnabled = supportsPartnerBrowser('singapore-airlines');
+export const krisflyerBrowserPilotEnabled =
+  supportsPartnerBrowser('singapore-airlines');
 
 interface KrisFlyerBrowserPilotProps {
   ownerId: string;
@@ -56,14 +57,21 @@ interface KrisFlyerBrowserPilotProps {
 
 const progressText = {
   opening: 'Opening Singapore KrisFlyer…',
-  verification: 'Sign in on Singapore Airlines using your KrisFlyer number or email and password, then tap continue.',
+  verification:
+    'Sign in on Singapore Airlines using your KrisFlyer number or email and password, then tap continue.',
   checking: 'Syncing your KrisFlyer account information…',
   unavailable:
     'We couldn’t read your KrisFlyer miles balance. Open your account or try again.',
   saving: 'Saving your balance…',
 };
 
-export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose, onSynced }: KrisFlyerBrowserPilotProps) {
+export function KrisFlyerBrowserPilot({
+  ownerId,
+  syncAttempt,
+  accountId,
+  onClose,
+  onSynced,
+}: KrisFlyerBrowserPilotProps) {
   const { palette, resolvedTheme, authUser, saveKrisFlyerSync } = useWallet();
   const [attempt, setAttempt] = useState(0);
   const [retryKey, setRetryKey] = useState(0);
@@ -76,18 +84,29 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PartnerSyncResult | null>(null);
-  const reportSyncError = (message: string, syncStep: 'sync' | 'save' = 'sync') => {
-    syncAttempt?.report({ partner: 'singapore-airlines', outcome: 'failure', errorMessage: message, syncStep });
+  const reportSyncError = (
+    message: string,
+    syncStep: 'sync' | 'save' = 'sync',
+  ) => {
+    syncAttempt?.report({
+      partner: 'singapore-airlines',
+      outcome: 'failure',
+      errorMessage: message,
+      syncStep,
+    });
     setError(message);
     setResult(partnerSyncFailureResult('Singapore KrisFlyer', message));
   };
-  const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
+  const [handoffStatus, setHandoffStatus] =
+    useState<PartnerAuthHandoffStatus>('automatic');
   const saving = stage === 'saving' && !error;
   const active = useRef(true);
   const captured = useRef(false);
   const inFlight = useRef(false);
   const webRef = useRef<React.ComponentRef<typeof WebView>>(null);
-  const handoffRef = useRef<PartnerAuthHandoffState>(createPartnerAuthHandoff());
+  const handoffRef = useRef<PartnerAuthHandoffState>(
+    createPartnerAuthHandoff(),
+  );
   const resumeUrlRef = useRef<string | null>(null);
   const resumeDocumentRef = useRef<string | null>(null);
   const documentSerial = useRef(0);
@@ -102,7 +121,8 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
   const decide = (signal: PartnerHandoffSignal, url?: string) => {
     const decision = reducePartnerAuthHandoff(handoffRef.current, signal, {
       accountUrl: KRISFLYER_ACCOUNT_URL,
-      allowAccountUrl: krisflyerDestination(KRISFLYER_ACCOUNT_URL) === 'krisflyer',
+      allowAccountUrl:
+        krisflyerDestination(KRISFLYER_ACCOUNT_URL) === 'krisflyer',
       ownerMatches: authUserIdRef.current === ownerId,
       accountPage: url ? isKrisFlyerSummaryPath(url) : false,
       resumeDocument: resumeDocumentRef.current,
@@ -122,14 +142,28 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
   };
 
   const selectRememberMe = () => {
-    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+    if (
+      !active.current ||
+      captured.current ||
+      authUserIdRef.current !== ownerId
+    )
+      return;
     webRef.current?.injectJavaScript(buildKrisFlyerRememberMeScript());
   };
 
   const pauseForLogin = (url: string) => {
-    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+    if (
+      !active.current ||
+      captured.current ||
+      authUserIdRef.current !== ownerId
+    )
+      return;
     if (!isKrisFlyerLoginUrl(url)) return;
-    if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
+    if (
+      handoffRef.current.status === 'paused' ||
+      handoffRef.current.status === 'cancelled'
+    )
+      return;
     const decision = decide('verification', url);
     if (decision.state.status === 'paused') setStage('verification');
   };
@@ -144,7 +178,12 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
   useEffect(() => {
     if (retryDelay === null) return;
     const timer = setTimeout(() => {
-      if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+      if (
+        !active.current ||
+        captured.current ||
+        authUserIdRef.current !== ownerId
+      )
+        return;
       setAttempt((previous) => previous + 1);
       setRetryDelay(null);
     }, retryDelay);
@@ -164,13 +203,26 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
     }
     const timeoutMs = handoffStatus === 'resuming' ? 15000 : 60000;
     const timeout = setTimeout(() => {
-      if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
-      if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
+      if (
+        !active.current ||
+        captured.current ||
+        authUserIdRef.current !== ownerId
+      )
+        return;
+      if (
+        handoffRef.current.status === 'paused' ||
+        handoffRef.current.status === 'cancelled'
+      )
+        return;
       if (handoffRef.current.status === 'resuming') {
-        reportSyncError('We couldn’t find your signed-in Singapore KrisFlyer account yet. Tap Retry to sign in again.');
+        reportSyncError(
+          'We couldn’t find your signed-in Singapore KrisFlyer account yet. Tap Retry to sign in again.',
+        );
         return;
       }
-      reportSyncError('Singapore KrisFlyer is taking too long to respond. Your balance hasn’t changed.');
+      reportSyncError(
+        'Singapore KrisFlyer is taking too long to respond. Your balance hasn’t changed.',
+      );
     }, timeoutMs);
     return () => clearTimeout(timeout);
   }, [stage, error, retryDelay, handoffStatus, ownerId]);
@@ -184,13 +236,22 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
   }, [handoffStatus]);
 
   const resumeContinueCapture = () => {
-    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
-    if (handoffRef.current.status !== 'resuming' || !handoffRef.current.resumeDocument) return;
+    if (
+      !active.current ||
+      captured.current ||
+      authUserIdRef.current !== ownerId
+    )
+      return;
+    if (
+      handoffRef.current.status !== 'resuming' ||
+      !handoffRef.current.resumeDocument
+    )
+      return;
     webRef.current?.injectJavaScript(
       partnerContinueLoadScript(
         handoffRef.current.resumeDocument,
-        `${buildKrisFlyerRememberMeScript()}${buildKrisFlyerPilotScript()}`
-      )
+        `${buildKrisFlyerRememberMeScript()}${buildKrisFlyerPilotScript()}`,
+      ),
     );
   };
 
@@ -215,8 +276,16 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
 
   const loadFailed = (code: number) => {
     if (!active.current || captured.current || inFlight.current) return;
-    if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
-    const delay = krisflyerRetryDelay(code, attempt, initialLoad.current && stage === 'opening');
+    if (
+      handoffRef.current.status === 'paused' ||
+      handoffRef.current.status === 'cancelled'
+    )
+      return;
+    const delay = krisflyerRetryDelay(
+      code,
+      attempt,
+      initialLoad.current && stage === 'opening',
+    );
     if (delay !== null) {
       setRetryDelay(delay);
       return;
@@ -224,7 +293,7 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
     reportSyncError(
       code === -1005
         ? 'The connection to Singapore KrisFlyer dropped. Check your connection and try again.'
-        : `Singapore KrisFlyer couldn’t load (error ${code}).`
+        : `Singapore KrisFlyer couldn’t load (error ${code}).`,
     );
   };
 
@@ -239,13 +308,19 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
   };
 
   const continueAfterSignIn = () => {
-    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+    if (
+      !active.current ||
+      captured.current ||
+      authUserIdRef.current !== ownerId
+    )
+      return;
     if (handoffRef.current.status !== 'paused') return;
     documentSerial.current += 1;
     resumeDocumentRef.current = `krisflyer-${handoffRef.current.sessionId}-${documentSerial.current}`;
     const decision = reducePartnerAuthHandoff(handoffRef.current, 'continue', {
       accountUrl: KRISFLYER_ACCOUNT_URL,
-      allowAccountUrl: krisflyerDestination(KRISFLYER_ACCOUNT_URL) === 'krisflyer',
+      allowAccountUrl:
+        krisflyerDestination(KRISFLYER_ACCOUNT_URL) === 'krisflyer',
       ownerMatches: authUserIdRef.current === ownerId,
       accountPage: false,
       resumeDocument: resumeDocumentRef.current,
@@ -256,9 +331,17 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
     setStage('checking');
   };
 
-  const persistSummary = async (summary: KrisFlyerSummary): Promise<string | null> => {
+  const persistSummary = async (
+    summary: KrisFlyerSummary,
+  ): Promise<string | null> => {
     try {
-      return await saveKrisFlyerSync(ownerId, summary, accountId, undefined, syncAttempt);
+      return await saveKrisFlyerSync(
+        ownerId,
+        summary,
+        accountId,
+        undefined,
+        syncAttempt,
+      );
     } catch {
       return 'LibreMiles couldn’t save the balance. Close this window and try again.';
     }
@@ -281,7 +364,8 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
     const accountPage = isKrisFlyerSummaryPath(url);
     const decision = reducePartnerAuthHandoff(handoffRef.current, signal, {
       accountUrl: KRISFLYER_ACCOUNT_URL,
-      allowAccountUrl: krisflyerDestination(KRISFLYER_ACCOUNT_URL) === 'krisflyer',
+      allowAccountUrl:
+        krisflyerDestination(KRISFLYER_ACCOUNT_URL) === 'krisflyer',
       ownerMatches: authUserIdRef.current === ownerId,
       accountPage,
       messageDocument: envelope.document,
@@ -326,7 +410,7 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
         handoffRef.current.status,
         accountPage,
         handoffRef.current.resumeDocument,
-        envelope.document
+        envelope.document,
       )
     ) {
       return;
@@ -354,15 +438,22 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
     }
 
     captured.current = true;
-    setResult(partnerSyncSuccessResult('Singapore KrisFlyer', partnerSummaryFields({
-      balance: summary.balance,
-      unit: 'KrisFlyer miles',
-      tier: summary.tier,
-      pointsExpiry: summary.pointsExpiry,
-    })));
+    setResult(
+      partnerSyncSuccessResult(
+        'Singapore KrisFlyer',
+        partnerSummaryFields({
+          balance: summary.balance,
+          unit: 'KrisFlyer miles',
+          tier: summary.tier,
+          pointsExpiry: summary.pointsExpiry,
+        }),
+      ),
+    );
   };
 
-  const currentUri = accountRequested ? KRISFLYER_ACCOUNT_URL : krisflyerEntries[attempt]!;
+  const currentUri = accountRequested
+    ? KRISFLYER_ACCOUNT_URL
+    : krisflyerEntries[attempt]!;
 
   return (
     <Modal animationType="slide" onRequestClose={close}>
@@ -370,22 +461,38 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
       <SafeAreaView style={[styles.container, { backgroundColor: palette.bg }]}>
         <View style={styles.header}>
           <Text style={[styles.title, { color: palette.ink }]}>
-            {accountId ? 'Sync Singapore KrisFlyer' : 'Connect Singapore KrisFlyer'}
+            {accountId
+              ? 'Sync Singapore KrisFlyer'
+              : 'Connect Singapore KrisFlyer'}
           </Text>
-          <Pressable accessibilityRole="button" disabled={saving} onPress={close} style={styles.close}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={saving}
+            onPress={close}
+            style={styles.close}
+          >
             <Text style={{ color: palette.ink }}>Close</Text>
           </Pressable>
         </View>
         <View
           style={[
             styles.status,
-            { backgroundColor: error || stage === 'unavailable' ? palette.warningTint : palette.tint },
+            {
+              backgroundColor:
+                error || stage === 'unavailable'
+                  ? palette.warningTint
+                  : palette.tint,
+            },
           ]}
         >
           {!error && stage !== 'unavailable' && handoffStatus !== 'paused' && (
             <ActivityIndicator color={palette.accent} />
           )}
-          <View accessible accessibilityLiveRegion="polite" style={styles.statusText}>
+          <View
+            accessible
+            accessibilityLiveRegion="polite"
+            style={styles.statusText}
+          >
             <Text style={[styles.statusTitle, { color: palette.ink }]}>
               {error
                 ? 'Update interrupted'
@@ -401,7 +508,10 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
                   ? 'Connection lost. Reconnecting to Singapore KrisFlyer…'
                   : handoffStatus === 'paused'
                     ? progressText.verification
-                    : progressText[stage] + (stage === 'unavailable' ? '' : ' Keep LibreMiles open.'))}
+                    : progressText[stage] +
+                      (stage === 'unavailable'
+                        ? ''
+                        : ' Keep LibreMiles open.'))}
             </Text>
           </View>
         </View>
@@ -411,7 +521,11 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
             onPress={retry}
             style={[styles.retry, { backgroundColor: palette.accentButton }]}
           >
-            <Text style={[styles.statusTitle, { color: palette.accentButtonText }]}>Retry</Text>
+            <Text
+              style={[styles.statusTitle, { color: palette.accentButtonText }]}
+            >
+              Retry
+            </Text>
           </Pressable>
         )}
         {!error && handoffStatus === 'paused' && (
@@ -421,7 +535,9 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
             onPress={continueAfterSignIn}
             style={[styles.retry, { backgroundColor: palette.accentButton }]}
           >
-            <Text style={[styles.statusTitle, { color: palette.accentButtonText }]}>
+            <Text
+              style={[styles.statusTitle, { color: palette.accentButtonText }]}
+            >
               {PARTNER_SIGN_IN_CONTINUE_LABEL}
             </Text>
           </Pressable>
@@ -436,12 +552,18 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
             }}
             style={[styles.retry, { backgroundColor: palette.surfaceSoft }]}
           >
-            <Text style={[styles.statusTitle, { color: palette.ink }]}>Open KrisFlyer account</Text>
+            <Text style={[styles.statusTitle, { color: palette.ink }]}>
+              Open KrisFlyer account
+            </Text>
           </Pressable>
         )}
         {!error && blockedNavigation && (
-          <Text accessibilityRole="alert" style={[styles.hint, { color: palette.warning }]}>
-            This link opens outside Singapore Airlines (www.singaporeair.com). Stay on Singapore Airlines to continue here.
+          <Text
+            accessibilityRole="alert"
+            style={[styles.hint, { color: palette.warning }]}
+          >
+            This link opens outside Singapore Airlines (www.singaporeair.com).
+            Stay on Singapore Airlines to continue here.
             {__DEV__ && blockedOrigin ? ` (Blocked: ${blockedOrigin})` : ''}
           </Text>
         )}
@@ -463,17 +585,29 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
               }}
               onNavigationStateChange={({ url }) => {
                 pauseForLogin(url);
-                if (krisflyerDestination(url) === 'krisflyer') selectRememberMe();
+                if (krisflyerDestination(url) === 'krisflyer')
+                  selectRememberMe();
               }}
               originWhitelist={['*']}
               injectedJavaScriptBeforeContentLoaded={partnerHandoffDocumentScript(
-                partnerUserHasControl(handoffRef.current.status) ? handoffRef.current.status : handoffStatus,
-                handoffRef.current.resumeDocument
+                partnerUserHasControl(handoffRef.current.status)
+                  ? handoffRef.current.status
+                  : handoffStatus,
+                handoffRef.current.resumeDocument,
               )}
               injectedJavaScript={`${buildKrisFlyerRememberMeScript()}${buildKrisFlyerPilotScript()}`}
-              onMessage={({ nativeEvent }) => void receive(nativeEvent.url, nativeEvent.data)}
-              onShouldStartLoadWithRequest={({ url, isTopFrame, navigationType }) => {
-                if (navigationType === 'formsubmit' || navigationType === 'formresubmit') {
+              onMessage={({ nativeEvent }) =>
+                void receive(nativeEvent.url, nativeEvent.data)
+              }
+              onShouldStartLoadWithRequest={({
+                url,
+                isTopFrame,
+                navigationType,
+              }) => {
+                if (
+                  navigationType === 'formsubmit' ||
+                  navigationType === 'formresubmit'
+                ) {
                   initialLoad.current = false;
                 }
                 const topFrame = isTopFrame === true;
@@ -489,7 +623,10 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
                     }
                     setBlockedOrigin(origin);
                     if (__DEV__) {
-                      console.warn('[KrisFlyerPilot] blocked top-frame origin:', origin);
+                      console.warn(
+                        '[KrisFlyerPilot] blocked top-frame origin:',
+                        origin,
+                      );
                     }
                   } else {
                     setBlockedOrigin(null);
@@ -507,7 +644,7 @@ export function KrisFlyerBrowserPilot({ ownerId, syncAttempt, accountId, onClose
           result={result}
           onDone={result?.ok ? onSynced : close}
           onRetry={result && !result.ok ? retry : undefined}
-          signInScope={{ ownerId, providerId: "singapore-airlines" }}
+          signInScope={{ ownerId, providerId: 'singapore-airlines' }}
         />
       </SafeAreaView>
     </Modal>

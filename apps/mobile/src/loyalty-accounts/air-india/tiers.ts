@@ -1,6 +1,9 @@
 import type { PartnerTierBadgeMeta } from '../types';
 
-export const AIR_INDIA_TIER_BADGES: Record<'red' | 'silver' | 'gold' | 'platinum', PartnerTierBadgeMeta> = {
+export const AIR_INDIA_TIER_BADGES: Record<
+  'red' | 'silver' | 'gold' | 'platinum',
+  PartnerTierBadgeMeta
+> = {
   red: {
     label: 'Red',
     icon: 'feather-wing',

@@ -19,7 +19,9 @@ const T1 = '2026-12-17T10:00:00.000Z';
 const T2 = '2026-12-18T15:30:00.000Z';
 const T3 = '2026-12-19T09:00:00.000Z';
 
-function row(overrides: Partial<PartnerBalanceAccount> = {}): PartnerBalanceAccount {
+function row(
+  overrides: Partial<PartnerBalanceAccount> = {},
+): PartnerBalanceAccount {
   return {
     balance: 100,
     balanceOrigin: 'partner',
@@ -33,22 +35,35 @@ function row(overrides: Partial<PartnerBalanceAccount> = {}): PartnerBalanceAcco
   };
 }
 
-function applyBothOrders(firstBalance: number, firstAt: string, secondBalance: number, secondAt: string) {
-  const forwardFirst = resolvePartnerBalanceObservation(row(), { balance: firstBalance, observedAt: firstAt }, NOW);
+function applyBothOrders(
+  firstBalance: number,
+  firstAt: string,
+  secondBalance: number,
+  secondAt: string,
+) {
+  const forwardFirst = resolvePartnerBalanceObservation(
+    row(),
+    { balance: firstBalance, observedAt: firstAt },
+    NOW,
+  );
   assert.equal(forwardFirst.ok, true);
   if (!forwardFirst.ok) throw new Error('expected ok');
   const forward = resolvePartnerBalanceObservation(
     forwardFirst.account,
     { balance: secondBalance, observedAt: secondAt },
-    NOW
+    NOW,
   );
-  const reverseFirst = resolvePartnerBalanceObservation(row(), { balance: secondBalance, observedAt: secondAt }, NOW);
+  const reverseFirst = resolvePartnerBalanceObservation(
+    row(),
+    { balance: secondBalance, observedAt: secondAt },
+    NOW,
+  );
   assert.equal(reverseFirst.ok, true);
   if (!reverseFirst.ok) throw new Error('expected ok');
   const reverse = resolvePartnerBalanceObservation(
     reverseFirst.account,
     { balance: firstBalance, observedAt: firstAt },
-    NOW
+    NOW,
   );
   return { forward, reverse };
 }
@@ -60,24 +75,34 @@ test('partner observations resolve by observed time in either upload order', () 
   assert.equal(forward.ok && forward.account.lastPartnerSyncAt, T3);
   assert.equal(reverse.ok && reverse.account.lastPartnerSyncAt, T3);
   assert.equal(forward.ok && forward.applied, true);
-  assert.deepEqual(forward.ok && forward.account.history.map((entry) => entry.balance), [100, 200, 300]);
-  assert.deepEqual(forward.ok && forward.account.history.map((entry) => entry.date), [
-    '2026-12-17',
-    '2026-12-18',
-    '2026-12-19',
-  ]);
+  assert.deepEqual(
+    forward.ok && forward.account.history.map((entry) => entry.balance),
+    [100, 200, 300],
+  );
+  assert.deepEqual(
+    forward.ok && forward.account.history.map((entry) => entry.date),
+    ['2026-12-17', '2026-12-18', '2026-12-19'],
+  );
   assert.equal(reverse.ok && reverse.reason, 'older_or_equal');
-  assert.deepEqual(reverse.ok && reverse.account.history.map((entry) => entry.date), [
-    '2026-12-17',
-    '2026-12-19',
-  ]);
+  assert.deepEqual(
+    reverse.ok && reverse.account.history.map((entry) => entry.date),
+    ['2026-12-17', '2026-12-19'],
+  );
 });
 
 test('an older upload after a newer one is an idempotent balance no-op', () => {
-  const newer = resolvePartnerBalanceObservation(row(), { balance: 200, observedAt: T2 }, NOW);
+  const newer = resolvePartnerBalanceObservation(
+    row(),
+    { balance: 200, observedAt: T2 },
+    NOW,
+  );
   assert.equal(newer.ok, true);
   if (!newer.ok) return;
-  const older = resolvePartnerBalanceObservation(newer.account, { balance: 50, observedAt: T1 }, NOW);
+  const older = resolvePartnerBalanceObservation(
+    newer.account,
+    { balance: 50, observedAt: T1 },
+    NOW,
+  );
   assert.equal(older.ok, true);
   if (!older.ok) return;
   assert.equal(older.applied, false);
@@ -89,7 +114,11 @@ test('an older upload after a newer one is an idempotent balance no-op', () => {
 });
 
 test('a newer observation with the same balance still appends a history entry', () => {
-  const sameBalance = resolvePartnerBalanceObservation(row(), { balance: 100, observedAt: T2 }, NOW);
+  const sameBalance = resolvePartnerBalanceObservation(
+    row(),
+    { balance: 100, observedAt: T2 },
+    NOW,
+  );
   assert.equal(sameBalance.ok, true);
   if (!sameBalance.ok) return;
   assert.equal(sameBalance.applied, true);
@@ -102,7 +131,11 @@ test('a newer observation with the same balance still appends a history entry', 
 });
 
 test('an equal observation timestamp does not change balance', () => {
-  const equal = resolvePartnerBalanceObservation(row(), { balance: 999, observedAt: T1 }, NOW);
+  const equal = resolvePartnerBalanceObservation(
+    row(),
+    { balance: 999, observedAt: T1 },
+    NOW,
+  );
   assert.equal(equal.ok, true);
   if (!equal.ok) return;
   assert.equal(equal.applied, false);
@@ -113,8 +146,15 @@ test('an equal observation timestamp does not change balance', () => {
 });
 
 test('a newer observation does not revive a tombstone or erase its history', () => {
-  const current = row({ tombstoneAt: '2026-12-18T00:00:00.000Z', history: [{ balance: 100, date: '2026-12-17' }] });
-  const result = resolvePartnerBalanceObservation(current, { balance: 400, observedAt: T3 }, NOW);
+  const current = row({
+    tombstoneAt: '2026-12-18T00:00:00.000Z',
+    history: [{ balance: 100, date: '2026-12-17' }],
+  });
+  const result = resolvePartnerBalanceObservation(
+    current,
+    { balance: 400, observedAt: T3 },
+    NOW,
+  );
   assert.equal(result.ok, true);
   if (!result.ok) return;
   assert.equal(result.reason, 'tombstone');
@@ -125,8 +165,19 @@ test('a newer observation does not revive a tombstone or erase its history', () 
 });
 
 test('a manual balance edit blocks a newer partner observation', () => {
-  const manual = row({ balance: 80, balanceOrigin: 'manual', history: [{ balance: 100, date: '2026-12-17' }, { balance: 80, date: '2026-12-18' }] });
-  const result = resolvePartnerBalanceObservation(manual, { balance: 500, observedAt: T3 }, NOW);
+  const manual = row({
+    balance: 80,
+    balanceOrigin: 'manual',
+    history: [
+      { balance: 100, date: '2026-12-17' },
+      { balance: 80, date: '2026-12-18' },
+    ],
+  });
+  const result = resolvePartnerBalanceObservation(
+    manual,
+    { balance: 500, observedAt: T3 },
+    NOW,
+  );
   assert.equal(result.ok, true);
   if (!result.ok) return;
   assert.equal(result.reason, 'manual_ambiguous');
@@ -137,8 +188,15 @@ test('a manual balance edit blocks a newer partner observation', () => {
 });
 
 test('an independent rename stays in place when a newer balance is merged', () => {
-  const renamed = row({ accountName: 'Maharaja renamed locally', tier: 'Gold' });
-  const result = resolvePartnerBalanceObservation(renamed, { balance: 250, observedAt: T2 }, NOW);
+  const renamed = row({
+    accountName: 'Maharaja renamed locally',
+    tier: 'Gold',
+  });
+  const result = resolvePartnerBalanceObservation(
+    renamed,
+    { balance: 250, observedAt: T2 },
+    NOW,
+  );
   assert.equal(result.ok, true);
   if (!result.ok) return;
   assert.equal(result.applied, true);
@@ -154,25 +212,45 @@ test('an independent rename stays in place when a newer balance is merged', () =
 
 test('invalid and implausibly future observation times are rejected', () => {
   assert.deepEqual(
-    resolvePartnerBalanceObservation(row(), { balance: 10, observedAt: '2026-12-18' }, NOW),
-    { ok: false, error: 'invalid' }
+    resolvePartnerBalanceObservation(
+      row(),
+      { balance: 10, observedAt: '2026-12-18' },
+      NOW,
+    ),
+    { ok: false, error: 'invalid' },
   );
   assert.deepEqual(
-    resolvePartnerBalanceObservation(row(), { balance: 10, observedAt: 'yesterday' }, NOW),
-    { ok: false, error: 'invalid' }
+    resolvePartnerBalanceObservation(
+      row(),
+      { balance: 10, observedAt: 'yesterday' },
+      NOW,
+    ),
+    { ok: false, error: 'invalid' },
   );
   const future = new Date(NOW + 11 * 60 * 1000).toISOString();
   assert.equal(
-    resolvePartnerBalanceObservation(row(), { balance: 10, observedAt: future }, NOW).ok,
-    false
+    resolvePartnerBalanceObservation(
+      row(),
+      { balance: 10, observedAt: future },
+      NOW,
+    ).ok,
+    false,
   );
   const skewed = new Date(NOW + 9 * 60 * 1000).toISOString();
-  const accepted = resolvePartnerBalanceObservation(row(), { balance: 10, observedAt: skewed }, NOW);
+  const accepted = resolvePartnerBalanceObservation(
+    row(),
+    { balance: 10, observedAt: skewed },
+    NOW,
+  );
   assert.equal(accepted.ok && accepted.applied, true);
 });
 
 test('observation RPC args carry the successful observation time and no private fields', () => {
-  const args = mapPartnerObservationArgs('11111111-1111-8111-8111-111111111111', 42850, T2);
+  const args = mapPartnerObservationArgs(
+    '11111111-1111-8111-8111-111111111111',
+    42850,
+    T2,
+  );
   assert.equal(args.p_expected_revision, 0);
   assert.equal(args.p_account.observed_at, T2);
   assert.equal(args.p_account.partner_balance_observation, true);
@@ -191,7 +269,16 @@ test('observation RPC args carry the successful observation time and no private 
     unit: 'miles',
     expiryDate: null,
     expiryConfirmed: true,
-    batches: [{ id: 'kf-1', amount: 4500, unit: 'miles', date: '2026-12-31', confirmed: true, note: 'hidden' }],
+    batches: [
+      {
+        id: 'kf-1',
+        amount: 4500,
+        unit: 'miles',
+        date: '2026-12-31',
+        confirmed: true,
+        note: 'hidden',
+      },
+    ],
     source: 'synced',
     syncStatus: 'synced',
     statusText: 'Synced',
@@ -200,9 +287,15 @@ test('observation RPC args carry the successful observation time and no private 
     membershipId: '8987001234',
     syncMemberKey: 'a'.repeat(64),
     membershipTier: 'Elite Silver',
-    historyEntries: [{ balance: 18000, date: '2026-06-17' }, { balance: 31500, date: '2026-12-18' }],
+    historyEntries: [
+      { balance: 18000, date: '2026-06-17' },
+      { balance: 31500, date: '2026-12-18' },
+    ],
   };
-  const created = mapInitialAccountArgs(account, '22222222-2222-8222-8222-222222222222');
+  const created = mapInitialAccountArgs(
+    account,
+    '22222222-2222-8222-8222-222222222222',
+  );
   assert.equal(created.p_account.account_name, 'Singapore KrisFlyer');
   assert.equal(created.p_account.tier, 'Elite Silver');
   assert.equal(created.p_account.last_partner_sync_at, T2);
@@ -238,7 +331,10 @@ test('reconciling an older upload keeps the server balance and the local rename'
     programName: 'Renamed locally',
     balance: 50,
     lastSyncedAt: '2026-12-16T00:00:00.000Z',
-    historyEntries: [{ balance: 100, date: '2026-12-17' }, { balance: 50, date: '2026-12-16' }],
+    historyEntries: [
+      { balance: 100, date: '2026-12-17' },
+      { balance: 50, date: '2026-12-16' },
+    ],
   };
   const reconciled = reconcileLocalPartnerAccount(before, after, {
     applied: false,
@@ -294,7 +390,7 @@ test('mergeCloudAccountIntoLocal preserves saved tier, expiry, and private local
     local,
     [],
     [],
-    'local-ai'
+    'local-ai',
   );
   assert.equal(merged.programName, 'Air India Renamed');
   assert.equal(merged.balance, 1200);
@@ -314,21 +410,69 @@ test('reconcileCloudWalletIntoLocal drops tombstoned accounts, keeps savedFeedId
     {
       owner_id: ownerId,
       accounts: [
-        { id: rActive, owner_id: ownerId, account_name: 'Cloud Active', provider: 'marriott', category: 'hotel', unit: 'Points', balance: 500, source: 'manual', balance_origin: 'manual', revision: 1, tombstone_at: null },
-        { id: rDeleted, owner_id: ownerId, account_name: 'Deleted', provider: 'accor', category: 'hotel', unit: 'Points', balance: 99, source: 'manual', balance_origin: 'manual', revision: 2, tombstone_at: T2 },
-        { id: rPending, owner_id: ownerId, account_name: 'Old Cloud', provider: 'qatar-airways', category: 'airline', unit: 'Avios', balance: 100, source: 'manual', balance_origin: 'manual', revision: 1, tombstone_at: null },
+        {
+          id: rActive,
+          owner_id: ownerId,
+          account_name: 'Cloud Active',
+          provider: 'marriott',
+          category: 'hotel',
+          unit: 'Points',
+          balance: 500,
+          source: 'manual',
+          balance_origin: 'manual',
+          revision: 1,
+          tombstone_at: null,
+        },
+        {
+          id: rDeleted,
+          owner_id: ownerId,
+          account_name: 'Deleted',
+          provider: 'accor',
+          category: 'hotel',
+          unit: 'Points',
+          balance: 99,
+          source: 'manual',
+          balance_origin: 'manual',
+          revision: 2,
+          tombstone_at: T2,
+        },
+        {
+          id: rPending,
+          owner_id: ownerId,
+          account_name: 'Old Cloud',
+          provider: 'qatar-airways',
+          category: 'airline',
+          unit: 'Avios',
+          balance: 100,
+          source: 'manual',
+          balance_origin: 'manual',
+          revision: 1,
+          tombstone_at: null,
+        },
       ],
       expiries: [],
       balance_history: [
-        { id: '55555555-5555-4555-8555-555555555555', owner_id: ownerId, account_id: rActive, balance: 500, balance_date: '2026-12-10', ordinal: 0, revision: 1, tombstone_at: null },
+        {
+          id: '55555555-5555-4555-8555-555555555555',
+          owner_id: ownerId,
+          account_id: rActive,
+          balance: 500,
+          balance_date: '2026-12-10',
+          ordinal: 0,
+          revision: 1,
+          tombstone_at: null,
+        },
       ],
     },
-    ownerId
+    ownerId,
   );
   assert.equal(parsed.ok, true);
   if (!parsed.ok) return;
 
-  const baseAcc: Omit<RewardAccount, 'id' | 'programName' | 'providerId' | 'balance'> = {
+  const baseAcc: Omit<
+    RewardAccount,
+    'id' | 'programName' | 'providerId' | 'balance'
+  > = {
     category: 'hotel',
     unit: 'Points',
     expiryDate: null,
@@ -343,10 +487,29 @@ test('reconcileCloudWalletIntoLocal drops tombstoned accounts, keeps savedFeedId
     ownerUserId: ownerId,
     hasCompletedOnboarding: true,
     personalAccounts: [
-      { ...baseAcc, id: 'l-deleted', programName: 'Should Disappear', providerId: 'accor', balance: 99 },
-      { ...baseAcc, id: 'l-pending', programName: 'Pending Local Edit', providerId: 'qatar-airways', category: 'airline', unit: 'Avios', balance: 250 },
+      {
+        ...baseAcc,
+        id: 'l-deleted',
+        programName: 'Should Disappear',
+        providerId: 'accor',
+        balance: 99,
+      },
+      {
+        ...baseAcc,
+        id: 'l-pending',
+        programName: 'Pending Local Edit',
+        providerId: 'qatar-airways',
+        category: 'airline',
+        unit: 'Avios',
+        balance: 250,
+      },
     ],
-    settings: { theme: 'light', expiryReminders: true, syncIssues: true, monthlySummary: false },
+    settings: {
+      theme: 'light',
+      expiryReminders: true,
+      syncIssues: true,
+      monthlySummary: false,
+    },
     savedFeedIds: ['feed-item-1'],
   };
 
@@ -355,17 +518,27 @@ test('reconcileCloudWalletIntoLocal drops tombstoned accounts, keeps savedFeedId
     parsed.snapshot,
     { 'l-deleted': rDeleted, 'l-pending': rPending },
     new Set(['l-pending']),
-    false
+    false,
   );
   assert.deepEqual(reconciled.savedFeedIds, ['feed-item-1']);
   assert.equal(reconciled.settings.theme, 'light');
-  assert.equal(reconciled.personalAccounts.some((a) => a.id === 'l-deleted'), false);
-  assert.deepEqual(reconciled.personalAccounts.map((a) => a.id), ['l-pending', `cloud-${rActive}`]);
+  assert.equal(
+    reconciled.personalAccounts.some((a) => a.id === 'l-deleted'),
+    false,
+  );
+  assert.deepEqual(
+    reconciled.personalAccounts.map((a) => a.id),
+    ['l-pending', `cloud-${rActive}`],
+  );
   const pending = reconciled.personalAccounts.find((a) => a.id === 'l-pending');
   assert.equal(pending?.programName, 'Pending Local Edit');
-  const active = reconciled.personalAccounts.find((a) => a.id === `cloud-${rActive}`);
+  const active = reconciled.personalAccounts.find(
+    (a) => a.id === `cloud-${rActive}`,
+  );
   assert.equal(active?.balance, 500);
-  assert.deepEqual(active?.historyEntries, [{ balance: 500, date: '2026-12-10' }]);
+  assert.deepEqual(active?.historyEntries, [
+    { balance: 500, date: '2026-12-10' },
+  ]);
 
   const reconnected = reconcileCloudWalletIntoLocal(
     {
@@ -388,24 +561,55 @@ test('reconcileCloudWalletIntoLocal drops tombstoned accounts, keeps savedFeedId
     parsed.snapshot,
     { 'l-deleted': rDeleted },
     new Set(),
-    false
+    false,
   );
-  assert.equal(reconnected.personalAccounts.some((account) => account.id === 'l-deleted'), false);
-  const explicitReconnect = reconcileCloudWalletIntoLocal({
-    ...localState,
-    pendingWalletRemovals: [{ id: 'removed', accountId: 'l-deleted', removedAt: T2 }],
-    personalAccounts: [{
-      ...baseAcc, id: 'l-deleted', programName: 'Air India Maharaja Club',
-      providerId: 'air-india', balance: 43542, source: 'synced',
-      lastSyncedAt: T3, updatedAt: T3,
-    }],
-  }, parsed.snapshot, { 'l-deleted': rDeleted }, new Set(), false);
-  assert.equal(explicitReconnect.personalAccounts.some((account) => account.id === 'l-deleted'), true);
+  assert.equal(
+    reconnected.personalAccounts.some((account) => account.id === 'l-deleted'),
+    false,
+  );
+  const explicitReconnect = reconcileCloudWalletIntoLocal(
+    {
+      ...localState,
+      pendingWalletRemovals: [
+        { id: 'removed', accountId: 'l-deleted', removedAt: T2 },
+      ],
+      personalAccounts: [
+        {
+          ...baseAcc,
+          id: 'l-deleted',
+          programName: 'Air India Maharaja Club',
+          providerId: 'air-india',
+          balance: 43542,
+          source: 'synced',
+          lastSyncedAt: T3,
+          updatedAt: T3,
+        },
+      ],
+    },
+    parsed.snapshot,
+    { 'l-deleted': rDeleted },
+    new Set(),
+    false,
+  );
+  assert.equal(
+    explicitReconnect.personalAccounts.some(
+      (account) => account.id === 'l-deleted',
+    ),
+    true,
+  );
 
   const writeArgs = mapFullAccountWriteArgs(
-    { ...baseAcc, id: 'l-x', programName: 'Test', providerId: 'marriott', balance: 100, membershipId: 'SECRET', syncMemberKey: 'b'.repeat(64) },
+    {
+      ...baseAcc,
+      id: 'l-x',
+      programName: 'Test',
+      providerId: 'marriott',
+      balance: 100,
+      membershipId: 'SECRET',
+      syncMemberKey: 'b'.repeat(64),
+    },
     rActive,
-    1
+    1,
   );
   assert.equal('membershipId' in writeArgs.p_account, false);
   assert.equal('syncMemberKey' in writeArgs.p_account, false);
@@ -416,30 +620,82 @@ test('refresh updates the saved rows in place and accepts a confirmed zero witho
   const first = '22222222-2222-4222-8222-222222222222';
   const second = '11111111-1111-4111-8111-111111111111';
   const saved = [
-    { id: 'first', remoteId: first, programName: 'Marriott', providerId: 'marriott' as const, balance: 750 },
-    { id: 'second', remoteId: second, programName: 'Accor', providerId: 'accor' as const, balance: 300 },
+    {
+      id: 'first',
+      remoteId: first,
+      programName: 'Marriott',
+      providerId: 'marriott' as const,
+      balance: 750,
+    },
+    {
+      id: 'second',
+      remoteId: second,
+      programName: 'Accor',
+      providerId: 'accor' as const,
+      balance: 300,
+    },
   ];
   const state: PersistedWalletState = {
-    version: 2, ownerUserId: ownerId, hasCompletedOnboarding: true, savedFeedIds: [],
-    settings: { theme: 'light', expiryReminders: true, syncIssues: true, monthlySummary: false },
+    version: 2,
+    ownerUserId: ownerId,
+    hasCompletedOnboarding: true,
+    savedFeedIds: [],
+    settings: {
+      theme: 'light',
+      expiryReminders: true,
+      syncIssues: true,
+      monthlySummary: false,
+    },
     personalAccounts: saved.map(({ remoteId, ...account }) => ({
-      ...account, category: 'hotel', unit: 'Points', expiryDate: null, expiryConfirmed: false,
-      source: 'manual', syncStatus: 'manual', statusText: 'Manual', updatedAt: T1,
+      ...account,
+      category: 'hotel',
+      unit: 'Points',
+      expiryDate: null,
+      expiryConfirmed: false,
+      source: 'manual',
+      syncStatus: 'manual',
+      statusText: 'Manual',
+      updatedAt: T1,
     })),
   };
-  const response = parseCloudSnapshot({
-    owner_id: ownerId,
-    accounts: [...saved].reverse().map((account) => ({
-      id: account.remoteId, owner_id: ownerId, account_name: account.programName, provider: account.providerId,
-      category: 'hotel', unit: 'Points', balance: account.id === 'second' ? 0 : account.balance,
-      revision: 2, source: 'manual', updated_at: T2,
-    })),
-  }, ownerId);
+  const response = parseCloudSnapshot(
+    {
+      owner_id: ownerId,
+      accounts: [...saved].reverse().map((account) => ({
+        id: account.remoteId,
+        owner_id: ownerId,
+        account_name: account.programName,
+        provider: account.providerId,
+        category: 'hotel',
+        unit: 'Points',
+        balance: account.id === 'second' ? 0 : account.balance,
+        revision: 2,
+        source: 'manual',
+        updated_at: T2,
+      })),
+    },
+    ownerId,
+  );
   assert.equal(response.ok, true);
   if (!response.ok) return;
-  const refreshed = reconcileCloudWalletIntoLocal(state, response.snapshot, { first, second }, new Set(), false);
-  assert.deepEqual(refreshed.personalAccounts.map(({ id, balance }) => [id, balance]), [['first', 750], ['second', 0]]);
-  assert.deepEqual(state.personalAccounts.map((a) => a.balance), [750, 300]);
+  const refreshed = reconcileCloudWalletIntoLocal(
+    state,
+    response.snapshot,
+    { first, second },
+    new Set(),
+    false,
+  );
+  assert.deepEqual(
+    refreshed.personalAccounts.map(({ id, balance }) => [id, balance]),
+    [
+      ['first', 750],
+      ['second', 0],
+    ],
+  );
+  assert.deepEqual(
+    state.personalAccounts.map((a) => a.balance),
+    [750, 300],
+  );
 });
 
 test('reconcileCloudWalletIntoLocal keeps one synced row and never mixes distinct membership histories', () => {
@@ -507,7 +763,7 @@ test('reconcileCloudWalletIntoLocal keeps one synced row and never mixes distinc
         },
       ],
     },
-    ownerId
+    ownerId,
   );
   assert.equal(parsed.ok, true);
   if (!parsed.ok) return;
@@ -517,12 +773,25 @@ test('reconcileCloudWalletIntoLocal keeps one synced row and never mixes distinc
     ownerUserId: ownerId,
     hasCompletedOnboarding: true,
     personalAccounts: [],
-    settings: { theme: 'light', expiryReminders: true, syncIssues: true, monthlySummary: false },
+    settings: {
+      theme: 'light',
+      expiryReminders: true,
+      syncIssues: true,
+      monthlySummary: false,
+    },
     savedFeedIds: [],
   };
 
-  const reconciled = reconcileCloudWalletIntoLocal(localState, parsed.snapshot, {}, new Set(), false);
-  const indigoAccounts = reconciled.personalAccounts.filter((account) => account.providerId === 'indigo');
+  const reconciled = reconcileCloudWalletIntoLocal(
+    localState,
+    parsed.snapshot,
+    {},
+    new Set(),
+    false,
+  );
+  const indigoAccounts = reconciled.personalAccounts.filter(
+    (account) => account.providerId === 'indigo',
+  );
   assert.equal(indigoAccounts.length, 1);
   assert.equal(indigoAccounts[0]?.balance, 10800);
   assert.equal(indigoAccounts[0]?.id, `cloud-${newerRemote}`);
@@ -530,13 +799,27 @@ test('reconcileCloudWalletIntoLocal keeps one synced row and never mixes distinc
     { balance: 10800, date: '2026-12-19' },
   ]);
 
-  const deviceOnly = { ...indigoAccounts[0]!, id: 'different-local-member', balance: 2, syncMemberKey: 'a'.repeat(64) };
+  const deviceOnly = {
+    ...indigoAccounts[0]!,
+    id: 'different-local-member',
+    balance: 2,
+    syncMemberKey: 'a'.repeat(64),
+  };
   const competing = reconcileCloudWalletIntoLocal(
-    { ...localState, personalAccounts: [deviceOnly] }, { ...parsed.snapshot, accounts: [parsed.snapshot.accounts[1]!] },
-    { [deviceOnly.id]: '33333333-3333-4333-8333-333333333333' }, new Set(), false
+    { ...localState, personalAccounts: [deviceOnly] },
+    { ...parsed.snapshot, accounts: [parsed.snapshot.accounts[1]!] },
+    { [deviceOnly.id]: '33333333-3333-4333-8333-333333333333' },
+    new Set(),
+    false,
   );
-  assert.deepEqual(competing.personalAccounts.map((account) => [account.id, account.balance, account.syncMemberKey]),
-    [[`cloud-${newerRemote}`, 10800, undefined]]);
+  assert.deepEqual(
+    competing.personalAccounts.map((account) => [
+      account.id,
+      account.balance,
+      account.syncMemberKey,
+    ]),
+    [[`cloud-${newerRemote}`, 10800, undefined]],
+  );
 });
 
 test('cloud profile restore applies theme and notification flags unless a profile write is pending', () => {
@@ -557,7 +840,7 @@ test('cloud profile restore applies theme and notification flags unless a profil
       expiries: [],
       balance_history: [],
     },
-    ownerId
+    ownerId,
   );
   assert.equal(parsed.ok, true);
   if (!parsed.ok) return;
@@ -570,11 +853,22 @@ test('cloud profile restore applies theme and notification flags unless a profil
     ownerUserId: ownerId,
     hasCompletedOnboarding: true,
     personalAccounts: [],
-    settings: { theme: 'light', expiryReminders: true, syncIssues: true, monthlySummary: false },
+    settings: {
+      theme: 'light',
+      expiryReminders: true,
+      syncIssues: true,
+      monthlySummary: false,
+    },
     savedFeedIds: [],
   };
 
-  const applied = reconcileCloudWalletIntoLocal(localState, parsed.snapshot, {}, new Set(), false);
+  const applied = reconcileCloudWalletIntoLocal(
+    localState,
+    parsed.snapshot,
+    {},
+    new Set(),
+    false,
+  );
   assert.deepEqual(applied.settings, {
     theme: 'dark',
     expiryReminders: false,
@@ -582,7 +876,13 @@ test('cloud profile restore applies theme and notification flags unless a profil
     monthlySummary: true,
   });
 
-  const pending = reconcileCloudWalletIntoLocal(localState, parsed.snapshot, {}, new Set(), true);
+  const pending = reconcileCloudWalletIntoLocal(
+    localState,
+    parsed.snapshot,
+    {},
+    new Set(),
+    true,
+  );
   assert.equal(pending.settings.theme, 'light');
 
   const writeArgs = mapProfileWriteArgs(ownerId, applied.settings, 3);

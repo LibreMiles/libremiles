@@ -1,7 +1,17 @@
-
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { FONT_FAMILY, type ThemePalette } from '../theme/tokens';
-import { formatDisplayDate, formatMonthYear, monthExpiryDayRange } from '../utils/dates';
+import {
+  formatDisplayDate,
+  formatMonthYear,
+  monthExpiryDayRange,
+} from '../utils/dates';
 import { formatBalance, type NextExpiryItem } from '../utils/format';
 import { ProviderMark } from './ProviderMark';
 
@@ -14,19 +24,38 @@ interface Props {
   onViewAccount?: () => void;
 }
 
-export function ExpiryDetailsModal({ item, palette, referenceToday, isSample, onClose, onViewAccount }: Props) {
+export function ExpiryDetailsModal({
+  item,
+  palette,
+  referenceToday,
+  isSample,
+  onClose,
+  onViewAccount,
+}: Props) {
   const monthOnly = item.precision === 'month-year';
-  const date = monthOnly ? formatMonthYear(item.month, item.year) : formatDisplayDate(item.date);
-  const range = monthOnly && !item.isManual ? monthExpiryDayRange(item.month, item.year, referenceToday) : null;
-  const rangeLabel = range && range.lastDay >= 0
-    ? `${Math.max(0, range.firstDay)}–${range.lastDay} possible days remaining`
-    : null;
-  const source = isSample ? 'Sample expiry' : item.isManual ? 'Entered expiry' : 'Reported expiry';
+  const date = monthOnly
+    ? formatMonthYear(item.month, item.year)
+    : formatDisplayDate(item.date);
+  const range =
+    monthOnly && !item.isManual
+      ? monthExpiryDayRange(item.month, item.year, referenceToday)
+      : null;
+  const rangeLabel =
+    range && range.lastDay >= 0
+      ? `${Math.max(0, range.firstDay)}–${range.lastDay} possible days remaining`
+      : null;
+  const source = isSample
+    ? 'Sample expiry'
+    : item.isManual
+      ? 'Entered expiry'
+      : 'Reported expiry';
   const exactDateNote = isSample
     ? 'Exact date in the sample'
     : item.isManual
       ? 'Manually entered date'
-      : item.confirmed ? 'Exact date reported by the partner' : 'Date not confirmed';
+      : item.confirmed
+        ? 'Exact date reported by the partner'
+        : 'Date not confirmed';
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
@@ -40,14 +69,28 @@ export function ExpiryDetailsModal({ item, palette, referenceToday, isSample, on
         <View
           accessibilityViewIsModal
           testID="expiry-details-dialog"
-          style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}
+          style={[
+            styles.card,
+            { backgroundColor: palette.surface, borderColor: palette.border },
+          ]}
         >
           <ScrollView bounces={false} contentContainerStyle={styles.body}>
             <View style={styles.heading}>
-              <ProviderMark providerId={item.providerId} programName={item.programName} size={42} />
+              <ProviderMark
+                providerId={item.providerId}
+                programName={item.programName}
+                size={42}
+              />
               <View style={styles.headingText}>
-                <Text accessibilityRole="header" style={[styles.title, { color: palette.ink }]}>Expiry details</Text>
-                <Text style={[styles.text, { color: palette.dim }]}>{item.programName}</Text>
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.title, { color: palette.ink }]}
+                >
+                  Expiry details
+                </Text>
+                <Text style={[styles.text, { color: palette.dim }]}>
+                  {item.programName}
+                </Text>
                 {isSample && (
                   <Text style={[styles.text, { color: palette.dim }]}>
                     Today (demo): {formatDisplayDate(referenceToday)}
@@ -56,8 +99,12 @@ export function ExpiryDetailsModal({ item, palette, referenceToday, isSample, on
               </View>
             </View>
 
-            <View style={[styles.tile, { backgroundColor: palette.surfaceSoft }]}>
-              <Text style={[styles.text, { color: palette.dim }]}>Expiring balance</Text>
+            <View
+              style={[styles.tile, { backgroundColor: palette.surfaceSoft }]}
+            >
+              <Text style={[styles.text, { color: palette.dim }]}>
+                Expiring balance
+              </Text>
               <Text style={[styles.value, { color: palette.ink }]}>
                 {formatBalance(item.amount)} {item.unit}
               </Text>
@@ -68,9 +115,23 @@ export function ExpiryDetailsModal({ item, palette, referenceToday, isSample, on
             </View>
 
             {monthOnly ? (
-              <View style={[styles.monthDetails, { backgroundColor: palette.warningTint, borderColor: palette.warning }]}>
-                <Text style={[styles.noteTitle, { color: palette.warning }]}>Exact day unknown</Text>
-                {rangeLabel && <Text style={[styles.value, { color: palette.ink }]}>{rangeLabel}</Text>}
+              <View
+                style={[
+                  styles.monthDetails,
+                  {
+                    backgroundColor: palette.warningTint,
+                    borderColor: palette.warning,
+                  },
+                ]}
+              >
+                <Text style={[styles.noteTitle, { color: palette.warning }]}>
+                  Exact day unknown
+                </Text>
+                {rangeLabel && (
+                  <Text style={[styles.value, { color: palette.ink }]}>
+                    {rangeLabel}
+                  </Text>
+                )}
                 <Text style={[styles.text, { color: palette.dim }]}>
                   {range && range.firstDay > 0
                     ? `The countdown is to ${formatDisplayDate(range.start)}, the earliest possible date.`
@@ -87,16 +148,30 @@ export function ExpiryDetailsModal({ item, palette, referenceToday, isSample, on
           </ScrollView>
 
           {onViewAccount && (
-            <Pressable accessibilityRole="button" onPress={onViewAccount} style={styles.link}>
-              <Text style={[styles.actionText, { color: palette.accent }]}>View account</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={onViewAccount}
+              style={styles.link}
+            >
+              <Text style={[styles.actionText, { color: palette.accent }]}>
+                View account
+              </Text>
             </Pressable>
           )}
           <Pressable
             accessibilityRole="button"
             onPress={onClose}
-            style={[styles.done, { backgroundColor: palette.surfaceSoft, borderColor: palette.rule }]}
+            style={[
+              styles.done,
+              {
+                backgroundColor: palette.surfaceSoft,
+                borderColor: palette.rule,
+              },
+            ]}
           >
-            <Text style={[styles.actionText, { color: palette.ink }]}>Done</Text>
+            <Text style={[styles.actionText, { color: palette.ink }]}>
+              Done
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -105,8 +180,22 @@ export function ExpiryDetailsModal({ item, palette, referenceToday, isSample, on
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'center', paddingHorizontal: 18, backgroundColor: 'rgba(4, 15, 28, 0.56)' },
-  card: { borderRadius: 22, borderWidth: 1, padding: 18, gap: 8, maxHeight: '82%', width: '100%', maxWidth: 460, alignSelf: 'center' },
+  backdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    backgroundColor: 'rgba(4, 15, 28, 0.56)',
+  },
+  card: {
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 18,
+    gap: 8,
+    maxHeight: '82%',
+    width: '100%',
+    maxWidth: 460,
+    alignSelf: 'center',
+  },
   body: { gap: 12, paddingBottom: 4 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   headingText: { flex: 1, minWidth: 0 },
@@ -116,7 +205,19 @@ const styles = StyleSheet.create({
   value: { fontFamily: FONT_FAMILY.bold, fontSize: 17, marginBottom: 4 },
   monthDetails: { gap: 4, padding: 12, borderRadius: 14, borderWidth: 1 },
   noteTitle: { fontFamily: FONT_FAMILY.bold, fontSize: 13 },
-  done: { alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 1, minHeight: 44, padding: 10 },
-  link: { alignItems: 'center', justifyContent: 'center', minHeight: 44, padding: 10 },
+  done: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    borderWidth: 1,
+    minHeight: 44,
+    padding: 10,
+  },
+  link: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    padding: 10,
+  },
   actionText: { fontFamily: FONT_FAMILY.medium, fontSize: 14 },
 });

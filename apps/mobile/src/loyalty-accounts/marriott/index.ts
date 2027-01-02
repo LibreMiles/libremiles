@@ -32,17 +32,26 @@ export const marriottIntegration: PartnerIntegrationAdapter = {
   tierBadges: MARRIOTT_TIER_BADGES,
 };
 
-export const marriottEntries = [MARRIOTT_ACCOUNT_URL, `${MARRIOTT_OFFICIAL_ORIGIN}/`] as const;
+export const marriottEntries = [
+  MARRIOTT_ACCOUNT_URL,
+  `${MARRIOTT_OFFICIAL_ORIGIN}/`,
+] as const;
 
-export function marriottRetryDelay(code: number, attempt: number, initialLoad: boolean): number | null {
-  if (!initialLoad || code !== -1005 || attempt >= marriottEntries.length - 1) return null;
+export function marriottRetryDelay(
+  code: number,
+  attempt: number,
+  initialLoad: boolean,
+): number | null {
+  if (!initialLoad || code !== -1005 || attempt >= marriottEntries.length - 1)
+    return null;
   return attempt === 0 ? 1000 : 2500;
 }
 
 export function marriottDestination(url: string): 'marriott' | 'blocked' {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return 'blocked';
+    if (target.username || target.password || target.protocol !== 'https:')
+      return 'blocked';
     if (target.port && target.port !== '443') return 'blocked';
     if (target.origin === MARRIOTT_OFFICIAL_ORIGIN) return 'marriott';
   } catch {
@@ -54,10 +63,13 @@ export function marriottDestination(url: string): 'marriott' | 'blocked' {
 export function isMarriottDomainUrl(url: string): boolean {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return false;
+    if (target.username || target.password || target.protocol !== 'https:')
+      return false;
     if (target.port && target.port !== '443') return false;
     const host = target.hostname.toLowerCase();
-    return host === MARRIOTT_ROOT_DOMAIN || host.endsWith(`.${MARRIOTT_ROOT_DOMAIN}`);
+    return (
+      host === MARRIOTT_ROOT_DOMAIN || host.endsWith(`.${MARRIOTT_ROOT_DOMAIN}`)
+    );
   } catch {
     return false;
   }
@@ -66,7 +78,8 @@ export function isMarriottDomainUrl(url: string): boolean {
 export function isMarriottLoginUrl(url: string): boolean {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return false;
+    if (target.username || target.password || target.protocol !== 'https:')
+      return false;
     if (target.port && target.port !== '443') return false;
     if (target.origin !== MARRIOTT_OFFICIAL_ORIGIN) return false;
     return /^\/sign-in\.mi\/?$/i.test(target.pathname);
@@ -92,7 +105,7 @@ export interface MarriottNavigationDecision {
  */
 export function shouldAllowMarriottNavigation(
   url: string,
-  isTopFrame: boolean
+  isTopFrame: boolean,
 ): MarriottNavigationDecision {
   if (!isTopFrame && url === 'about:blank') {
     return { allow: true, blockedTopFrame: false };
@@ -110,7 +123,8 @@ export function shouldAllowMarriottNavigation(
 export function isMarriottSummaryPath(url: string): boolean {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return false;
+    if (target.username || target.password || target.protocol !== 'https:')
+      return false;
     if (target.port && target.port !== '443') return false;
     if (target.origin !== MARRIOTT_OFFICIAL_ORIGIN) return false;
     if (/\/sign-in\.mi(?:\/|$)/i.test(target.pathname)) return false;

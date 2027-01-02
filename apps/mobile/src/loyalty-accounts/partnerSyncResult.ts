@@ -13,13 +13,28 @@ export interface PartnerSyncResult {
   fields: PartnerSyncResultField[];
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
 
 export function formatPartnerBalance(balance: number, unit: string): string {
   return `${balance.toLocaleString('en-IN')} ${unit}`;
 }
 
-export function formatPartnerExpiry(expiry: PointsExpiryMonthYear | undefined): string | null {
+export function formatPartnerExpiry(
+  expiry: PointsExpiryMonthYear | undefined,
+): string | null {
   if (!expiry) return null;
   const month = MONTHS[expiry.month - 1];
   if (!month) return null;
@@ -28,7 +43,7 @@ export function formatPartnerExpiry(expiry: PointsExpiryMonthYear | undefined): 
 
 export function partnerSyncSuccessResult(
   programName: string,
-  fields: PartnerSyncResultField[]
+  fields: PartnerSyncResultField[],
 ): PartnerSyncResult {
   return {
     ok: true,
@@ -39,7 +54,10 @@ export function partnerSyncSuccessResult(
   };
 }
 
-export function partnerSyncFailureResult(programName: string, message: string): PartnerSyncResult {
+export function partnerSyncFailureResult(
+  programName: string,
+  message: string,
+): PartnerSyncResult {
   return {
     ok: false,
     programName,
@@ -51,16 +69,26 @@ export function partnerSyncFailureResult(programName: string, message: string): 
 
 export function partnerSyncFieldValue(
   fields: PartnerSyncResultField[],
-  label: string
+  label: string,
 ): string | undefined {
   return fields.find((field) => field.label === label)?.value;
 }
 
-export function partnerSyncExtraFields(fields: PartnerSyncResultField[]): PartnerSyncResultField[] {
-  return fields.filter((field) => field.label !== 'Balance' && field.label !== 'Tier' && field.label !== 'Expiry');
+export function partnerSyncExtraFields(
+  fields: PartnerSyncResultField[],
+): PartnerSyncResultField[] {
+  return fields.filter(
+    (field) =>
+      field.label !== 'Balance' &&
+      field.label !== 'Tier' &&
+      field.label !== 'Expiry',
+  );
 }
 
-export function splitPartnerBalanceValue(value: string): { amount: string; unit: string | null } {
+export function splitPartnerBalanceValue(value: string): {
+  amount: string;
+  unit: string | null;
+} {
   const match = value.match(/^([\d,]+)\s+(.+)$/);
   if (!match) return { amount: value, unit: null };
   return { amount: match[1]!, unit: match[2]! };
@@ -73,7 +101,10 @@ export function partnerSummaryFields(options: {
   pointsExpiry?: PointsExpiryMonthYear;
 }): PartnerSyncResultField[] {
   const fields: PartnerSyncResultField[] = [
-    { label: 'Balance', value: formatPartnerBalance(options.balance, options.unit) },
+    {
+      label: 'Balance',
+      value: formatPartnerBalance(options.balance, options.unit),
+    },
   ];
   if (options.tier) fields.push({ label: 'Tier', value: options.tier });
   const expiry = formatPartnerExpiry(options.pointsExpiry);

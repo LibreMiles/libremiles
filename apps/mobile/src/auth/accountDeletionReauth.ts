@@ -1,5 +1,9 @@
 import { supabaseSessionId } from './config';
-import { isLocalDevAuthUser, signInWithGoogle, signInWithLocalDevAuth } from './googleAuth';
+import {
+  isLocalDevAuthUser,
+  signInWithGoogle,
+  signInWithLocalDevAuth,
+} from './googleAuth';
 import { createIsolatedSupabaseAuthClient } from './supabase';
 
 export interface DeletionReauthGrant {
@@ -18,12 +22,15 @@ export async function reauthenticateForAccountDeletion(
 ): Promise<DeletionReauthResult> {
   const { client } = createIsolatedSupabaseAuthClient();
   if (!client) return { status: 'unavailable' };
-  const dispose = () => { void client.auth.signOut({ scope: 'local' }).catch(() => {}); };
+  const dispose = () => {
+    void client.auth.signOut({ scope: 'local' }).catch(() => {});
+  };
   try {
     const result = await (isLocalDevAuthUser(email)
       ? signInWithLocalDevAuth({ client, allowSignup: false })
       : signInWithGoogle({ client, reauthenticate: true }));
-    if (!result.ok) return { status: result.cancelled ? 'cancelled' : 'unavailable' };
+    if (!result.ok)
+      return { status: result.cancelled ? 'cancelled' : 'unavailable' };
     if (result.user.id !== ownerId || result.session.user.id !== ownerId) {
       dispose();
       return { status: 'wrong_account' };

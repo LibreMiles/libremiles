@@ -60,7 +60,10 @@ const PLATINUM: PartnerTierBadgeMeta = {
   },
 };
 
-export const QATAR_TIER_BADGES: Record<'burgundy' | 'silver' | 'gold' | 'platinum', PartnerTierBadgeMeta> = {
+export const QATAR_TIER_BADGES: Record<
+  'burgundy' | 'silver' | 'gold' | 'platinum',
+  PartnerTierBadgeMeta
+> = {
   burgundy: BURGUNDY,
   silver: SILVER,
   gold: GOLD,

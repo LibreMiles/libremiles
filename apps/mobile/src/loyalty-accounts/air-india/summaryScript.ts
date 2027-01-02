@@ -3,7 +3,7 @@ export type AirIndiaPilotPhase = 'primary' | 'points' | 'tier';
 /** Only fixed progress events and scoped rendered summary fields cross the WebView bridge. */
 export function buildAirIndiaPilotScript(
   phase: AirIndiaPilotPhase = 'primary',
-  allowedOrigin = 'https://www.airindia.com'
+  allowedOrigin = 'https://www.airindia.com',
 ): string {
   const phaseLiteral = JSON.stringify(phase);
   const originLiteral = JSON.stringify(allowedOrigin);

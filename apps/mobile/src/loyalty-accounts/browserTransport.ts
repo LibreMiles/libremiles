@@ -6,9 +6,15 @@ import type { PartnerPortalLaunchResult } from './types';
 
 export async function openPartnerPortalInAppBrowser(
   providerId: ProviderId,
-  sessionKind: SessionKind
+  sessionKind: SessionKind,
 ): Promise<PartnerPortalLaunchResult> {
-  if (isAndroidPartnerSmokeBuild()) return { ok: false, status: 'blocked', message: 'Live partner websites are unavailable in the synthetic smoke app.' };
+  if (isAndroidPartnerSmokeBuild())
+    return {
+      ok: false,
+      status: 'blocked',
+      message:
+        'Live partner websites are unavailable in the synthetic smoke app.',
+    };
   return launchPartnerPortal({
     providerId,
     sessionKind,

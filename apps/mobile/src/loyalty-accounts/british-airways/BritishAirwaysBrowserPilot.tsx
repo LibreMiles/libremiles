@@ -31,12 +31,16 @@ import {
   britishAirwaysPage,
   shouldAllowBritishAirwaysNavigation,
 } from './index';
-import { buildBritishAirwaysObserver, readBritishAirwaysSummary } from './summaryScript';
+import {
+  buildBritishAirwaysObserver,
+  readBritishAirwaysSummary,
+} from './summaryScript';
 import { parseBritishAirwaysExpiryDate } from './sync';
 import { formatDisplayDate } from '../../utils/dates';
 
 export const britishAirwaysBrowserPilotEnabled =
-  supportsPartnerBrowser('british-airways') && britishAirwaysIntegration.automaticSyncAvailable;
+  supportsPartnerBrowser('british-airways') &&
+  britishAirwaysIntegration.automaticSyncAvailable;
 
 interface BritishAirwaysBrowserPilotProps {
   ownerId: string;
@@ -56,7 +60,8 @@ export function BritishAirwaysBrowserPilot({
   onClose,
   onSynced,
 }: BritishAirwaysBrowserPilotProps) {
-  const { palette, resolvedTheme, authUser, saveBritishAirwaysSync } = useWallet();
+  const { palette, resolvedTheme, authUser, saveBritishAirwaysSync } =
+    useWallet();
   const [generation, setGeneration] = useState(0);
   const [status, setStatus] = useState(createPartnerAuthHandoff());
   const [busy, setBusy] = useState(false);
@@ -75,7 +80,9 @@ export function BritishAirwaysBrowserPilot({
   currentOwner.current = authUser?.id;
 
   const isCurrent = (attemptGeneration: number) =>
-    opened.current && currentOwner.current === ownerId && currentGeneration.current === attemptGeneration;
+    opened.current &&
+    currentOwner.current === ownerId &&
+    currentGeneration.current === attemptGeneration;
 
   const fail = (message: string) => {
     failed.current = true;
@@ -90,15 +97,22 @@ export function BritishAirwaysBrowserPilot({
 
   useEffect(() => {
     opened.current = true;
-    return () => { opened.current = false; };
+    return () => {
+      opened.current = false;
+    };
   }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: This deadline is tied to the current attempt and stage, not to handler identities recreated on every render.
   useEffect(() => {
     if (status.status === 'paused' || busy || error || result) return;
     const timeout = setTimeout(() => {
-      if (opened.current && currentOwner.current === ownerId && currentGeneration.current === generation &&
-        !saving.current && handoff.current.status !== 'paused') {
+      if (
+        opened.current &&
+        currentOwner.current === ownerId &&
+        currentGeneration.current === generation &&
+        !saving.current &&
+        handoff.current.status !== 'paused'
+      ) {
         fail('We couldn’t read your Avios. Check your sign-in and try again.');
       }
     }, 24000);
@@ -106,8 +120,14 @@ export function BritishAirwaysBrowserPilot({
   }, [generation, ownerId, status.status, busy, error, result]);
 
   const pauseForSignIn = (url: string) => {
-    if (!isCurrent(generation) || saving.current || failed.current ||
-      handoff.current.status === 'paused' || britishAirwaysPage(url) !== 'login') return;
+    if (
+      !isCurrent(generation) ||
+      saving.current ||
+      failed.current ||
+      handoff.current.status === 'paused' ||
+      britishAirwaysPage(url) !== 'login'
+    )
+      return;
     const decision = reducePartnerAuthHandoff(handoff.current, 'verification', {
       accountUrl: BRITISH_AIRWAYS_ACCOUNT_URL,
       allowAccountUrl: true,
@@ -132,15 +152,21 @@ export function BritishAirwaysBrowserPilot({
 
   const resumeContinueCapture = () => {
     if (!isCurrent(generation) || saving.current || failed.current) return;
-    if (handoff.current.status !== 'resuming' || !handoff.current.resumeDocument) return;
+    if (
+      handoff.current.status !== 'resuming' ||
+      !handoff.current.resumeDocument
+    )
+      return;
     webView.current?.injectJavaScript(
-      partnerContinueLoadScript(handoff.current.resumeDocument, observerScript)
+      partnerContinueLoadScript(handoff.current.resumeDocument, observerScript),
     );
   };
 
   useEffect(() => {
     if (status.status === 'resuming') {
-      webView.current?.injectJavaScript(partnerResumeAssignment(BRITISH_AIRWAYS_ACCOUNT_URL));
+      webView.current?.injectJavaScript(
+        partnerResumeAssignment(BRITISH_AIRWAYS_ACCOUNT_URL),
+      );
     }
   }, [status]);
 
@@ -163,7 +189,13 @@ export function BritishAirwaysBrowserPilot({
     updateHandoff(decision.state);
     let issue: string | null;
     try {
-      issue = await saveBritishAirwaysSync(ownerId, summary, accountId, new Date().toISOString(), syncAttempt);
+      issue = await saveBritishAirwaysSync(
+        ownerId,
+        summary,
+        accountId,
+        new Date().toISOString(),
+        syncAttempt,
+      );
     } catch {
       issue = 'LibreMiles couldn’t save your Avios balance.';
     }
@@ -178,7 +210,8 @@ export function BritishAirwaysBrowserPilot({
         tier: summary.tier,
       });
       const expiryDate = parseBritishAirwaysExpiryDate(summary.expiryDate);
-      if (expiryDate) fields.push({ label: 'Expiry', value: formatDisplayDate(expiryDate) });
+      if (expiryDate)
+        fields.push({ label: 'Expiry', value: formatDisplayDate(expiryDate) });
       setResult(partnerSyncSuccessResult(PROGRAM_NAME, fields));
     }
   };
@@ -211,41 +244,74 @@ export function BritishAirwaysBrowserPilot({
       <SafeAreaView style={[styles.container, { backgroundColor: palette.bg }]}>
         <View style={styles.header}>
           <Text style={[styles.title, { color: palette.ink }]}>
-            {accountId ? 'Sync British Airways Club' : 'Connect British Airways Club'}
+            {accountId
+              ? 'Sync British Airways Club'
+              : 'Connect British Airways Club'}
           </Text>
-          <Pressable accessibilityRole="button" disabled={busy} onPress={close} style={styles.close}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={close}
+            style={styles.close}
+          >
             <Text style={{ color: palette.ink }}>Close</Text>
           </Pressable>
           <StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} />
         </View>
-        <View style={[styles.status, { backgroundColor: error ? palette.warningTint : palette.tint }]}>
-          {!error && status.status !== 'paused' && !result && <ActivityIndicator color={palette.accent} />}
-          <View accessible accessibilityLiveRegion="polite" style={styles.statusText}>
+        <View
+          style={[
+            styles.status,
+            { backgroundColor: error ? palette.warningTint : palette.tint },
+          ]}
+        >
+          {!error && status.status !== 'paused' && !result && (
+            <ActivityIndicator color={palette.accent} />
+          )}
+          <View
+            accessible
+            accessibilityLiveRegion="polite"
+            style={styles.statusText}
+          >
             <Text style={[styles.statusTitle, { color: palette.ink }]}>
-              {error ? 'Update interrupted' : status.status === 'paused' ? 'Complete sign-in' : 'Syncing account information'}
+              {error
+                ? 'Update interrupted'
+                : status.status === 'paused'
+                  ? 'Complete sign-in'
+                  : 'Syncing account information'}
             </Text>
             <Text style={{ color: palette.ink }}>
-              {error ?? (busy ? 'Saving your Avios…' : status.status === 'paused'
-                ? 'Sign in on the British Airways website, then tap continue.'
-                : 'Checking your British Airways Club account… Keep LibreMiles open.')}
+              {error ??
+                (busy
+                  ? 'Saving your Avios…'
+                  : status.status === 'paused'
+                    ? 'Sign in on the British Airways website, then tap continue.'
+                    : 'Checking your British Airways Club account… Keep LibreMiles open.')}
             </Text>
           </View>
         </View>
         {(error || status.status === 'paused') && !result && (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={error ? 'Retry' : PARTNER_SIGN_IN_CONTINUE_LABEL}
+            accessibilityLabel={
+              error ? 'Retry' : PARTNER_SIGN_IN_CONTINUE_LABEL
+            }
             onPress={error ? retry : continueAfterSignIn}
             style={[styles.retry, { backgroundColor: palette.accentButton }]}
           >
-            <Text style={[styles.statusTitle, { color: palette.accentButtonText }]}>
+            <Text
+              style={[styles.statusTitle, { color: palette.accentButtonText }]}
+            >
               {error ? 'Retry' : PARTNER_SIGN_IN_CONTINUE_LABEL}
             </Text>
           </Pressable>
         )}
         {!error && blockedNavigation && (
-          <Text accessibilityRole="alert" style={[styles.hint, { color: palette.warning }]}>
-            This link opens outside British Airways. Stay on the British Airways website to continue here.
+          <Text
+            accessibilityRole="alert"
+            style={[styles.hint, { color: palette.warning }]}
+          >
+            This link opens outside British Airways. Stay on the British Airways
+            website to continue here.
             {__DEV__ && blockedOrigin ? ` (Blocked: ${blockedOrigin})` : ''}
           </Text>
         )}
@@ -254,17 +320,26 @@ export function BritishAirwaysBrowserPilot({
             ownerId={ownerId}
             partnerId="british-airways"
             key={generation}
-            containerStyle={[styles.webWrap, { borderTopColor: palette.border }]}
+            containerStyle={[
+              styles.webWrap,
+              { borderTopColor: palette.border },
+            ]}
             ref={webView}
             source={{ uri: BRITISH_AIRWAYS_ACCOUNT_URL }}
             originWhitelist={['*']}
             webviewDebuggingEnabled={__DEV__}
-            injectedJavaScriptBeforeContentLoaded={partnerHandoffDocumentScript(status.status, status.resumeDocument)}
+            injectedJavaScriptBeforeContentLoaded={partnerHandoffDocumentScript(
+              status.status,
+              status.resumeDocument,
+            )}
             injectedJavaScript={observerScript}
             onLoadEnd={resumeContinueCapture}
             onShouldStartLoadWithRequest={({ url, isTopFrame }) => {
               const topFrame = isTopFrame !== false;
-              const decision = shouldAllowBritishAirwaysNavigation(url, topFrame);
+              const decision = shouldAllowBritishAirwaysNavigation(
+                url,
+                topFrame,
+              );
               if (topFrame) {
                 setBlockedNavigation(decision.blockedTopFrame);
                 if (decision.blockedTopFrame) {
@@ -275,26 +350,39 @@ export function BritishAirwaysBrowserPilot({
                     origin = 'invalid URL';
                   }
                   setBlockedOrigin(origin);
-                  if (__DEV__) console.warn('[BritishAirwaysPilot] blocked top-frame origin:', origin);
+                  if (__DEV__)
+                    console.warn(
+                      '[BritishAirwaysPilot] blocked top-frame origin:',
+                      origin,
+                    );
                 } else {
                   setBlockedOrigin(null);
                 }
               }
               if (!decision.allow) return false;
-              if (!isCurrent(generation) || saving.current || failed.current) return true;
-              if (topFrame && britishAirwaysPage(url) === 'login') pauseForSignIn(url);
+              if (!isCurrent(generation) || saving.current || failed.current)
+                return true;
+              if (topFrame && britishAirwaysPage(url) === 'login')
+                pauseForSignIn(url);
               return true;
             }}
-            onNavigationStateChange={({ url }) => { if (britishAirwaysPage(url) === 'login') pauseForSignIn(url); }}
-            onMessage={({ nativeEvent }) => void receive(nativeEvent.url, nativeEvent.data)}
+            onNavigationStateChange={({ url }) => {
+              if (britishAirwaysPage(url) === 'login') pauseForSignIn(url);
+            }}
+            onMessage={({ nativeEvent }) =>
+              void receive(nativeEvent.url, nativeEvent.data)
+            }
             onError={() => {
-              if (isCurrent(generation) && !saving.current) fail('British Airways couldn’t load. Try again.');
+              if (isCurrent(generation) && !saving.current)
+                fail('British Airways couldn’t load. Try again.');
             }}
             onContentProcessDidTerminate={() => {
-              if (isCurrent(generation) && !saving.current) fail('The British Airways page closed. Try again.');
+              if (isCurrent(generation) && !saving.current)
+                fail('The British Airways page closed. Try again.');
             }}
             onRenderProcessGone={() => {
-              if (isCurrent(generation) && !saving.current) fail('The British Airways page closed. Try again.');
+              if (isCurrent(generation) && !saving.current)
+                fail('The British Airways page closed. Try again.');
             }}
             renderError={() => <View />}
           />
@@ -303,7 +391,7 @@ export function BritishAirwaysBrowserPilot({
           result={result}
           onDone={result?.ok ? finishSuccess : close}
           onRetry={result && !result.ok ? retry : undefined}
-          signInScope={{ ownerId, providerId: "british-airways" }}
+          signInScope={{ ownerId, providerId: 'british-airways' }}
         />
       </SafeAreaView>
     </Modal>

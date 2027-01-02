@@ -1,4 +1,3 @@
-
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line, Rect } from 'react-native-svg';
 import { formatInrValue, getPartnerInrRate } from '../data/valuations';
@@ -9,7 +8,11 @@ import {
   formatRelativeDays,
   parseCalendarDate,
 } from '../utils/dates';
-import { expiryCountdownDays, type NextExpiryItem, partnerExpiryWindow } from '../utils/format';
+import {
+  expiryCountdownDays,
+  type NextExpiryItem,
+  partnerExpiryWindow,
+} from '../utils/format';
 import { InfoIcon } from './Icons';
 
 interface ExpiriesOverviewCardProps {
@@ -25,7 +28,20 @@ interface MonthBucket {
   isSoon: boolean;
 }
 
-const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTH_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
 
 function buildMonthBuckets(items: NextExpiryItem[]): MonthBucket[] {
   const map = new Map<string, MonthBucket>();
@@ -51,7 +67,9 @@ function buildMonthBuckets(items: NextExpiryItem[]): MonthBucket[] {
     const shortYear = String(year).slice(-2);
     const label = items.some(
       (other) =>
-        (other.precision === 'month-year' ? other.year : parseCalendarDate(other.date)?.year) !== year
+        (other.precision === 'month-year'
+          ? other.year
+          : parseCalendarDate(other.date)?.year) !== year,
     )
       ? `${monthName} '${shortYear}`
       : monthName;
@@ -92,11 +110,13 @@ export function ExpiriesOverviewCard({
   }, 0);
 
   const hasValuedExpiring = upcomingExpiries.some(
-    (item) => getPartnerInrRate(item.providerId) !== null
+    (item) => getPartnerInrRate(item.providerId) !== null,
   );
 
   const nextItem = upcomingExpiries[0] ?? null;
-  const nextDaysLeft = nextItem ? expiryCountdownDays(nextItem, referenceToday) : null;
+  const nextDaysLeft = nextItem
+    ? expiryCountdownDays(nextItem, referenceToday)
+    : null;
   const nextStatText = !nextItem
     ? '—'
     : nextItem.precision === 'month-year'
@@ -109,8 +129,8 @@ export function ExpiriesOverviewCard({
 
   const nextRightTop = !nextItem
     ? 'No dates'
-    : partnerExpiryWindow(nextItem, referenceToday) ??
-      (nextDaysLeft !== null ? formatRelativeDays(nextDaysLeft) : 'Scheduled');
+    : (partnerExpiryWindow(nextItem, referenceToday) ??
+      (nextDaysLeft !== null ? formatRelativeDays(nextDaysLeft) : 'Scheduled'));
 
   const buckets = buildMonthBuckets(upcomingExpiries);
   const maxBucket = Math.max(1, ...buckets.map((b) => b.valueInr));
@@ -132,16 +152,22 @@ export function ExpiriesOverviewCard({
         <View
           style={[
             styles.countPill,
-            upcomingExpiries.length > 0 && atRisk90Inr > 0 && styles.countPillWarning,
+            upcomingExpiries.length > 0 &&
+              atRisk90Inr > 0 &&
+              styles.countPillWarning,
           ]}
         >
           <Text
             style={[
               styles.countPillText,
-              upcomingExpiries.length > 0 && atRisk90Inr > 0 && styles.countPillTextWarning,
+              upcomingExpiries.length > 0 &&
+                atRisk90Inr > 0 &&
+                styles.countPillTextWarning,
             ]}
           >
-            {upcomingExpiries.length > 0 ? `${upcomingExpiries.length} upcoming` : 'All clear'}
+            {upcomingExpiries.length > 0
+              ? `${upcomingExpiries.length} upcoming`
+              : 'All clear'}
           </Text>
         </View>
       </View>
@@ -178,7 +204,11 @@ export function ExpiriesOverviewCard({
       <View style={styles.chartWrap}>
         {buckets.length > 0 ? (
           <>
-            <Svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} width="100%" height={CHART_HEIGHT}>
+            <Svg
+              viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
+              width="100%"
+              height={CHART_HEIGHT}
+            >
               <Line
                 x1={0}
                 y1={BAR_BASE_Y}
@@ -192,7 +222,10 @@ export function ExpiriesOverviewCard({
                 const slotW = CHART_WIDTH / buckets.length;
                 const barW = Math.min(34, Math.max(14, slotW * 0.42));
                 const x = idx * slotW + (slotW - barW) / 2;
-                const h = Math.max(6, (bucket.valueInr / maxBucket) * BAR_MAX_H);
+                const h = Math.max(
+                  6,
+                  (bucket.valueInr / maxBucket) * BAR_MAX_H,
+                );
                 const y = BAR_BASE_Y - h;
                 return (
                   <Rect
@@ -210,7 +243,11 @@ export function ExpiriesOverviewCard({
             </Svg>
             <View style={styles.axisRow}>
               {buckets.map((bucket) => (
-                <Text key={bucket.key} style={styles.axisLabel} numberOfLines={1}>
+                <Text
+                  key={bucket.key}
+                  style={styles.axisLabel}
+                  numberOfLines={1}
+                >
                   {bucket.label}
                 </Text>
               ))}
@@ -233,7 +270,9 @@ export function ExpiriesOverviewCard({
         </View>
         <View style={styles.statCol}>
           <Text style={styles.statLabel}>90D AT RISK</Text>
-          <Text style={[styles.statValue, atRisk90Inr > 0 && { color: '#FFB275' }]}>
+          <Text
+            style={[styles.statValue, atRisk90Inr > 0 && { color: '#FFB275' }]}
+          >
             {formatInrValue(atRisk90Inr)}
           </Text>
         </View>

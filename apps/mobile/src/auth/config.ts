@@ -7,10 +7,10 @@ export interface SupabasePublicConfig {
 }
 
 export type SupabaseConfigResult =
-  | { ok: true; config: SupabasePublicConfig }
-  | { ok: false; error: string };
+  { ok: true; config: SupabasePublicConfig } | { ok: false; error: string };
 
-const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const BASE64_ALPHABET =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 function decodeBase64UrlToUtf8(input: string): string | null {
   try {
@@ -25,7 +25,12 @@ function decodeBase64UrlToUtf8(input: string): string | null {
       const p4 = padded[i + 3]!;
       const c3 = p3 === '=' ? 0 : BASE64_ALPHABET.indexOf(p3);
       const c4 = p4 === '=' ? 0 : BASE64_ALPHABET.indexOf(p4);
-      if (c1 < 0 || c2 < 0 || (p3 !== '=' && c3 < 0) || (p4 !== '=' && c4 < 0)) {
+      if (
+        c1 < 0 ||
+        c2 < 0 ||
+        (p3 !== '=' && c3 < 0) ||
+        (p4 !== '=' && c4 < 0)
+      ) {
         return null;
       }
 
@@ -44,7 +49,9 @@ function decodeBase64UrlToUtf8(input: string): string | null {
   }
 }
 
-function readJwtClaims(token: string): { role?: unknown; session_id?: unknown; sub?: unknown } | null {
+function readJwtClaims(
+  token: string,
+): { role?: unknown; session_id?: unknown; sub?: unknown } | null {
   const parts = token.split('.');
   if (parts.length !== 3 || !parts[1]) return null;
   const decoded = decodeBase64UrlToUtf8(parts[1]);
@@ -52,7 +59,7 @@ function readJwtClaims(token: string): { role?: unknown; session_id?: unknown; s
   try {
     const parsed: unknown = JSON.parse(decoded);
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? parsed as { role?: unknown; session_id?: unknown; sub?: unknown }
+      ? (parsed as { role?: unknown; session_id?: unknown; sub?: unknown })
       : null;
   } catch {
     return null;
@@ -65,7 +72,10 @@ function inspectJwtRole(token: string): string | null {
 }
 
 // This only correlates sessions in the client. Supabase verifies the bearer.
-export function supabaseSessionId(token: string, ownerId: string): string | null {
+export function supabaseSessionId(
+  token: string,
+  ownerId: string,
+): string | null {
   const claims = readJwtClaims(token);
   return claims?.sub === ownerId &&
     typeof claims.session_id === 'string' &&
@@ -106,9 +116,12 @@ export function localDevAuthErrorMessage(
   error: { message?: string | null; name?: string | null } | unknown,
   fallback = 'Local dev sign-in failed unexpectedly.',
 ): string {
-  const name = error instanceof Error ? error.name : readErrorField(error, 'name');
+  const name =
+    error instanceof Error ? error.name : readErrorField(error, 'name');
   const message =
-    error instanceof Error ? error.message.trim() : readErrorField(error, 'message');
+    error instanceof Error
+      ? error.message.trim()
+      : readErrorField(error, 'message');
   if (
     LOCAL_DEV_AUTH_CONNECTION_FAILURE_RE.test(name) ||
     LOCAL_DEV_AUTH_CONNECTION_FAILURE_RE.test(message)
@@ -122,7 +135,9 @@ export function isLocalDevAuthEnabled(input?: {
   flag?: string;
   url?: string;
 }): boolean {
-  const rawFlag = input ? input.flag : process.env.EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH;
+  const rawFlag = input
+    ? input.flag
+    : process.env.EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH;
   if ((rawFlag ?? '').trim().toLowerCase() !== 'true') {
     return false;
   }
@@ -136,7 +151,9 @@ export function validateSupabasePublicConfig(input?: {
 }): SupabaseConfigResult {
   // Static member lookups below allow Metro/Babel to inline EXPO_PUBLIC_* values cleanly.
   const rawUrl = input ? input.url : process.env.EXPO_PUBLIC_SUPABASE_URL;
-  const rawKey = input ? input.publishableKey : process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const rawKey = input
+    ? input.publishableKey
+    : process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
   const url = (rawUrl ?? '').trim().replace(/\/+$/, '');
   const publishableKey = (rawKey ?? '').trim();
@@ -178,7 +195,8 @@ export function validateSupabasePublicConfig(input?: {
   if (publishableKey.startsWith('GOCSPX-')) {
     return {
       ok: false,
-      error: 'Refusing to use a Google OAuth client secret in the mobile client.',
+      error:
+        'Refusing to use a Google OAuth client secret in the mobile client.',
     };
   }
 

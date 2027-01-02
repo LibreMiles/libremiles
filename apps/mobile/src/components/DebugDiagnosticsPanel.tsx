@@ -1,6 +1,14 @@
 import type React from 'react';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
@@ -32,7 +40,11 @@ function formatEntryTime(iso: string): string {
   });
 }
 
-export function DebugDiagnosticsProvider({ children }: { children: React.ReactNode }) {
+export function DebugDiagnosticsProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const [visible, setVisible] = useState(false);
   const value = useMemo<DebugDiagnosticsUi>(
     () => ({
@@ -40,9 +52,13 @@ export function DebugDiagnosticsProvider({ children }: { children: React.ReactNo
       open: () => setVisible(true),
       close: () => setVisible(false),
     }),
-    [visible]
+    [visible],
   );
-  return <DebugDiagnosticsContext.Provider value={value}>{children}</DebugDiagnosticsContext.Provider>;
+  return (
+    <DebugDiagnosticsContext.Provider value={value}>
+      {children}
+    </DebugDiagnosticsContext.Provider>
+  );
 }
 
 function useDebugDiagnosticsUi(): DebugDiagnosticsUi {
@@ -63,7 +79,10 @@ export function DebugHeaderButton() {
       onPress={open}
       accessibilityRole="button"
       accessibilityLabel="Debug diagnostics"
-      style={({ pressed }) => [styles.headerButton, pressed && { opacity: 0.75 }]}
+      style={({ pressed }) => [
+        styles.headerButton,
+        pressed && { opacity: 0.75 },
+      ]}
     >
       <FlaskIcon color="#FCD34D" size={18} />
     </Pressable>
@@ -79,7 +98,12 @@ export function DebugDiagnosticsModal() {
   if (!enabled) return null;
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={close}
+    >
       <View style={styles.modalRoot}>
         <Pressable
           style={styles.backdrop}
@@ -100,14 +124,24 @@ export function DebugDiagnosticsModal() {
           ]}
         >
           <View style={styles.modalHeader}>
-            <Text style={[styles.panelTitle, { color: palette.ink }]}>Debug diagnostics</Text>
+            <Text style={[styles.panelTitle, { color: palette.ink }]}>
+              Debug diagnostics
+            </Text>
             <Pressable
               onPress={close}
               accessibilityRole="button"
               accessibilityLabel="Close debug diagnostics"
-              style={[styles.closeBtn, { borderColor: palette.rule, backgroundColor: palette.surfaceSoft }]}
+              style={[
+                styles.closeBtn,
+                {
+                  borderColor: palette.rule,
+                  backgroundColor: palette.surfaceSoft,
+                },
+              ]}
             >
-              <Text style={[styles.closeBtnText, { color: palette.ink }]}>Close</Text>
+              <Text style={[styles.closeBtnText, { color: palette.ink }]}>
+                Close
+              </Text>
             </Pressable>
           </View>
           <ScrollView
@@ -126,7 +160,9 @@ export function DebugDiagnosticsModal() {
 export function DebugDiagnosticsPanel() {
   const enabled = isDebugModeEnabled();
   const { palette, cloudSync, sessionKind, hydrated } = useWallet();
-  const [entries, setEntries] = useState<readonly DebugLogEntry[]>(() => (enabled ? getDebugEntries() : []));
+  const [entries, setEntries] = useState<readonly DebugLogEntry[]>(() =>
+    enabled ? getDebugEntries() : [],
+  );
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -145,8 +181,12 @@ export function DebugDiagnosticsPanel() {
     <View style={styles.panel}>
       <View style={styles.headerRow}>
         <View style={styles.titleRow}>
-          <View style={[styles.badge, { backgroundColor: palette.warningTint }]}>
-            <Text style={[styles.badgeText, { color: palette.warning }]}>DEBUG</Text>
+          <View
+            style={[styles.badge, { backgroundColor: palette.warningTint }]}
+          >
+            <Text style={[styles.badgeText, { color: palette.warning }]}>
+              DEBUG
+            </Text>
           </View>
         </View>
         {entries.length > 0 ? (
@@ -156,29 +196,51 @@ export function DebugDiagnosticsPanel() {
               setExpandedId(null);
             }}
             accessibilityRole="button"
-            style={[styles.clearBtn, { borderColor: palette.rule, backgroundColor: palette.surfaceSoft }]}
+            style={[
+              styles.clearBtn,
+              {
+                borderColor: palette.rule,
+                backgroundColor: palette.surfaceSoft,
+              },
+            ]}
           >
-            <Text style={[styles.clearBtnText, { color: palette.dim }]}>Clear</Text>
+            <Text style={[styles.clearBtnText, { color: palette.dim }]}>
+              Clear
+            </Text>
           </Pressable>
         ) : null}
       </View>
 
       <Text style={[styles.hint, { color: palette.dim }]}>
-        Controlled by EXPO_PUBLIC_DEBUG_MODE. Disable before publishing. Tokens, passwords, and emails are redacted.
+        Controlled by EXPO_PUBLIC_DEBUG_MODE. Disable before publishing. Tokens,
+        passwords, and emails are redacted.
       </Text>
 
-      <View style={[styles.kvBox, { backgroundColor: palette.surfaceSoft, borderColor: palette.rule }]}>
+      <View
+        style={[
+          styles.kvBox,
+          { backgroundColor: palette.surfaceSoft, borderColor: palette.rule },
+        ]}
+      >
         <Text style={[styles.kvLine, { color: palette.ink }]}>
-          session={sessionKind} hydrated={String(hydrated)} notice={String(cloudSync.noticeAccepted)}
+          session={sessionKind} hydrated={String(hydrated)} notice=
+          {String(cloudSync.noticeAccepted)}
         </Text>
         <Text style={[styles.kvLine, { color: palette.ink }]}>
-          syncing={String(cloudSync.syncing)} pending={cloudSync.pendingCount} conflicts={cloudSync.conflicts.length}
+          syncing={String(cloudSync.syncing)} pending={cloudSync.pendingCount}{' '}
+          conflicts={cloudSync.conflicts.length}
         </Text>
         <Text style={[styles.kvLine, { color: palette.ink }]}>
           lastSynced={cloudSync.lastSyncedAt ?? 'null'}
         </Text>
-        <Text style={[styles.kvLine, { color: cloudSync.lastError ? palette.warning : palette.ink }]}>
-          lastError={cloudSync.lastErrorCode ? `[${cloudSync.lastErrorCode}] ` : ''}
+        <Text
+          style={[
+            styles.kvLine,
+            { color: cloudSync.lastError ? palette.warning : palette.ink },
+          ]}
+        >
+          lastError=
+          {cloudSync.lastErrorCode ? `[${cloudSync.lastErrorCode}] ` : ''}
           {cloudSync.lastError ?? 'none'}
         </Text>
       </View>
@@ -224,7 +286,15 @@ export function DebugDiagnosticsPanel() {
                   {entry.message}
                 </Text>
                 {expanded && entry.detail ? (
-                  <Text style={[styles.logDetail, { color: palette.dim, backgroundColor: palette.surfaceSoft }]}>
+                  <Text
+                    style={[
+                      styles.logDetail,
+                      {
+                        color: palette.dim,
+                        backgroundColor: palette.surfaceSoft,
+                      },
+                    ]}
+                  >
                     {entry.detail}
                   </Text>
                 ) : null}

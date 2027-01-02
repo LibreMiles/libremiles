@@ -125,7 +125,8 @@ function runKrisFlyerScript(options: {
     setInterval: (fn: () => void) => {
       tick = () => {
         frame += 1;
-        body.innerText = frames[Math.min(frame, frames.length - 1)] ?? frames[0] ?? '';
+        body.innerText =
+          frames[Math.min(frame, frames.length - 1)] ?? frames[0] ?? '';
         fn();
       };
       return 1;
@@ -138,7 +139,8 @@ function runKrisFlyerScript(options: {
   now = startedAt + elapsedMs;
   vm.runInContext(KRISFLYER_SUMMARY_SCRIPT, context);
   const settleSteps = options.settleSteps ?? 6;
-  const shouldSettle = options.settleSteps != null || elapsedMs === 0 || elapsedMs > 6000;
+  const shouldSettle =
+    options.settleSteps != null || elapsedMs === 0 || elapsedMs > 6000;
   if ((tick && shouldSettle) || (tick && elapsedMs > 6000)) {
     for (let step = 1; step <= settleSteps && tick; step += 1) {
       now = startedAt + elapsedMs + step * 250;
@@ -216,8 +218,14 @@ test('KrisFlyer adapter registry, origin gate, and summary route gate fail close
   assert.equal(adapter?.loginEntry.officialHost, KRISFLYER_OFFICIAL_HOST);
   assert.equal(adapter?.automaticSyncAvailable, true);
   assert.equal(adapter?.tierBadges, KRISFLYER_TIER_BADGES);
-  assert.doesNotMatch(adapter?.loginEntry.accountInstructions ?? '', /DOM|markup/i);
-  assert.deepEqual(krisflyerEntries, [KRISFLYER_ACCOUNT_URL, `${KRISFLYER_OFFICIAL_ORIGIN}/`]);
+  assert.doesNotMatch(
+    adapter?.loginEntry.accountInstructions ?? '',
+    /DOM|markup/i,
+  );
+  assert.deepEqual(krisflyerEntries, [
+    KRISFLYER_ACCOUNT_URL,
+    `${KRISFLYER_OFFICIAL_ORIGIN}/`,
+  ]);
   assert.deepEqual(getProviderAutoSyncStatus('singapore-airlines'), {
     supported: true,
     label: 'Sync supported',
@@ -227,105 +235,365 @@ test('KrisFlyer adapter registry, origin gate, and summary route gate fail close
   assert.equal(krisflyerRetryDelay(-1005, 0, false), null);
   assert.equal(krisflyerRetryDelay(-1001, 0, true), null);
 
-  assert.equal(KRISFLYER_ACCOUNT_URL, 'https://www.singaporeair.com/krisflyer/account-summary/elite');
+  assert.equal(
+    KRISFLYER_ACCOUNT_URL,
+    'https://www.singaporeair.com/krisflyer/account-summary/elite',
+  );
   assert.equal(krisflyerDestination(KRISFLYER_ACCOUNT_URL), 'krisflyer');
-  assert.equal(krisflyerDestination(`${KRISFLYER_OFFICIAL_ORIGIN}/login`), 'krisflyer');
-  assert.equal(krisflyerDestination(`http://${KRISFLYER_OFFICIAL_HOST}/krisflyer/account-summary/elite`), 'blocked');
-  assert.equal(krisflyerDestination(`https://${KRISFLYER_ROOT_DOMAIN}/krisflyer/account-summary/elite`), 'blocked');
-  assert.equal(krisflyerDestination(`https://api.${KRISFLYER_ROOT_DOMAIN}/`), 'blocked');
-  assert.equal(krisflyerDestination(`https://${KRISFLYER_OFFICIAL_HOST}.evil.example/`), 'blocked');
-  assert.equal(krisflyerDestination(`https://user:pass@${KRISFLYER_OFFICIAL_HOST}/`), 'blocked');
-  assert.equal(krisflyerDestination(`https://${KRISFLYER_OFFICIAL_HOST}:8443/`), 'blocked');
-  assert.equal(krisflyerDestination('https://evil-singaporeair.com/'), 'blocked');
+  assert.equal(
+    krisflyerDestination(`${KRISFLYER_OFFICIAL_ORIGIN}/login`),
+    'krisflyer',
+  );
+  assert.equal(
+    krisflyerDestination(
+      `http://${KRISFLYER_OFFICIAL_HOST}/krisflyer/account-summary/elite`,
+    ),
+    'blocked',
+  );
+  assert.equal(
+    krisflyerDestination(
+      `https://${KRISFLYER_ROOT_DOMAIN}/krisflyer/account-summary/elite`,
+    ),
+    'blocked',
+  );
+  assert.equal(
+    krisflyerDestination(`https://api.${KRISFLYER_ROOT_DOMAIN}/`),
+    'blocked',
+  );
+  assert.equal(
+    krisflyerDestination(`https://${KRISFLYER_OFFICIAL_HOST}.evil.example/`),
+    'blocked',
+  );
+  assert.equal(
+    krisflyerDestination(`https://user:pass@${KRISFLYER_OFFICIAL_HOST}/`),
+    'blocked',
+  );
+  assert.equal(
+    krisflyerDestination(`https://${KRISFLYER_OFFICIAL_HOST}:8443/`),
+    'blocked',
+  );
+  assert.equal(
+    krisflyerDestination('https://evil-singaporeair.com/'),
+    'blocked',
+  );
   assert.equal(krisflyerDestination('about:blank'), 'blocked');
 
   assert.equal(isKrisFlyerDomainUrl(`${KRISFLYER_OFFICIAL_ORIGIN}/`), true);
   assert.equal(isKrisFlyerDomainUrl(`https://${KRISFLYER_ROOT_DOMAIN}/`), true);
-  assert.equal(isKrisFlyerDomainUrl(`https://api.${KRISFLYER_ROOT_DOMAIN}/v1`), true);
-  assert.equal(isKrisFlyerDomainUrl('https://WWW.SINGAPOREAIR.COM/krisflyer/account-summary/elite'), true);
-  assert.equal(isKrisFlyerDomainUrl(`http://${KRISFLYER_OFFICIAL_HOST}/`), false);
-  assert.equal(isKrisFlyerDomainUrl(`https://user:pass@${KRISFLYER_OFFICIAL_HOST}/`), false);
-  assert.equal(isKrisFlyerDomainUrl(`https://${KRISFLYER_OFFICIAL_HOST}:8443/`), false);
+  assert.equal(
+    isKrisFlyerDomainUrl(`https://api.${KRISFLYER_ROOT_DOMAIN}/v1`),
+    true,
+  );
+  assert.equal(
+    isKrisFlyerDomainUrl(
+      'https://WWW.SINGAPOREAIR.COM/krisflyer/account-summary/elite',
+    ),
+    true,
+  );
+  assert.equal(
+    isKrisFlyerDomainUrl(`http://${KRISFLYER_OFFICIAL_HOST}/`),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerDomainUrl(`https://user:pass@${KRISFLYER_OFFICIAL_HOST}/`),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerDomainUrl(`https://${KRISFLYER_OFFICIAL_HOST}:8443/`),
+    false,
+  );
   assert.equal(isKrisFlyerDomainUrl('https://evil-singaporeair.com/'), false);
-  assert.equal(isKrisFlyerDomainUrl('https://singaporeair.com.evil.com/'), false);
-  assert.equal(isKrisFlyerDomainUrl('https://www.singaporeair.com.evil.com/'), false);
+  assert.equal(
+    isKrisFlyerDomainUrl('https://singaporeair.com.evil.com/'),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerDomainUrl('https://www.singaporeair.com.evil.com/'),
+    false,
+  );
   assert.equal(isKrisFlyerDomainUrl('https://notsingaporeair.com/'), false);
   assert.equal(isKrisFlyerDomainUrl('about:blank'), false);
 
-  assert.equal(KRISFLYER_SUMMARY_PATH_RE.test('/krisflyer/account-summary/elite'), true);
+  assert.equal(
+    KRISFLYER_SUMMARY_PATH_RE.test('/krisflyer/account-summary/elite'),
+    true,
+  );
   assert.equal(isKrisFlyerSummaryPath(KRISFLYER_ACCOUNT_URL), true);
-  assert.equal(isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/krisflyer/account-summary/elite?foo=1`), true);
-  assert.equal(isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/en_SG/krisflyer/account-summary/elite`), true);
-  assert.equal(isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/en-us/krisflyer/my-account`), true);
-  assert.equal(isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/en/krisflyer/account/`), true);
-  assert.equal(isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/krisflyer/dashboard`), true);
-  assert.equal(isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/ppsclub-krisflyer/account`), true);
-  assert.equal(isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/my-account`), true);
-  assert.equal(isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/account`), true);
-  assert.equal(isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/profile.html`), true);
+  assert.equal(
+    isKrisFlyerSummaryPath(
+      `${KRISFLYER_OFFICIAL_ORIGIN}/krisflyer/account-summary/elite?foo=1`,
+    ),
+    true,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(
+      `${KRISFLYER_OFFICIAL_ORIGIN}/en_SG/krisflyer/account-summary/elite`,
+    ),
+    true,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(
+      `${KRISFLYER_OFFICIAL_ORIGIN}/en-us/krisflyer/my-account`,
+    ),
+    true,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(
+      `${KRISFLYER_OFFICIAL_ORIGIN}/en/krisflyer/account/`,
+    ),
+    true,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/krisflyer/dashboard`),
+    true,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(
+      `${KRISFLYER_OFFICIAL_ORIGIN}/ppsclub-krisflyer/account`,
+    ),
+    true,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/my-account`),
+    true,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/account`),
+    true,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/profile.html`),
+    true,
+  );
   assert.equal(isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/`), false);
-  assert.equal(isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/krisflyer`), false);
-  assert.equal(isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/krisflyer/benefits`), false);
-  assert.equal(isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/login`), false);
-  assert.equal(isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/sign-in`), false);
-  assert.equal(isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/signin`), false);
-  assert.equal(isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/krisflyer/account/login`), false);
-  assert.equal(isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/en-usa/krisflyer/account-summary/elite`), false);
-  assert.equal(isKrisFlyerSummaryPath(`https://api.${KRISFLYER_ROOT_DOMAIN}/krisflyer/account-summary/elite`), false);
-  assert.equal(isKrisFlyerSummaryPath(`https://${KRISFLYER_ROOT_DOMAIN}/krisflyer/account-summary/elite`), false);
-  assert.equal(isKrisFlyerSummaryPath(`https://user:pass@${KRISFLYER_OFFICIAL_HOST}/krisflyer/account-summary/elite`), false);
-  assert.equal(isKrisFlyerSummaryPath(`https://${KRISFLYER_OFFICIAL_HOST}:8443/krisflyer/account-summary/elite`), false);
-  assert.equal(isKrisFlyerSummaryPath(`http://${KRISFLYER_OFFICIAL_HOST}/krisflyer/account-summary/elite`), false);
-  assert.equal(isKrisFlyerSummaryPath('https://evil-singaporeair.com/krisflyer/account-summary/elite'), false);
-  assert.equal(isKrisFlyerSummaryPath('https://singaporeair.com.evil.com/krisflyer/account-summary/elite'), false);
-  assert.equal(isKrisFlyerSummaryPath('https://www.singaporeair.com.evil.com/krisflyer/account-summary/elite'), false);
+  assert.equal(
+    isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/krisflyer`),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/krisflyer/benefits`),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/login`),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/sign-in`),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(`${KRISFLYER_OFFICIAL_ORIGIN}/signin`),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(
+      `${KRISFLYER_OFFICIAL_ORIGIN}/krisflyer/account/login`,
+    ),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(
+      `${KRISFLYER_OFFICIAL_ORIGIN}/en-usa/krisflyer/account-summary/elite`,
+    ),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(
+      `https://api.${KRISFLYER_ROOT_DOMAIN}/krisflyer/account-summary/elite`,
+    ),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(
+      `https://${KRISFLYER_ROOT_DOMAIN}/krisflyer/account-summary/elite`,
+    ),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(
+      `https://user:pass@${KRISFLYER_OFFICIAL_HOST}/krisflyer/account-summary/elite`,
+    ),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(
+      `https://${KRISFLYER_OFFICIAL_HOST}:8443/krisflyer/account-summary/elite`,
+    ),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(
+      `http://${KRISFLYER_OFFICIAL_HOST}/krisflyer/account-summary/elite`,
+    ),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(
+      'https://evil-singaporeair.com/krisflyer/account-summary/elite',
+    ),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(
+      'https://singaporeair.com.evil.com/krisflyer/account-summary/elite',
+    ),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(
+      'https://www.singaporeair.com.evil.com/krisflyer/account-summary/elite',
+    ),
+    false,
+  );
 
   assert.equal(isKrisFlyerLoginUrl(`${KRISFLYER_OFFICIAL_ORIGIN}/login`), true);
-  assert.equal(isKrisFlyerLoginUrl(`${KRISFLYER_OFFICIAL_ORIGIN}/login?returnTo=%2Fkrisflyer`), true);
-  assert.equal(isKrisFlyerLoginUrl(`${KRISFLYER_OFFICIAL_ORIGIN}/sign-in`), true);
-  assert.equal(isKrisFlyerLoginUrl(`${KRISFLYER_OFFICIAL_ORIGIN}/signin/`), true);
-  assert.equal(isKrisFlyerLoginUrl(`${KRISFLYER_OFFICIAL_ORIGIN}/login.html`), true);
-  assert.equal(isKrisFlyerLoginUrl(`${KRISFLYER_OFFICIAL_ORIGIN}/krisflyer/sign-in/`), true);
-  assert.equal(isKrisFlyerLoginUrl(`https://${KRISFLYER_ROOT_DOMAIN}/login`), true);
-  assert.equal(isKrisFlyerLoginUrl(`https://api.${KRISFLYER_ROOT_DOMAIN}/account/login`), true);
+  assert.equal(
+    isKrisFlyerLoginUrl(
+      `${KRISFLYER_OFFICIAL_ORIGIN}/login?returnTo=%2Fkrisflyer`,
+    ),
+    true,
+  );
+  assert.equal(
+    isKrisFlyerLoginUrl(`${KRISFLYER_OFFICIAL_ORIGIN}/sign-in`),
+    true,
+  );
+  assert.equal(
+    isKrisFlyerLoginUrl(`${KRISFLYER_OFFICIAL_ORIGIN}/signin/`),
+    true,
+  );
+  assert.equal(
+    isKrisFlyerLoginUrl(`${KRISFLYER_OFFICIAL_ORIGIN}/login.html`),
+    true,
+  );
+  assert.equal(
+    isKrisFlyerLoginUrl(`${KRISFLYER_OFFICIAL_ORIGIN}/krisflyer/sign-in/`),
+    true,
+  );
+  assert.equal(
+    isKrisFlyerLoginUrl(`https://${KRISFLYER_ROOT_DOMAIN}/login`),
+    true,
+  );
+  assert.equal(
+    isKrisFlyerLoginUrl(`https://api.${KRISFLYER_ROOT_DOMAIN}/account/login`),
+    true,
+  );
   assert.equal(isKrisFlyerLoginUrl(KRISFLYER_ACCOUNT_URL), false);
-  assert.equal(isKrisFlyerLoginUrl(`${KRISFLYER_OFFICIAL_ORIGIN}/krisflyer/benefits`), false);
-  assert.equal(isKrisFlyerLoginUrl(`http://${KRISFLYER_OFFICIAL_HOST}/login`), false);
-  assert.equal(isKrisFlyerLoginUrl(`https://user:pass@${KRISFLYER_OFFICIAL_HOST}/login`), false);
-  assert.equal(isKrisFlyerLoginUrl(`https://${KRISFLYER_OFFICIAL_HOST}:8443/login`), false);
-  assert.equal(isKrisFlyerLoginUrl('https://evil-singaporeair.com/login'), false);
-  assert.equal(isKrisFlyerLoginUrl('https://singaporeair.com.evil.com/login'), false);
-  assert.equal(isKrisFlyerLoginUrl('https://www.singaporeair.com.evil.com/sign-in'), false);
+  assert.equal(
+    isKrisFlyerLoginUrl(`${KRISFLYER_OFFICIAL_ORIGIN}/krisflyer/benefits`),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerLoginUrl(`http://${KRISFLYER_OFFICIAL_HOST}/login`),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerLoginUrl(`https://user:pass@${KRISFLYER_OFFICIAL_HOST}/login`),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerLoginUrl(`https://${KRISFLYER_OFFICIAL_HOST}:8443/login`),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerLoginUrl('https://evil-singaporeair.com/login'),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerLoginUrl('https://singaporeair.com.evil.com/login'),
+    false,
+  );
+  assert.equal(
+    isKrisFlyerLoginUrl('https://www.singaporeair.com.evil.com/sign-in'),
+    false,
+  );
 });
 
 test('shouldAllowKrisFlyerNavigation allows Singapore Airlines domains and rejects lookalikes', () => {
-  assert.deepEqual(shouldAllowKrisFlyerNavigation(KRISFLYER_ACCOUNT_URL, true), {
-    allow: true,
-    blockedTopFrame: false,
-  });
-  assert.deepEqual(shouldAllowKrisFlyerNavigation(`${KRISFLYER_OFFICIAL_ORIGIN}/`, false), {
-    allow: true,
-    blockedTopFrame: false,
-  });
-  assert.deepEqual(shouldAllowKrisFlyerNavigation(`${KRISFLYER_OFFICIAL_ORIGIN}/login`, true), {
-    allow: true,
-    blockedTopFrame: false,
-  });
-  assert.equal(shouldAllowKrisFlyerNavigation(`https://${KRISFLYER_ROOT_DOMAIN}/`, true).allow, true);
-  assert.equal(shouldAllowKrisFlyerNavigation(`https://api.${KRISFLYER_ROOT_DOMAIN}/customer/v1`, false).allow, true);
-  assert.equal(
-    shouldAllowKrisFlyerNavigation(`https://api.${KRISFLYER_ROOT_DOMAIN}/customer/v1`, true).blockedTopFrame,
-    false
+  assert.deepEqual(
+    shouldAllowKrisFlyerNavigation(KRISFLYER_ACCOUNT_URL, true),
+    {
+      allow: true,
+      blockedTopFrame: false,
+    },
   );
-  assert.equal(krisflyerDestination(`https://api.${KRISFLYER_ROOT_DOMAIN}/customer/v1`), 'blocked');
-  assert.equal(isKrisFlyerSummaryPath(`https://api.${KRISFLYER_ROOT_DOMAIN}/krisflyer/account-summary/elite`), false);
+  assert.deepEqual(
+    shouldAllowKrisFlyerNavigation(`${KRISFLYER_OFFICIAL_ORIGIN}/`, false),
+    {
+      allow: true,
+      blockedTopFrame: false,
+    },
+  );
+  assert.deepEqual(
+    shouldAllowKrisFlyerNavigation(`${KRISFLYER_OFFICIAL_ORIGIN}/login`, true),
+    {
+      allow: true,
+      blockedTopFrame: false,
+    },
+  );
+  assert.equal(
+    shouldAllowKrisFlyerNavigation(`https://${KRISFLYER_ROOT_DOMAIN}/`, true)
+      .allow,
+    true,
+  );
+  assert.equal(
+    shouldAllowKrisFlyerNavigation(
+      `https://api.${KRISFLYER_ROOT_DOMAIN}/customer/v1`,
+      false,
+    ).allow,
+    true,
+  );
+  assert.equal(
+    shouldAllowKrisFlyerNavigation(
+      `https://api.${KRISFLYER_ROOT_DOMAIN}/customer/v1`,
+      true,
+    ).blockedTopFrame,
+    false,
+  );
+  assert.equal(
+    krisflyerDestination(`https://api.${KRISFLYER_ROOT_DOMAIN}/customer/v1`),
+    'blocked',
+  );
+  assert.equal(
+    isKrisFlyerSummaryPath(
+      `https://api.${KRISFLYER_ROOT_DOMAIN}/krisflyer/account-summary/elite`,
+    ),
+    false,
+  );
 
-  assert.equal(shouldAllowKrisFlyerNavigation('https://user:pass@www.singaporeair.com/', true).allow, false);
-  assert.equal(shouldAllowKrisFlyerNavigation('https://www.singaporeair.com:8443/', true).allow, false);
-  assert.equal(shouldAllowKrisFlyerNavigation('https://evil-singaporeair.com/', true).blockedTopFrame, true);
-  assert.equal(shouldAllowKrisFlyerNavigation('https://singaporeair.com.evil.com/', true).blockedTopFrame, true);
-  assert.equal(shouldAllowKrisFlyerNavigation('https://www.singaporeair.com.evil.com/', false).allow, false);
-  assert.equal(shouldAllowKrisFlyerNavigation('https://notsingaporeair.com/', true).allow, false);
+  assert.equal(
+    shouldAllowKrisFlyerNavigation(
+      'https://user:pass@www.singaporeair.com/',
+      true,
+    ).allow,
+    false,
+  );
+  assert.equal(
+    shouldAllowKrisFlyerNavigation('https://www.singaporeair.com:8443/', true)
+      .allow,
+    false,
+  );
+  assert.equal(
+    shouldAllowKrisFlyerNavigation('https://evil-singaporeair.com/', true)
+      .blockedTopFrame,
+    true,
+  );
+  assert.equal(
+    shouldAllowKrisFlyerNavigation('https://singaporeair.com.evil.com/', true)
+      .blockedTopFrame,
+    true,
+  );
+  assert.equal(
+    shouldAllowKrisFlyerNavigation(
+      'https://www.singaporeair.com.evil.com/',
+      false,
+    ).allow,
+    false,
+  );
+  assert.equal(
+    shouldAllowKrisFlyerNavigation('https://notsingaporeair.com/', true).allow,
+    false,
+  );
 
   assert.deepEqual(shouldAllowKrisFlyerNavigation('about:blank', false), {
     allow: true,
@@ -338,14 +606,20 @@ test('shouldAllowKrisFlyerNavigation allows Singapore Airlines domains and rejec
     blockedTopFrame: false,
   });
 
-  assert.deepEqual(shouldAllowKrisFlyerNavigation('https://accounts.google.com/signin', true), {
-    allow: false,
-    blockedTopFrame: true,
-  });
-  assert.deepEqual(shouldAllowKrisFlyerNavigation('https://accounts.google.com/signin', false), {
-    allow: false,
-    blockedTopFrame: false,
-  });
+  assert.deepEqual(
+    shouldAllowKrisFlyerNavigation('https://accounts.google.com/signin', true),
+    {
+      allow: false,
+      blockedTopFrame: true,
+    },
+  );
+  assert.deepEqual(
+    shouldAllowKrisFlyerNavigation('https://accounts.google.com/signin', false),
+    {
+      allow: false,
+      blockedTopFrame: false,
+    },
+  );
   assert.deepEqual(shouldAllowKrisFlyerNavigation('about:srcdoc', true), {
     allow: false,
     blockedTopFrame: true,
@@ -374,11 +648,23 @@ test('KrisFlyer tier badges resolve every KrisFlyer tier in both themes with fal
     ['KrisFlyer PPS Club Member', 'PPS Club', 'feather-wing'],
     ['PPS Club Tier', 'PPS Club', 'feather-wing'],
     ['Solitaire PPS Club', 'Solitaire PPS Club', 'diamond-crest'],
-    ['KrisFlyer Solitaire PPS Club Status', 'Solitaire PPS Club', 'diamond-crest'],
+    [
+      'KrisFlyer Solitaire PPS Club Status',
+      'Solitaire PPS Club',
+      'diamond-crest',
+    ],
   ] as const) {
     assert.equal(normalizeKrisFlyerTier(raw), expected);
-    const light = resolvePartnerTierBadge('singapore-airlines', expected, 'light');
-    const dark = resolvePartnerTierBadge('singapore-airlines', expected, 'dark');
+    const light = resolvePartnerTierBadge(
+      'singapore-airlines',
+      expected,
+      'light',
+    );
+    const dark = resolvePartnerTierBadge(
+      'singapore-airlines',
+      expected,
+      'dark',
+    );
     assert.equal(light?.label, expected);
     assert.equal(light?.known, true);
     assert.equal(light?.icon, icon);
@@ -396,13 +682,23 @@ test('KrisFlyer tier badges resolve every KrisFlyer tier in both themes with fal
   assert.equal(normalizeKrisFlyerTier('Classic'), undefined);
   assert.equal(normalizeKrisFlyerTier(12), undefined);
   assert.equal(normalizeKrisFlyerTier(''), undefined);
-  const unknown = resolvePartnerTierBadge('singapore-airlines', 'Infinite', 'light');
+  const unknown = resolvePartnerTierBadge(
+    'singapore-airlines',
+    'Infinite',
+    'light',
+  );
   assert.equal(unknown?.label, 'Infinite');
   assert.equal(unknown?.known, false);
   assert.equal(unknown?.colors, null);
   assert.equal(unknown?.icon, 'badge-check');
-  assert.equal(resolvePartnerTierBadge('singapore-airlines', '   ', 'dark'), null);
-  assert.equal(resolvePartnerTierBadge('singapore-airlines', null, 'light'), null);
+  assert.equal(
+    resolvePartnerTierBadge('singapore-airlines', '   ', 'dark'),
+    null,
+  );
+  assert.equal(
+    resolvePartnerTierBadge('singapore-airlines', null, 'light'),
+    null,
+  );
 });
 
 test('readKrisFlyerSummary validates strict schema bounds and normalizes tier and expiry', () => {
@@ -413,7 +709,7 @@ test('readKrisFlyerSummary validates strict schema bounds and normalizes tier an
       balance: 45200,
       tier: 'KrisFlyer Elite Gold Member',
       pointsExpiry: { amount: 1200, month: 12, year: 2027 },
-    })
+    }),
   );
   assert.deepEqual(valid, {
     memberId: '8987001234',
@@ -424,9 +720,14 @@ test('readKrisFlyerSummary validates strict schema bounds and normalizes tier an
 
   assert.deepEqual(
     readKrisFlyerSummary(
-      JSON.stringify({ type: 'krisflyer-summary', memberId: '8123456789', balance: 0, tier: 'KrisFlyer' })
+      JSON.stringify({
+        type: 'krisflyer-summary',
+        memberId: '8123456789',
+        balance: 0,
+        tier: 'KrisFlyer',
+      }),
     ),
-    { memberId: '8123456789', balance: 0, tier: 'KrisFlyer' }
+    { memberId: '8123456789', balance: 0, tier: 'KrisFlyer' },
   );
   assert.deepEqual(
     readKrisFlyerSummary(
@@ -435,9 +736,9 @@ test('readKrisFlyerSummary validates strict schema bounds and normalizes tier an
         memberId: '8123456789',
         balance: 10,
         tier: 'Solitaire PPS Club',
-      })
+      }),
     ),
-    { memberId: '8123456789', balance: 10, tier: 'Solitaire PPS Club' }
+    { memberId: '8123456789', balance: 10, tier: 'Solitaire PPS Club' },
   );
 
   const droppedExpiry = readKrisFlyerSummary(
@@ -447,58 +748,124 @@ test('readKrisFlyerSummary validates strict schema bounds and normalizes tier an
       balance: 10,
       tier: 'nope',
       pointsExpiry: { amount: -1, month: 13, year: 1999 },
-    })
+    }),
   );
   assert.deepEqual(droppedExpiry, { memberId: '8987001234', balance: 10 });
 
   assert.equal(
-    readKrisFlyerSummary(JSON.stringify({ type: 'marriott-summary', memberId: '8987001234', balance: 10 })),
-    null
+    readKrisFlyerSummary(
+      JSON.stringify({
+        type: 'marriott-summary',
+        memberId: '8987001234',
+        balance: 10,
+      }),
+    ),
+    null,
   );
   assert.equal(
-    readKrisFlyerSummary(JSON.stringify({ type: 'krisflyer-summary', memberId: '8987 0012 34', balance: 10 })),
-    null
+    readKrisFlyerSummary(
+      JSON.stringify({
+        type: 'krisflyer-summary',
+        memberId: '8987 0012 34',
+        balance: 10,
+      }),
+    ),
+    null,
   );
   assert.equal(
-    readKrisFlyerSummary(JSON.stringify({ type: 'krisflyer-summary', memberId: '8987-0012-34', balance: 10 })),
-    null
+    readKrisFlyerSummary(
+      JSON.stringify({
+        type: 'krisflyer-summary',
+        memberId: '8987-0012-34',
+        balance: 10,
+      }),
+    ),
+    null,
   );
   assert.equal(
-    readKrisFlyerSummary(JSON.stringify({ type: 'krisflyer-summary', memberId: '898700123', balance: 10 })),
-    null
+    readKrisFlyerSummary(
+      JSON.stringify({
+        type: 'krisflyer-summary',
+        memberId: '898700123',
+        balance: 10,
+      }),
+    ),
+    null,
   );
   assert.equal(
-    readKrisFlyerSummary(JSON.stringify({ type: 'krisflyer-summary', memberId: '89870012345', balance: 10 })),
-    null
+    readKrisFlyerSummary(
+      JSON.stringify({
+        type: 'krisflyer-summary',
+        memberId: '89870012345',
+        balance: 10,
+      }),
+    ),
+    null,
   );
   assert.equal(
-    readKrisFlyerSummary(JSON.stringify({ type: 'krisflyer-summary', memberId: '8987001234', balance: -1 })),
-    null
+    readKrisFlyerSummary(
+      JSON.stringify({
+        type: 'krisflyer-summary',
+        memberId: '8987001234',
+        balance: -1,
+      }),
+    ),
+    null,
   );
   assert.equal(
-    readKrisFlyerSummary(JSON.stringify({ type: 'krisflyer-summary', memberId: '8987001234', balance: 50_000_001 })),
-    null
+    readKrisFlyerSummary(
+      JSON.stringify({
+        type: 'krisflyer-summary',
+        memberId: '8987001234',
+        balance: 50_000_001,
+      }),
+    ),
+    null,
   );
   assert.equal(
-    readKrisFlyerSummary(JSON.stringify({ type: 'krisflyer-summary', memberId: '8987001234', balance: 12.5 })),
-    null
+    readKrisFlyerSummary(
+      JSON.stringify({
+        type: 'krisflyer-summary',
+        memberId: '8987001234',
+        balance: 12.5,
+      }),
+    ),
+    null,
   );
   assert.equal(
-    readKrisFlyerSummary(JSON.stringify({ type: 'krisflyer-summary', memberId: '8987001234', balance: '12' })),
-    null
+    readKrisFlyerSummary(
+      JSON.stringify({
+        type: 'krisflyer-summary',
+        memberId: '8987001234',
+        balance: '12',
+      }),
+    ),
+    null,
   );
   assert.equal(readKrisFlyerSummary('x'.repeat(513)), null);
   assert.equal(readKrisFlyerSummary('not-json'), null);
 });
 
 test('readPartnerPilotSignal recognizes KrisFlyer handoff stages and summaries', () => {
-  assert.equal(readPartnerPilotSignal('krisflyer-verification'), 'verification');
+  assert.equal(
+    readPartnerPilotSignal('krisflyer-verification'),
+    'verification',
+  );
   assert.equal(readPartnerPilotSignal('krisflyer-signed-in'), 'signed-in');
   assert.equal(readPartnerPilotSignal('krisflyer-checking'), 'checking');
-  assert.equal(readPartnerPilotSignal('krisflyer-summary-unavailable'), 'unavailable');
   assert.equal(
-    readPartnerPilotSignal(JSON.stringify({ type: 'krisflyer-summary', memberId: '8987001234', balance: 10 })),
-    'summary'
+    readPartnerPilotSignal('krisflyer-summary-unavailable'),
+    'unavailable',
+  );
+  assert.equal(
+    readPartnerPilotSignal(
+      JSON.stringify({
+        type: 'krisflyer-summary',
+        memberId: '8987001234',
+        balance: 10,
+      }),
+    ),
+    'summary',
   );
   assert.equal(readPartnerPilotSignal('marriott-verification'), 'verification');
   assert.equal(readPartnerPilotSignal('not-a-signal'), null);
@@ -506,7 +873,10 @@ test('readPartnerPilotSignal recognizes KrisFlyer handoff stages and summaries',
 
 test('KRISFLYER_SUMMARY_SCRIPT reads redeemable KrisFlyer miles only and fails closed everywhere else', () => {
   assert.equal(KRISFLYER_SUMMARY_SCRIPT, buildKrisFlyerPilotScript());
-  assert.match(buildKrisFlyerPilotScript('https://example.test'), /location\.origin !== "https:\/\/example\.test"/);
+  assert.match(
+    buildKrisFlyerPilotScript('https://example.test'),
+    /location\.origin !== "https:\/\/example\.test"/,
+  );
   assert.equal(KRISFLYER_SUMMARY_SCRIPT.includes('.click('), false);
   assert.equal(KRISFLYER_SUMMARY_SCRIPT.includes('.submit('), false);
   assert.equal(KRISFLYER_SUMMARY_SCRIPT.includes('document.cookie'), false);
@@ -516,12 +886,21 @@ test('KRISFLYER_SUMMARY_SCRIPT reads redeemable KrisFlyer miles only and fails c
   assert.equal(KRISFLYER_SUMMARY_SCRIPT.includes('XMLHttpRequest'), false);
   assert.equal(KRISFLYER_SUMMARY_SCRIPT.includes('contentDocument'), false);
   assert.equal(KRISFLYER_SUMMARY_SCRIPT.includes('contentWindow'), false);
-  assert.match(KRISFLYER_SUMMARY_SCRIPT, /location\.origin !== "https:\/\/www\.singaporeair\.com"/);
+  assert.match(
+    KRISFLYER_SUMMARY_SCRIPT,
+    /location\.origin !== "https:\/\/www\.singaporeair\.com"/,
+  );
   assert.match(KRISFLYER_SUMMARY_SCRIPT, /window\.top !== window/);
   assert.match(KRISFLYER_SUMMARY_SCRIPT, /libreMilesKrisFlyerPilot/);
-  assert.match(KRISFLYER_SUMMARY_SCRIPT, /libreMilesPartnerHandoff === 'paused'/);
+  assert.match(
+    KRISFLYER_SUMMARY_SCRIPT,
+    /libreMilesPartnerHandoff === 'paused'/,
+  );
   assert.match(KRISFLYER_SUMMARY_SCRIPT, /login\|sign-in\|signin/);
-  assert.match(KRISFLYER_SUMMARY_SCRIPT, /krisflyer\\\/\(\?:account-summary\|my-account\|account\|dashboard\)/);
+  assert.match(
+    KRISFLYER_SUMMARY_SCRIPT,
+    /krisflyer\\\/\(\?:account-summary\|my-account\|account\|dashboard\)/,
+  );
   assert.match(KRISFLYER_SUMMARY_SCRIPT, /MEMBER_ID_RE = \/\^\\d\{10\}\$\//);
   assert.match(KRISFLYER_SUMMARY_SCRIPT, /startedAt/);
   assert.match(KRISFLYER_SUMMARY_SCRIPT, /> 6000/);
@@ -536,7 +915,7 @@ test('KRISFLYER_SUMMARY_SCRIPT reads redeemable KrisFlyer miles only and fails c
       pathname: '/krisflyer/account-summary/elite',
       innerText: FULL_ACCOUNT,
     }).messages,
-    []
+    [],
   );
   assert.deepEqual(
     runKrisFlyerScript({
@@ -544,7 +923,7 @@ test('KRISFLYER_SUMMARY_SCRIPT reads redeemable KrisFlyer miles only and fails c
       pathname: '/krisflyer/account-summary/elite',
       innerText: FULL_ACCOUNT,
     }).messages,
-    []
+    [],
   );
   assert.deepEqual(
     runKrisFlyerScript({
@@ -553,7 +932,7 @@ test('KRISFLYER_SUMMARY_SCRIPT reads redeemable KrisFlyer miles only and fails c
       innerText: FULL_ACCOUNT,
       isTopFrame: false,
     }).messages,
-    []
+    [],
   );
   assert.deepEqual(
     runKrisFlyerScript({
@@ -562,7 +941,7 @@ test('KRISFLYER_SUMMARY_SCRIPT reads redeemable KrisFlyer miles only and fails c
       innerText: FULL_ACCOUNT,
       handoff: 'paused',
     }).messages,
-    []
+    [],
   );
 
   const auth = runKrisFlyerScript({
@@ -623,7 +1002,7 @@ test('KRISFLYER_SUMMARY_SCRIPT reads redeemable KrisFlyer miles only and fails c
       pathname: '/krisflyer/benefits',
       innerText: FULL_ACCOUNT,
     }).messages,
-    ['krisflyer-verification']
+    ['krisflyer-verification'],
   );
   assert.deepEqual(
     runKrisFlyerScript({
@@ -631,7 +1010,7 @@ test('KRISFLYER_SUMMARY_SCRIPT reads redeemable KrisFlyer miles only and fails c
       pathname: '/en-usa/krisflyer/account-summary/elite',
       innerText: FULL_ACCOUNT,
     }).messages,
-    ['krisflyer-verification']
+    ['krisflyer-verification'],
   );
   assert.deepEqual(
     runKrisFlyerScript({
@@ -639,7 +1018,7 @@ test('KRISFLYER_SUMMARY_SCRIPT reads redeemable KrisFlyer miles only and fails c
       pathname: '/',
       innerText: 'KrisFlyer number\n8987001234\nLog out',
     }).messages,
-    ['krisflyer-signed-in']
+    ['krisflyer-signed-in'],
   );
   assert.deepEqual(
     runKrisFlyerScript({
@@ -647,7 +1026,7 @@ test('KRISFLYER_SUMMARY_SCRIPT reads redeemable KrisFlyer miles only and fails c
       pathname: '/',
       innerText: 'Welcome to Singapore Airlines',
     }).messages,
-    ['krisflyer-verification']
+    ['krisflyer-verification'],
   );
   assert.deepEqual(
     runKrisFlyerScript({
@@ -655,7 +1034,7 @@ test('KRISFLYER_SUMMARY_SCRIPT reads redeemable KrisFlyer miles only and fails c
       pathname: '/krisflyer/account-summary/elite',
       innerText: 'Sign in\nCreate an account',
     }).messages,
-    ['krisflyer-verification']
+    ['krisflyer-verification'],
   );
 
   const statusOnly = runKrisFlyerScript({
@@ -707,7 +1086,10 @@ test('KRISFLYER_SUMMARY_SCRIPT reads redeemable KrisFlyer miles only and fails c
     settleSteps: 12,
   });
   assert.equal(readKrisFlyerSummary(zeroReady.messages[1]!)?.balance, 0);
-  assert.equal(readKrisFlyerSummary(zeroReady.messages[1]!)?.tier, 'Elite Gold');
+  assert.equal(
+    readKrisFlyerSummary(zeroReady.messages[1]!)?.tier,
+    'Elite Gold',
+  );
 
   const flashText = FULL_ACCOUNT.replace('45,200', '1,000');
   const animating = runKrisFlyerScript({
@@ -729,7 +1111,10 @@ test('KRISFLYER_SUMMARY_SCRIPT reads redeemable KrisFlyer miles only and fails c
     settleSteps: 8,
   });
   assert.equal(readKrisFlyerSummary(settled.messages[1]!)?.balance, 45200);
-  assert.equal(settled.messages.some((message) => message.includes('"balance":1000')), false);
+  assert.equal(
+    settled.messages.some((message) => message.includes('"balance":1000')),
+    false,
+  );
 
   const availableMiles = runKrisFlyerScript({
     origin: KRISFLYER_OFFICIAL_ORIGIN,
@@ -864,7 +1249,7 @@ test('applyKrisFlyerSync creates, updates, caps history, persists membershipId, 
       pointsExpiry: { amount: 500, month: 6, year: 2027 },
     },
     undefined,
-    '2026-12-10T08:00:00.000Z'
+    '2026-12-10T08:00:00.000Z',
   );
   assert.ok(firstSync);
   assert.equal(firstSync.account.id, `singapore-airlines-${krisflyerKey}`);
@@ -879,7 +1264,11 @@ test('applyKrisFlyerSync creates, updates, caps history, persists membershipId, 
   assert.equal(firstSync.account.lastSyncedAt, '2026-12-10T08:00:00.000Z');
   assert.equal(firstSync.account.updatedAt, '2026-12-10T08:00:00.000Z');
   assert.deepEqual(firstSync.account.history, [10000]);
-  assert.deepEqual(firstSync.account.pointsExpiry, { amount: 500, month: 6, year: 2027 });
+  assert.deepEqual(firstSync.account.pointsExpiry, {
+    amount: 500,
+    month: 6,
+    year: 2027,
+  });
 
   const seeded = {
     ...firstSync.state,
@@ -890,22 +1279,30 @@ test('applyKrisFlyerSync creates, updates, caps history, persists membershipId, 
             updatedAt: '2026-12-10T08:00:00.000Z',
             lastSyncedAt: '2026-12-09T08:00:00.000Z',
           }
-        : account
+        : account,
     ),
   };
   const partialSync = applyKrisFlyerSync(
     seeded,
     krisflyerKey,
-    { balance: 10500, tier: 'nope' as KrisFlyerTier, pointsExpiry: { amount: -5, month: 13, year: 1800 } },
+    {
+      balance: 10500,
+      tier: 'nope' as KrisFlyerTier,
+      pointsExpiry: { amount: -5, month: 13, year: 1800 },
+    },
     firstSync.account.id,
     '2026-12-11T09:00:00.000Z',
-    { preserveSyncTimestamp: true }
+    { preserveSyncTimestamp: true },
   );
   assert.ok(partialSync);
   assert.equal(partialSync.account.balance, 10500);
   assert.equal(partialSync.account.membershipId, memberId);
   assert.equal(partialSync.account.membershipTier, 'Elite Gold');
-  assert.deepEqual(partialSync.account.pointsExpiry, { amount: 500, month: 6, year: 2027 });
+  assert.deepEqual(partialSync.account.pointsExpiry, {
+    amount: 500,
+    month: 6,
+    year: 2027,
+  });
   assert.equal(partialSync.account.lastSyncedAt, '2026-12-09T08:00:00.000Z');
   assert.equal(partialSync.account.updatedAt, '2026-12-10T08:00:00.000Z');
   assert.deepEqual(partialSync.account.history, [10000, 10500]);
@@ -916,7 +1313,7 @@ test('applyKrisFlyerSync creates, updates, caps history, persists membershipId, 
     { balance: 10500, memberId: '8987 0012 34' },
     firstSync.account.id,
     '2026-12-11T10:00:00.000Z',
-    { preserveSyncTimestamp: true }
+    { preserveSyncTimestamp: true },
   );
   assert.ok(spacedId);
   assert.equal(spacedId.account.membershipId, memberId);
@@ -927,7 +1324,7 @@ test('applyKrisFlyerSync creates, updates, caps history, persists membershipId, 
     krisflyerKey,
     { balance: 10600, memberId: ' 8987001234 ' },
     firstSync.account.id,
-    '2026-12-11T11:00:00.000Z'
+    '2026-12-11T11:00:00.000Z',
   );
   assert.ok(trimmedId);
   assert.equal(trimmedId.account.membershipId, memberId);
@@ -935,59 +1332,122 @@ test('applyKrisFlyerSync creates, updates, caps history, persists membershipId, 
   const refreshed = applyKrisFlyerSync(
     trimmedId.state,
     krisflyerKey,
-    { balance: 11000, tier: 'KrisFlyer Solitaire PPS Club Status' as KrisFlyerTier },
+    {
+      balance: 11000,
+      tier: 'KrisFlyer Solitaire PPS Club Status' as KrisFlyerTier,
+    },
     firstSync.account.id,
-    '2026-12-12T09:00:00.000Z'
+    '2026-12-12T09:00:00.000Z',
   );
   assert.ok(refreshed);
   assert.equal(refreshed.account.membershipTier, 'Solitaire PPS Club');
   assert.equal(refreshed.account.membershipId, memberId);
   assert.equal(refreshed.account.lastSyncedAt, '2026-12-12T09:00:00.000Z');
   assert.equal(refreshed.account.updatedAt, '2026-12-12T09:00:00.000Z');
-  assert.deepEqual(refreshed.account.pointsExpiry, { amount: 500, month: 6, year: 2027 });
+  assert.deepEqual(refreshed.account.pointsExpiry, {
+    amount: 500,
+    month: 6,
+    year: 2027,
+  });
 
   let historyState = refreshed.state;
   let latest = refreshed.account;
   for (const balance of [100, 200, 300, 400, 500, 600, 700, 800]) {
-    const step = applyKrisFlyerSync(historyState, krisflyerKey, { balance }, latest.id, '2026-12-13T00:00:00.000Z');
+    const step = applyKrisFlyerSync(
+      historyState,
+      krisflyerKey,
+      { balance },
+      latest.id,
+      '2026-12-13T00:00:00.000Z',
+    );
     assert.ok(step);
     historyState = step.state;
     latest = step.account;
   }
-  assert.deepEqual(latest.history, [10000, 10500, 10600, 11000, 100, 200, 300, 400, 500, 600, 700, 800]);
+  assert.deepEqual(
+    latest.history,
+    [10000, 10500, 10600, 11000, 100, 200, 300, 400, 500, 600, 700, 800],
+  );
   assert.equal(latest.membershipId, memberId);
   assert.deepEqual(
     latest.historyEntries?.map((entry) => entry.balance),
-    [10000, 10500, 10600, 11000, 100, 200, 300, 400, 500, 600, 700, 800]
+    [10000, 10500, 10600, 11000, 100, 200, 300, 400, 500, 600, 700, 800],
   );
-  const duplicate = applyKrisFlyerSync(historyState, krisflyerKey, { balance: 800 }, latest.id, '2026-12-14T00:00:00.000Z');
+  const duplicate = applyKrisFlyerSync(
+    historyState,
+    krisflyerKey,
+    { balance: 800 },
+    latest.id,
+    '2026-12-14T00:00:00.000Z',
+  );
   assert.ok(duplicate);
-  assert.deepEqual(duplicate.account.history, [10000, 10500, 10600, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800]);
+  assert.deepEqual(
+    duplicate.account.history,
+    [10000, 10500, 10600, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800],
+  );
   assert.deepEqual(
     duplicate.account.historyEntries?.map((entry) => entry.balance),
-    [10000, 10500, 10600, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800]
+    [10000, 10500, 10600, 11000, 100, 200, 300, 400, 500, 600, 700, 800, 800],
   );
   assert.equal(duplicate.account.historyEntries?.at(-1)?.date, '2026-12-14');
-  assert.equal(duplicate.account.historyEntries?.at(-1)?.syncedAt, '2026-12-14T00:00:00.000Z');
+  assert.equal(
+    duplicate.account.historyEntries?.at(-1)?.syncedAt,
+    '2026-12-14T00:00:00.000Z',
+  );
   assert.equal(duplicate.account.membershipId, memberId);
 
-  assert.equal(applyKrisFlyerSync(duplicate.state, otherKey, { balance: 100, memberId: otherMemberId }), null);
-  assert.equal(applyKrisFlyerSync(duplicate.state, krisflyerKey, { balance: 100 }, 'wrong-account-id'), null);
-  assert.equal(applyKrisFlyerSync(state, 'not-a-sha256-hash', { balance: 100 }), null);
-  assert.equal(applyKrisFlyerSync(duplicate.state, krisflyerKey, { balance: -1 }), null);
-  assert.equal(applyKrisFlyerSync(duplicate.state, krisflyerKey, { balance: 50_000_001 }), null);
-  assert.equal(applyKrisFlyerSync(duplicate.state, krisflyerKey, { balance: 12.5 }), null);
+  assert.equal(
+    applyKrisFlyerSync(duplicate.state, otherKey, {
+      balance: 100,
+      memberId: otherMemberId,
+    }),
+    null,
+  );
+  assert.equal(
+    applyKrisFlyerSync(
+      duplicate.state,
+      krisflyerKey,
+      { balance: 100 },
+      'wrong-account-id',
+    ),
+    null,
+  );
+  assert.equal(
+    applyKrisFlyerSync(state, 'not-a-sha256-hash', { balance: 100 }),
+    null,
+  );
+  assert.equal(
+    applyKrisFlyerSync(duplicate.state, krisflyerKey, { balance: -1 }),
+    null,
+  );
+  assert.equal(
+    applyKrisFlyerSync(duplicate.state, krisflyerKey, { balance: 50_000_001 }),
+    null,
+  );
+  assert.equal(
+    applyKrisFlyerSync(duplicate.state, krisflyerKey, { balance: 12.5 }),
+    null,
+  );
 
   const manualLinked = {
     ...duplicate.state,
     personalAccounts: duplicate.state.personalAccounts.map((account) =>
-      account.providerId === 'singapore-airlines' ? { ...account, source: 'manual' as const } : account
+      account.providerId === 'singapore-airlines'
+        ? { ...account, source: 'manual' as const }
+        : account,
     ),
   };
-  assert.equal(applyKrisFlyerSync(manualLinked, krisflyerKey, { balance: 10 }), null);
+  assert.equal(
+    applyKrisFlyerSync(manualLinked, krisflyerKey, { balance: 10 }),
+    null,
+  );
 
   const store = createMemoryStore();
-  const saved = await saveUserWalletStateWithStore(ownerId, duplicate.state, store);
+  const saved = await saveUserWalletStateWithStore(
+    ownerId,
+    duplicate.state,
+    store,
+  );
   assert.equal(saved.ok, true);
   const loaded = await loadUserWalletStateWithStore(ownerId, store);
   assert.equal(loaded.ok, true);
@@ -997,21 +1457,41 @@ test('applyKrisFlyerSync creates, updates, caps history, persists membershipId, 
         account.providerId === 'singapore-airlines' &&
         account.source === 'synced' &&
         account.balance === 800 &&
-        account.membershipId === memberId
-    )
+        account.membershipId === memberId,
+    ),
   );
-  assert.ok(loaded.state.personalAccounts.some((account) => account.providerId === 'custom' && account.source === 'manual'));
+  assert.ok(
+    loaded.state.personalAccounts.some(
+      (account) =>
+        account.providerId === 'custom' && account.source === 'manual',
+    ),
+  );
 
   const corrupted = {
     ...duplicate.state,
     personalAccounts: duplicate.state.personalAccounts.map((account) =>
-      account.providerId === 'singapore-airlines' ? { ...account, syncMemberKey: 'bad-key' } : account
+      account.providerId === 'singapore-airlines'
+        ? { ...account, syncMemberKey: 'bad-key' }
+        : account,
     ),
   };
-  await store.setItem(`libremiles.wallet.user.v1:${ownerId}`, JSON.stringify(corrupted));
+  await store.setItem(
+    `libremiles.wallet.user.v1:${ownerId}`,
+    JSON.stringify(corrupted),
+  );
   const reloaded = await loadUserWalletStateWithStore(ownerId, store);
-  assert.equal(reloaded.state.personalAccounts.some((account) => account.providerId === 'singapore-airlines'), false);
-  assert.equal(reloaded.state.personalAccounts.some((account) => account.providerId === 'custom'), true);
+  assert.equal(
+    reloaded.state.personalAccounts.some(
+      (account) => account.providerId === 'singapore-airlines',
+    ),
+    false,
+  );
+  assert.equal(
+    reloaded.state.personalAccounts.some(
+      (account) => account.providerId === 'custom',
+    ),
+    true,
+  );
 });
 
 test('KrisFlyer script parses compact KRISFLYER member header and ignores Qualify for target tier', () => {
@@ -1045,7 +1525,10 @@ test('KrisFlyer script parses compact KRISFLYER member header and ignores Qualif
 
   const payload = run.messages[run.messages.length - 1] ?? '';
   const parsed = readKrisFlyerSummary(payload);
-  assert.ok(parsed, `expected summary message, got: ${JSON.stringify(run.messages)}`);
+  assert.ok(
+    parsed,
+    `expected summary message, got: ${JSON.stringify(run.messages)}`,
+  );
   assert.deepEqual(parsed, {
     memberId: '8987001234',
     balance: 0,
@@ -1130,7 +1613,9 @@ function runKrisFlyerRememberMeScript(options: {
   mockWindow.top = options.isTopFrame === false ? {} : mockWindow;
 
   let tick: (() => void) | null = null;
-  let onChange: ((event: { isTrusted: boolean; target: typeof checkbox }) => void) | undefined;
+  let onChange:
+    | ((event: { isTrusted: boolean; target: typeof checkbox }) => void)
+    | undefined;
   const context = vm.createContext({
     Date: { now: () => now },
     location: {
@@ -1140,17 +1625,24 @@ function runKrisFlyerRememberMeScript(options: {
     window: mockWindow,
     document: {
       body: {},
-      addEventListener: (_name: string, listener: typeof onChange) => { onChange = listener; },
-      removeEventListener: () => { onChange = undefined; },
-      getElementById: (id: string) => (includeRememberMe && id === rememberId ? checkbox : null),
+      addEventListener: (_name: string, listener: typeof onChange) => {
+        onChange = listener;
+      },
+      removeEventListener: () => {
+        onChange = undefined;
+      },
+      getElementById: (id: string) =>
+        includeRememberMe && id === rememberId ? checkbox : null,
       querySelector: (selector: string) => {
-        if (selector === 'input[type="password"]') return includePassword ? password : null;
+        if (selector === 'input[type="password"]')
+          return includePassword ? password : null;
         if (selector === 'form') return form;
         return null;
       },
       querySelectorAll: (selector: string) => {
         if (selector === 'label') return includeRememberMe ? [label] : [];
-        if (selector === 'input[type="checkbox"]') return includeRememberMe ? [checkbox] : [];
+        if (selector === 'input[type="checkbox"]')
+          return includeRememberMe ? [checkbox] : [];
         return [];
       },
     },
@@ -1178,14 +1670,19 @@ function runKrisFlyerRememberMeScript(options: {
 }
 
 test('Remember Me stops retrying when the member clears it during settling', () => {
-  const result = runKrisFlyerRememberMeScript({ memberClearsDuringSettle: true });
+  const result = runKrisFlyerRememberMeScript({
+    memberClearsDuringSettle: true,
+  });
   assert.equal(result.clicks, 1);
   assert.equal(result.checked, false);
 });
 
 test('KRISFLYER_REMEMBER_ME_SCRIPT selects Remember Me once on the official login form', () => {
   assert.equal(KRISFLYER_REMEMBER_ME_SCRIPT, buildKrisFlyerRememberMeScript());
-  assert.match(buildKrisFlyerRememberMeScript('https://example.test'), /location\.origin !== "https:\/\/example\.test"/);
+  assert.match(
+    buildKrisFlyerRememberMeScript('https://example.test'),
+    /location\.origin !== "https:\/\/example\.test"/,
+  );
   assert.equal(KRISFLYER_REMEMBER_ME_SCRIPT.includes('.submit('), false);
   assert.equal(KRISFLYER_REMEMBER_ME_SCRIPT.includes('document.cookie'), false);
   assert.equal(KRISFLYER_REMEMBER_ME_SCRIPT.includes('localStorage'), false);
@@ -1213,10 +1710,20 @@ test('KRISFLYER_REMEMBER_ME_SCRIPT selects Remember Me once on the official logi
   assert.equal(hydrated.checked, true);
   assert.equal(hydrated.clicks, 2);
 
-  assert.equal(runKrisFlyerRememberMeScript({ origin: 'https://evil-singaporeair.com' }).clicks, 0);
+  assert.equal(
+    runKrisFlyerRememberMeScript({ origin: 'https://evil-singaporeair.com' })
+      .clicks,
+    0,
+  );
   assert.equal(runKrisFlyerRememberMeScript({ isTopFrame: false }).clicks, 0);
-  assert.equal(runKrisFlyerRememberMeScript({ includePassword: false }).clicks, 0);
-  assert.equal(runKrisFlyerRememberMeScript({ includeRememberMe: false }).clicks, 0);
+  assert.equal(
+    runKrisFlyerRememberMeScript({ includePassword: false }).clicks,
+    0,
+  );
+  assert.equal(
+    runKrisFlyerRememberMeScript({ includeRememberMe: false }).clicks,
+    0,
+  );
 });
 
 test('KRISFLYER_REMEMBER_ME_SCRIPT does not re-check Remember Me after the member clears it', () => {
@@ -1248,16 +1755,28 @@ test('KRISFLYER_REMEMBER_ME_SCRIPT does not re-check Remember Me after the membe
   let now = 1_700_000_000_000;
   const context = vm.createContext({
     Date: { now: () => now },
-    location: { origin: KRISFLYER_OFFICIAL_ORIGIN, pathname: '/customer-login' },
+    location: {
+      origin: KRISFLYER_OFFICIAL_ORIGIN,
+      pathname: '/customer-login',
+    },
     window: mockWindow,
     document: {
       body: {},
       getElementById: (id: string) => (id === 'rememberme' ? checkbox : null),
       querySelector: (selector: string) =>
         selector === 'input[type="password"]'
-          ? { type: 'password', closest: () => null, getClientRects: () => [{}] }
+          ? {
+              type: 'password',
+              closest: () => null,
+              getClientRects: () => [{}],
+            }
           : null,
-      querySelectorAll: (selector: string) => (selector === 'label' ? [] : selector === 'input[type="checkbox"]' ? [checkbox] : []),
+      querySelectorAll: (selector: string) =>
+        selector === 'label'
+          ? []
+          : selector === 'input[type="checkbox"]'
+            ? [checkbox]
+            : [],
     },
     getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
     setInterval: (fn: () => void) => {
@@ -1282,26 +1801,46 @@ test('KRISFLYER_REMEMBER_ME_SCRIPT does not re-check Remember Me after the membe
   assert.equal(clicks, 1);
 });
 
-
 test('KrisFlyer number labels do not override an explicit membership tier', () => {
   const cases = [
-    { member: 'KrisFlyer Number: 0000000201', tierLine: 'Current tier: Elite Silver', tier: 'Elite Silver' },
-    { member: 'KrisFlyer Membership Number: 0000000201', tierLine: '', tier: undefined },
+    {
+      member: 'KrisFlyer Number: 0000000201',
+      tierLine: 'Current tier: Elite Silver',
+      tier: 'Elite Silver',
+    },
+    {
+      member: 'KrisFlyer Membership Number: 0000000201',
+      tierLine: '',
+      tier: undefined,
+    },
     { member: 'KrisFlyer 0000000201', tierLine: '', tier: 'KrisFlyer' },
-    { member: 'Elite Silver Membership Number: 0000000201', tierLine: '', tier: 'Elite Silver' },
+    {
+      member: 'Elite Silver Membership Number: 0000000201',
+      tierLine: '',
+      tier: 'Elite Silver',
+    },
   ];
   for (const { member, tierLine, tier } of cases) {
     const result = runKrisFlyerScript({
       origin: KRISFLYER_OFFICIAL_ORIGIN,
       pathname: '/krisflyer/account-summary',
-      innerText: ['Account Summary', member, tierLine, 'KrisFlyer miles: 31400',
-        '1,000 KrisFlyer miles expire in November 2030'].join('\n'),
+      innerText: [
+        'Account Summary',
+        member,
+        tierLine,
+        'KrisFlyer miles: 31400',
+        '1,000 KrisFlyer miles expire in November 2030',
+      ].join('\n'),
       elapsedMs: 9000,
     });
     const summary = readKrisFlyerSummary(result.messages[1]!);
     assert.equal(summary?.memberId, '0000000201', member);
     assert.equal(summary?.balance, 31400, member);
     assert.equal(summary?.tier, tier, member);
-    assert.deepEqual(summary?.pointsExpiry, { amount: 1000, month: 11, year: 2030 }, member);
+    assert.deepEqual(
+      summary?.pointsExpiry,
+      { amount: 1000, month: 11, year: 2030 },
+      member,
+    );
   }
 });

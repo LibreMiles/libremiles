@@ -26,7 +26,10 @@ import {
   SearchIcon,
   TrendingUpIcon,
 } from '../components/Icons';
-import { WalletSyncStatusIcon, walletSyncStatusTextColor } from '../components/WalletSyncStatusIcon';
+import {
+  WalletSyncStatusIcon,
+  walletSyncStatusTextColor,
+} from '../components/WalletSyncStatusIcon';
 import { ProviderMark } from '../components/ProviderMark';
 import { floatingTabBarClearance } from '../components/BottomTabBar';
 import { RouteMapHero } from '../components/RouteMapHero';
@@ -36,7 +39,10 @@ import {
   type ProviderCatalogEntry,
   unmatchedCatalogProvidersForSearch,
 } from '../data/providers';
-import { manualEntryForProvider, supportsManualWallet } from '../data/addAccountDirectory';
+import {
+  manualEntryForProvider,
+  supportsManualWallet,
+} from '../data/addAccountDirectory';
 import { supportsPartnerBrowser } from '../loyalty-accounts/partnerSession';
 import { supportsPartnerSetup } from '../loyalty-accounts/registry';
 import { useWalletRefreshControl } from '../components/useWalletRefreshControl';
@@ -76,8 +82,13 @@ export function WalletScreen() {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const hasPartnerObservations = useMemo(
-    () => accounts.some((account) => account.source === 'synced' && (account.syncStatus === 'synced' || Boolean(account.lastSyncedAt))),
-    [accounts]
+    () =>
+      accounts.some(
+        (account) =>
+          account.source === 'synced' &&
+          (account.syncStatus === 'synced' || Boolean(account.lastSyncedAt)),
+      ),
+    [accounts],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: Refresh relative sync times immediately when the account bubbles change.
@@ -89,36 +100,58 @@ export function WalletScreen() {
   }, [hasPartnerObservations, accounts]);
 
   const isFirstRunEmpty = !isGuestMode && accounts.length === 0;
-  const refreshControl = useWalletRefreshControl(isFirstRunEmpty ? insets.top : undefined);
+  const refreshControl = useWalletRefreshControl(
+    isFirstRunEmpty ? insets.top : undefined,
+  );
   const greeting = formatPersonalGreeting(authUser?.fullName);
 
   const searchTerm = query.trim().toLowerCase();
-  const filteredAccounts = useMemo(() => accounts.filter((account) => {
-    if (filter !== 'all' && account.category !== filter) return false;
-    return account.programName.toLowerCase().includes(searchTerm) ||
-      account.unit.toLowerCase().includes(searchTerm);
-  }), [accounts, filter, searchTerm]);
+  const filteredAccounts = useMemo(
+    () =>
+      accounts.filter((account) => {
+        if (filter !== 'all' && account.category !== filter) return false;
+        return (
+          account.programName.toLowerCase().includes(searchTerm) ||
+          account.unit.toLowerCase().includes(searchTerm)
+        );
+      }),
+    [accounts, filter, searchTerm],
+  );
   const unmatchedCatalogProviders = useMemo(
-    () => (isGuestMode ? [] : unmatchedCatalogProvidersForSearch(query, filter, accounts)),
-    [accounts, filter, isGuestMode, query]
+    () =>
+      isGuestMode
+        ? []
+        : unmatchedCatalogProvidersForSearch(query, filter, accounts),
+    [accounts, filter, isGuestMode, query],
   );
 
   const nextExpiry = useMemo(
     () => getUpcomingExpiries(accounts, referenceToday)[0] ?? null,
-    [accounts, referenceToday]
+    [accounts, referenceToday],
   );
 
-  const portfolioSummary = useMemo(() => summarizePortfolioInr(accounts), [accounts]);
+  const portfolioSummary = useMemo(
+    () => summarizePortfolioInr(accounts),
+    [accounts],
+  );
 
   const [containerHeight, setContainerHeight] = useState(0);
   const [overviewHeight, setOverviewHeight] = useState(208);
-  const [sheetDetent, setSheetDetent] = useState<'overview' | 'expanded'>('overview');
+  const [sheetDetent, setSheetDetent] = useState<'overview' | 'expanded'>(
+    'overview',
+  );
 
   const expandedTop = insets.top + 58;
   const overviewCardTop = insets.top + 64;
   const rawOverviewTop = overviewCardTop + overviewHeight + 10;
-  const overviewCeiling = containerHeight > 0 ? Math.max(expandedTop + 180, containerHeight - 150) : undefined;
-  const overviewTop = Math.min(rawOverviewTop, overviewCeiling ?? rawOverviewTop);
+  const overviewCeiling =
+    containerHeight > 0
+      ? Math.max(expandedTop + 180, containerHeight - 150)
+      : undefined;
+  const overviewTop = Math.min(
+    rawOverviewTop,
+    overviewCeiling ?? rawOverviewTop,
+  );
 
   const sheetTopAnim = useRef(new Animated.Value(overviewTop)).current;
   const sheetTopRef = useRef(overviewTop);
@@ -148,7 +181,7 @@ export function WalletScreen() {
         mass: 0.9,
       }).start();
     },
-    [sheetTopAnim]
+    [sheetTopAnim],
   );
 
   const panResponder = useRef(
@@ -163,14 +196,19 @@ export function WalletScreen() {
       },
       onPanResponderMove: (_, gesture) => {
         const { expandedTop: exp, overviewTop: ov } = boundsRef.current;
-        const next = Math.max(exp - 16, Math.min(ov + 28, dragStartTopRef.current + gesture.dy));
+        const next = Math.max(
+          exp - 16,
+          Math.min(ov + 28, dragStartTopRef.current + gesture.dy),
+        );
         sheetTopRef.current = next;
         sheetTopAnim.setValue(next);
       },
       onPanResponderRelease: (_, gesture) => {
         const { expandedTop: exp, overviewTop: ov } = boundsRef.current;
         if (Math.abs(gesture.dy) < 6 && Math.abs(gesture.vy) < 0.15) {
-          snapSheetTo(detentRef.current === 'overview' ? 'expanded' : 'overview');
+          snapSheetTo(
+            detentRef.current === 'overview' ? 'expanded' : 'overview',
+          );
           return;
         }
         if (gesture.vy < -0.35) {
@@ -181,18 +219,26 @@ export function WalletScreen() {
           snapSheetTo('overview');
           return;
         }
-        snapSheetTo(sheetTopRef.current < (exp + ov) / 2 ? 'expanded' : 'overview');
+        snapSheetTo(
+          sheetTopRef.current < (exp + ov) / 2 ? 'expanded' : 'overview',
+        );
       },
       onPanResponderTerminate: () => {
         const { expandedTop: exp, overviewTop: ov } = boundsRef.current;
-        snapSheetTo(sheetTopRef.current < (exp + ov) / 2 ? 'expanded' : 'overview');
+        snapSheetTo(
+          sheetTopRef.current < (exp + ov) / 2 ? 'expanded' : 'overview',
+        );
       },
-    })
+    }),
   ).current;
 
   const animRangeEnd = Math.max(expandedTop + 1, overviewTop);
   const overviewOpacity = sheetTopAnim.interpolate({
-    inputRange: [expandedTop, expandedTop + (animRangeEnd - expandedTop) * 0.45, animRangeEnd],
+    inputRange: [
+      expandedTop,
+      expandedTop + (animRangeEnd - expandedTop) * 0.45,
+      animRangeEnd,
+    ],
     outputRange: [0, 0.4, 1],
     extrapolate: 'clamp',
   });
@@ -202,7 +248,10 @@ export function WalletScreen() {
     extrapolate: 'clamp',
   });
   const amountOpacity = sheetTopAnim.interpolate({
-    inputRange: [expandedTop, expandedTop + (animRangeEnd - expandedTop) * 0.55],
+    inputRange: [
+      expandedTop,
+      expandedTop + (animRangeEnd - expandedTop) * 0.55,
+    ],
     outputRange: [1, 0],
     extrapolate: 'clamp',
   });
@@ -223,7 +272,12 @@ export function WalletScreen() {
         refreshControl={refreshControl}
         bounces={Boolean(refreshControl)}
       >
-        <View style={[styles.firstRunHero, { minHeight: 356 + insets.top, paddingTop: insets.top }]}>
+        <View
+          style={[
+            styles.firstRunHero,
+            { minHeight: 356 + insets.top, paddingTop: insets.top },
+          ]}
+        >
           <Image
             source={WING_HERO_IMAGE}
             style={styles.firstRunImage}
@@ -236,24 +290,33 @@ export function WalletScreen() {
               'rgba(6, 28, 50, 0.90)',
               '#061C32',
             ]}
-            locations={[0, 0.42, 0.80, 1]}
+            locations={[0, 0.42, 0.8, 1]}
             style={StyleSheet.absoluteFill}
           />
           <View style={styles.firstRunHeader}>
-            <TabScreenHeader showAdd={!isGuestMode} onAddPress={() => setModal({ type: 'add' })} />
+            <TabScreenHeader
+              showAdd={!isGuestMode}
+              onAddPress={() => setModal({ type: 'add' })}
+            />
           </View>
 
           <View style={styles.firstRunHeroText}>
             <Text style={styles.firstRunGreeting}>{greeting}</Text>
-            <Text style={styles.firstRunTitle}>Add your first rewards{'\n'}account</Text>
+            <Text style={styles.firstRunTitle}>
+              Add your first rewards{'\n'}account
+            </Text>
             <Text style={styles.firstRunSubtitle}>
               Keep your miles, points and expiry dates in one place.
             </Text>
           </View>
         </View>
 
-        <View style={[styles.firstRunSheet, { backgroundColor: palette.surface }]}>
-          <Text style={[styles.emptyHeading, { color: palette.ink }]}>Your wallet is empty</Text>
+        <View
+          style={[styles.firstRunSheet, { backgroundColor: palette.surface }]}
+        >
+          <Text style={[styles.emptyHeading, { color: palette.ink }]}>
+            Your wallet is empty
+          </Text>
           <Text style={[styles.emptyBody, { color: palette.dim }]}>
             Choose a rewards program that is ready to set up.
           </Text>
@@ -271,7 +334,12 @@ export function WalletScreen() {
               ]}
             >
               <PlusIcon color={palette.accentButtonText} size={18} />
-              <Text style={[styles.emptyPrimaryText, { color: palette.accentButtonText }]}>
+              <Text
+                style={[
+                  styles.emptyPrimaryText,
+                  { color: palette.accentButtonText },
+                ]}
+              >
                 Add account
               </Text>
             </Pressable>
@@ -318,13 +386,22 @@ export function WalletScreen() {
         ]}
       >
         {reflow && overviewCeiling !== undefined ? (
-          <ScrollView style={{ maxHeight: overviewCeiling - overviewCardTop - 10 }}>
+          <ScrollView
+            style={{ maxHeight: overviewCeiling - overviewCardTop - 10 }}
+          >
             {overviewCard}
           </ScrollView>
-        ) : overviewCard}
+        ) : (
+          overviewCard
+        )}
       </Animated.View>
 
-      <Animated.View style={[styles.sheet, { backgroundColor: palette.bg, top: sheetTopAnim }]}>
+      <Animated.View
+        style={[
+          styles.sheet,
+          { backgroundColor: palette.bg, top: sheetTopAnim },
+        ]}
+      >
         <View
           {...panResponder.panHandlers}
           accessible
@@ -348,103 +425,175 @@ export function WalletScreen() {
           bounces={Boolean(refreshControl)}
           showsVerticalScrollIndicator={false}
         >
-
-        {isGuestMode && (
-          <View
-            style={[
-              styles.guestBanner,
-              { backgroundColor: palette.tint, borderColor: palette.border },
-            ]}
-          >
-            <View style={{ flex: 1 }}>
-              <Text testID="wallet-guest-preview" style={[styles.guestBannerTitle, { color: palette.accent }]}>
-                Guest preview · Read-only
-              </Text>
-              <Text style={[styles.guestBannerSub, { color: palette.dim }]}>
-                Today (demo): {formatDisplayDate(referenceToday)}. Sign in to track your own accounts.
-              </Text>
-            </View>
-            <Pressable
-              onPress={exitGuestToSignIn}
-              accessibilityRole="button"
-              accessibilityLabel="Sign in"
-              style={[styles.guestSignInPill, { backgroundColor: palette.accentButton }]}
+          {isGuestMode && (
+            <View
+              style={[
+                styles.guestBanner,
+                { backgroundColor: palette.tint, borderColor: palette.border },
+              ]}
             >
-              <Text style={[styles.guestSignInText, { color: palette.accentButtonText }]}>
-                Sign in
-              </Text>
-            </Pressable>
-          </View>
-        )}
-
-        {/* Portfolio Summary Header (collapses smoothly when overview card is pulled down) */}
-        <Animated.View
-          style={{
-            opacity: amountOpacity,
-            maxHeight: amountMaxHeight,
-            overflow: 'hidden',
-          }}
-          pointerEvents={sheetDetent === 'overview' ? 'none' : 'auto'}
-        >
-        <View style={styles.amountSection}>
-          <View style={[styles.amountHeaderRow, reflow && styles.amountHeaderAtLargeType]}>
-            <View style={reflow ? styles.amountValueAtLargeType : styles.amountValue}>
-              <Pressable
-                onPress={() => setShowEstimateNote((v) => !v)}
-                accessibilityRole="button"
-                accessibilityLabel="Estimated portfolio value info"
-                style={styles.captionRow}
-              >
-                <Text style={[styles.caption, reflow && styles.captionAtLargeType, { color: palette.dim }]}>
-                  Estimated value · {accounts.length}{' '}
-                  {accounts.length === 1 ? 'account' : 'accounts'}
+              <View style={{ flex: 1 }}>
+                <Text
+                  testID="wallet-guest-preview"
+                  style={[styles.guestBannerTitle, { color: palette.accent }]}
+                >
+                  Guest preview · Read-only
                 </Text>
-                <InfoIcon color={palette.dim} size={15} />
-              </Pressable>
-              <Text style={[styles.bigBalance, { color: palette.ink }]}>
-                {portfolioSummary.valuedAccountCount > 0
-                  ? (reflow ? wrapGroupedNumber(formatInrValue(portfolioSummary.totalInr)) : formatInrValue(portfolioSummary.totalInr))
-                  : '—'}
-              </Text>
-            </View>
-
-            {portfolioSummary.deltaPercent !== null && (
-              <View style={styles.changeWrap}>
-                <View style={styles.changeRow}>
-                  <TrendingUpIcon
-                    color={portfolioSummary.deltaInr < 0 ? palette.warning : palette.accent}
-                    size={16}
-                  />
-                  <Text
-                    style={[
-                      styles.changePercent,
-                      { color: portfolioSummary.deltaInr < 0 ? palette.warning : palette.accent },
-                    ]}
-                  >
-                    {portfolioSummary.deltaPercent >= 0 ? '+' : ''}
-                    {portfolioSummary.deltaPercent.toFixed(1)}%
-                  </Text>
-                </View>
-                <Text style={[styles.changePeriod, { color: palette.dim }]}>
-                  since first
+                <Text style={[styles.guestBannerSub, { color: palette.dim }]}>
+                  Today (demo): {formatDisplayDate(referenceToday)}. Sign in to
+                  track your own accounts.
                 </Text>
               </View>
-            )}
-          </View>
+              <Pressable
+                onPress={exitGuestToSignIn}
+                accessibilityRole="button"
+                accessibilityLabel="Sign in"
+                style={[
+                  styles.guestSignInPill,
+                  { backgroundColor: palette.accentButton },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.guestSignInText,
+                    { color: palette.accentButtonText },
+                  ]}
+                >
+                  Sign in
+                </Text>
+              </Pressable>
+            </View>
+          )}
 
-          {showEstimateNote && (
+          {/* Portfolio Summary Header (collapses smoothly when overview card is pulled down) */}
+          <Animated.View
+            style={{
+              opacity: amountOpacity,
+              maxHeight: amountMaxHeight,
+              overflow: 'hidden',
+            }}
+            pointerEvents={sheetDetent === 'overview' ? 'none' : 'auto'}
+          >
+            <View style={styles.amountSection}>
+              <View
+                style={[
+                  styles.amountHeaderRow,
+                  reflow && styles.amountHeaderAtLargeType,
+                ]}
+              >
+                <View
+                  style={
+                    reflow ? styles.amountValueAtLargeType : styles.amountValue
+                  }
+                >
+                  <Pressable
+                    onPress={() => setShowEstimateNote((v) => !v)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Estimated portfolio value info"
+                    style={styles.captionRow}
+                  >
+                    <Text
+                      style={[
+                        styles.caption,
+                        reflow && styles.captionAtLargeType,
+                        { color: palette.dim },
+                      ]}
+                    >
+                      Estimated value · {accounts.length}{' '}
+                      {accounts.length === 1 ? 'account' : 'accounts'}
+                    </Text>
+                    <InfoIcon color={palette.dim} size={15} />
+                  </Pressable>
+                  <Text style={[styles.bigBalance, { color: palette.ink }]}>
+                    {portfolioSummary.valuedAccountCount > 0
+                      ? reflow
+                        ? wrapGroupedNumber(
+                            formatInrValue(portfolioSummary.totalInr),
+                          )
+                        : formatInrValue(portfolioSummary.totalInr)
+                      : '—'}
+                  </Text>
+                </View>
+
+                {portfolioSummary.deltaPercent !== null && (
+                  <View style={styles.changeWrap}>
+                    <View style={styles.changeRow}>
+                      <TrendingUpIcon
+                        color={
+                          portfolioSummary.deltaInr < 0
+                            ? palette.warning
+                            : palette.accent
+                        }
+                        size={16}
+                      />
+                      <Text
+                        style={[
+                          styles.changePercent,
+                          {
+                            color:
+                              portfolioSummary.deltaInr < 0
+                                ? palette.warning
+                                : palette.accent,
+                          },
+                        ]}
+                      >
+                        {portfolioSummary.deltaPercent >= 0 ? '+' : ''}
+                        {portfolioSummary.deltaPercent.toFixed(1)}%
+                      </Text>
+                    </View>
+                    <Text style={[styles.changePeriod, { color: palette.dim }]}>
+                      since first
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              {showEstimateNote && (
+                <View
+                  style={[
+                    styles.infoBanner,
+                    {
+                      backgroundColor: palette.surface,
+                      borderColor: palette.rule,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.infoBannerText, { color: palette.dim }]}>
+                    Estimated INR value using reference partner redemption rates
+                    (actual value varies by booking).
+                    {portfolioSummary.unvaluedAccountCount > 0
+                      ? ` ${portfolioSummary.unvaluedAccountCount} custom ${
+                          portfolioSummary.unvaluedAccountCount === 1
+                            ? 'account has'
+                            : 'accounts have'
+                        } no default rate and ${
+                          portfolioSummary.unvaluedAccountCount === 1
+                            ? 'is'
+                            : 'are'
+                        } excluded.`
+                      : ''}
+                  </Text>
+                </View>
+              )}
+            </View>
+          </Animated.View>
+
+          {showEstimateNote && sheetDetent === 'overview' && (
             <View
               style={[
                 styles.infoBanner,
+                styles.revealedInfoBanner,
                 { backgroundColor: palette.surface, borderColor: palette.rule },
               ]}
             >
               <Text style={[styles.infoBannerText, { color: palette.dim }]}>
-                Estimated INR value using reference partner redemption rates (actual value varies by
-                booking).
+                Estimated INR value using reference partner redemption rates
+                (actual value varies by booking).
                 {portfolioSummary.unvaluedAccountCount > 0
                   ? ` ${portfolioSummary.unvaluedAccountCount} custom ${
-                      portfolioSummary.unvaluedAccountCount === 1 ? 'account has' : 'accounts have'
+                      portfolioSummary.unvaluedAccountCount === 1
+                        ? 'account has'
+                        : 'accounts have'
                     } no default rate and ${
                       portfolioSummary.unvaluedAccountCount === 1 ? 'is' : 'are'
                     } excluded.`
@@ -452,172 +601,199 @@ export function WalletScreen() {
               </Text>
             </View>
           )}
-        </View>
-        </Animated.View>
 
-        {showEstimateNote && sheetDetent === 'overview' && (
+          {/* Next Expiry Card */}
           <View
             style={[
-              styles.infoBanner,
-              styles.revealedInfoBanner,
-              { backgroundColor: palette.surface, borderColor: palette.rule },
+              styles.card,
+              !nextExpiry && styles.cardCompact,
+              { backgroundColor: palette.surface, borderColor: palette.border },
             ]}
           >
-            <Text style={[styles.infoBannerText, { color: palette.dim }]}>
-              Estimated INR value using reference partner redemption rates (actual value varies by
-              booking).
-              {portfolioSummary.unvaluedAccountCount > 0
-                ? ` ${portfolioSummary.unvaluedAccountCount} custom ${
-                    portfolioSummary.unvaluedAccountCount === 1 ? 'account has' : 'accounts have'
-                  } no default rate and ${
-                    portfolioSummary.unvaluedAccountCount === 1 ? 'is' : 'are'
-                  } excluded.`
-                : ''}
-            </Text>
-          </View>
-        )}
+            <Pressable
+              onPress={() => setActiveTab('expiries')}
+              accessibilityRole="button"
+              accessibilityLabel="Next expiry, view all expiries"
+              style={({ pressed }) => [
+                styles.cardHeader,
+                !nextExpiry && styles.cardHeaderCompact,
+                pressed && { opacity: 0.72 },
+              ]}
+            >
+              <Text style={[styles.cardTitleSmall, { color: palette.ink }]}>
+                Next expiry
+              </Text>
+              {nextExpiry && nextExpiry.precision === 'day' ? (
+                <View style={styles.validatedRow}>
+                  <BadgeCheckIcon color={palette.accent} size={15} />
+                  <Text
+                    style={[styles.validatedText, { color: palette.accent }]}
+                  >
+                    {nextExpiry.confirmed ? 'Confirmed' : 'Manual date'}
+                  </Text>
+                </View>
+              ) : !nextExpiry ? (
+                <Text style={[styles.unknownText, { color: palette.dim }]}>
+                  No upcoming expiry
+                </Text>
+              ) : null}
+            </Pressable>
 
-        {/* Next Expiry Card */}
-        <View style={[
-          styles.card,
-          !nextExpiry && styles.cardCompact,
-          { backgroundColor: palette.surface, borderColor: palette.border },
-        ]}>
-          <Pressable
-            onPress={() => setActiveTab('expiries')}
-            accessibilityRole="button"
-            accessibilityLabel="Next expiry, view all expiries"
-            style={({ pressed }) => [styles.cardHeader, !nextExpiry && styles.cardHeaderCompact, pressed && { opacity: 0.72 }]}
+            {nextExpiry ? (
+              <ExpirySummaryRow
+                item={nextExpiry}
+                palette={palette}
+                style={styles.nextExpiryRow}
+                onViewAccount={() =>
+                  setModal({ type: 'details', accountId: nextExpiry.accountId })
+                }
+              />
+            ) : null}
+          </View>
+
+          {/* Accounts List Card */}
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: palette.surface,
+                borderColor: palette.border,
+                marginTop: 12,
+              },
+            ]}
           >
-            <Text style={[styles.cardTitleSmall, { color: palette.ink }]}>Next expiry</Text>
-            {nextExpiry && nextExpiry.precision === 'day' ? (
-              <View style={styles.validatedRow}>
-                <BadgeCheckIcon color={palette.accent} size={15} />
-                <Text style={[styles.validatedText, { color: palette.accent }]}>
-                  {nextExpiry.confirmed ? 'Confirmed' : 'Manual date'}
+            <View style={styles.accountsHeader}>
+              <View style={styles.accountsTitleRow}>
+                <Text style={[styles.cardTitleLarge, { color: palette.ink }]}>
+                  Loyalty accounts
+                </Text>
+                <Text style={[styles.countText, { color: palette.dim }]}>
+                  {filteredAccounts.length + unmatchedCatalogProviders.length}
                 </Text>
               </View>
-            ) : !nextExpiry ? (
-              <Text style={[styles.unknownText, { color: palette.dim }]}>No upcoming expiry</Text>
-            ) : null}
-          </Pressable>
 
-          {nextExpiry ? (
-            <ExpirySummaryRow
-              item={nextExpiry}
-              palette={palette}
-              style={styles.nextExpiryRow}
-              onViewAccount={() => setModal({ type: 'details', accountId: nextExpiry.accountId })}
-            />
-          ) : null}
-        </View>
-
-        {/* Accounts List Card */}
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: palette.surface,
-              borderColor: palette.border,
-              marginTop: 12,
-            },
-          ]}
-        >
-          <View style={styles.accountsHeader}>
-            <View style={styles.accountsTitleRow}>
-              <Text style={[styles.cardTitleLarge, { color: palette.ink }]}>Loyalty accounts</Text>
-              <Text style={[styles.countText, { color: palette.dim }]}>
-                {filteredAccounts.length + unmatchedCatalogProviders.length}
-              </Text>
+              <Pressable
+                onPress={() => setShowFilters((v) => !v)}
+                accessibilityRole="button"
+                accessibilityLabel="Filter loyalty accounts"
+                style={({ pressed }) => [
+                  styles.filterBtn,
+                  pressed && { opacity: 0.72 },
+                ]}
+              >
+                <FilterIcon color={palette.accent} size={16} />
+                <Text style={[styles.filterText, { color: palette.accent }]}>
+                  {filter === 'all'
+                    ? 'Filter'
+                    : filter.charAt(0).toUpperCase() + filter.slice(1)}
+                </Text>
+              </Pressable>
             </View>
 
-            <Pressable
-              onPress={() => setShowFilters((v) => !v)}
-              accessibilityRole="button"
-              accessibilityLabel="Filter loyalty accounts"
-              style={({ pressed }) => [styles.filterBtn, pressed && { opacity: 0.72 }]}
+            <View
+              style={[
+                styles.accountSearch,
+                {
+                  backgroundColor: palette.surfaceSoft,
+                  borderColor: palette.border,
+                },
+              ]}
             >
-              <FilterIcon color={palette.accent} size={16} />
-              <Text style={[styles.filterText, { color: palette.accent }]}>
-                {filter === 'all' ? 'Filter' : filter.charAt(0).toUpperCase() + filter.slice(1)}
-              </Text>
-            </Pressable>
-          </View>
-
-          <View style={[styles.accountSearch, { backgroundColor: palette.surfaceSoft, borderColor: palette.border }]}>
-            <SearchIcon color={palette.dim} />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              accessibilityLabel="Search loyalty accounts"
-              placeholder="Search loyalty accounts"
-              placeholderTextColor={palette.dim}
-              autoCorrect={false}
-              returnKeyType="search"
-              clearButtonMode="while-editing"
-              style={[styles.accountSearchInput, { color: palette.ink }]}
-            />
-          </View>
-
-          {showFilters && (
-            <View style={styles.filterChipsRow}>
-              {(['all', 'airline', 'hotel'] as FilterOption[]).map((option) => {
-                const active = filter === option;
-                const label =
-                  option === 'all'
-                    ? 'All'
-                    : option === 'airline'
-                      ? 'Airlines'
-                      : 'Hotels';
-                return (
-                  <Pressable
-                    key={option}
-                    onPress={() => setFilter(option)}
-                    style={[
-                      styles.filterChip,
-                      {
-                        backgroundColor: active ? palette.tint : palette.surfaceSoft,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.filterChipText,
-                        { color: active ? palette.accent : palette.dim },
-                      ]}
-                    >
-                      {label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+              <SearchIcon color={palette.dim} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                accessibilityLabel="Search loyalty accounts"
+                placeholder="Search loyalty accounts"
+                placeholderTextColor={palette.dim}
+                autoCorrect={false}
+                returnKeyType="search"
+                clearButtonMode="while-editing"
+                style={[styles.accountSearchInput, { color: palette.ink }]}
+              />
             </View>
-          )}
 
-          {filteredAccounts.length === 0 && unmatchedCatalogProviders.length === 0 ? (
-            <View style={[styles.emptyFilterRow, { borderTopColor: palette.rule }]}>
-              <Text style={[styles.emptyFilterText, { color: palette.dim }]}>
-                {searchTerm ? 'No loyalty accounts match your search.' : 'No loyalty accounts match this category.'}
-              </Text>
-            </View>
-          ) : (
-            <>
-              {filteredAccounts.map((account) => (
-                <AccountRow
-                  key={account.id}
-                  account={account}
-                  nowMs={nowMs}
-                  onPress={() => setModal({ type: 'details', accountId: account.id })}
-                />
-              ))}
-              {unmatchedCatalogProviders.map((provider) => (
-                <CatalogSetupRow key={provider.id} provider={provider}
-                  onSetup={(manual) => setModal(manual ? manualEntryForProvider(provider) : { type: 'add', providerId: provider.id })}
-                />
-              ))}
-            </>
-          )}
-        </View>
+            {showFilters && (
+              <View style={styles.filterChipsRow}>
+                {(['all', 'airline', 'hotel'] as FilterOption[]).map(
+                  (option) => {
+                    const active = filter === option;
+                    const label =
+                      option === 'all'
+                        ? 'All'
+                        : option === 'airline'
+                          ? 'Airlines'
+                          : 'Hotels';
+                    return (
+                      <Pressable
+                        key={option}
+                        onPress={() => setFilter(option)}
+                        style={[
+                          styles.filterChip,
+                          {
+                            backgroundColor: active
+                              ? palette.tint
+                              : palette.surfaceSoft,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.filterChipText,
+                            { color: active ? palette.accent : palette.dim },
+                          ]}
+                        >
+                          {label}
+                        </Text>
+                      </Pressable>
+                    );
+                  },
+                )}
+              </View>
+            )}
+
+            {filteredAccounts.length === 0 &&
+            unmatchedCatalogProviders.length === 0 ? (
+              <View
+                style={[
+                  styles.emptyFilterRow,
+                  { borderTopColor: palette.rule },
+                ]}
+              >
+                <Text style={[styles.emptyFilterText, { color: palette.dim }]}>
+                  {searchTerm
+                    ? 'No loyalty accounts match your search.'
+                    : 'No loyalty accounts match this category.'}
+                </Text>
+              </View>
+            ) : (
+              <>
+                {filteredAccounts.map((account) => (
+                  <AccountRow
+                    key={account.id}
+                    account={account}
+                    nowMs={nowMs}
+                    onPress={() =>
+                      setModal({ type: 'details', accountId: account.id })
+                    }
+                  />
+                ))}
+                {unmatchedCatalogProviders.map((provider) => (
+                  <CatalogSetupRow
+                    key={provider.id}
+                    provider={provider}
+                    onSetup={(manual) =>
+                      setModal(
+                        manual
+                          ? manualEntryForProvider(provider)
+                          : { type: 'add', providerId: provider.id },
+                      )
+                    }
+                  />
+                ))}
+              </>
+            )}
+          </View>
         </ScrollView>
       </Animated.View>
     </View>
@@ -632,18 +808,23 @@ function CatalogSetupRow({
   onSetup: (manual: boolean) => void;
 }) {
   const { palette } = useWallet();
-  const hasConnect = Platform.OS === 'android'
-    ? supportsPartnerSetup(provider.id, 'ios') && supportsPartnerBrowser(provider.id)
-    : supportsPartnerSetup(provider.id, Platform.OS);
+  const hasConnect =
+    Platform.OS === 'android'
+      ? supportsPartnerSetup(provider.id, 'ios') &&
+        supportsPartnerBrowser(provider.id)
+      : supportsPartnerSetup(provider.id, Platform.OS);
   const manualOnly = supportsManualWallet(Platform.OS) && !hasConnect;
-  const canSetup = provider.setupAvailability !== 'planned' && (hasConnect || manualOnly);
+  const canSetup =
+    provider.setupAvailability !== 'planned' && (hasConnect || manualOnly);
   return (
     <Pressable
       onPress={canSetup ? () => onSetup(manualOnly) : undefined}
       disabled={!canSetup}
       accessibilityRole="button"
       accessibilityLabel={
-        canSetup ? `${manualOnly ? 'Add manually:' : 'Set up'} ${provider.programName}` : `${provider.programName}, coming soon`
+        canSetup
+          ? `${manualOnly ? 'Add manually:' : 'Set up'} ${provider.programName}`
+          : `${provider.programName}, coming soon`
       }
       accessibilityState={{ disabled: !canSetup }}
       style={({ pressed }) => [
@@ -652,12 +833,22 @@ function CatalogSetupRow({
         pressed && canSetup && { opacity: 0.72 },
       ]}
     >
-      <ProviderMark providerId={provider.id} programName={provider.programName} size={36} />
+      <ProviderMark
+        providerId={provider.id}
+        programName={provider.programName}
+        size={36}
+      />
       <View style={styles.accountCenter}>
-        <Text style={[styles.programName, { color: palette.ink }]} numberOfLines={1}>
+        <Text
+          style={[styles.programName, { color: palette.ink }]}
+          numberOfLines={1}
+        >
           {provider.programName}
         </Text>
-        <Text style={[styles.statusText, { color: palette.dim }]} numberOfLines={1}>
+        <Text
+          style={[styles.statusText, { color: palette.dim }]}
+          numberOfLines={1}
+        >
           {canSetup ? 'Not in your wallet' : 'Automatic sync coming soon'}
         </Text>
       </View>
@@ -666,10 +857,18 @@ function CatalogSetupRow({
           styles.setupPill,
           canSetup
             ? { backgroundColor: palette.tint, borderColor: palette.accent }
-            : { backgroundColor: palette.warningTint, borderColor: palette.warning },
+            : {
+                backgroundColor: palette.warningTint,
+                borderColor: palette.warning,
+              },
         ]}
       >
-        <Text style={[styles.setupPillText, { color: canSetup ? palette.accent : palette.warning }]}>
+        <Text
+          style={[
+            styles.setupPillText,
+            { color: canSetup ? palette.accent : palette.warning },
+          ]}
+        >
           {canSetup ? (manualOnly ? 'Add manually' : 'Setup') : 'Coming soon'}
         </Text>
       </View>
@@ -703,9 +902,18 @@ function AccountRow({
         pressed && { opacity: 0.72 },
       ]}
     >
-      <ProviderMark providerId={account.providerId} programName={account.programName} size={36} />
+      <ProviderMark
+        providerId={account.providerId}
+        programName={account.programName}
+        size={36}
+      />
 
-      <View style={[styles.accountCenter, reflow && styles.accountCenterAtLargeType]}>
+      <View
+        style={[
+          styles.accountCenter,
+          reflow && styles.accountCenterAtLargeType,
+        ]}
+      >
         <Text style={[styles.programName, { color: palette.ink }]}>
           {account.programName}
         </Text>
@@ -724,16 +932,24 @@ function AccountRow({
             </Text>
           </View>
           {account.membershipTier?.trim() ? (
-            <TierBadge providerId={account.providerId} tier={account.membershipTier} size="sm" />
+            <TierBadge
+              providerId={account.providerId}
+              tier={account.membershipTier}
+              size="sm"
+            />
           ) : null}
         </View>
       </View>
 
       <View style={[styles.balanceCol, reflow && styles.balanceColAtLargeType]}>
         <Text style={[styles.balanceValue, { color: palette.ink }]}>
-          {reflow ? wrapGroupedNumber(formatBalance(account.balance)) : formatBalance(account.balance)}
+          {reflow
+            ? wrapGroupedNumber(formatBalance(account.balance))
+            : formatBalance(account.balance)}
         </Text>
-        <Text style={[styles.balanceUnit, { color: palette.dim }]}>{account.unit}</Text>
+        <Text style={[styles.balanceUnit, { color: palette.dim }]}>
+          {account.unit}
+        </Text>
       </View>
     </Pressable>
   );
@@ -1031,7 +1247,11 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     flexShrink: 0,
   },
-  balanceColAtLargeType: { flexBasis: '100%', alignItems: 'flex-start', paddingLeft: 47 },
+  balanceColAtLargeType: {
+    flexBasis: '100%',
+    alignItems: 'flex-start',
+    paddingLeft: 47,
+  },
   balanceValue: {
     fontSize: 16,
     fontFamily: FONT_FAMILY.bold,

@@ -53,20 +53,34 @@ ${expiryLabel ? `<p>1,000 ${expiryLabel} expire in November 2030</p>` : ''}
 export const hotelsLongHaulFixtures = {
   marriott: {
     [MARRIOTT_ACCOUNT_URL]: accountFixture(
-      'Marriott Bonvoy', 'My Account', 'Member Number: 000000101',
-      'Gold Elite', 'Available Points', 21400, 'Points',
+      'Marriott Bonvoy',
+      'My Account',
+      'Member Number: 000000101',
+      'Gold Elite',
+      'Available Points',
+      21400,
+      'Points',
     ),
   },
   'singapore-airlines': {
     [KRISFLYER_ACCOUNT_URL]: accountFixture(
-      'KrisFlyer', 'Account Summary', 'KrisFlyer Number: 0000000201',
-      'Elite Silver', 'KrisFlyer miles', 31400, 'KrisFlyer miles',
+      'KrisFlyer',
+      'Account Summary',
+      'KrisFlyer Number: 0000000201',
+      'Elite Silver',
+      'KrisFlyer miles',
+      31400,
+      'KrisFlyer miles',
     ),
   },
   'virgin-atlantic': {
     [VIRGIN_ATLANTIC_ACCOUNT_URL]: accountFixture(
-      'Virgin Atlantic Flying Club', 'Flying Club', 'Flying Club Number: 0000000301',
-      'Gold', 'Virgin Points', 41400,
+      'Virgin Atlantic Flying Club',
+      'Flying Club',
+      'Flying Club Number: 0000000301',
+      'Gold',
+      'Virgin Points',
+      41400,
     ),
   },
 } as const;

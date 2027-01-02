@@ -15,7 +15,8 @@ export const VIRGIN_ATLANTIC_ACCOUNT_URL = `${VIRGIN_ATLANTIC_OFFICIAL_ORIGIN}/f
 export const VIRGIN_ATLANTIC_SUMMARY_PATH_RE =
   /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?flying-club\/account\/overview(?:\/|$)/i;
 
-const VIRGIN_ATLANTIC_LOGIN_PATH_RE = /(?:^|\/)(?:login|sign-in|signin)(?:\/|$|\.)/i;
+const VIRGIN_ATLANTIC_LOGIN_PATH_RE =
+  /(?:^|\/)(?:login|sign-in|signin)(?:\/|$|\.)/i;
 
 export const virginAtlanticIntegration: PartnerIntegrationAdapter = {
   providerId: 'virgin-atlantic',
@@ -38,18 +39,27 @@ export const virginAtlanticEntries = [
 export function virginAtlanticRetryDelay(
   code: number,
   attempt: number,
-  initialLoad: boolean
+  initialLoad: boolean,
 ): number | null {
-  if (!initialLoad || code !== -1005 || attempt >= virginAtlanticEntries.length - 1) return null;
+  if (
+    !initialLoad ||
+    code !== -1005 ||
+    attempt >= virginAtlanticEntries.length - 1
+  )
+    return null;
   return attempt === 0 ? 1000 : 2500;
 }
 
-export function virginAtlanticDestination(url: string): 'virgin-atlantic' | 'blocked' {
+export function virginAtlanticDestination(
+  url: string,
+): 'virgin-atlantic' | 'blocked' {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return 'blocked';
+    if (target.username || target.password || target.protocol !== 'https:')
+      return 'blocked';
     if (target.port && target.port !== '443') return 'blocked';
-    if (target.origin === VIRGIN_ATLANTIC_OFFICIAL_ORIGIN) return 'virgin-atlantic';
+    if (target.origin === VIRGIN_ATLANTIC_OFFICIAL_ORIGIN)
+      return 'virgin-atlantic';
   } catch {
     return 'blocked';
   }
@@ -59,10 +69,14 @@ export function virginAtlanticDestination(url: string): 'virgin-atlantic' | 'blo
 export function isVirginAtlanticDomainUrl(url: string): boolean {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return false;
+    if (target.username || target.password || target.protocol !== 'https:')
+      return false;
     if (target.port && target.port !== '443') return false;
     const host = target.hostname.toLowerCase();
-    return host === VIRGIN_ATLANTIC_ROOT_DOMAIN || host.endsWith(`.${VIRGIN_ATLANTIC_ROOT_DOMAIN}`);
+    return (
+      host === VIRGIN_ATLANTIC_ROOT_DOMAIN ||
+      host.endsWith(`.${VIRGIN_ATLANTIC_ROOT_DOMAIN}`)
+    );
   } catch {
     return false;
   }
@@ -71,7 +85,8 @@ export function isVirginAtlanticDomainUrl(url: string): boolean {
 export function isVirginAtlanticLoginUrl(url: string): boolean {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return false;
+    if (target.username || target.password || target.protocol !== 'https:')
+      return false;
     if (target.port && target.port !== '443') return false;
     if (target.origin === VIRGIN_ATLANTIC_LOGIN_ORIGIN) return true;
     if (target.origin !== VIRGIN_ATLANTIC_OFFICIAL_ORIGIN) return false;
@@ -88,7 +103,7 @@ export interface VirginAtlanticNavigationDecision {
 
 export function shouldAllowVirginAtlanticNavigation(
   url: string,
-  isTopFrame: boolean
+  isTopFrame: boolean,
 ): VirginAtlanticNavigationDecision {
   if (!isTopFrame && url === 'about:blank') {
     return { allow: true, blockedTopFrame: false };
@@ -106,7 +121,8 @@ export function shouldAllowVirginAtlanticNavigation(
 export function isVirginAtlanticSummaryPath(url: string): boolean {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return false;
+    if (target.username || target.password || target.protocol !== 'https:')
+      return false;
     if (target.port && target.port !== '443') return false;
     if (target.origin !== VIRGIN_ATLANTIC_OFFICIAL_ORIGIN) return false;
     if (VIRGIN_ATLANTIC_LOGIN_PATH_RE.test(target.pathname)) return false;

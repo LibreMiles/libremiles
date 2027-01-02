@@ -16,7 +16,9 @@ import type {
   PartnerTierThemeColors,
 } from './types';
 
-const PARTNER_INTEGRATIONS: Partial<Record<ProviderId, PartnerIntegrationAdapter>> = {
+const PARTNER_INTEGRATIONS: Partial<
+  Record<ProviderId, PartnerIntegrationAdapter>
+> = {
   accor: accorIntegration,
   'british-airways': britishAirwaysIntegration,
   emirates: emiratesIntegration,
@@ -29,7 +31,7 @@ const PARTNER_INTEGRATIONS: Partial<Record<ProviderId, PartnerIntegrationAdapter
 };
 
 export function getPartnerIntegration(
-  providerId: ProviderId
+  providerId: ProviderId,
 ): PartnerIntegrationAdapter | undefined {
   return PARTNER_INTEGRATIONS[providerId];
 }
@@ -43,7 +45,9 @@ export interface ResolvedPartnerTierBadge {
 }
 
 /** Unique display tiers for a partner, keeping catalog order and dropping alias keys. */
-export function listPartnerTiers(providerId: ProviderId): PartnerTierBadgeMeta[] {
+export function listPartnerTiers(
+  providerId: ProviderId,
+): PartnerTierBadgeMeta[] {
   const tierBadges = getPartnerIntegration(providerId)?.tierBadges;
   if (!tierBadges) return [];
 
@@ -65,7 +69,7 @@ export function listPartnerTiers(providerId: ProviderId): PartnerTierBadgeMeta[]
 export function resolvePartnerTierBadge(
   providerId: ProviderId,
   tier: string | null | undefined,
-  themeMode: ThemeMode
+  themeMode: ThemeMode,
 ): ResolvedPartnerTierBadge | null {
   if (typeof tier !== 'string') return null;
   const trimmed = tier.trim();
@@ -75,7 +79,9 @@ export function resolvePartnerTierBadge(
   const tierBadges = adapter?.tierBadges;
   if (tierBadges) {
     const normalized = trimmed.toLowerCase();
-    const matched = Object.entries(tierBadges).find(([key]) => key.toLowerCase() === normalized)?.[1];
+    const matched = Object.entries(tierBadges).find(
+      ([key]) => key.toLowerCase() === normalized,
+    )?.[1];
     if (matched) {
       return {
         label: matched.label,
@@ -103,7 +109,9 @@ export interface AutoSyncStatus {
 
 /** Map a partner adapter capability flag to the single shared UI status label. */
 export function resolveAutoSyncStatus(
-  adapter: Pick<PartnerIntegrationAdapter, 'automaticSyncAvailable'> | undefined
+  adapter:
+    | Pick<PartnerIntegrationAdapter, 'automaticSyncAvailable'>
+    | undefined,
 ): AutoSyncStatus {
   const supported = adapter?.automaticSyncAvailable === true;
   return {
@@ -112,11 +120,15 @@ export function resolveAutoSyncStatus(
   };
 }
 
-export function getProviderAutoSyncStatus(providerId: ProviderId): AutoSyncStatus {
+export function getProviderAutoSyncStatus(
+  providerId: ProviderId,
+): AutoSyncStatus {
   return resolveAutoSyncStatus(getPartnerIntegration(providerId));
 }
 
-
-export function supportsPartnerSetup(providerId: ProviderId, platform: string): boolean {
+export function supportsPartnerSetup(
+  providerId: ProviderId,
+  platform: string,
+): boolean {
   return platform === 'ios' && getProviderAutoSyncStatus(providerId).supported;
 }

@@ -11,10 +11,17 @@ export function useWalletRefreshControl(progressViewOffset?: number) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: Clear the refresh spinner when the authenticated owner changes.
   useEffect(() => {
     setRefreshing(false);
-    return () => { pending.current = null; };
+    return () => {
+      pending.current = null;
+    };
   }, [ownerId]);
 
-  if (Platform.OS === 'web' || sessionKind !== 'authenticated' || !ownerId || !cloudSync?.syncNow) {
+  if (
+    Platform.OS === 'web' ||
+    sessionKind !== 'authenticated' ||
+    !ownerId ||
+    !cloudSync?.syncNow
+  ) {
     return undefined;
   }
 

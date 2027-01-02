@@ -78,12 +78,13 @@ function runQatarScript(options: {
   settleSteps?: number;
 }): { messages: string[]; handoff: unknown } {
   const messages: string[] = [];
-  const visibleInput = options.hasAuthInput || options.hasContactInput
-    ? {
-        closest: () => null,
-        getClientRects: () => [{}],
-      }
-    : null;
+  const visibleInput =
+    options.hasAuthInput || options.hasContactInput
+      ? {
+          closest: () => null,
+          getClientRects: () => [{}],
+        }
+      : null;
   const startedAt = 1_700_000_000_000;
   const elapsedMs = options.elapsedMs ?? 0;
   const frames = options.frames ?? [options.innerText];
@@ -122,17 +123,25 @@ function runQatarScript(options: {
     window: mockWindow,
     document: {
       body,
-      querySelector: (selector: string) => selector === '.privilege_details .privilege-valid-date-field' &&
+      querySelector: (selector: string) =>
+        selector === '.privilege_details .privilege-valid-date-field' &&
         options.qatarValidUntil !== undefined
-        ? { innerText: options.qatarValidUntil, getClientRects: () => [{}] }
-        : null,
+          ? { innerText: options.qatarValidUntil, getClientRects: () => [{}] }
+          : null,
       querySelectorAll: (selector: string) => {
         if (selector === '.privilege_details > .balance') {
           return options.qatarBalanceText === undefined
             ? []
-            : [{ innerText: options.qatarBalanceText, getClientRects: () => [{}] }];
+            : [
+                {
+                  innerText: options.qatarBalanceText,
+                  getClientRects: () => [{}],
+                },
+              ];
         }
-        const present = selector.includes('type="password"') ? options.hasAuthInput : options.hasContactInput;
+        const present = selector.includes('type="password"')
+          ? options.hasAuthInput
+          : options.hasContactInput;
         return present && visibleInput ? [visibleInput] : [];
       },
     },
@@ -140,7 +149,8 @@ function runQatarScript(options: {
     setInterval: (fn: () => void) => {
       tick = () => {
         frame += 1;
-        body.innerText = frames[Math.min(frame, frames.length - 1)] ?? frames[0] ?? '';
+        body.innerText =
+          frames[Math.min(frame, frames.length - 1)] ?? frames[0] ?? '';
         fn();
       };
       return 1;
@@ -151,9 +161,13 @@ function runQatarScript(options: {
   });
 
   now = startedAt + elapsedMs;
-  vm.runInContext(buildQatarPilotScript(undefined, options.balancePage), context);
+  vm.runInContext(
+    buildQatarPilotScript(undefined, options.balancePage),
+    context,
+  );
   const settleSteps = options.settleSteps ?? 6;
-  const shouldSettle = options.settleSteps != null || elapsedMs === 0 || elapsedMs > 6000;
+  const shouldSettle =
+    options.settleSteps != null || elapsedMs === 0 || elapsedMs > 6000;
   if ((tick && shouldSettle) || (tick && elapsedMs > 6000)) {
     for (let step = 1; step <= settleSteps && tick; step += 1) {
       now = startedAt + elapsedMs + step * 250;
@@ -167,9 +181,11 @@ const DASHBOARD_PATH = '/en/Privilege-Club/postLogin/dashboardqrpcuser.html';
 const LOGIN_PATH = '/en/Privilege-Club/login.mobile.html';
 
 test('reads the Qatar-only balance on the official balance page for the same dashboard identity', () => {
-  const dashboard = QATAR_OFFICIAL_ORIGIN + DASHBOARD_PATH.replace('/en/', '/en-in/');
+  const dashboard =
+    QATAR_OFFICIAL_ORIGIN + DASHBOARD_PATH.replace('/en/', '/en-in/');
   const url = qatarBalanceUrl(dashboard);
-  const pathname = '/en-in/Privilege-Club/postLogin/dashboardqrpcuser/avios-balance.html';
+  const pathname =
+    '/en-in/Privilege-Club/postLogin/dashboardqrpcuser/avios-balance.html';
   assert.equal(url, QATAR_OFFICIAL_ORIGIN + pathname);
   assert.equal(qatarBalanceUrl(QATAR_ACCOUNT_URL), url);
   assert.equal(qatarBalanceUrl(QATAR_OFFICIAL_ORIGIN + LOGIN_PATH), null);
@@ -178,7 +194,11 @@ test('reads the Qatar-only balance on the official balance page for the same das
     origin: QATAR_OFFICIAL_ORIGIN,
     pathname,
     innerText: 'British Airways\n600 Avios\nCombined\n1,800 Avios',
-    balancePage: { path: pathname, memberId: '100004953', tier: 'Burgundy' as const },
+    balancePage: {
+      path: pathname,
+      memberId: '100004953',
+      tier: 'Burgundy' as const,
+    },
     qatarBalanceText: '1,200',
     qatarValidUntil: '12 November 2029',
     settleSteps: 12,
@@ -186,19 +206,33 @@ test('reads the Qatar-only balance on the official balance page for the same das
   const result = runQatarScript(fixture);
   const summary = readQatarSummary(result.messages.at(-1)!);
   assert.deepEqual(summary, {
-    memberId: '100004953', balance: 1200, tier: 'Burgundy',
+    memberId: '100004953',
+    balance: 1200,
+    tier: 'Burgundy',
     expiryDate: '2029-11-12',
   });
   const wallet = createDefaultUserWalletState('qatar-expiry-test');
   const saved = applyQatarSync(wallet, 'a'.repeat(64), summary!);
   assert.equal(saved?.account.expiryDate, '2029-11-12');
   assert.equal(saved?.account.expiryConfirmed, true);
-  assert.equal(saved?.state.personalAccounts.length, wallet.personalAccounts.length + 1);
-  const invalid = runQatarScript({ ...fixture, qatarValidUntil: '31 February 2029' });
-  assert.deepEqual(readQatarSummary(invalid.messages.at(-1)!), {
-    memberId: '100004953', balance: 1200, tier: 'Burgundy',
+  assert.equal(
+    saved?.state.personalAccounts.length,
+    wallet.personalAccounts.length + 1,
+  );
+  const invalid = runQatarScript({
+    ...fixture,
+    qatarValidUntil: '31 February 2029',
   });
-  const missing = runQatarScript({ ...fixture, qatarBalanceText: '', elapsedMs: 10001 });
+  assert.deepEqual(readQatarSummary(invalid.messages.at(-1)!), {
+    memberId: '100004953',
+    balance: 1200,
+    tier: 'Burgundy',
+  });
+  const missing = runQatarScript({
+    ...fixture,
+    qatarBalanceText: '',
+    elapsedMs: 10001,
+  });
   assert.deepEqual(missing.messages, ['qatar-summary-unavailable']);
 });
 
@@ -251,8 +285,14 @@ test('Qatar adapter registry, origin gate, and summary route gate fail closed', 
   assert.equal(adapter?.loginEntry.officialHost, QATAR_OFFICIAL_HOST);
   assert.equal(adapter?.automaticSyncAvailable, true);
   assert.equal(adapter?.tierBadges, QATAR_TIER_BADGES);
-  assert.doesNotMatch(adapter?.loginEntry.accountInstructions ?? '', /DOM|markup/i);
-  assert.deepEqual(qatarEntries, [QATAR_ACCOUNT_URL, `${QATAR_OFFICIAL_ORIGIN}/`]);
+  assert.doesNotMatch(
+    adapter?.loginEntry.accountInstructions ?? '',
+    /DOM|markup/i,
+  );
+  assert.deepEqual(qatarEntries, [
+    QATAR_ACCOUNT_URL,
+    `${QATAR_OFFICIAL_ORIGIN}/`,
+  ]);
   assert.deepEqual(getProviderAutoSyncStatus('qatar-airways'), {
     supported: true,
     label: 'Sync supported',
@@ -264,68 +304,167 @@ test('Qatar adapter registry, origin gate, and summary route gate fail closed', 
 
   assert.equal(
     QATAR_ACCOUNT_URL,
-    'https://www.qatarairways.com/en/Privilege-Club/postLogin/dashboardqrpcuser.html'
+    'https://www.qatarairways.com/en/Privilege-Club/postLogin/dashboardqrpcuser.html',
   );
   assert.equal(
     QATAR_LOGIN_URL,
-    'https://www.qatarairways.com/en/Privilege-Club/login.mobile.html'
+    'https://www.qatarairways.com/en/Privilege-Club/login.mobile.html',
   );
   assert.equal(qatarDestination(QATAR_ACCOUNT_URL), 'qatar');
   assert.equal(qatarDestination(QATAR_LOGIN_URL), 'qatar');
-  assert.equal(qatarDestination(`http://${QATAR_OFFICIAL_HOST}${DASHBOARD_PATH}`), 'blocked');
-  assert.equal(qatarDestination(`https://${QATAR_ROOT_DOMAIN}${DASHBOARD_PATH}`), 'blocked');
-  assert.equal(qatarDestination(`https://api.${QATAR_ROOT_DOMAIN}/`), 'blocked');
-  assert.equal(qatarDestination(`https://${QATAR_OFFICIAL_HOST}.evil.example/`), 'blocked');
-  assert.equal(qatarDestination(`https://user:pass@${QATAR_OFFICIAL_HOST}/`), 'blocked');
-  assert.equal(qatarDestination(`https://${QATAR_OFFICIAL_HOST}:8443/`), 'blocked');
+  assert.equal(
+    qatarDestination(`http://${QATAR_OFFICIAL_HOST}${DASHBOARD_PATH}`),
+    'blocked',
+  );
+  assert.equal(
+    qatarDestination(`https://${QATAR_ROOT_DOMAIN}${DASHBOARD_PATH}`),
+    'blocked',
+  );
+  assert.equal(
+    qatarDestination(`https://api.${QATAR_ROOT_DOMAIN}/`),
+    'blocked',
+  );
+  assert.equal(
+    qatarDestination(`https://${QATAR_OFFICIAL_HOST}.evil.example/`),
+    'blocked',
+  );
+  assert.equal(
+    qatarDestination(`https://user:pass@${QATAR_OFFICIAL_HOST}/`),
+    'blocked',
+  );
+  assert.equal(
+    qatarDestination(`https://${QATAR_OFFICIAL_HOST}:8443/`),
+    'blocked',
+  );
   assert.equal(qatarDestination('https://evil-qatarairways.com/'), 'blocked');
   assert.equal(qatarDestination('about:blank'), 'blocked');
 
   assert.equal(isQatarDomainUrl(`${QATAR_OFFICIAL_ORIGIN}/`), true);
   assert.equal(isQatarDomainUrl(`https://${QATAR_ROOT_DOMAIN}/`), true);
-  assert.equal(isQatarDomainUrl(`https://www.${QATAR_ROOT_DOMAIN}${LOGIN_PATH}`), true);
-  assert.equal(isQatarDomainUrl('https://WWW.QATARAIRWAYS.COM/en/Privilege-Club/login.mobile.html'), true);
+  assert.equal(
+    isQatarDomainUrl(`https://www.${QATAR_ROOT_DOMAIN}${LOGIN_PATH}`),
+    true,
+  );
+  assert.equal(
+    isQatarDomainUrl(
+      'https://WWW.QATARAIRWAYS.COM/en/Privilege-Club/login.mobile.html',
+    ),
+    true,
+  );
   assert.equal(isQatarDomainUrl(`http://${QATAR_OFFICIAL_HOST}/`), false);
-  assert.equal(isQatarDomainUrl(`https://user:pass@${QATAR_OFFICIAL_HOST}/`), false);
+  assert.equal(
+    isQatarDomainUrl(`https://user:pass@${QATAR_OFFICIAL_HOST}/`),
+    false,
+  );
   assert.equal(isQatarDomainUrl(`https://${QATAR_OFFICIAL_HOST}:8443/`), false);
   assert.equal(isQatarDomainUrl('https://evil-qatarairways.com/'), false);
   assert.equal(isQatarDomainUrl('https://qatarairways.com.evil.com/'), false);
-  assert.equal(isQatarDomainUrl('https://www.qatarairways.com.evil.com/'), false);
+  assert.equal(
+    isQatarDomainUrl('https://www.qatarairways.com.evil.com/'),
+    false,
+  );
   assert.equal(isQatarDomainUrl('https://notqatarairways.com/'), false);
   assert.equal(isQatarDomainUrl('about:blank'), false);
 
   assert.equal(QATAR_SUMMARY_PATH_RE.test(DASHBOARD_PATH), true);
   assert.equal(isQatarSummaryPath(QATAR_ACCOUNT_URL), true);
-  assert.equal(isQatarSummaryPath(`${QATAR_OFFICIAL_ORIGIN}${DASHBOARD_PATH}?foo=1`), true);
   assert.equal(
-    isQatarSummaryPath(`${QATAR_OFFICIAL_ORIGIN}/en-us/Privilege-Club/postLogin/dashboardqrpcuser.html`),
-    true
+    isQatarSummaryPath(`${QATAR_OFFICIAL_ORIGIN}${DASHBOARD_PATH}?foo=1`),
+    true,
   );
   assert.equal(
-    isQatarSummaryPath(`${QATAR_OFFICIAL_ORIGIN}/en/privilege-club/postLogin/dashboardqrpcuser.html`),
-    true
+    isQatarSummaryPath(
+      `${QATAR_OFFICIAL_ORIGIN}/en-us/Privilege-Club/postLogin/dashboardqrpcuser.html`,
+    ),
+    true,
+  );
+  assert.equal(
+    isQatarSummaryPath(
+      `${QATAR_OFFICIAL_ORIGIN}/en/privilege-club/postLogin/dashboardqrpcuser.html`,
+    ),
+    true,
   );
   assert.equal(isQatarSummaryPath(`${QATAR_OFFICIAL_ORIGIN}/`), false);
-  assert.equal(isQatarSummaryPath(`${QATAR_OFFICIAL_ORIGIN}/en/Privilege-Club.html`), false);
+  assert.equal(
+    isQatarSummaryPath(`${QATAR_OFFICIAL_ORIGIN}/en/Privilege-Club.html`),
+    false,
+  );
   assert.equal(isQatarSummaryPath(QATAR_LOGIN_URL), false);
-  assert.equal(isQatarSummaryPath(`${QATAR_OFFICIAL_ORIGIN}/en/Privilege-Club/login.html`), false);
-  assert.equal(isQatarSummaryPath(`${QATAR_OFFICIAL_ORIGIN}/en/Privilege-Club/loginpage.html`), false);
-  assert.equal(isQatarSummaryPath(`https://api.${QATAR_ROOT_DOMAIN}${DASHBOARD_PATH}`), false);
-  assert.equal(isQatarSummaryPath(`https://${QATAR_ROOT_DOMAIN}${DASHBOARD_PATH}`), false);
-  assert.equal(isQatarSummaryPath(`https://user:pass@${QATAR_OFFICIAL_HOST}${DASHBOARD_PATH}`), false);
-  assert.equal(isQatarSummaryPath(`https://${QATAR_OFFICIAL_HOST}:8443${DASHBOARD_PATH}`), false);
-  assert.equal(isQatarSummaryPath(`http://${QATAR_OFFICIAL_HOST}${DASHBOARD_PATH}`), false);
-  assert.equal(isQatarSummaryPath(`https://evil-qatarairways.com${DASHBOARD_PATH}`), false);
-  assert.equal(isQatarSummaryPath(`https://qatarairways.com.evil.com${DASHBOARD_PATH}`), false);
+  assert.equal(
+    isQatarSummaryPath(`${QATAR_OFFICIAL_ORIGIN}/en/Privilege-Club/login.html`),
+    false,
+  );
+  assert.equal(
+    isQatarSummaryPath(
+      `${QATAR_OFFICIAL_ORIGIN}/en/Privilege-Club/loginpage.html`,
+    ),
+    false,
+  );
+  assert.equal(
+    isQatarSummaryPath(`https://api.${QATAR_ROOT_DOMAIN}${DASHBOARD_PATH}`),
+    false,
+  );
+  assert.equal(
+    isQatarSummaryPath(`https://${QATAR_ROOT_DOMAIN}${DASHBOARD_PATH}`),
+    false,
+  );
+  assert.equal(
+    isQatarSummaryPath(
+      `https://user:pass@${QATAR_OFFICIAL_HOST}${DASHBOARD_PATH}`,
+    ),
+    false,
+  );
+  assert.equal(
+    isQatarSummaryPath(`https://${QATAR_OFFICIAL_HOST}:8443${DASHBOARD_PATH}`),
+    false,
+  );
+  assert.equal(
+    isQatarSummaryPath(`http://${QATAR_OFFICIAL_HOST}${DASHBOARD_PATH}`),
+    false,
+  );
+  assert.equal(
+    isQatarSummaryPath(`https://evil-qatarairways.com${DASHBOARD_PATH}`),
+    false,
+  );
+  assert.equal(
+    isQatarSummaryPath(`https://qatarairways.com.evil.com${DASHBOARD_PATH}`),
+    false,
+  );
 
   assert.equal(isQatarLoginUrl(QATAR_LOGIN_URL), true);
-  assert.equal(isQatarLoginUrl(`${QATAR_OFFICIAL_ORIGIN}/en/Privilege-Club/login.html`), true);
-  assert.equal(isQatarLoginUrl(`${QATAR_OFFICIAL_ORIGIN}/en/Privilege-Club/loginpage.html`), true);
-  assert.equal(isQatarLoginUrl(`${QATAR_OFFICIAL_ORIGIN}/en-us/Privilege-Club/login.mobile.html`), true);
+  assert.equal(
+    isQatarLoginUrl(`${QATAR_OFFICIAL_ORIGIN}/en/Privilege-Club/login.html`),
+    true,
+  );
+  assert.equal(
+    isQatarLoginUrl(
+      `${QATAR_OFFICIAL_ORIGIN}/en/Privilege-Club/loginpage.html`,
+    ),
+    true,
+  );
+  assert.equal(
+    isQatarLoginUrl(
+      `${QATAR_OFFICIAL_ORIGIN}/en-us/Privilege-Club/login.mobile.html`,
+    ),
+    true,
+  );
   assert.equal(isQatarLoginUrl(QATAR_ACCOUNT_URL), false);
-  assert.equal(isQatarLoginUrl(`http://${QATAR_OFFICIAL_HOST}${LOGIN_PATH}`), false);
-  assert.equal(isQatarLoginUrl('https://evil-qatarairways.com/en/Privilege-Club/login.mobile.html'), false);
-  assert.equal(isQatarLoginUrl('https://qatarairways.com.evil.com/en/Privilege-Club/login.mobile.html'), false);
+  assert.equal(
+    isQatarLoginUrl(`http://${QATAR_OFFICIAL_HOST}${LOGIN_PATH}`),
+    false,
+  );
+  assert.equal(
+    isQatarLoginUrl(
+      'https://evil-qatarairways.com/en/Privilege-Club/login.mobile.html',
+    ),
+    false,
+  );
+  assert.equal(
+    isQatarLoginUrl(
+      'https://qatarairways.com.evil.com/en/Privilege-Club/login.mobile.html',
+    ),
+    false,
+  );
 });
 
 test('shouldAllowQatarNavigation allows Qatar Airways domains and rejects lookalikes', () => {
@@ -337,19 +476,59 @@ test('shouldAllowQatarNavigation allows Qatar Airways domains and rejects lookal
     allow: true,
     blockedTopFrame: false,
   });
-  assert.equal(shouldAllowQatarNavigation(`https://${QATAR_ROOT_DOMAIN}/`, true).allow, true);
-  assert.equal(shouldAllowQatarNavigation('https://user:pass@www.qatarairways.com/', true).allow, false);
-  assert.equal(shouldAllowQatarNavigation('https://www.qatarairways.com:8443/', true).allow, false);
-  assert.equal(shouldAllowQatarNavigation('https://evil-qatarairways.com/', true).blockedTopFrame, true);
-  assert.equal(shouldAllowQatarNavigation('https://qatarairways.com.evil.com/', true).blockedTopFrame, true);
-  assert.equal(shouldAllowQatarNavigation('https://www.avios.com/', true).blockedTopFrame, true);
+  assert.equal(
+    shouldAllowQatarNavigation(`https://${QATAR_ROOT_DOMAIN}/`, true).allow,
+    true,
+  );
+  assert.equal(
+    shouldAllowQatarNavigation('https://user:pass@www.qatarairways.com/', true)
+      .allow,
+    false,
+  );
+  assert.equal(
+    shouldAllowQatarNavigation('https://www.qatarairways.com:8443/', true)
+      .allow,
+    false,
+  );
+  assert.equal(
+    shouldAllowQatarNavigation('https://evil-qatarairways.com/', true)
+      .blockedTopFrame,
+    true,
+  );
+  assert.equal(
+    shouldAllowQatarNavigation('https://qatarairways.com.evil.com/', true)
+      .blockedTopFrame,
+    true,
+  );
+  assert.equal(
+    shouldAllowQatarNavigation('https://www.avios.com/', true).blockedTopFrame,
+    true,
+  );
   const recaptcha = 'https://www.recaptcha.net/recaptcha/api2/anchor';
   assert.equal(shouldAllowQatarNavigation(recaptcha, false).allow, true);
-  assert.equal(shouldAllowQatarNavigation(recaptcha, true).blockedTopFrame, true);
-  assert.equal(shouldAllowQatarNavigation('https://www.recaptcha.net:8443/', false).allow, false);
-  assert.equal(shouldAllowQatarNavigation('https://user:pass@www.recaptcha.net/', false).allow, false);
-  assert.equal(shouldAllowQatarNavigation('https://www.recaptcha.net.example.com/', false).allow, false);
-  assert.equal(shouldAllowQatarNavigation('https://5035110.fls.doubleclick.net/', false).allow, false);
+  assert.equal(
+    shouldAllowQatarNavigation(recaptcha, true).blockedTopFrame,
+    true,
+  );
+  assert.equal(
+    shouldAllowQatarNavigation('https://www.recaptcha.net:8443/', false).allow,
+    false,
+  );
+  assert.equal(
+    shouldAllowQatarNavigation('https://user:pass@www.recaptcha.net/', false)
+      .allow,
+    false,
+  );
+  assert.equal(
+    shouldAllowQatarNavigation('https://www.recaptcha.net.example.com/', false)
+      .allow,
+    false,
+  );
+  assert.equal(
+    shouldAllowQatarNavigation('https://5035110.fls.doubleclick.net/', false)
+      .allow,
+    false,
+  );
   assert.deepEqual(shouldAllowQatarNavigation('about:blank', false), {
     allow: true,
     blockedTopFrame: false,
@@ -361,7 +540,12 @@ test('shouldAllowQatarNavigation allows Qatar Airways domains and rejects lookal
 });
 
 test('Qatar tier badges resolve every Privilege Club tier in both themes with fallback', () => {
-  assert.deepEqual(Object.keys(QATAR_TIER_BADGES).sort(), ['burgundy', 'gold', 'platinum', 'silver']);
+  assert.deepEqual(Object.keys(QATAR_TIER_BADGES).sort(), [
+    'burgundy',
+    'gold',
+    'platinum',
+    'silver',
+  ]);
 
   for (const [raw, expected, icon] of [
     ['Burgundy', 'Burgundy', 'badge-check'],
@@ -407,7 +591,7 @@ test('readQatarSummary validates strict schema bounds and normalizes tier and ex
       balance: 45200,
       tier: 'Privilege Club Burgundy Member',
       pointsExpiry: { amount: 1200, month: 12, year: 2027 },
-    })
+    }),
   );
   assert.deepEqual(valid, {
     memberId: '100004953',
@@ -417,8 +601,15 @@ test('readQatarSummary validates strict schema bounds and normalizes tier and ex
   });
 
   assert.deepEqual(
-    readQatarSummary(JSON.stringify({ type: 'qatar-summary', memberId: '1000049531', balance: 0, tier: 'Silver' })),
-    { memberId: '1000049531', balance: 0, tier: 'Silver' }
+    readQatarSummary(
+      JSON.stringify({
+        type: 'qatar-summary',
+        memberId: '1000049531',
+        balance: 0,
+        tier: 'Silver',
+      }),
+    ),
+    { memberId: '1000049531', balance: 0, tier: 'Silver' },
   );
 
   const droppedExpiry = readQatarSummary(
@@ -428,17 +619,80 @@ test('readQatarSummary validates strict schema bounds and normalizes tier and ex
       balance: 10,
       tier: 'nope',
       pointsExpiry: { amount: -1, month: 13, year: 1999 },
-    })
+    }),
   );
   assert.deepEqual(droppedExpiry, { memberId: '100004953', balance: 10 });
 
-  assert.equal(readQatarSummary(JSON.stringify({ type: 'krisflyer-summary', memberId: '100004953', balance: 10 })), null);
-  assert.equal(readQatarSummary(JSON.stringify({ type: 'qatar-summary', memberId: '10000 4953', balance: 10 })), null);
-  assert.equal(readQatarSummary(JSON.stringify({ type: 'qatar-summary', memberId: '10000495', balance: 10 })), null);
-  assert.equal(readQatarSummary(JSON.stringify({ type: 'qatar-summary', memberId: '100004953012', balance: 10 })), null);
-  assert.equal(readQatarSummary(JSON.stringify({ type: 'qatar-summary', memberId: '100004953', balance: -1 })), null);
-  assert.equal(readQatarSummary(JSON.stringify({ type: 'qatar-summary', memberId: '100004953', balance: 50_000_001 })), null);
-  assert.equal(readQatarSummary(JSON.stringify({ type: 'qatar-summary', memberId: '100004953', balance: 12.5 })), null);
+  assert.equal(
+    readQatarSummary(
+      JSON.stringify({
+        type: 'krisflyer-summary',
+        memberId: '100004953',
+        balance: 10,
+      }),
+    ),
+    null,
+  );
+  assert.equal(
+    readQatarSummary(
+      JSON.stringify({
+        type: 'qatar-summary',
+        memberId: '10000 4953',
+        balance: 10,
+      }),
+    ),
+    null,
+  );
+  assert.equal(
+    readQatarSummary(
+      JSON.stringify({
+        type: 'qatar-summary',
+        memberId: '10000495',
+        balance: 10,
+      }),
+    ),
+    null,
+  );
+  assert.equal(
+    readQatarSummary(
+      JSON.stringify({
+        type: 'qatar-summary',
+        memberId: '100004953012',
+        balance: 10,
+      }),
+    ),
+    null,
+  );
+  assert.equal(
+    readQatarSummary(
+      JSON.stringify({
+        type: 'qatar-summary',
+        memberId: '100004953',
+        balance: -1,
+      }),
+    ),
+    null,
+  );
+  assert.equal(
+    readQatarSummary(
+      JSON.stringify({
+        type: 'qatar-summary',
+        memberId: '100004953',
+        balance: 50_000_001,
+      }),
+    ),
+    null,
+  );
+  assert.equal(
+    readQatarSummary(
+      JSON.stringify({
+        type: 'qatar-summary',
+        memberId: '100004953',
+        balance: 12.5,
+      }),
+    ),
+    null,
+  );
   assert.equal(readQatarSummary('x'.repeat(513)), null);
   assert.equal(readQatarSummary('not-json'), null);
 });
@@ -447,18 +701,33 @@ test('readPartnerPilotSignal recognizes Qatar handoff stages and summaries', () 
   assert.equal(readPartnerPilotSignal('qatar-verification'), 'verification');
   assert.equal(readPartnerPilotSignal('qatar-signed-in'), 'signed-in');
   assert.equal(readPartnerPilotSignal('qatar-checking'), 'checking');
-  assert.equal(readPartnerPilotSignal('qatar-summary-unavailable'), 'unavailable');
   assert.equal(
-    readPartnerPilotSignal(JSON.stringify({ type: 'qatar-summary', memberId: '100004953', balance: 10 })),
-    'summary'
+    readPartnerPilotSignal('qatar-summary-unavailable'),
+    'unavailable',
   );
-  assert.equal(readPartnerPilotSignal('krisflyer-verification'), 'verification');
+  assert.equal(
+    readPartnerPilotSignal(
+      JSON.stringify({
+        type: 'qatar-summary',
+        memberId: '100004953',
+        balance: 10,
+      }),
+    ),
+    'summary',
+  );
+  assert.equal(
+    readPartnerPilotSignal('krisflyer-verification'),
+    'verification',
+  );
   assert.equal(readPartnerPilotSignal('not-a-signal'), null);
 });
 
 test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhere else', () => {
   assert.equal(QATAR_SUMMARY_SCRIPT, buildQatarPilotScript());
-  assert.match(buildQatarPilotScript('https://example.test'), /location\.origin !== "https:\/\/example\.test"/);
+  assert.match(
+    buildQatarPilotScript('https://example.test'),
+    /location\.origin !== "https:\/\/example\.test"/,
+  );
   assert.equal(QATAR_SUMMARY_SCRIPT.includes('.click('), false);
   assert.equal(QATAR_SUMMARY_SCRIPT.includes('.submit('), false);
   assert.equal(QATAR_SUMMARY_SCRIPT.includes('document.cookie'), false);
@@ -466,7 +735,10 @@ test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhe
   assert.equal(QATAR_SUMMARY_SCRIPT.includes('sessionStorage'), false);
   assert.equal(QATAR_SUMMARY_SCRIPT.includes('fetch('), false);
   assert.equal(QATAR_SUMMARY_SCRIPT.includes('XMLHttpRequest'), false);
-  assert.match(QATAR_SUMMARY_SCRIPT, /location\.origin !== "https:\/\/www\.qatarairways\.com"/);
+  assert.match(
+    QATAR_SUMMARY_SCRIPT,
+    /location\.origin !== "https:\/\/www\.qatarairways\.com"/,
+  );
   assert.match(QATAR_SUMMARY_SCRIPT, /window\.top !== window/);
   assert.match(QATAR_SUMMARY_SCRIPT, /libreMilesQatarPilot/);
   assert.match(QATAR_SUMMARY_SCRIPT, /libreMilesPartnerHandoff === 'paused'/);
@@ -483,7 +755,7 @@ test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhe
       pathname: DASHBOARD_PATH,
       innerText: FULL_ACCOUNT,
     }).messages,
-    []
+    [],
   );
   assert.deepEqual(
     runQatarScript({
@@ -492,7 +764,7 @@ test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhe
       innerText: FULL_ACCOUNT,
       isTopFrame: false,
     }).messages,
-    []
+    [],
   );
   assert.deepEqual(
     runQatarScript({
@@ -501,7 +773,7 @@ test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhe
       innerText: FULL_ACCOUNT,
       handoff: 'paused',
     }).messages,
-    []
+    [],
   );
 
   const auth = runQatarScript({
@@ -520,11 +792,17 @@ test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhe
     hasContactInput: true,
     settleSteps: 6,
   });
-  assert.equal(signedInWithContactInput.messages.includes('qatar-verification'), false);
-  assert.deepEqual(readQatarBalanceIdentity(signedInWithContactInput.messages[0]!), {
-    memberId: '100004953',
-    tier: 'Burgundy',
-  });
+  assert.equal(
+    signedInWithContactInput.messages.includes('qatar-verification'),
+    false,
+  );
+  assert.deepEqual(
+    readQatarBalanceIdentity(signedInWithContactInput.messages[0]!),
+    {
+      memberId: '100004953',
+      tier: 'Burgundy',
+    },
+  );
 
   const signIn = runQatarScript({
     origin: QATAR_OFFICIAL_ORIGIN,
@@ -563,7 +841,10 @@ test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhe
   const noAmount = runQatarScript({
     origin: QATAR_OFFICIAL_ORIGIN,
     pathname: DASHBOARD_PATH,
-    innerText: FULL_ACCOUNT.replace('Total Avios balance\n45,200', 'Last updated 24/11/2021 10:00AM'),
+    innerText: FULL_ACCOUNT.replace(
+      'Total Avios balance\n45,200',
+      'Last updated 24/11/2021 10:00AM',
+    ),
     elapsedMs: 10001,
   });
   assert.deepEqual(readQatarBalanceIdentity(noAmount.messages[0]!), {
@@ -577,7 +858,7 @@ test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhe
       pathname: '/en/Privilege-Club.html',
       innerText: FULL_ACCOUNT,
     }).messages,
-    ['qatar-verification']
+    ['qatar-verification'],
   );
   assert.deepEqual(
     runQatarScript({
@@ -585,7 +866,7 @@ test('QATAR_SUMMARY_SCRIPT reads redeemable Avios only and fails closed everywhe
       pathname: '/',
       innerText: 'Privilege Club number\n100004953\nLog out',
     }).messages,
-    ['qatar-signed-in']
+    ['qatar-signed-in'],
   );
 
   const statusOnly = runQatarScript({
@@ -691,7 +972,7 @@ test('applyQatarSync creates, updates, caps history, persists membershipId, and 
       pointsExpiry: { amount: 500, month: 6, year: 2027 },
     },
     undefined,
-    '2026-12-10T08:00:00.000Z'
+    '2026-12-10T08:00:00.000Z',
   );
   assert.ok(firstSync);
   assert.equal(firstSync.account.id, `qatar-airways-${qatarKey}`);
@@ -708,24 +989,56 @@ test('applyQatarSync creates, updates, caps history, persists membershipId, and 
   const partialSync = applyQatarSync(
     firstSync.state,
     qatarKey,
-    { balance: 10500, tier: 'nope' as QatarTier, pointsExpiry: { amount: -5, month: 13, year: 1800 } },
+    {
+      balance: 10500,
+      tier: 'nope' as QatarTier,
+      pointsExpiry: { amount: -5, month: 13, year: 1800 },
+    },
     firstSync.account.id,
     '2026-12-11T09:00:00.000Z',
-    { preserveSyncTimestamp: true }
+    { preserveSyncTimestamp: true },
   );
   assert.ok(partialSync);
   assert.equal(partialSync.account.balance, 10500);
   assert.equal(partialSync.account.membershipId, memberId);
   assert.equal(partialSync.account.membershipTier, 'Gold');
-  assert.deepEqual(partialSync.account.pointsExpiry, { amount: 500, month: 6, year: 2027 });
+  assert.deepEqual(partialSync.account.pointsExpiry, {
+    amount: 500,
+    month: 6,
+    year: 2027,
+  });
 
-  assert.equal(applyQatarSync(partialSync.state, otherKey, { balance: 100, memberId: otherMemberId }), null);
-  assert.equal(applyQatarSync(partialSync.state, qatarKey, { balance: 100 }, 'wrong-account-id'), null);
-  assert.equal(applyQatarSync(state, 'not-a-sha256-hash', { balance: 100 }), null);
-  assert.equal(applyQatarSync(partialSync.state, qatarKey, { balance: -1 }), null);
+  assert.equal(
+    applyQatarSync(partialSync.state, otherKey, {
+      balance: 100,
+      memberId: otherMemberId,
+    }),
+    null,
+  );
+  assert.equal(
+    applyQatarSync(
+      partialSync.state,
+      qatarKey,
+      { balance: 100 },
+      'wrong-account-id',
+    ),
+    null,
+  );
+  assert.equal(
+    applyQatarSync(state, 'not-a-sha256-hash', { balance: 100 }),
+    null,
+  );
+  assert.equal(
+    applyQatarSync(partialSync.state, qatarKey, { balance: -1 }),
+    null,
+  );
 
   const store = createMemoryStore();
-  const saved = await saveUserWalletStateWithStore(ownerId, partialSync.state, store);
+  const saved = await saveUserWalletStateWithStore(
+    ownerId,
+    partialSync.state,
+    store,
+  );
   assert.equal(saved.ok, true);
   const loaded = await loadUserWalletStateWithStore(ownerId, store);
   assert.equal(loaded.ok, true);
@@ -735,7 +1048,7 @@ test('applyQatarSync creates, updates, caps history, persists membershipId, and 
         account.providerId === 'qatar-airways' &&
         account.source === 'synced' &&
         account.balance === 10500 &&
-        account.membershipId === memberId
-    )
+        account.membershipId === memberId,
+    ),
   );
 });

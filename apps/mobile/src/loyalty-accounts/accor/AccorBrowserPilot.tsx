@@ -1,6 +1,13 @@
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import type { WebView } from 'react-native-webview';
@@ -44,7 +51,12 @@ import {
   type AccorPilotPhase,
 } from './index';
 import { buildAccorPilotScript } from './summaryScript';
-import { type AccorSummary, type ApplyAccorSyncOptions, readAccorEnrichment, readAccorSummary } from './sync';
+import {
+  type AccorSummary,
+  type ApplyAccorSyncOptions,
+  readAccorEnrichment,
+  readAccorSummary,
+} from './sync';
 
 export const accorBrowserPilotEnabled = supportsPartnerBrowser('accor');
 
@@ -58,7 +70,8 @@ interface AccorBrowserPilotProps {
 
 const progressText = {
   opening: 'Opening ALL Accor…',
-  verification: 'Sign in on ALL Accor using your email/member number and password (Google sign-in isn’t supported in this window), then tap continue.',
+  verification:
+    'Sign in on ALL Accor using your email/member number and password (Google sign-in isn’t supported in this window), then tap continue.',
   checking: 'Syncing your ALL Accor account information…',
   details: 'Syncing Reward points validity…',
   unavailable:
@@ -66,7 +79,13 @@ const progressText = {
   saving: 'Saving your balance…',
 };
 
-export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, onSynced }: AccorBrowserPilotProps) {
+export function AccorBrowserPilot({
+  ownerId,
+  syncAttempt,
+  accountId,
+  onClose,
+  onSynced,
+}: AccorBrowserPilotProps) {
   const { palette, resolvedTheme, authUser, saveAccorSync } = useWallet();
   const [attempt, setAttempt] = useState(0);
   const [retryKey, setRetryKey] = useState(0);
@@ -80,12 +99,21 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PartnerSyncResult | null>(null);
-  const reportSyncError = (message: string, syncStep: 'sync' | 'save' = 'sync') => {
-    syncAttempt?.report({ partner: 'accor', outcome: 'failure', errorMessage: message, syncStep });
+  const reportSyncError = (
+    message: string,
+    syncStep: 'sync' | 'save' = 'sync',
+  ) => {
+    syncAttempt?.report({
+      partner: 'accor',
+      outcome: 'failure',
+      errorMessage: message,
+      syncStep,
+    });
     setError(message);
     setResult(partnerSyncFailureResult('ALL Accor', message));
   };
-  const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
+  const [handoffStatus, setHandoffStatus] =
+    useState<PartnerAuthHandoffStatus>('automatic');
   const saving = stage === 'saving' && !error;
   const active = useRef(true);
   const captured = useRef(false);
@@ -93,7 +121,9 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
   const primaryObservedAt = useRef<string | undefined>(undefined);
   const inFlight = useRef(false);
   const webRef = useRef<React.ComponentRef<typeof WebView>>(null);
-  const handoffRef = useRef<PartnerAuthHandoffState>(createPartnerAuthHandoff());
+  const handoffRef = useRef<PartnerAuthHandoffState>(
+    createPartnerAuthHandoff(),
+  );
   const resumeUrlRef = useRef<string | null>(null);
   const resumeDocumentRef = useRef<string | null>(null);
   const documentSerial = useRef(0);
@@ -111,7 +141,11 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
       accountUrl: resumeUrl,
       allowAccountUrl: accorDestination(resumeUrl) === 'accor',
       ownerMatches: authUserIdRef.current === ownerId,
-      accountPage: url ? (phase === 'loyalty' ? isAccorHandoffResumeUrl(url, phase) : isAccorSummaryPath(url)) : false,
+      accountPage: url
+        ? phase === 'loyalty'
+          ? isAccorHandoffResumeUrl(url, phase)
+          : isAccorSummaryPath(url)
+        : false,
       resumeDocument: resumeDocumentRef.current,
     });
     if (decision.state.status === 'paused') {
@@ -129,9 +163,18 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
   };
 
   const pauseForLogin = (url: string) => {
-    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+    if (
+      !active.current ||
+      captured.current ||
+      authUserIdRef.current !== ownerId
+    )
+      return;
     if (!isAccorLoginUrl(url)) return;
-    if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
+    if (
+      handoffRef.current.status === 'paused' ||
+      handoffRef.current.status === 'cancelled'
+    )
+      return;
     const decision = decide('verification', url);
     if (decision.state.status === 'paused') setStage('verification');
   };
@@ -146,7 +189,12 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
   useEffect(() => {
     if (retryDelay === null) return;
     const timer = setTimeout(() => {
-      if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+      if (
+        !active.current ||
+        captured.current ||
+        authUserIdRef.current !== ownerId
+      )
+        return;
       setAttempt((previous) => previous + 1);
       setRetryDelay(null);
     }, retryDelay);
@@ -164,19 +212,37 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     ) {
       return;
     }
-    const timeoutMs = handoffStatus === 'resuming' ? 15000 : phase === 'loyalty' ? 12000 : 60000;
+    const timeoutMs =
+      handoffStatus === 'resuming'
+        ? 15000
+        : phase === 'loyalty'
+          ? 12000
+          : 60000;
     const timeout = setTimeout(() => {
-      if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
-      if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
+      if (
+        !active.current ||
+        captured.current ||
+        authUserIdRef.current !== ownerId
+      )
+        return;
+      if (
+        handoffRef.current.status === 'paused' ||
+        handoffRef.current.status === 'cancelled'
+      )
+        return;
       if (handoffRef.current.status === 'resuming') {
-        reportSyncError('We couldn’t find your signed-in ALL Accor account yet. Tap Retry to sign in again.');
+        reportSyncError(
+          'We couldn’t find your signed-in ALL Accor account yet. Tap Retry to sign in again.',
+        );
         return;
       }
       if (phase === 'loyalty' && baseSummaryRef.current) {
         finishWithFallback();
         return;
       }
-      reportSyncError('ALL Accor is taking too long to respond. Your balance hasn’t changed.');
+      reportSyncError(
+        'ALL Accor is taking too long to respond. Your balance hasn’t changed.',
+      );
     }, timeoutMs);
     return () => clearTimeout(timeout);
   }, [stage, error, retryDelay, handoffStatus, ownerId, phase]);
@@ -190,10 +256,22 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
   }, [handoffStatus]);
 
   const resumeContinueCapture = () => {
-    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
-    if (handoffRef.current.status !== 'resuming' || !handoffRef.current.resumeDocument) return;
+    if (
+      !active.current ||
+      captured.current ||
+      authUserIdRef.current !== ownerId
+    )
+      return;
+    if (
+      handoffRef.current.status !== 'resuming' ||
+      !handoffRef.current.resumeDocument
+    )
+      return;
     webRef.current?.injectJavaScript(
-      partnerContinueLoadScript(handoffRef.current.resumeDocument, buildAccorPilotScript(phase))
+      partnerContinueLoadScript(
+        handoffRef.current.resumeDocument,
+        buildAccorPilotScript(phase),
+      ),
     );
   };
 
@@ -221,12 +299,20 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
 
   const loadFailed = (code: number) => {
     if (!active.current || captured.current || inFlight.current) return;
-    if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
+    if (
+      handoffRef.current.status === 'paused' ||
+      handoffRef.current.status === 'cancelled'
+    )
+      return;
     if (phase === 'loyalty' && baseSummaryRef.current) {
       finishWithFallback();
       return;
     }
-    const delay = accorRetryDelay(code, attempt, initialLoad.current && stage === 'opening');
+    const delay = accorRetryDelay(
+      code,
+      attempt,
+      initialLoad.current && stage === 'opening',
+    );
     if (delay !== null) {
       setRetryDelay(delay);
       return;
@@ -234,7 +320,7 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     reportSyncError(
       code === -1005
         ? 'The connection to ALL Accor dropped. Check your connection and try again.'
-        : `ALL Accor couldn’t load (error ${code}).`
+        : `ALL Accor couldn’t load (error ${code}).`,
     );
   };
 
@@ -249,7 +335,12 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
   };
 
   const continueAfterSignIn = () => {
-    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+    if (
+      !active.current ||
+      captured.current ||
+      authUserIdRef.current !== ownerId
+    )
+      return;
     if (handoffRef.current.status !== 'paused') return;
     documentSerial.current += 1;
     resumeDocumentRef.current = `accor-${handoffRef.current.sessionId}-${documentSerial.current}`;
@@ -270,10 +361,16 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
 
   const persistSummary = async (
     summary: AccorSummary,
-    options?: ApplyAccorSyncOptions
+    options?: ApplyAccorSyncOptions,
   ): Promise<string | null> => {
     try {
-      return await saveAccorSync(ownerId, summary, accountId, options, syncAttempt);
+      return await saveAccorSync(
+        ownerId,
+        summary,
+        accountId,
+        options,
+        syncAttempt,
+      );
     } catch {
       return 'LibreMiles couldn’t save the balance. Close this window and try again.';
     }
@@ -281,12 +378,17 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
 
   const presentSuccess = (summary: AccorSummary) => {
     captured.current = true;
-    setResult(partnerSyncSuccessResult('ALL Accor', partnerSummaryFields({
-      balance: summary.balance,
-      unit: 'Reward points',
-      tier: summary.tier,
-      pointsExpiry: summary.pointsExpiry,
-    })));
+    setResult(
+      partnerSyncSuccessResult(
+        'ALL Accor',
+        partnerSummaryFields({
+          balance: summary.balance,
+          unit: 'Reward points',
+          tier: summary.tier,
+          pointsExpiry: summary.pointsExpiry,
+        }),
+      ),
+    );
   };
 
   const finishWithFallback = () => {
@@ -311,9 +413,10 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
     const envelope = readPartnerPilotEnvelope(data);
     const signal = readPartnerPilotSignal(envelope.payload);
     if (!signal || signal === 'continue' || signal === 'cancel') return;
-    const accountPage = phase === 'loyalty' || baseSummaryRef.current
-      ? isAccorHandoffResumeUrl(url, phase)
-      : isAccorSummaryPath(url);
+    const accountPage =
+      phase === 'loyalty' || baseSummaryRef.current
+        ? isAccorHandoffResumeUrl(url, phase)
+        : isAccorSummaryPath(url);
     const resumeUrl = accorHandoffResumeUrl(phase);
     const decision = reducePartnerAuthHandoff(handoffRef.current, signal, {
       accountUrl: resumeUrl,
@@ -360,7 +463,7 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
           handoffRef.current.status,
           accountPage,
           handoffRef.current.resumeDocument,
-          envelope.document
+          envelope.document,
         )
       ) {
         return;
@@ -369,7 +472,10 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
         finishWithFallback();
         return;
       }
-      if (enrichment.balance !== undefined && enrichment.balance !== base.balance) {
+      if (
+        enrichment.balance !== undefined &&
+        enrichment.balance !== base.balance
+      ) {
         finishWithFallback();
         return;
       }
@@ -384,7 +490,10 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
       }
       inFlight.current = true;
       setStage('saving');
-      const issue = await persistSummary(merged, { preserveSyncTimestamp: true, expectedLastSyncedAt: primaryObservedAt.current });
+      const issue = await persistSummary(merged, {
+        preserveSyncTimestamp: true,
+        expectedLastSyncedAt: primaryObservedAt.current,
+      });
       inFlight.current = false;
       if (
         !active.current ||
@@ -415,7 +524,7 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
         handoffRef.current.status,
         accountPage,
         handoffRef.current.resumeDocument,
-        envelope.document
+        envelope.document,
       )
     ) {
       return;
@@ -423,7 +532,10 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
 
     const base = baseSummaryRef.current;
     if (base) {
-      if (summary.memberId !== base.memberId || summary.balance !== base.balance) {
+      if (
+        summary.memberId !== base.memberId ||
+        summary.balance !== base.balance
+      ) {
         finishWithFallback();
         return;
       }
@@ -480,20 +592,34 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
           <Text style={[styles.title, { color: palette.ink }]}>
             {accountId ? 'Sync ALL Accor' : 'Connect ALL Accor'}
           </Text>
-          <Pressable accessibilityRole="button" disabled={saving} onPress={close} style={styles.close}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={saving}
+            onPress={close}
+            style={styles.close}
+          >
             <Text style={{ color: palette.ink }}>Close</Text>
           </Pressable>
         </View>
         <View
           style={[
             styles.status,
-            { backgroundColor: error || stage === 'unavailable' ? palette.warningTint : palette.tint },
+            {
+              backgroundColor:
+                error || stage === 'unavailable'
+                  ? palette.warningTint
+                  : palette.tint,
+            },
           ]}
         >
           {!error && stage !== 'unavailable' && handoffStatus !== 'paused' && (
             <ActivityIndicator color={palette.accent} />
           )}
-          <View accessible accessibilityLiveRegion="polite" style={styles.statusText}>
+          <View
+            accessible
+            accessibilityLiveRegion="polite"
+            style={styles.statusText}
+          >
             <Text style={[styles.statusTitle, { color: palette.ink }]}>
               {error
                 ? 'Update interrupted'
@@ -509,7 +635,10 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
                   ? 'Connection lost. Reconnecting to ALL Accor…'
                   : handoffStatus === 'paused'
                     ? progressText.verification
-                    : progressText[stage] + (stage === 'unavailable' ? '' : ' Keep LibreMiles open.'))}
+                    : progressText[stage] +
+                      (stage === 'unavailable'
+                        ? ''
+                        : ' Keep LibreMiles open.'))}
             </Text>
           </View>
         </View>
@@ -519,7 +648,11 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
             onPress={retry}
             style={[styles.retry, { backgroundColor: palette.accentButton }]}
           >
-            <Text style={[styles.statusTitle, { color: palette.accentButtonText }]}>Retry</Text>
+            <Text
+              style={[styles.statusTitle, { color: palette.accentButtonText }]}
+            >
+              Retry
+            </Text>
           </Pressable>
         )}
         {!error && handoffStatus === 'paused' && (
@@ -529,7 +662,9 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
             onPress={continueAfterSignIn}
             style={[styles.retry, { backgroundColor: palette.accentButton }]}
           >
-            <Text style={[styles.statusTitle, { color: palette.accentButtonText }]}>
+            <Text
+              style={[styles.statusTitle, { color: palette.accentButtonText }]}
+            >
               {PARTNER_SIGN_IN_CONTINUE_LABEL}
             </Text>
           </Pressable>
@@ -544,12 +679,18 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
             }}
             style={[styles.retry, { backgroundColor: palette.surfaceSoft }]}
           >
-            <Text style={[styles.statusTitle, { color: palette.ink }]}>Open ALL Accor account</Text>
+            <Text style={[styles.statusTitle, { color: palette.ink }]}>
+              Open ALL Accor account
+            </Text>
           </Pressable>
         )}
         {!error && blockedNavigation && (
-          <Text accessibilityRole="alert" style={[styles.hint, { color: palette.warning }]}>
-            This link opens outside ALL Accor (all.accor.com). Stay on ALL Accor to continue here.
+          <Text
+            accessibilityRole="alert"
+            style={[styles.hint, { color: palette.warning }]}
+          >
+            This link opens outside ALL Accor (all.accor.com). Stay on ALL Accor
+            to continue here.
             {__DEV__ && blockedOrigin ? ` (Blocked: ${blockedOrigin})` : ''}
           </Text>
         )}
@@ -571,13 +712,24 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
               onNavigationStateChange={({ url }) => pauseForLogin(url)}
               originWhitelist={['*']}
               injectedJavaScriptBeforeContentLoaded={partnerHandoffDocumentScript(
-                partnerUserHasControl(handoffRef.current.status) ? handoffRef.current.status : handoffStatus,
-                handoffRef.current.resumeDocument
+                partnerUserHasControl(handoffRef.current.status)
+                  ? handoffRef.current.status
+                  : handoffStatus,
+                handoffRef.current.resumeDocument,
               )}
               injectedJavaScript={buildAccorPilotScript(phase)}
-              onMessage={({ nativeEvent }) => void receive(nativeEvent.url, nativeEvent.data)}
-              onShouldStartLoadWithRequest={({ url, isTopFrame, navigationType }) => {
-                if (navigationType === 'formsubmit' || navigationType === 'formresubmit') {
+              onMessage={({ nativeEvent }) =>
+                void receive(nativeEvent.url, nativeEvent.data)
+              }
+              onShouldStartLoadWithRequest={({
+                url,
+                isTopFrame,
+                navigationType,
+              }) => {
+                if (
+                  navigationType === 'formsubmit' ||
+                  navigationType === 'formresubmit'
+                ) {
                   initialLoad.current = false;
                 }
                 const topFrame = isTopFrame === true;
@@ -593,7 +745,10 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
                     }
                     setBlockedOrigin(origin);
                     if (__DEV__) {
-                      console.warn('[AccorPilot] blocked top-frame origin:', origin);
+                      console.warn(
+                        '[AccorPilot] blocked top-frame origin:',
+                        origin,
+                      );
                     }
                   } else {
                     setBlockedOrigin(null);
@@ -611,7 +766,7 @@ export function AccorBrowserPilot({ ownerId, syncAttempt, accountId, onClose, on
           result={result}
           onDone={result?.ok ? onSynced : close}
           onRetry={result && !result.ok ? retry : undefined}
-          signInScope={{ ownerId, providerId: "accor" }}
+          signInScope={{ ownerId, providerId: 'accor' }}
         />
       </SafeAreaView>
     </Modal>

@@ -33,7 +33,7 @@ export function TabScreenHeader({
 
   const upcomingCount = useMemo(
     () => getUpcomingExpiries(accounts, referenceToday).length,
-    [accounts, referenceToday]
+    [accounts, referenceToday],
   );
   const canShowAdd = showAdd && !isGuestMode;
   const handleAdd = onAddPress ?? (() => setModal({ type: 'add' }));
@@ -46,7 +46,10 @@ export function TabScreenHeader({
             onPress={handleAdd}
             accessibilityRole="button"
             accessibilityLabel="Add account"
-            style={({ pressed }) => [styles.circleBtn, pressed && { opacity: 0.75 }]}
+            style={({ pressed }) => [
+              styles.circleBtn,
+              pressed && { opacity: 0.75 },
+            ]}
           >
             <PlusIcon color="#FFFFFF" size={18} />
           </Pressable>
@@ -65,7 +68,11 @@ export function TabScreenHeader({
       </View>
 
       <View pointerEvents="none" style={styles.brandCenter}>
-        <Image source={BRAND_HEADER_ICON} style={styles.logo} resizeMode="contain" />
+        <Image
+          source={BRAND_HEADER_ICON}
+          style={styles.logo}
+          resizeMode="contain"
+        />
         <Text style={styles.brandText} numberOfLines={1}>
           {title}
         </Text>
@@ -82,12 +89,17 @@ export function TabScreenHeader({
               ? `Notifications, ${upcomingCount} upcoming ${upcomingCount === 1 ? 'expiry' : 'expiries'}`
               : 'Notifications'
           }
-          style={({ pressed }) => [styles.circleBtn, pressed && { opacity: 0.75 }]}
+          style={({ pressed }) => [
+            styles.circleBtn,
+            pressed && { opacity: 0.75 },
+          ]}
         >
           <BellIcon color="#FFFFFF" size={18} />
           {upcomingCount > 0 ? (
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>{upcomingCount > 9 ? '9+' : String(upcomingCount)}</Text>
+              <Text style={styles.badgeText}>
+                {upcomingCount > 9 ? '9+' : String(upcomingCount)}
+              </Text>
             </View>
           ) : null}
         </Pressable>

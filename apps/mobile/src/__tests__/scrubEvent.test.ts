@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { redactObservabilityText, scrubSentryEvent } from '../observability/scrubEvent';
+import {
+  redactObservabilityText,
+  scrubSentryEvent,
+} from '../observability/scrubEvent';
 
 // All values below are fake fixtures, never real credentials or balances.
 const FAKE = {
@@ -114,7 +117,10 @@ test('scrubSentryEvent keeps only allowlisted fields', () => {
     values: { stacktrace: { frames: Record<string, unknown>[] } }[];
   };
   assert.equal(exception.values[0]?.stacktrace.frames[0]?.filename, 'sync.ts');
-  assert.equal(exception.values[0]?.stacktrace.frames[0]?.function, 'syncAccount');
+  assert.equal(
+    exception.values[0]?.stacktrace.frames[0]?.function,
+    'syncAccount',
+  );
 });
 
 test('scrubSentryEvent drops invalid levels and non-slug tag values', () => {

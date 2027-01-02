@@ -30,7 +30,11 @@ type ReportTransport = {
   readSession: () => Promise<SyncStatusSession | null>;
   consent: () => Promise<boolean>;
   consentSignal: AbortSignal;
-  send: (payload: SyncStatusPayload, token: string, signal: AbortSignal) => PromiseLike<unknown>;
+  send: (
+    payload: SyncStatusPayload,
+    token: string,
+    signal: AbortSignal,
+  ) => PromiseLike<unknown>;
 };
 
 /** Explicit Authorization survives Supabase's per-request auth fallback. */
@@ -40,7 +44,8 @@ export function sendSyncStatusRpc(
   token: string,
   signal: AbortSignal,
 ) {
-  return client.rpc('sync_event_ingest_v1', payload)
+  return client
+    .rpc('sync_event_ingest_v1', payload)
     .setHeader('Authorization', `Bearer ${token}`)
     .abortSignal(signal);
 }
@@ -59,23 +64,38 @@ function identity(session: SyncStatusSession | null) {
  * generation even if the next sign-in is the very same account.
  */
 export function createSyncStatusSessionTracker() {
-  let current: (NonNullable<ReturnType<typeof identity>> & { controller: AbortController }) | null = null;
+  let current:
+    | (NonNullable<ReturnType<typeof identity>> & {
+        controller: AbortController;
+      })
+    | null = null;
 
   return {
     observe(session: SyncStatusSession | null) {
       const next = identity(session);
-      if (next && current?.owner === next.owner && current.sessionId === next.sessionId) return;
+      if (
+        next &&
+        current?.owner === next.owner &&
+        current.sessionId === next.sessionId
+      )
+        return;
       current?.controller.abort();
       current = next ? { ...next, controller: new AbortController() } : null;
     },
-    begin(owner: string, transport: ReportTransport): PartnerSyncAttempt | undefined {
+    begin(
+      owner: string,
+      transport: ReportTransport,
+    ): PartnerSyncAttempt | undefined {
       const origin = current;
       if (!origin || origin.owner !== owner) return undefined;
-      const isCurrent = () => current === origin && !origin.controller.signal.aborted;
+      const isCurrent = () =>
+        current === origin && !origin.controller.signal.aborted;
       const canReport = () => isCurrent() && !transport.consentSignal.aborted;
       // Do not report an attempt that started before opt-in, even if consent is
       // enabled while its partner page is open. Never reject into the UI.
-      const allowedAtStart = Promise.resolve().then(transport.consent).catch(() => false);
+      const allowedAtStart = Promise.resolve()
+        .then(transport.consent)
+        .catch(() => false);
 
       return {
         isCurrent,
@@ -87,7 +107,9 @@ export function createSyncStatusSessionTracker() {
               outcome: input.outcome,
               errorCode:
                 input.errorCode ??
-                (input.errorMessage ? syncErrorCodeFromMessage(input.errorMessage) : undefined),
+                (input.errorMessage
+                  ? syncErrorCodeFromMessage(input.errorMessage)
+                  : undefined),
               syncStep: input.syncStep,
               appVersion: transport.appVersion,
             });
@@ -104,7 +126,8 @@ export function createSyncStatusSessionTracker() {
                 !canReport() ||
                 !(await transport.consent()) ||
                 !canReport()
-              ) return;
+              )
+                return;
 
               // Abort in-flight work on sign-out or opt-out where networking
               // permits. A request already received by the server is bound to
@@ -114,10 +137,20 @@ export function createSyncStatusSessionTracker() {
               origin.controller.signal.addEventListener('abort', invalidate);
               transport.consentSignal.addEventListener('abort', invalidate);
               try {
-                await transport.send(payload, session.access_token, controller.signal);
+                await transport.send(
+                  payload,
+                  session.access_token,
+                  controller.signal,
+                );
               } finally {
-                origin.controller.signal.removeEventListener('abort', invalidate);
-                transport.consentSignal.removeEventListener('abort', invalidate);
+                origin.controller.signal.removeEventListener(
+                  'abort',
+                  invalidate,
+                );
+                transport.consentSignal.removeEventListener(
+                  'abort',
+                  invalidate,
+                );
               }
             })().catch(() => undefined);
           } catch {

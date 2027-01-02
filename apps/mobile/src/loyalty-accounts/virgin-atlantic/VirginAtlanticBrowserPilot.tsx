@@ -1,6 +1,13 @@
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import type { WebView } from 'react-native-webview';
@@ -42,7 +49,8 @@ import {
 import { buildVirginAtlanticPilotScript } from './summaryScript';
 import { type VirginAtlanticSummary, readVirginAtlanticSummary } from './sync';
 
-export const virginAtlanticBrowserPilotEnabled = supportsPartnerBrowser('virgin-atlantic');
+export const virginAtlanticBrowserPilotEnabled =
+  supportsPartnerBrowser('virgin-atlantic');
 
 interface VirginAtlanticBrowserPilotProps {
   ownerId: string;
@@ -54,15 +62,23 @@ interface VirginAtlanticBrowserPilotProps {
 
 const progressText = {
   opening: 'Opening Virgin Atlantic Flying Club…',
-  verification: 'Sign in on Virgin Atlantic using your email and password, then tap continue.',
+  verification:
+    'Sign in on Virgin Atlantic using your email and password, then tap continue.',
   checking: 'Syncing your Flying Club account information…',
   unavailable:
     'We couldn’t read your Flying Club Virgin Points balance. Open your account or try again.',
   saving: 'Saving your balance…',
 };
 
-export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, onClose, onSynced }: VirginAtlanticBrowserPilotProps) {
-  const { palette, resolvedTheme, authUser, saveVirginAtlanticSync } = useWallet();
+export function VirginAtlanticBrowserPilot({
+  ownerId,
+  syncAttempt,
+  accountId,
+  onClose,
+  onSynced,
+}: VirginAtlanticBrowserPilotProps) {
+  const { palette, resolvedTheme, authUser, saveVirginAtlanticSync } =
+    useWallet();
   const [attempt, setAttempt] = useState(0);
   const [retryKey, setRetryKey] = useState(0);
   const [retryDelay, setRetryDelay] = useState<number | null>(null);
@@ -74,18 +90,29 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
   const [stage, setStage] = useState<keyof typeof progressText>('opening');
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PartnerSyncResult | null>(null);
-  const reportSyncError = (message: string, syncStep: 'sync' | 'save' = 'sync') => {
-    syncAttempt?.report({ partner: 'virgin-atlantic', outcome: 'failure', errorMessage: message, syncStep });
+  const reportSyncError = (
+    message: string,
+    syncStep: 'sync' | 'save' = 'sync',
+  ) => {
+    syncAttempt?.report({
+      partner: 'virgin-atlantic',
+      outcome: 'failure',
+      errorMessage: message,
+      syncStep,
+    });
     setError(message);
     setResult(partnerSyncFailureResult('Virgin Atlantic Flying Club', message));
   };
-  const [handoffStatus, setHandoffStatus] = useState<PartnerAuthHandoffStatus>('automatic');
+  const [handoffStatus, setHandoffStatus] =
+    useState<PartnerAuthHandoffStatus>('automatic');
   const saving = stage === 'saving' && !error;
   const active = useRef(true);
   const captured = useRef(false);
   const inFlight = useRef(false);
   const webRef = useRef<React.ComponentRef<typeof WebView>>(null);
-  const handoffRef = useRef<PartnerAuthHandoffState>(createPartnerAuthHandoff());
+  const handoffRef = useRef<PartnerAuthHandoffState>(
+    createPartnerAuthHandoff(),
+  );
   const resumeUrlRef = useRef<string | null>(null);
   const resumeDocumentRef = useRef<string | null>(null);
   const documentSerial = useRef(0);
@@ -100,7 +127,9 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
   const decide = (signal: PartnerHandoffSignal, url?: string) => {
     const decision = reducePartnerAuthHandoff(handoffRef.current, signal, {
       accountUrl: VIRGIN_ATLANTIC_ACCOUNT_URL,
-      allowAccountUrl: virginAtlanticDestination(VIRGIN_ATLANTIC_ACCOUNT_URL) === 'virgin-atlantic',
+      allowAccountUrl:
+        virginAtlanticDestination(VIRGIN_ATLANTIC_ACCOUNT_URL) ===
+        'virgin-atlantic',
       ownerMatches: authUserIdRef.current === ownerId,
       accountPage: url ? isVirginAtlanticSummaryPath(url) : false,
       resumeDocument: resumeDocumentRef.current,
@@ -120,9 +149,18 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
   };
 
   const pauseForLogin = (url: string) => {
-    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+    if (
+      !active.current ||
+      captured.current ||
+      authUserIdRef.current !== ownerId
+    )
+      return;
     if (!isVirginAtlanticLoginUrl(url)) return;
-    if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
+    if (
+      handoffRef.current.status === 'paused' ||
+      handoffRef.current.status === 'cancelled'
+    )
+      return;
     const decision = decide('verification', url);
     if (decision.state.status === 'paused') setStage('verification');
   };
@@ -137,7 +175,12 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
   useEffect(() => {
     if (retryDelay === null) return;
     const timer = setTimeout(() => {
-      if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+      if (
+        !active.current ||
+        captured.current ||
+        authUserIdRef.current !== ownerId
+      )
+        return;
       setAttempt((previous) => previous + 1);
       setRetryDelay(null);
     }, retryDelay);
@@ -157,13 +200,26 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
     }
     const timeoutMs = handoffStatus === 'resuming' ? 15000 : 60000;
     const timeout = setTimeout(() => {
-      if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
-      if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
+      if (
+        !active.current ||
+        captured.current ||
+        authUserIdRef.current !== ownerId
+      )
+        return;
+      if (
+        handoffRef.current.status === 'paused' ||
+        handoffRef.current.status === 'cancelled'
+      )
+        return;
       if (handoffRef.current.status === 'resuming') {
-        reportSyncError('We couldn’t find your signed-in Flying Club account yet. Tap Retry to sign in again.');
+        reportSyncError(
+          'We couldn’t find your signed-in Flying Club account yet. Tap Retry to sign in again.',
+        );
         return;
       }
-      reportSyncError('Virgin Atlantic Flying Club is taking too long to respond. Your balance hasn’t changed.');
+      reportSyncError(
+        'Virgin Atlantic Flying Club is taking too long to respond. Your balance hasn’t changed.',
+      );
     }, timeoutMs);
     return () => clearTimeout(timeout);
   }, [stage, error, retryDelay, handoffStatus, ownerId]);
@@ -177,10 +233,22 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
   }, [handoffStatus]);
 
   const resumeContinueCapture = () => {
-    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
-    if (handoffRef.current.status !== 'resuming' || !handoffRef.current.resumeDocument) return;
+    if (
+      !active.current ||
+      captured.current ||
+      authUserIdRef.current !== ownerId
+    )
+      return;
+    if (
+      handoffRef.current.status !== 'resuming' ||
+      !handoffRef.current.resumeDocument
+    )
+      return;
     webRef.current?.injectJavaScript(
-      partnerContinueLoadScript(handoffRef.current.resumeDocument, buildVirginAtlanticPilotScript())
+      partnerContinueLoadScript(
+        handoffRef.current.resumeDocument,
+        buildVirginAtlanticPilotScript(),
+      ),
     );
   };
 
@@ -205,8 +273,16 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
 
   const loadFailed = (code: number) => {
     if (!active.current || captured.current || inFlight.current) return;
-    if (handoffRef.current.status === 'paused' || handoffRef.current.status === 'cancelled') return;
-    const delay = virginAtlanticRetryDelay(code, attempt, initialLoad.current && stage === 'opening');
+    if (
+      handoffRef.current.status === 'paused' ||
+      handoffRef.current.status === 'cancelled'
+    )
+      return;
+    const delay = virginAtlanticRetryDelay(
+      code,
+      attempt,
+      initialLoad.current && stage === 'opening',
+    );
     if (delay !== null) {
       setRetryDelay(delay);
       return;
@@ -214,7 +290,7 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
     reportSyncError(
       code === -1005
         ? 'The connection to Virgin Atlantic Flying Club dropped. Check your connection and try again.'
-        : `Virgin Atlantic Flying Club couldn’t load (error ${code}).`
+        : `Virgin Atlantic Flying Club couldn’t load (error ${code}).`,
     );
   };
 
@@ -229,13 +305,20 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
   };
 
   const continueAfterSignIn = () => {
-    if (!active.current || captured.current || authUserIdRef.current !== ownerId) return;
+    if (
+      !active.current ||
+      captured.current ||
+      authUserIdRef.current !== ownerId
+    )
+      return;
     if (handoffRef.current.status !== 'paused') return;
     documentSerial.current += 1;
     resumeDocumentRef.current = `virgin-atlantic-${handoffRef.current.sessionId}-${documentSerial.current}`;
     const decision = reducePartnerAuthHandoff(handoffRef.current, 'continue', {
       accountUrl: VIRGIN_ATLANTIC_ACCOUNT_URL,
-      allowAccountUrl: virginAtlanticDestination(VIRGIN_ATLANTIC_ACCOUNT_URL) === 'virgin-atlantic',
+      allowAccountUrl:
+        virginAtlanticDestination(VIRGIN_ATLANTIC_ACCOUNT_URL) ===
+        'virgin-atlantic',
       ownerMatches: authUserIdRef.current === ownerId,
       accountPage: false,
       resumeDocument: resumeDocumentRef.current,
@@ -246,9 +329,17 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
     setStage('checking');
   };
 
-  const persistSummary = async (summary: VirginAtlanticSummary): Promise<string | null> => {
+  const persistSummary = async (
+    summary: VirginAtlanticSummary,
+  ): Promise<string | null> => {
     try {
-      return await saveVirginAtlanticSync(ownerId, summary, accountId, undefined, syncAttempt);
+      return await saveVirginAtlanticSync(
+        ownerId,
+        summary,
+        accountId,
+        undefined,
+        syncAttempt,
+      );
     } catch {
       return 'LibreMiles couldn’t save the balance. Close this window and try again.';
     }
@@ -271,7 +362,9 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
     const accountPage = isVirginAtlanticSummaryPath(url);
     const decision = reducePartnerAuthHandoff(handoffRef.current, signal, {
       accountUrl: VIRGIN_ATLANTIC_ACCOUNT_URL,
-      allowAccountUrl: virginAtlanticDestination(VIRGIN_ATLANTIC_ACCOUNT_URL) === 'virgin-atlantic',
+      allowAccountUrl:
+        virginAtlanticDestination(VIRGIN_ATLANTIC_ACCOUNT_URL) ===
+        'virgin-atlantic',
       ownerMatches: authUserIdRef.current === ownerId,
       accountPage,
       messageDocument: envelope.document,
@@ -316,7 +409,7 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
         handoffRef.current.status,
         accountPage,
         handoffRef.current.resumeDocument,
-        envelope.document
+        envelope.document,
       )
     ) {
       return;
@@ -344,15 +437,22 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
     }
 
     captured.current = true;
-    setResult(partnerSyncSuccessResult('Virgin Atlantic Flying Club', partnerSummaryFields({
-      balance: summary.balance,
-      unit: 'Virgin Points',
-      tier: summary.tier,
-      pointsExpiry: summary.pointsExpiry,
-    })));
+    setResult(
+      partnerSyncSuccessResult(
+        'Virgin Atlantic Flying Club',
+        partnerSummaryFields({
+          balance: summary.balance,
+          unit: 'Virgin Points',
+          tier: summary.tier,
+          pointsExpiry: summary.pointsExpiry,
+        }),
+      ),
+    );
   };
 
-  const currentUri = accountRequested ? VIRGIN_ATLANTIC_ACCOUNT_URL : virginAtlanticEntries[attempt]!;
+  const currentUri = accountRequested
+    ? VIRGIN_ATLANTIC_ACCOUNT_URL
+    : virginAtlanticEntries[attempt]!;
 
   return (
     <Modal animationType="slide" onRequestClose={close}>
@@ -360,22 +460,38 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
       <SafeAreaView style={[styles.container, { backgroundColor: palette.bg }]}>
         <View style={styles.header}>
           <Text style={[styles.title, { color: palette.ink }]}>
-            {accountId ? 'Sync Virgin Atlantic Flying Club' : 'Connect Virgin Atlantic Flying Club'}
+            {accountId
+              ? 'Sync Virgin Atlantic Flying Club'
+              : 'Connect Virgin Atlantic Flying Club'}
           </Text>
-          <Pressable accessibilityRole="button" disabled={saving} onPress={close} style={styles.close}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={saving}
+            onPress={close}
+            style={styles.close}
+          >
             <Text style={{ color: palette.ink }}>Close</Text>
           </Pressable>
         </View>
         <View
           style={[
             styles.status,
-            { backgroundColor: error || stage === 'unavailable' ? palette.warningTint : palette.tint },
+            {
+              backgroundColor:
+                error || stage === 'unavailable'
+                  ? palette.warningTint
+                  : palette.tint,
+            },
           ]}
         >
           {!error && stage !== 'unavailable' && handoffStatus !== 'paused' && (
             <ActivityIndicator color={palette.accent} />
           )}
-          <View accessible accessibilityLiveRegion="polite" style={styles.statusText}>
+          <View
+            accessible
+            accessibilityLiveRegion="polite"
+            style={styles.statusText}
+          >
             <Text style={[styles.statusTitle, { color: palette.ink }]}>
               {error
                 ? 'Update interrupted'
@@ -391,7 +507,10 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
                   ? 'Connection lost. Reconnecting to Virgin Atlantic Flying Club…'
                   : handoffStatus === 'paused'
                     ? progressText.verification
-                    : progressText[stage] + (stage === 'unavailable' ? '' : ' Keep LibreMiles open.'))}
+                    : progressText[stage] +
+                      (stage === 'unavailable'
+                        ? ''
+                        : ' Keep LibreMiles open.'))}
             </Text>
           </View>
         </View>
@@ -401,7 +520,11 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
             onPress={retry}
             style={[styles.retry, { backgroundColor: palette.accentButton }]}
           >
-            <Text style={[styles.statusTitle, { color: palette.accentButtonText }]}>Retry</Text>
+            <Text
+              style={[styles.statusTitle, { color: palette.accentButtonText }]}
+            >
+              Retry
+            </Text>
           </Pressable>
         )}
         {!error && handoffStatus === 'paused' && (
@@ -411,7 +534,9 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
             onPress={continueAfterSignIn}
             style={[styles.retry, { backgroundColor: palette.accentButton }]}
           >
-            <Text style={[styles.statusTitle, { color: palette.accentButtonText }]}>
+            <Text
+              style={[styles.statusTitle, { color: palette.accentButtonText }]}
+            >
               {PARTNER_SIGN_IN_CONTINUE_LABEL}
             </Text>
           </Pressable>
@@ -426,12 +551,18 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
             }}
             style={[styles.retry, { backgroundColor: palette.surfaceSoft }]}
           >
-            <Text style={[styles.statusTitle, { color: palette.ink }]}>Open Flying Club account</Text>
+            <Text style={[styles.statusTitle, { color: palette.ink }]}>
+              Open Flying Club account
+            </Text>
           </Pressable>
         )}
         {!error && blockedNavigation && (
-          <Text accessibilityRole="alert" style={[styles.hint, { color: palette.warning }]}>
-            This link opens outside Virgin Atlantic (www.virginatlantic.com). Stay on Virgin Atlantic to continue here.
+          <Text
+            accessibilityRole="alert"
+            style={[styles.hint, { color: palette.warning }]}
+          >
+            This link opens outside Virgin Atlantic (www.virginatlantic.com).
+            Stay on Virgin Atlantic to continue here.
             {__DEV__ && blockedOrigin ? ` (Blocked: ${blockedOrigin})` : ''}
           </Text>
         )}
@@ -453,17 +584,31 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
               onNavigationStateChange={({ url }) => pauseForLogin(url)}
               originWhitelist={['*']}
               injectedJavaScriptBeforeContentLoaded={partnerHandoffDocumentScript(
-                partnerUserHasControl(handoffRef.current.status) ? handoffRef.current.status : handoffStatus,
-                handoffRef.current.resumeDocument
+                partnerUserHasControl(handoffRef.current.status)
+                  ? handoffRef.current.status
+                  : handoffStatus,
+                handoffRef.current.resumeDocument,
               )}
               injectedJavaScript={buildVirginAtlanticPilotScript()}
-              onMessage={({ nativeEvent }) => void receive(nativeEvent.url, nativeEvent.data)}
-              onShouldStartLoadWithRequest={({ url, isTopFrame, navigationType }) => {
-                if (navigationType === 'formsubmit' || navigationType === 'formresubmit') {
+              onMessage={({ nativeEvent }) =>
+                void receive(nativeEvent.url, nativeEvent.data)
+              }
+              onShouldStartLoadWithRequest={({
+                url,
+                isTopFrame,
+                navigationType,
+              }) => {
+                if (
+                  navigationType === 'formsubmit' ||
+                  navigationType === 'formresubmit'
+                ) {
                   initialLoad.current = false;
                 }
                 const topFrame = isTopFrame === true;
-                const decision = shouldAllowVirginAtlanticNavigation(url, topFrame);
+                const decision = shouldAllowVirginAtlanticNavigation(
+                  url,
+                  topFrame,
+                );
                 if (topFrame) {
                   setBlockedNavigation(decision.blockedTopFrame);
                   if (decision.blockedTopFrame) {
@@ -475,7 +620,10 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
                     }
                     setBlockedOrigin(origin);
                     if (__DEV__) {
-                      console.warn('[VirginAtlanticPilot] blocked top-frame origin:', origin);
+                      console.warn(
+                        '[VirginAtlanticPilot] blocked top-frame origin:',
+                        origin,
+                      );
                     }
                   } else {
                     setBlockedOrigin(null);
@@ -493,7 +641,7 @@ export function VirginAtlanticBrowserPilot({ ownerId, syncAttempt, accountId, on
           result={result}
           onDone={result?.ok ? onSynced : close}
           onRetry={result && !result.ok ? retry : undefined}
-          signInScope={{ ownerId, providerId: "virgin-atlantic" }}
+          signInScope={{ ownerId, providerId: 'virgin-atlantic' }}
         />
       </SafeAreaView>
     </Modal>

@@ -8,7 +8,9 @@
  * - Never reads cookies, localStorage, sessionStorage, tokens, or network responses
  * - Fails closed when auth/OTP inputs are visible or when member ID / balance is ambiguous
  */
-export function buildIndiGoPilotScript(allowedOrigin = 'https://www.goindigo.in'): string {
+export function buildIndiGoPilotScript(
+  allowedOrigin = 'https://www.goindigo.in',
+): string {
   const originLiteral = JSON.stringify(allowedOrigin);
   return String.raw`
 (function () {

@@ -12,7 +12,10 @@ export interface PartnerSyncStatusRow {
   lastSuccessAt: string | null;
 }
 
-export type PartnerSyncDisplayStatus = Pick<PartnerSyncStatusRow, 'status' | 'lastSuccessAt'>;
+export type PartnerSyncDisplayStatus = Pick<
+  PartnerSyncStatusRow,
+  'status' | 'lastSuccessAt'
+>;
 
 export const PARTNER_SYNC_STATUS_CACHE_MS = 5 * 60_000;
 
@@ -32,15 +35,20 @@ export function cachedPartnerSyncRow(
   return cache.rows.find((row) => row.partner === partner);
 }
 
-export function parsePartnerSyncStatusRows(value: unknown): PartnerSyncStatusRow[] {
+export function parsePartnerSyncStatusRows(
+  value: unknown,
+): PartnerSyncStatusRow[] {
   if (!Array.isArray(value)) return [];
   const rows: PartnerSyncStatusRow[] = [];
   for (const item of value) {
     if (!item || typeof item !== 'object') continue;
     const row = item as Record<string, unknown>;
-    if (typeof row.partner !== 'string' || !isSyncPartner(row.partner)) continue;
+    if (typeof row.partner !== 'string' || !isSyncPartner(row.partner))
+      continue;
     const status =
-      row.status === 'operational' || row.status === 'degraded' || row.status === 'down'
+      row.status === 'operational' ||
+      row.status === 'degraded' ||
+      row.status === 'down'
         ? row.status
         : 'unknown';
     rows.push({
@@ -58,12 +66,18 @@ export function parsePartnerSyncStatusRows(value: unknown): PartnerSyncStatusRow
   return rows;
 }
 
-export function formatRelativeAgo(iso: string | null, nowMs: number): string | null {
+export function formatRelativeAgo(
+  iso: string | null,
+  nowMs: number,
+): string | null {
   if (!iso) return null;
   const then = Date.parse(iso);
   if (!Number.isFinite(then)) return null;
   // Public timestamps identify an hour, not the exact time of a sync.
-  const hours = Math.max(0, Math.floor(nowMs / 3_600_000) - Math.floor(then / 3_600_000));
+  const hours = Math.max(
+    0,
+    Math.floor(nowMs / 3_600_000) - Math.floor(then / 3_600_000),
+  );
   if (hours === 0) return 'this hour';
   if (hours === 1) return 'last hour';
   if (hours < 24) return `about ${hours}h ago`;
@@ -86,5 +100,7 @@ export function partnerSyncStatusLabel(
       : row.status === 'degraded'
         ? 'Sync degraded'
         : 'Sync down';
-  return ago ? `${health} · last successful sync ${ago} (community reports)` : `${health} (community reports)`;
+  return ago
+    ? `${health} · last successful sync ${ago} (community reports)`
+    : `${health} (community reports)`;
 }

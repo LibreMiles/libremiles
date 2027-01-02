@@ -1,9 +1,19 @@
 import { frameProbe } from './frameProbe';
-import { BRITISH_AIRWAYS_ACCOUNT_URL, BRITISH_AIRWAYS_ORIGIN } from '../british-airways';
-import { QATAR_ACCOUNT_URL, QATAR_BALANCE_URL, QATAR_LOGIN_URL } from '../qatar-airways';
+import {
+  BRITISH_AIRWAYS_ACCOUNT_URL,
+  BRITISH_AIRWAYS_ORIGIN,
+} from '../british-airways';
+import {
+  QATAR_ACCOUNT_URL,
+  QATAR_BALANCE_URL,
+  QATAR_LOGIN_URL,
+} from '../qatar-airways';
 
 const britishLoginUrl = `${BRITISH_AIRWAYS_ORIGIN}/nx/b/account/login`;
-const qatarFrame = frameProbe('www.recaptcha.net', 'https://www.qatarairways.com');
+const qatarFrame = frameProbe(
+  'www.recaptcha.net',
+  'https://www.qatarairways.com',
+);
 const sessionKey = 'libremiles-synthetic-sign-in';
 
 function page(title: string, body: string, script: string): string {
@@ -20,8 +30,15 @@ ${body}
 
 // Stay on the recognised login route until the native Continue button
 // navigates to the dashboard. No inputs, forms, or bridge calls in these pages.
-function signIn(title: string, probe?: ReturnType<typeof frameProbe>, extraButtons = ''): string {
-  return page(title, `<button id="sign-in" aria-label="Start synthetic sign-in">Start synthetic sign-in</button>${extraButtons}${probe?.controls ?? ''}`, `
+function signIn(
+  title: string,
+  probe?: ReturnType<typeof frameProbe>,
+  extraButtons = '',
+): string {
+  return page(
+    title,
+    `<button id="sign-in" aria-label="Start synthetic sign-in">Start synthetic sign-in</button>${extraButtons}${probe?.controls ?? ''}`,
+    `
     ${probe?.connect ?? ''}
     const finish = (member) => {
       localStorage.setItem(${JSON.stringify(sessionKey)}, 'yes');
@@ -34,7 +51,8 @@ function signIn(title: string, probe?: ReturnType<typeof frameProbe>, extraButto
     };
     document.getElementById('sign-in').addEventListener('click', () => finish());
     document.getElementById('sign-in-alt')?.addEventListener('click', () => finish('00000002'));
-  `);
+  `,
+  );
 }
 
 function showSignedIn(loginUrl: string, populate = ''): string {
@@ -53,7 +71,12 @@ function showSignedIn(loginUrl: string, populate = ''): string {
   `;
 }
 
-function countBalance(initial: number, increment: number, before = '', after = ''): string {
+function countBalance(
+  initial: number,
+  increment: number,
+  before = '',
+  after = '',
+): string {
   return `
     const counter = 'libremiles-synthetic-observation';
     const count = Number(localStorage.getItem(counter) || '0');
@@ -64,8 +87,12 @@ function countBalance(initial: number, increment: number, before = '', after = '
 }
 
 function britishAirwaysBalance(): number {
-  const parsed = Number(process.env.EXPO_PUBLIC_SYNTHETIC_BA_BALANCE ?? '14500');
-  return Number.isSafeInteger(parsed) && parsed >= 0 && parsed <= 50_000_000 ? parsed : 14500;
+  const parsed = Number(
+    process.env.EXPO_PUBLIC_SYNTHETIC_BA_BALANCE ?? '14500',
+  );
+  return Number.isSafeInteger(parsed) && parsed >= 0 && parsed <= 50_000_000
+    ? parsed
+    : 14500;
 }
 
 export function britishAirwaysFixturePages(
@@ -77,25 +104,32 @@ export function britishAirwaysFixturePages(
       undefined,
       '<button id="sign-in-alt" aria-label="Start synthetic alternate membership">Start synthetic alternate membership</button>',
     ),
-    [BRITISH_AIRWAYS_ACCOUNT_URL]: page('British Airways Club', `
+    [BRITISH_AIRWAYS_ACCOUNT_URL]: page(
+      'British Airways Club',
+      `
       <main id="account" hidden>
         <p id="member">Membership number: 00000001</p>
         <p id="balance"></p>
         <p>Current tier: Silver</p>
         <p>Avios expire: 7 November 2030</p>
         <button id="clear-session" aria-label="Clear synthetic sign-in">Clear synthetic sign-in</button>
-      </main>`, `${showSignedIn(britishLoginUrl, `
+      </main>`,
+      `${showSignedIn(
+        britishLoginUrl,
+        `
         document.getElementById('member').textContent =
           'Membership number: ' + (localStorage.getItem('libremiles-synthetic-member') || '00000001');
         ${countBalance(balance, 100, 'Avios balance: ')}
-      `)}
+      `,
+      )}
       document.getElementById('clear-session')?.addEventListener('click', () => {
         localStorage.removeItem(${JSON.stringify(sessionKey)});
         localStorage.removeItem('libremiles-synthetic-member');
         localStorage.removeItem('libremiles-synthetic-observation');
         location.replace(${JSON.stringify(britishLoginUrl)});
       });
-    `),
+    `,
+    ),
   };
 }
 
@@ -103,18 +137,26 @@ export const qatarBritishFixtures = {
   'qatar-airways': {
     [qatarFrame.path]: qatarFrame.child,
     [QATAR_LOGIN_URL]: signIn('Synthetic Qatar sign-in', qatarFrame),
-    [QATAR_ACCOUNT_URL]: page('Privilege Club', `
+    [QATAR_ACCOUNT_URL]: page(
+      'Privilege Club',
+      `
       <main id="account" hidden>
         <p>Membership number: 0000000001</p>
         <p>Current tier: Gold</p>
-      </main>`, showSignedIn(QATAR_LOGIN_URL)),
-    [QATAR_BALANCE_URL]: page('Synthetic Qatar Avios', `
+      </main>`,
+      showSignedIn(QATAR_LOGIN_URL),
+    ),
+    [QATAR_BALANCE_URL]: page(
+      'Synthetic Qatar Avios',
+      `
       <main id="account" hidden>
         <div class="privilege_details">
           <p id="balance" class="balance"></p>
           <p class="privilege-valid-date-field">7 November 2030</p>
         </div>
-      </main>`, showSignedIn(QATAR_LOGIN_URL, countBalance(13400, 100))),
+      </main>`,
+      showSignedIn(QATAR_LOGIN_URL, countBalance(13400, 100)),
+    ),
   },
   'british-airways': britishAirwaysFixturePages(14500),
 } as const;

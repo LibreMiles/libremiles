@@ -5,7 +5,8 @@ export const INDIGO_OFFICIAL_HOST = 'www.goindigo.in';
 export const INDIGO_OFFICIAL_ORIGIN = `https://${INDIGO_OFFICIAL_HOST}`;
 export const INDIGO_PROFILE_URL = `${INDIGO_OFFICIAL_ORIGIN}/account/my-profile.html`;
 export const INDIGO_DASHBOARD_URL = `${INDIGO_OFFICIAL_ORIGIN}/loyalty/dashboard.html`;
-export const INDIGO_SUMMARY_PATH_RE = /^\/(?:account\/my-profile|loyalty\/dashboard)\.html$/i;
+export const INDIGO_SUMMARY_PATH_RE =
+  /^\/(?:account\/my-profile|loyalty\/dashboard)\.html$/i;
 
 /**
  * Public first-party IndiGo BluChip routes observed without signing in:
@@ -34,15 +35,21 @@ export const indigoEntries = [
   `${INDIGO_OFFICIAL_ORIGIN}/`,
 ] as const;
 
-export function indigoRetryDelay(code: number, attempt: number, initialLoad: boolean): number | null {
-  if (!initialLoad || code !== -1005 || attempt >= indigoEntries.length - 1) return null;
+export function indigoRetryDelay(
+  code: number,
+  attempt: number,
+  initialLoad: boolean,
+): number | null {
+  if (!initialLoad || code !== -1005 || attempt >= indigoEntries.length - 1)
+    return null;
   return attempt === 0 ? 1000 : 2500;
 }
 
 export function indigoDestination(url: string): 'indigo' | 'blocked' {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return 'blocked';
+    if (target.username || target.password || target.protocol !== 'https:')
+      return 'blocked';
     if (target.port && target.port !== '443') return 'blocked';
     if (target.origin === INDIGO_OFFICIAL_ORIGIN) return 'indigo';
   } catch {
@@ -65,7 +72,7 @@ export interface IndiGoNavigationDecision {
  */
 export function shouldAllowIndiGoNavigation(
   url: string,
-  isTopFrame: boolean
+  isTopFrame: boolean,
 ): IndiGoNavigationDecision {
   if (!isTopFrame && url === 'about:blank') {
     return { allow: true, blockedTopFrame: false };
@@ -76,7 +83,11 @@ export function shouldAllowIndiGoNavigation(
   if (!isTopFrame) {
     try {
       const target = new URL(url);
-      if (target.origin === 'https://myaccount.goindigo.in' && !target.username && !target.password) {
+      if (
+        target.origin === 'https://myaccount.goindigo.in' &&
+        !target.username &&
+        !target.password
+      ) {
         return { allow: true, blockedTopFrame: false };
       }
     } catch {
@@ -93,7 +104,8 @@ export function shouldAllowIndiGoNavigation(
 export function isIndiGoSummaryPath(url: string): boolean {
   try {
     const target = new URL(url);
-    if (target.username || target.password || target.protocol !== 'https:') return false;
+    if (target.username || target.password || target.protocol !== 'https:')
+      return false;
     if (target.port && target.port !== '443') return false;
     if (target.origin !== INDIGO_OFFICIAL_ORIGIN) return false;
     return INDIGO_SUMMARY_PATH_RE.test(target.pathname);

@@ -12,6 +12,14 @@ export function shouldStartPrivateEmiratesSignIn(
   privateSession: boolean,
   memberInteracted: boolean,
 ): boolean {
-  if (privateSession || memberInteracted || status !== 'automatic' || emiratesPage(url) !== 'login') return false;
-  return new URL(url).pathname.replace(/\/$/, '') === '/in/english/sso/v2/login';
+  if (
+    privateSession ||
+    memberInteracted ||
+    status !== 'automatic' ||
+    emiratesPage(url) !== 'login'
+  )
+    return false;
+  return (
+    new URL(url).pathname.replace(/\/$/, '') === '/in/english/sso/v2/login'
+  );
 }

@@ -1,4 +1,3 @@
-
 import { StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, {
@@ -22,10 +21,22 @@ interface RouteMapHeroProps {
   onAddPress?: () => void;
 }
 
-export function RouteMapBackdrop({ topInset, height }: { topInset: number; height: number }) {
+export function RouteMapBackdrop({
+  topInset,
+  height,
+}: {
+  topInset: number;
+  height: number;
+}) {
   const { palette } = useWallet();
   return (
-      <View style={[styles.mapBackdropWrap, { top: topInset + 56, height: Math.max(0, height - (topInset + 56)) }]} pointerEvents="none">
+    <View
+      style={[
+        styles.mapBackdropWrap,
+        { top: topInset + 56, height: Math.max(0, height - (topInset + 56)) },
+      ]}
+      pointerEvents="none"
+    >
       <Svg
         width="100%"
         height="100%"
@@ -37,15 +48,38 @@ export function RouteMapBackdrop({ topInset, height }: { topInset: number; heigh
             <Stop offset="0%" stopColor="#196593" stopOpacity="0.45" />
             <Stop offset="100%" stopColor={palette.ocean} stopOpacity="0" />
           </RadialGradient>
-          <Pattern id="dots" x="0" y="0" width="5" height="5" patternUnits="userSpaceOnUse">
+          <Pattern
+            id="dots"
+            x="0"
+            y="0"
+            width="5"
+            height="5"
+            patternUnits="userSpaceOnUse"
+          >
             <Circle cx="1.2" cy="1.2" r="0.7" fill="#c7ede0" opacity="0.22" />
           </Pattern>
-          <Pattern id="grid" width="65" height="53" patternUnits="userSpaceOnUse">
-            <Path d="M65 0H0V53" fill="none" stroke="#c7ede0" strokeOpacity="0.12" />
+          <Pattern
+            id="grid"
+            width="65"
+            height="53"
+            patternUnits="userSpaceOnUse"
+          >
+            <Path
+              d="M65 0H0V53"
+              fill="none"
+              stroke="#c7ede0"
+              strokeOpacity="0.12"
+            />
           </Pattern>
         </Defs>
 
-        <Rect x="-100" y="-120" width="1060" height="560" fill="url(#oceanGlow)" />
+        <Rect
+          x="-100"
+          y="-120"
+          width="1060"
+          height="560"
+          fill="url(#oceanGlow)"
+        />
         <Path
           d={NATURAL_EARTH_LAND_PATH}
           fill={palette.land}
@@ -116,8 +150,16 @@ export function RouteMapBackdrop({ topInset, height }: { topInset: number; heigh
       <LinearGradient
         colors={
           palette.mode === 'dark'
-            ? ['rgba(4, 15, 30, 0.38)', 'rgba(4, 15, 30, 0.58)', 'rgba(4, 15, 30, 0.42)']
-            : ['rgba(6, 26, 44, 0.32)', 'rgba(6, 26, 44, 0.52)', 'rgba(6, 26, 44, 0.36)']
+            ? [
+                'rgba(4, 15, 30, 0.38)',
+                'rgba(4, 15, 30, 0.58)',
+                'rgba(4, 15, 30, 0.42)',
+              ]
+            : [
+                'rgba(6, 26, 44, 0.32)',
+                'rgba(6, 26, 44, 0.52)',
+                'rgba(6, 26, 44, 0.36)',
+              ]
         }
         locations={[0, 0.5, 1]}
         style={StyleSheet.absoluteFill}

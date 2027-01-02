@@ -15,7 +15,10 @@ import {
   localDevAuthErrorMessage,
   validateSupabasePublicConfig,
 } from '../auth/config';
-import { normalizeSupabaseAuthUser, parseOAuthCallbackUrl } from '../auth/callback';
+import {
+  normalizeSupabaseAuthUser,
+  parseOAuthCallbackUrl,
+} from '../auth/callback';
 
 interface ResolvedPublicEnv {
   values: Record<string, string>;
@@ -45,11 +48,17 @@ interface PublicEnvModule {
   }) => StagedPublicEnv;
 }
 
-const publicEnvModulePath = path.resolve(__dirname, '../../../scripts/public-env.cjs');
+const publicEnvModulePath = path.resolve(
+  __dirname,
+  '../../../scripts/public-env.cjs',
+);
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { PUBLIC_SUPABASE_ENV_KEYS, resolveIPhonePublicEnv, stageResolvedPublicEnv, stageSanitizedPublicEnv } = require(
-  publicEnvModulePath
-) as PublicEnvModule;
+const {
+  PUBLIC_SUPABASE_ENV_KEYS,
+  resolveIPhonePublicEnv,
+  stageResolvedPublicEnv,
+  stageSanitizedPublicEnv,
+} = require(publicEnvModulePath) as PublicEnvModule;
 
 function makeSyntheticJwt(payload: Record<string, unknown>): string {
   const encode = (obj: Record<string, unknown>) =>
@@ -69,7 +78,7 @@ function makeMemorySecureStore(maxBytes = 2048): {
     async setItem(key, value) {
       assert.ok(
         Buffer.byteLength(value, 'utf8') <= maxBytes,
-        `Stored value for ${key} exceeded ${maxBytes} bytes`
+        `Stored value for ${key} exceeded ${maxBytes} bytes`,
       );
       map.set(key, value);
     },
@@ -124,7 +133,10 @@ test('validateSupabasePublicConfig accepts public publishable or anon keys and r
   });
   assert.equal(okPublishable.ok, true);
   if (okPublishable.ok) {
-    assert.equal(okPublishable.config.url, 'https://acjwapufyghhphvgypsb.supabase.co');
+    assert.equal(
+      okPublishable.config.url,
+      'https://acjwapufyghhphvgypsb.supabase.co',
+    );
   }
 
   const okAnonJwt = validateSupabasePublicConfig({
@@ -156,18 +168,24 @@ test('validateSupabasePublicConfig accepts public publishable or anon keys and r
     assert.equal(isLocalSupabaseUrl(localUrl), true);
   }
 
-  assert.equal(isLocalSupabaseUrl('https://acjwapufyghhphvgypsb.supabase.co'), false);
+  assert.equal(
+    isLocalSupabaseUrl('https://acjwapufyghhphvgypsb.supabase.co'),
+    false,
+  );
   assert.equal(
     isLocalDevAuthEnabled({ flag: 'true', url: 'http://127.0.0.1:54321' }),
-    true
+    true,
   );
   assert.equal(
     isLocalDevAuthEnabled({ flag: 'false', url: 'http://127.0.0.1:54321' }),
-    false
+    false,
   );
   assert.equal(
-    isLocalDevAuthEnabled({ flag: 'true', url: 'https://acjwapufyghhphvgypsb.supabase.co' }),
-    false
+    isLocalDevAuthEnabled({
+      flag: 'true',
+      url: 'https://acjwapufyghhphvgypsb.supabase.co',
+    }),
+    false,
   );
 
   const sbSecretRejected = validateSupabasePublicConfig({
@@ -190,15 +208,20 @@ test('validateSupabasePublicConfig accepts public publishable or anon keys and r
 });
 
 test('localDevAuthErrorMessage maps only Local Dev Auth connection failures', () => {
-  const unreachable = "Can't reach local Supabase. Start it on your Mac, then try again.";
+  const unreachable =
+    "Can't reach local Supabase. Start it on your Mac, then try again.";
   assert.equal(
     localDevAuthErrorMessage({
-      message: 'fetch failed: java.net.ConnectException: Failed to connect to /127.0.0.1:54321',
+      message:
+        'fetch failed: java.net.ConnectException: Failed to connect to /127.0.0.1:54321',
     }),
     unreachable,
   );
   assert.equal(
-    localDevAuthErrorMessage({ name: 'AuthRetryableFetchError', message: 'Failed to fetch' }),
+    localDevAuthErrorMessage({
+      name: 'AuthRetryableFetchError',
+      message: 'Failed to fetch',
+    }),
     unreachable,
   );
   assert.equal(
@@ -230,32 +253,34 @@ test('localDevAuthErrorMessage maps only Local Dev Auth connection failures', ()
 test('parseOAuthCallbackUrl validates redirect URI, PKCE code, cancellation, and errors', () => {
   assert.deepEqual(
     parseOAuthCallbackUrl('libremiles://auth/callback?code=pkce-code-123#'),
-    { status: 'success', code: 'pkce-code-123' }
+    { status: 'success', code: 'pkce-code-123' },
   );
 
   assert.deepEqual(
     parseOAuthCallbackUrl('libremiles://auth/callback/?code=pkce-code-456'),
-    { status: 'success', code: 'pkce-code-456' }
+    { status: 'success', code: 'pkce-code-456' },
   );
 
   assert.deepEqual(
     parseOAuthCallbackUrl('libremiles://auth/callback?error=access_denied'),
-    { status: 'cancelled' }
+    { status: 'cancelled' },
   );
 
   const serverError = parseOAuthCallbackUrl(
-    'libremiles://auth/callback#error=server_error&error_description=Unable+to+exchange+external+code'
+    'libremiles://auth/callback#error=server_error&error_description=Unable+to+exchange+external+code',
   );
   assert.equal(serverError.status, 'error');
   if (serverError.status === 'error') {
     assert.equal(serverError.message, 'Unable to exchange external code');
   }
 
-  const wrongTarget = parseOAuthCallbackUrl('libremiles://other/path?code=pkce-code-123');
+  const wrongTarget = parseOAuthCallbackUrl(
+    'libremiles://other/path?code=pkce-code-123',
+  );
   assert.equal(wrongTarget.status, 'error');
 
   const implicitRejected = parseOAuthCallbackUrl(
-    'libremiles://auth/callback#access_token=implicit-only'
+    'libremiles://auth/callback#access_token=implicit-only',
   );
   assert.equal(implicitRejected.status, 'error');
 
@@ -282,7 +307,9 @@ test('parseOAuthCallbackUrl validates redirect URI, PKCE code, cancellation, and
 });
 
 test('stageSanitizedPublicEnv copies only the two public Supabase variables and strips secrets', () => {
-  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'libremiles-env-test-'));
+  const tmpRoot = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'libremiles-env-test-'),
+  );
   try {
     const sourceDir = path.join(tmpRoot, 'source');
     const targetDir = path.join(tmpRoot, 'staged');
@@ -296,7 +323,7 @@ test('stageSanitizedPublicEnv copies only the two public Supabase variables and 
         'EXPO_PUBLIC_OTHER_FLAG=should-not-copy',
         'SUPABASE_SERVICE_ROLE_KEY=sb_secret_not_allowed',
       ].join('\n'),
-      'utf8'
+      'utf8',
     );
     fs.writeFileSync(
       path.join(sourceDir, '.env.local'),
@@ -306,10 +333,18 @@ test('stageSanitizedPublicEnv copies only the two public Supabase variables and 
         'GOOGLE_CLIENT_SECRET=GOCSPX-strip-me',
         'UNRELATED_TOKEN=secret_token_value',
       ].join('\n'),
-      'utf8'
+      'utf8',
     );
-    fs.writeFileSync(path.join(targetDir, '.env'), 'STALE_SECRET=bad\n', 'utf8');
-    fs.writeFileSync(path.join(targetDir, '.env.production'), 'MORE_STALE=bad\n', 'utf8');
+    fs.writeFileSync(
+      path.join(targetDir, '.env'),
+      'STALE_SECRET=bad\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(targetDir, '.env.production'),
+      'MORE_STALE=bad\n',
+      'utf8',
+    );
 
     const staged = stageSanitizedPublicEnv({
       sourceDir,
@@ -333,7 +368,7 @@ test('stageSanitizedPublicEnv copies only the two public Supabase variables and 
         'EXPO_PUBLIC_SUPABASE_URL=https://acjwapufyghhphvgypsb.supabase.co',
         'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_test_only_123',
         '',
-      ].join('\n')
+      ].join('\n'),
     );
 
     assert.equal(staged.xcodeEnv.PATH, '/usr/bin');
@@ -341,11 +376,11 @@ test('stageSanitizedPublicEnv copies only the two public Supabase variables and 
     assert.equal(staged.xcodeEnv.SUPABASE_SECRET_KEY, undefined);
     assert.equal(
       staged.xcodeEnv.EXPO_PUBLIC_SUPABASE_URL,
-      'https://acjwapufyghhphvgypsb.supabase.co'
+      'https://acjwapufyghhphvgypsb.supabase.co',
     );
     assert.equal(
       staged.xcodeEnv.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-      'sb_publishable_test_only_123'
+      'sb_publishable_test_only_123',
     );
 
     // Rejects service_role / secret keys cleanly without writing target env file
@@ -355,10 +390,14 @@ test('stageSanitizedPublicEnv copies only the two public Supabase variables and 
         'EXPO_PUBLIC_SUPABASE_URL=https://acjwapufyghhphvgypsb.supabase.co',
         `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${makeSyntheticJwt({ role: 'service_role' })}`,
       ].join('\n'),
-      'utf8'
+      'utf8',
     );
     assert.throws(() =>
-      stageSanitizedPublicEnv({ sourceDir, targetDir, env: { PATH: '/usr/bin' } })
+      stageSanitizedPublicEnv({
+        sourceDir,
+        targetDir,
+        env: { PATH: '/usr/bin' },
+      }),
     );
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
@@ -371,44 +410,90 @@ test('USB builds require .env.iphone and never borrow simulator or shell setting
     const sourceDir = path.join(root, 'source');
     const targetDir = path.join(root, 'staged');
     fs.mkdirSync(sourceDir);
-    fs.writeFileSync(path.join(sourceDir, '.env.local'), [
-      'EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321',
-      'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_simulator_only',
-    ].join('\n'));
-    assert.throws(() => resolveIPhonePublicEnv(sourceDir), /Create apps\/mobile\/\.env\.iphone/);
+    fs.writeFileSync(
+      path.join(sourceDir, '.env.local'),
+      [
+        'EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321',
+        'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_simulator_only',
+      ].join('\n'),
+    );
+    assert.throws(
+      () => resolveIPhonePublicEnv(sourceDir),
+      /Create apps\/mobile\/\.env\.iphone/,
+    );
 
     const iphone = path.join(sourceDir, '.env.iphone');
     const settings = (url: string, key: string) =>
       `EXPO_PUBLIC_SUPABASE_URL=${url}\nEXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${key}\n`;
-    fs.writeFileSync(iphone, 'EXPO_PUBLIC_SUPABASE_URL=https://usb-test.supabase.co\n');
-    assert.throws(() => resolveIPhonePublicEnv(sourceDir), /missing: EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY/);
-    fs.writeFileSync(iphone, settings('http://127.0.0.1:54321', 'sb_publishable_local'));
+    fs.writeFileSync(
+      iphone,
+      'EXPO_PUBLIC_SUPABASE_URL=https://usb-test.supabase.co\n',
+    );
+    assert.throws(
+      () => resolveIPhonePublicEnv(sourceDir),
+      /missing: EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY/,
+    );
+    fs.writeFileSync(
+      iphone,
+      settings('http://127.0.0.1:54321', 'sb_publishable_local'),
+    );
     assert.throws(() => resolveIPhonePublicEnv(sourceDir), /hosted HTTPS/);
-    fs.writeFileSync(iphone, settings('https://replace-with-your-project.invalid', 'REPLACE_WITH_HOSTED_PUBLISHABLE_KEY'));
+    fs.writeFileSync(
+      iphone,
+      settings(
+        'https://replace-with-your-project.invalid',
+        'REPLACE_WITH_HOSTED_PUBLISHABLE_KEY',
+      ),
+    );
     assert.throws(() => resolveIPhonePublicEnv(sourceDir), /hosted HTTPS/);
-    fs.writeFileSync(iphone, settings('https://usb-test.supabase.co', 'REPLACE_WITH_HOSTED_PUBLISHABLE_KEY'));
-    assert.throws(() => resolveIPhonePublicEnv(sourceDir), /publishable key or legacy anon key/);
-    fs.writeFileSync(iphone, settings('https://usb-test.supabase.co', 'sb_secret_test_only'));
-    assert.throws(() => resolveIPhonePublicEnv(sourceDir), /Refusing to bundle/);
+    fs.writeFileSync(
+      iphone,
+      settings(
+        'https://usb-test.supabase.co',
+        'REPLACE_WITH_HOSTED_PUBLISHABLE_KEY',
+      ),
+    );
+    assert.throws(
+      () => resolveIPhonePublicEnv(sourceDir),
+      /publishable key or legacy anon key/,
+    );
+    fs.writeFileSync(
+      iphone,
+      settings('https://usb-test.supabase.co', 'sb_secret_test_only'),
+    );
+    assert.throws(
+      () => resolveIPhonePublicEnv(sourceDir),
+      /Refusing to bundle/,
+    );
 
-    const valid = settings('https://usb-test.supabase.co', 'sb_publishable_iphone_only');
+    const valid = settings(
+      'https://usb-test.supabase.co',
+      'sb_publishable_iphone_only',
+    );
     for (const unsafe of [
       'EXPO_PUBLIC_SERVER_PASSWORD=test_only\n',
       'EXPO_PUBLIC_FUTURE_FLAG=sb_secret_test_only\n',
       `EXPO_PUBLIC_OTHER_KEY=${makeSyntheticJwt({ role: 'service_role' })}\n`,
     ]) {
       fs.writeFileSync(iphone, valid + unsafe);
-      assert.throws(() => resolveIPhonePublicEnv(sourceDir), /Refusing to bundle/);
+      assert.throws(
+        () => resolveIPhonePublicEnv(sourceDir),
+        /Refusing to bundle/,
+      );
     }
 
-    fs.writeFileSync(iphone, valid + [
-      'EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=false',
-      'EXPO_PUBLIC_DEBUG_MODE=true',
-      'EXPO_PUBLIC_FUTURE_FLAG=from-iphone',
-      'EXPO_PUBLIC_EMPTY=',
-      'DATABASE_PASSWORD=not-public',
-      'NODE_OPTIONS=not-from-env-file',
-    ].join('\n'));
+    fs.writeFileSync(
+      iphone,
+      valid +
+        [
+          'EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH=false',
+          'EXPO_PUBLIC_DEBUG_MODE=true',
+          'EXPO_PUBLIC_FUTURE_FLAG=from-iphone',
+          'EXPO_PUBLIC_EMPTY=',
+          'DATABASE_PASSWORD=not-public',
+          'NODE_OPTIONS=not-from-env-file',
+        ].join('\n'),
+    );
     const staged = stageResolvedPublicEnv({
       targetDir,
       resolved: resolveIPhonePublicEnv(sourceDir),
@@ -423,17 +508,29 @@ test('USB builds require .env.iphone and never borrow simulator or shell setting
       },
     });
     assert.equal(staged.xcodeEnv.PATH, '/usr/bin');
-    assert.equal(staged.xcodeEnv.EXPO_PUBLIC_SUPABASE_URL, 'https://usb-test.supabase.co');
-    assert.equal(staged.xcodeEnv.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY, 'sb_publishable_iphone_only');
+    assert.equal(
+      staged.xcodeEnv.EXPO_PUBLIC_SUPABASE_URL,
+      'https://usb-test.supabase.co',
+    );
+    assert.equal(
+      staged.xcodeEnv.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+      'sb_publishable_iphone_only',
+    );
     assert.equal(staged.xcodeEnv.EXPO_PUBLIC_ENABLE_LOCAL_DEV_AUTH, 'false');
     assert.equal(staged.xcodeEnv.EXPO_PUBLIC_DEBUG_MODE, 'true');
     assert.equal(staged.xcodeEnv.EXPO_PUBLIC_FUTURE_FLAG, 'from-iphone');
     assert.equal(staged.xcodeEnv.EXPO_PUBLIC_EMPTY, '');
     assert.equal(staged.xcodeEnv.DATABASE_PASSWORD, undefined);
     assert.equal(staged.xcodeEnv.NODE_OPTIONS, undefined);
-    const stagedFile = fs.readFileSync(path.join(targetDir, '.env.local'), 'utf8');
+    const stagedFile = fs.readFileSync(
+      path.join(targetDir, '.env.local'),
+      'utf8',
+    );
     assert.match(stagedFile, /^EXPO_PUBLIC_DEBUG_MODE=true$/m);
-    assert.doesNotMatch(stagedFile, /simulator_only|sb_publishable_wrong|DATABASE_PASSWORD|NODE_OPTIONS|from-shell/);
+    assert.doesNotMatch(
+      stagedFile,
+      /simulator_only|sb_publishable_wrong|DATABASE_PASSWORD|NODE_OPTIONS|from-shell/,
+    );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

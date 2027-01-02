@@ -4,8 +4,34 @@ export interface CalendarDateParts {
   day: number; // 1..31
 }
 
-const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const MONTH_UPPER = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const MONTH_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+const MONTH_UPPER = [
+  'JAN',
+  'FEB',
+  'MAR',
+  'APR',
+  'MAY',
+  'JUN',
+  'JUL',
+  'AUG',
+  'SEP',
+  'OCT',
+  'NOV',
+  'DEC',
+];
 const MONTH_LONG = [
   'January',
   'February',
@@ -57,7 +83,12 @@ export function parseCalendarDate(input: string): CalendarDateParts | null {
     return null;
   }
 
-  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day)
+  )
+    return null;
   if (year < 2000 || year > 2100) return null;
   if (month < 1 || month > 12) return null;
   const maxDay = daysInMonth(year, month);
@@ -87,17 +118,29 @@ export function formatHistoryTimestamp(raw: string): string {
   const hours = String(local.getHours()).padStart(2, '0');
   const minutes = String(local.getMinutes()).padStart(2, '0');
   const seconds = STRICT_ISO_TIMESTAMP_RE.exec(raw.trim())?.[4];
-  const time = seconds === undefined ? `${hours}:${minutes}` : `${hours}:${minutes}:${seconds}`;
+  const time =
+    seconds === undefined
+      ? `${hours}:${minutes}`
+      : `${hours}:${minutes}:${seconds}`;
   const offsetMinutes = -local.getTimezoneOffset();
-  const offsetHours = String(Math.floor(Math.abs(offsetMinutes) / 60)).padStart(2, '0');
+  const offsetHours = String(Math.floor(Math.abs(offsetMinutes) / 60)).padStart(
+    2,
+    '0',
+  );
   const offsetRemainder = String(Math.abs(offsetMinutes) % 60).padStart(2, '0');
-  const offset = offsetMinutes === 0 ? 'UTC' : `UTC${offsetMinutes < 0 ? '−' : '+'}${offsetHours}:${offsetRemainder}`;
+  const offset =
+    offsetMinutes === 0
+      ? 'UTC'
+      : `UTC${offsetMinutes < 0 ? '−' : '+'}${offsetHours}:${offsetRemainder}`;
   const formatter = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' });
   const zone = formatter.resolvedOptions().timeZone;
-  const shortName = formatter.formatToParts(local).find((part) => part.type === 'timeZoneName')?.value;
-  const zoneCity = zone?.includes('/') && !zone.startsWith('Etc/')
-    ? zone.split('/').at(-1)?.replace(/_/g, ' ')
-    : undefined;
+  const shortName = formatter
+    .formatToParts(local)
+    .find((part) => part.type === 'timeZoneName')?.value;
+  const zoneCity =
+    zone?.includes('/') && !zone.startsWith('Etc/')
+      ? zone.split('/').at(-1)?.replace(/_/g, ' ')
+      : undefined;
   // ICU commonly returns GMT+5:30 for India; use IST only for India's named timezone.
   const name =
     zone === 'Asia/Kolkata' || zone === 'Asia/Calcutta'
@@ -115,7 +158,10 @@ export function formatDayMonth(isoDate: string): string {
   return `${parts.day} ${MONTH_SHORT[parts.month - 1]}`;
 }
 
-export function getMonthChip(isoDate: string): { monthUpper: string; day: string } {
+export function getMonthChip(isoDate: string): {
+  monthUpper: string;
+  day: string;
+} {
   const parts = parseCalendarDate(isoDate);
   if (!parts) return { monthUpper: '---', day: '--' };
   return {
@@ -124,7 +170,10 @@ export function getMonthChip(isoDate: string): { monthUpper: string; day: string
   };
 }
 
-export function getMonthYearChip(month: number, year: number): { monthUpper: string; yearText: string } {
+export function getMonthYearChip(
+  month: number,
+  year: number,
+): { monthUpper: string; yearText: string } {
   const monthUpper = MONTH_UPPER[month - 1];
   if (!monthUpper || !Number.isInteger(year) || year < 2000 || year > 2100) {
     return { monthUpper: '---', yearText: '----' };
@@ -138,7 +187,8 @@ export function formatMonthHeading(year: number, month: number): string {
 
 export function formatMonthYear(month: number, year: number): string {
   const monthLabel = MONTH_SHORT[month - 1];
-  if (!monthLabel || !Number.isInteger(year) || year < 2000 || year > 2100) return '';
+  if (!monthLabel || !Number.isInteger(year) || year < 2000 || year > 2100)
+    return '';
   return `${monthLabel} ${year}`;
 }
 
@@ -147,8 +197,16 @@ export function formatMonthYearExpiry(month: number, year: number): string {
   return label ? `In ${label}` : '';
 }
 
-export function monthYearExpiryIsoDate(month: number, year: number): string | null {
-  if (!MONTH_SHORT[month - 1] || !Number.isInteger(year) || year < 2000 || year > 2100) {
+export function monthYearExpiryIsoDate(
+  month: number,
+  year: number,
+): string | null {
+  if (
+    !MONTH_SHORT[month - 1] ||
+    !Number.isInteger(year) ||
+    year < 2000 ||
+    year > 2100
+  ) {
     return null;
   }
   return formatIsoCalendarDate({
@@ -161,7 +219,7 @@ export function monthYearExpiryIsoDate(month: number, year: number): string | nu
 export function daysUntilMonthYearExpiry(
   month: number,
   year: number,
-  referenceIsoDate: string
+  referenceIsoDate: string,
 ): number | null {
   const expiryIsoDate = monthYearExpiryIsoDate(month, year);
   if (!expiryIsoDate) return null;
@@ -171,10 +229,18 @@ export function daysUntilMonthYearExpiry(
 }
 
 /** Calendar-day range for an expiry with a known month, but no known day. */
-export function monthExpiryDayRange(month: number, year: number, today: string) {
+export function monthExpiryDayRange(
+  month: number,
+  year: number,
+  today: string,
+) {
   const start = monthYearExpiryIsoDate(month, year);
   if (!start) return null;
-  const end = formatIsoCalendarDate({ year, month, day: daysInMonth(year, month) });
+  const end = formatIsoCalendarDate({
+    year,
+    month,
+    day: daysInMonth(year, month),
+  });
   const firstDay = daysBetweenCalendarDates(today, start);
   const lastDay = daysBetweenCalendarDates(today, end);
   if (firstDay === null || lastDay === null) return null;
@@ -182,10 +248,15 @@ export function monthExpiryDayRange(month: number, year: number, today: string) 
 }
 
 export function sanitizePointsExpiry(
-  raw: unknown, maxAmount = 50_000_000
+  raw: unknown,
+  maxAmount = 50_000_000,
 ): { amount: number; month: number; year: number } | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
-  const candidate = raw as { amount?: unknown; month?: unknown; year?: unknown };
+  const candidate = raw as {
+    amount?: unknown;
+    month?: unknown;
+    year?: unknown;
+  };
   if (
     typeof candidate.amount !== 'number' ||
     !Number.isSafeInteger(candidate.amount) ||
@@ -218,10 +289,15 @@ export function sanitizePointsExpiry(
 }
 
 export function toUtcDayEpoch(parts: CalendarDateParts): number {
-  return Math.floor(Date.UTC(parts.year, parts.month - 1, parts.day) / 86400000);
+  return Math.floor(
+    Date.UTC(parts.year, parts.month - 1, parts.day) / 86400000,
+  );
 }
 
-export function daysBetweenCalendarDates(fromIso: string, toIso: string): number | null {
+export function daysBetweenCalendarDates(
+  fromIso: string,
+  toIso: string,
+): number | null {
   const from = parseCalendarDate(fromIso);
   const to = parseCalendarDate(toIso);
   if (!from || !to) return null;
@@ -265,7 +341,9 @@ export function parseSyncTimestamp(raw: unknown): ParsedSyncTimestamp | null {
 
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
     const parts = parseCalendarDate(trimmed);
-    return parts ? { kind: 'date-only', isoDate: formatIsoCalendarDate(parts) } : null;
+    return parts
+      ? { kind: 'date-only', isoDate: formatIsoCalendarDate(parts) }
+      : null;
   }
 
   const match = STRICT_ISO_TIMESTAMP_RE.exec(trimmed);
@@ -294,14 +372,17 @@ export function isValidIsoTimestamp(raw: unknown): raw is string {
 export function formatRelativeSyncTime(
   rawTimestamp: unknown,
   nowMs: number = Date.now(),
-  fallbackLabel?: string
+  fallbackLabel?: string,
 ): string | null {
   const parsed = parseSyncTimestamp(rawTimestamp);
   if (!parsed) {
     return fallbackLabel ?? null;
   }
   if (parsed.kind === 'date-only') {
-    return formatRelativeSyncAgeFromDates(parsed.isoDate, getTodayCalendarDate(new Date(nowMs)));
+    return formatRelativeSyncAgeFromDates(
+      parsed.isoDate,
+      getTodayCalendarDate(new Date(nowMs)),
+    );
   }
 
   const diffMs = nowMs - parsed.epochMs;
@@ -323,16 +404,23 @@ export function formatRelativeSyncTime(
   if (days < 30) {
     return `Synced ${days} ${days === 1 ? 'day' : 'days'} ago`;
   }
-  return formatRelativeSyncAgeFromDates(parsed.isoDate, getTodayCalendarDate(new Date(nowMs)));
+  return formatRelativeSyncAgeFromDates(
+    parsed.isoDate,
+    getTodayCalendarDate(new Date(nowMs)),
+  );
 }
 
-function formatRelativeSyncAgeFromDates(fromIsoDate: string, toIsoDate: string): string {
+function formatRelativeSyncAgeFromDates(
+  fromIsoDate: string,
+  toIsoDate: string,
+): string {
   const from = parseCalendarDate(fromIsoDate);
   const to = parseCalendarDate(toIsoDate);
   if (!from || !to) return `Synced ${formatDisplayDate(fromIsoDate)}`;
 
   const dayDiff = daysBetweenCalendarDates(fromIsoDate, toIsoDate);
-  if (dayDiff === null || dayDiff < 0) return `Synced ${formatDisplayDate(fromIsoDate)}`;
+  if (dayDiff === null || dayDiff < 0)
+    return `Synced ${formatDisplayDate(fromIsoDate)}`;
   if (dayDiff === 0) return 'Synced today';
   if (dayDiff < 30) {
     return `Synced ${dayDiff} ${dayDiff === 1 ? 'day' : 'days'} ago`;
@@ -340,7 +428,9 @@ function formatRelativeSyncAgeFromDates(fromIsoDate: string, toIsoDate: string):
 
   const monthDiff = Math.max(
     0,
-    (to.year - from.year) * 12 + (to.month - from.month) - (to.day < from.day ? 1 : 0)
+    (to.year - from.year) * 12 +
+      (to.month - from.month) -
+      (to.day < from.day ? 1 : 0),
   );
   if (monthDiff < 1) {
     return `Synced ${dayDiff} ${dayDiff === 1 ? 'day' : 'days'} ago`;
@@ -384,9 +474,13 @@ export function buildMonthGrid(year: number, month: number): CalendarCell[] {
   return cells;
 }
 
-export function addMonths(year: number, month: number, delta: number): { year: number; month: number } {
+export function addMonths(
+  year: number,
+  month: number,
+  delta: number,
+): { year: number; month: number } {
   const total = year * 12 + (month - 1) + delta;
   const nextYear = Math.floor(total / 12);
-  const nextMonth = ((total % 12) + 12) % 12 + 1;
+  const nextMonth = (((total % 12) + 12) % 12) + 1;
   return { year: nextYear, month: nextMonth };
 }

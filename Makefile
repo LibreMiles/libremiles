@@ -35,7 +35,7 @@ help:
 	@echo "make mobile-test-unit Run mobile unit tests (automatically discovered)"
 	@echo "make mobile-test-component Run React Native behavior tests"
 	@echo "make mobile-lint      Lint mobile code and tests"
-	@echo "make mobile-format-check Check formatting for the test tooling"
+	@echo "make mobile-format-check Check formatting for mobile source and test tooling"
 	@echo "Metro defaults: Android $(ANDROID_METRO_PORT), iOS $(IOS_METRO_PORT), web $(WEB_METRO_PORT). Set MOBILE_PORT to override."
 	@echo "Set WEBSITE_PORT to override the website port ($(WEBSITE_PORT))."
 	@echo ""

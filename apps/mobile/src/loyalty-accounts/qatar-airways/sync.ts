@@ -1,6 +1,18 @@
-import type { PersistedWalletState, PointsExpiryMonthYear, RewardAccount } from '../../types/wallet';
-import { formatIsoCalendarDate, isValidIsoTimestamp, parseCalendarDate, sanitizePointsExpiry } from '../../utils/dates';
-import { appendBalanceHistoryEntry, MAX_BALANCE_HISTORY_ENTRIES } from '../../utils/format';
+import type {
+  PersistedWalletState,
+  PointsExpiryMonthYear,
+  RewardAccount,
+} from '../../types/wallet';
+import {
+  formatIsoCalendarDate,
+  isValidIsoTimestamp,
+  parseCalendarDate,
+  sanitizePointsExpiry,
+} from '../../utils/dates';
+import {
+  appendBalanceHistoryEntry,
+  MAX_BALANCE_HISTORY_ENTRIES,
+} from '../../utils/format';
 
 const MAX_BALANCE = 50_000_000;
 const MEMBER_ID_RE = /^\d{9,11}$/;
@@ -18,12 +30,18 @@ export interface QatarSummary {
 
 export type QatarBalanceIdentity = Pick<QatarSummary, 'memberId' | 'tier'>;
 
-export function readQatarBalanceIdentity(data: string): QatarBalanceIdentity | null {
+export function readQatarBalanceIdentity(
+  data: string,
+): QatarBalanceIdentity | null {
   if (data.length > 512) return null;
   try {
     const value = JSON.parse(data);
-    if (value?.type !== 'qatar-balance-identity' || typeof value.memberId !== 'string' ||
-        !MEMBER_ID_RE.test(value.memberId)) return null;
+    if (
+      value?.type !== 'qatar-balance-identity' ||
+      typeof value.memberId !== 'string' ||
+      !MEMBER_ID_RE.test(value.memberId)
+    )
+      return null;
     return { memberId: value.memberId, tier: normalizeQatarTier(value.tier) };
   } catch {
     return null;
@@ -87,13 +105,31 @@ export function readQatarSummary(data: string): QatarSummary | null {
 
     const pointsExpiry = sanitizePointsExpiry(value.pointsExpiry);
     if (pointsExpiry) summary.pointsExpiry = pointsExpiry;
-    const validUntil = typeof value.validUntil === 'string'
-      ? /^(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})$/i.exec(value.validUntil)
-      : null;
+    const validUntil =
+      typeof value.validUntil === 'string'
+        ? /^(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})$/i.exec(
+            value.validUntil,
+          )
+        : null;
     if (validUntil?.[2]) {
-      const month = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
-        .indexOf(validUntil[2].slice(0, 3).toLowerCase()) + 1;
-      const date = parseCalendarDate(`${validUntil[1]}/${month}/${validUntil[3]}`);
+      const month =
+        [
+          'jan',
+          'feb',
+          'mar',
+          'apr',
+          'may',
+          'jun',
+          'jul',
+          'aug',
+          'sep',
+          'oct',
+          'nov',
+          'dec',
+        ].indexOf(validUntil[2].slice(0, 3).toLowerCase()) + 1;
+      const date = parseCalendarDate(
+        `${validUntil[1]}/${month}/${validUntil[3]}`,
+      );
       if (date) summary.expiryDate = formatIsoCalendarDate(date);
     }
     return summary;
@@ -109,57 +145,85 @@ export interface ApplyQatarSyncOptions {
 export function applyQatarSync(
   state: PersistedWalletState,
   memberKey: string,
-  summary: Pick<QatarSummary, 'balance' | 'tier' | 'pointsExpiry' | 'expiryDate'> & { memberId?: string },
+  summary: Pick<
+    QatarSummary,
+    'balance' | 'tier' | 'pointsExpiry' | 'expiryDate'
+  > & { memberId?: string },
   accountId?: string,
   syncedAt = new Date().toISOString(),
-  options?: ApplyQatarSyncOptions
+  options?: ApplyQatarSyncOptions,
 ): { state: PersistedWalletState; account: RewardAccount } | null {
   if (!MEMBER_KEY_RE.test(memberKey)) return null;
-  if (!Number.isSafeInteger(summary.balance) || summary.balance < 0 || summary.balance > MAX_BALANCE) {
+  if (
+    !Number.isSafeInteger(summary.balance) ||
+    summary.balance < 0 ||
+    summary.balance > MAX_BALANCE
+  ) {
     return null;
   }
 
   const linked = state.personalAccounts.find(
-    (entry) => entry.providerId === 'qatar-airways' && entry.syncMemberKey === memberKey
+    (entry) =>
+      entry.providerId === 'qatar-airways' && entry.syncMemberKey === memberKey,
   );
   if (accountId && linked?.id !== accountId) return null;
   if (
     !linked &&
     state.personalAccounts.some(
-      (entry) => entry.providerId === 'qatar-airways' && entry.source === 'synced'
+      (entry) =>
+        entry.providerId === 'qatar-airways' && entry.source === 'synced',
     )
   ) {
     return null;
   }
   if (linked && linked.source !== 'synced') return null;
 
-  const prevHistory = linked?.history && linked.history.length > 0 ? linked.history : undefined;
-  const validSyncedAt = isValidIsoTimestamp(syncedAt) ? syncedAt : new Date().toISOString();
-  const preserveSyncTimestamp = Boolean(options?.preserveSyncTimestamp && linked);
+  const prevHistory =
+    linked?.history && linked.history.length > 0 ? linked.history : undefined;
+  const validSyncedAt = isValidIsoTimestamp(syncedAt)
+    ? syncedAt
+    : new Date().toISOString();
+  const preserveSyncTimestamp = Boolean(
+    options?.preserveSyncTimestamp && linked,
+  );
   const history = prevHistory
-    ? preserveSyncTimestamp && prevHistory[prevHistory.length - 1] === summary.balance
+    ? preserveSyncTimestamp &&
+      prevHistory[prevHistory.length - 1] === summary.balance
       ? prevHistory
-      : [...prevHistory.slice(-(MAX_BALANCE_HISTORY_ENTRIES - 1)), summary.balance]
+      : [
+          ...prevHistory.slice(-(MAX_BALANCE_HISTORY_ENTRIES - 1)),
+          summary.balance,
+        ]
     : [summary.balance];
   const lastSyncedAt = preserveSyncTimestamp
-    ? linked?.lastSyncedAt ?? (isValidIsoTimestamp(linked?.updatedAt) ? linked.updatedAt : undefined)
+    ? (linked?.lastSyncedAt ??
+      (isValidIsoTimestamp(linked?.updatedAt) ? linked.updatedAt : undefined))
     : validSyncedAt;
-  const updatedAt = preserveSyncTimestamp ? linked?.updatedAt ?? validSyncedAt : validSyncedAt;
+  const updatedAt = preserveSyncTimestamp
+    ? (linked?.updatedAt ?? validSyncedAt)
+    : validSyncedAt;
   const historyEntries = appendBalanceHistoryEntry(
     linked?.historyEntries,
     summary.balance,
     lastSyncedAt ?? updatedAt,
-    { alwaysAppend: !preserveSyncTimestamp }
+    { alwaysAppend: !preserveSyncTimestamp },
   );
 
   const normalizedTier = normalizeQatarTier(summary.tier);
   const membershipId =
-    typeof summary.memberId === 'string' && MEMBER_ID_RE.test(summary.memberId.trim())
+    typeof summary.memberId === 'string' &&
+    MEMBER_ID_RE.test(summary.memberId.trim())
       ? summary.memberId.trim()
       : linked?.membershipId;
-  const exactExpiry = summary.expiryDate ? parseCalendarDate(summary.expiryDate) : null;
+  const exactExpiry = summary.expiryDate
+    ? parseCalendarDate(summary.expiryDate)
+    : null;
   const pointsExpiry = sanitizePointsExpiry(summary.pointsExpiry);
-  const expiryDate = exactExpiry ? formatIsoCalendarDate(exactExpiry) : pointsExpiry ? null : linked?.expiryDate ?? null;
+  const expiryDate = exactExpiry
+    ? formatIsoCalendarDate(exactExpiry)
+    : pointsExpiry
+      ? null
+      : (linked?.expiryDate ?? null);
 
   const account: RewardAccount = {
     ...linked,
@@ -171,7 +235,9 @@ export function applyQatarSync(
     unit: 'Avios',
     expiryDate,
     expiryConfirmed: Boolean(expiryDate),
-    pointsExpiry: expiryDate ? undefined : pointsExpiry ?? linked?.pointsExpiry,
+    pointsExpiry: expiryDate
+      ? undefined
+      : (pointsExpiry ?? linked?.pointsExpiry),
     source: 'synced',
     syncStatus: 'synced',
     statusText: 'Synced from Qatar Airways',
@@ -189,7 +255,9 @@ export function applyQatarSync(
     state: {
       ...state,
       personalAccounts: linked
-        ? state.personalAccounts.map((entry) => (entry.id === linked.id ? account : entry))
+        ? state.personalAccounts.map((entry) =>
+            entry.id === linked.id ? account : entry,
+          )
         : [account, ...state.personalAccounts],
     },
   };

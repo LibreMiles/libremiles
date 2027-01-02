@@ -39,7 +39,9 @@ export function initObservability(): boolean {
     // Breadcrumbs can contain URLs and user actions; drop them entirely.
     beforeBreadcrumb: () => null,
     beforeSend: (event) =>
-      scrubSentryEvent(event as unknown as Record<string, unknown>) as unknown as typeof event,
+      scrubSentryEvent(
+        event as unknown as Record<string, unknown>,
+      ) as unknown as typeof event,
     initialScope: {
       tags: {
         service: 'mobile',

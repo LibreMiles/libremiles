@@ -18,11 +18,7 @@ import {
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import type { TabRoute } from '../types/wallet';
-import {
-  ExpiriesTabIcon,
-  FeedTabIcon,
-  WalletTabIcon,
-} from './Icons';
+import { ExpiriesTabIcon, FeedTabIcon, WalletTabIcon } from './Icons';
 import { ProfileAvatar } from './HeaderProfileButton';
 
 interface BottomTabBarProps {
@@ -52,7 +48,10 @@ function canUseLiquidGlass() {
 }
 
 function readWebReduceTransparency() {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+  if (
+    typeof window === 'undefined' ||
+    typeof window.matchMedia !== 'function'
+  ) {
     return false;
   }
   return window.matchMedia('(prefers-reduced-transparency: reduce)').matches;
@@ -60,7 +59,7 @@ function readWebReduceTransparency() {
 
 function useReduceTransparency() {
   const [reduceTransparency, setReduceTransparency] = useState(
-    Platform.OS === 'web' ? readWebReduceTransparency() : Platform.OS === 'ios'
+    Platform.OS === 'web' ? readWebReduceTransparency() : Platform.OS === 'ios',
   );
 
   useEffect(() => {
@@ -69,8 +68,13 @@ function useReduceTransparency() {
 
     if (Platform.OS === 'web') {
       setReduceTransparency(readWebReduceTransparency());
-      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-        const media = window.matchMedia('(prefers-reduced-transparency: reduce)');
+      if (
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function'
+      ) {
+        const media = window.matchMedia(
+          '(prefers-reduced-transparency: reduce)',
+        );
         const onChange = (event: MediaQueryListEvent) => {
           if (active) setReduceTransparency(event.matches);
         };
@@ -79,7 +83,10 @@ function useReduceTransparency() {
           remove: () => media.removeEventListener('change', onChange),
         });
       }
-    } else if (Platform.OS === 'ios' && typeof AccessibilityInfo.isReduceTransparencyEnabled === 'function') {
+    } else if (
+      Platform.OS === 'ios' &&
+      typeof AccessibilityInfo.isReduceTransparencyEnabled === 'function'
+    ) {
       let receivedChange = false;
       AccessibilityInfo.isReduceTransparencyEnabled()
         .then((enabled) => {
@@ -94,8 +101,8 @@ function useReduceTransparency() {
             (enabled) => {
               receivedChange = true;
               if (active) setReduceTransparency(enabled);
-            }
-          )
+            },
+          ),
         );
       } catch {
         // Older runtimes may not emit this event.
@@ -121,10 +128,14 @@ export function BottomTabBar({ bottomInset }: BottomTabBarProps) {
       bottomInset={bottomInset}
       renderIcon={(key, color, active) => {
         switch (key) {
-          case 'wallet': return <WalletTabIcon color={color} size={22} />;
-          case 'feed': return <FeedTabIcon color={color} size={22} />;
-          case 'expiries': return <ExpiriesTabIcon color={color} size={22} />;
-          case 'profile': return <ProfileAvatar variant="tab" size={26} selected={active} />;
+          case 'wallet':
+            return <WalletTabIcon color={color} size={22} />;
+          case 'feed':
+            return <FeedTabIcon color={color} size={22} />;
+          case 'expiries':
+            return <ExpiriesTabIcon color={color} size={22} />;
+          case 'profile':
+            return <ProfileAvatar variant="tab" size={26} selected={active} />;
         }
       }}
     />
@@ -142,7 +153,13 @@ type FloatingTabBarProps<Key extends string> = {
 };
 
 export function FloatingTabBar<Key extends string>({
-  items, activeKey, onSelect, bottomInset, renderIcon, label, disabled = false,
+  items,
+  activeKey,
+  onSelect,
+  bottomInset,
+  renderIcon,
+  label,
+  disabled = false,
 }: FloatingTabBarProps<Key>) {
   const { palette } = useWallet();
   const isDark = palette.mode === 'dark';
@@ -199,13 +216,18 @@ export function FloatingTabBar<Key extends string>({
             pointerEvents="none"
             style={StyleSheet.absoluteFill}
           />
-          <View accessibilityRole="tablist" accessibilityLabel={label} style={styles.barInner}>
+          <View
+            accessibilityRole="tablist"
+            accessibilityLabel={label}
+            style={styles.barInner}
+          >
             {tabs}
           </View>
         </View>
       ) : reduceTransparency || Platform.OS === 'android' ? (
         <View
-          accessibilityRole="tablist" accessibilityLabel={label}
+          accessibilityRole="tablist"
+          accessibilityLabel={label}
           style={[
             styles.solidBar,
             {
@@ -218,12 +240,17 @@ export function FloatingTabBar<Key extends string>({
         </View>
       ) : Platform.OS === 'web' ? (
         <View
-          accessibilityRole="tablist" accessibilityLabel={label}
+          accessibilityRole="tablist"
+          accessibilityLabel={label}
           style={[
             styles.webBar,
             {
-              backgroundColor: isDark ? 'rgba(16, 26, 38, 0.22)' : 'rgba(255, 255, 255, 0.28)',
-              borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.55)',
+              backgroundColor: isDark
+                ? 'rgba(16, 26, 38, 0.22)'
+                : 'rgba(255, 255, 255, 0.28)',
+              borderColor: isDark
+                ? 'rgba(255, 255, 255, 0.16)'
+                : 'rgba(255, 255, 255, 0.55)',
             },
           ]}
         >
@@ -233,11 +260,19 @@ export function FloatingTabBar<Key extends string>({
         <View style={styles.blurBar}>
           <BlurView
             intensity={isDark ? 42 : 56}
-            tint={isDark ? 'systemUltraThinMaterialDark' : 'systemUltraThinMaterialLight'}
+            tint={
+              isDark
+                ? 'systemUltraThinMaterialDark'
+                : 'systemUltraThinMaterialLight'
+            }
             pointerEvents="none"
             style={StyleSheet.absoluteFill}
           />
-          <View accessibilityRole="tablist" accessibilityLabel={label} style={styles.barInner}>
+          <View
+            accessibilityRole="tablist"
+            accessibilityLabel={label}
+            style={styles.barInner}
+          >
             {tabs}
           </View>
         </View>
@@ -246,12 +281,13 @@ export function FloatingTabBar<Key extends string>({
   );
 }
 
-const webGlass = Platform.OS === 'web'
-  ? ({
-      backdropFilter: 'blur(28px) saturate(180%)',
-      WebkitBackdropFilter: 'blur(28px) saturate(180%)',
-    } as ViewStyle)
-  : null;
+const webGlass =
+  Platform.OS === 'web'
+    ? ({
+        backdropFilter: 'blur(28px) saturate(180%)',
+        WebkitBackdropFilter: 'blur(28px) saturate(180%)',
+      } as ViewStyle)
+    : null;
 
 const styles = StyleSheet.create({
   dock: {

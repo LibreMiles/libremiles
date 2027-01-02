@@ -11,7 +11,9 @@
  * - Redeemable Virgin Points stay separate from Tier Points, Companion Voucher, Upgrade Voucher, and promos
  * - Publishes only after memberId|balance|tier stays unchanged for 1.25s (3s when the balance is 0)
  */
-export function buildVirginAtlanticPilotScript(allowedOrigin = 'https://www.virginatlantic.com'): string {
+export function buildVirginAtlanticPilotScript(
+  allowedOrigin = 'https://www.virginatlantic.com',
+): string {
   const originLiteral = JSON.stringify(allowedOrigin);
   return String.raw`
 (function () {

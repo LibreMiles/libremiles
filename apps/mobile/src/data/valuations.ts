@@ -12,7 +12,10 @@ export interface PartnerValuation {
  * Sources: Indian travel/points guides (fixed portal rates where available, mid-range award baselines otherwise).
  * Custom programs have no default valuation because their unit economics are unknown.
  */
-export const PARTNER_INR_VALUATIONS: Record<Exclude<ProviderId, 'custom'>, PartnerValuation> = {
+export const PARTNER_INR_VALUATIONS: Record<
+  Exclude<ProviderId, 'custom'>,
+  PartnerValuation
+> = {
   'air-india': {
     inrPerUnit: 1.0,
     basis: 'Maharaja Club reference rate (₹1.00/pt)',
@@ -133,17 +136,21 @@ export interface PortfolioInrSummary {
   lastDate: string | null;
 }
 
-export function summarizePortfolioInr(accounts: RewardAccount[]): PortfolioInrSummary {
+export function summarizePortfolioInr(
+  accounts: RewardAccount[],
+): PortfolioInrSummary {
   const valued = accounts
     .map((acc) => {
       const rate = getPartnerInrRate(acc.providerId);
       return rate === null ? null : { account: acc, rate };
     })
-    .filter((item): item is { account: RewardAccount; rate: number } => item !== null);
+    .filter(
+      (item): item is { account: RewardAccount; rate: number } => item !== null,
+    );
 
   const totalInr = valued.reduce(
     (sum, { account, rate }) => sum + Math.round(account.balance * rate),
-    0
+    0,
   );
   const unvaluedAccountCount = accounts.length - valued.length;
 
@@ -198,12 +205,19 @@ export function summarizePortfolioInr(accounts: RewardAccount[]): PortfolioInrSu
     // Fallback when some accounts lack dated historyEntries: align by index or use current total.
     const maxLen = Math.max(
       1,
-      ...valued.map(({ account }) => (account.history && account.history.length > 0 ? account.history.length : 1))
+      ...valued.map(({ account }) =>
+        account.history && account.history.length > 0
+          ? account.history.length
+          : 1,
+      ),
     );
     historyPoints = Array.from({ length: maxLen }, (_, idx) => {
       let sum = 0;
       for (const { account, rate } of valued) {
-        const arr = account.history && account.history.length > 0 ? account.history : [account.balance];
+        const arr =
+          account.history && account.history.length > 0
+            ? account.history
+            : [account.balance];
         const offset = maxLen - arr.length;
         const val = idx < offset ? arr[0]! : arr[idx - offset]!;
         sum += Math.round(val * rate);
@@ -219,7 +233,9 @@ export function summarizePortfolioInr(accounts: RewardAccount[]): PortfolioInrSu
   const lastInr = values[values.length - 1]!;
   const deltaInr = lastInr - firstInr;
   const deltaPercent =
-    historyPoints.length >= 2 && firstInr > 0 ? (deltaInr / firstInr) * 100 : null;
+    historyPoints.length >= 2 && firstInr > 0
+      ? (deltaInr / firstInr) * 100
+      : null;
 
   return {
     totalInr,

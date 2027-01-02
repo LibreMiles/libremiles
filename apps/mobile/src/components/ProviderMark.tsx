@@ -1,4 +1,3 @@
-
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { PROVIDER_ICONS, PROVIDER_MARK_PADDED } from '../data/assets';
 import type { ProviderId } from '../types/wallet';
@@ -9,16 +8,21 @@ interface ProviderMarkProps {
   size?: number;
 }
 
-export function ProviderMark({ providerId, programName = '', size = 36 }: ProviderMarkProps) {
+export function ProviderMark({
+  providerId,
+  programName = '',
+  size = 36,
+}: ProviderMarkProps) {
   const borderRadius = Math.round(size * 0.28);
 
   if (providerId === 'custom') {
-    const initials = programName
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? '')
-      .join('') || 'LM';
+    const initials =
+      programName
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() ?? '')
+        .join('') || 'LM';
 
     return (
       <View
@@ -31,7 +35,12 @@ export function ProviderMark({ providerId, programName = '', size = 36 }: Provid
           },
         ]}
       >
-        <Text style={[styles.customText, { fontSize: Math.max(11, Math.round(size * 0.36)) }]}>
+        <Text
+          style={[
+            styles.customText,
+            { fontSize: Math.max(11, Math.round(size * 0.36)) },
+          ]}
+        >
           {initials}
         </Text>
       </View>
@@ -55,10 +64,7 @@ export function ProviderMark({ providerId, programName = '', size = 36 }: Provid
     >
       <Image
         source={PROVIDER_ICONS[providerId]}
-        style={[
-          styles.image,
-          !padded && { borderRadius },
-        ]}
+        style={[styles.image, !padded && { borderRadius }]}
         resizeMode="contain"
         accessibilityIgnoresInvertColors
       />

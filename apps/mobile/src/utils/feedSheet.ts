@@ -1,8 +1,18 @@
 export type FeedDetent = 'raised' | 'lowered';
 
-export function feedKeyboardInset(windowHeight: number, screenY: number, keyboardHeight: number): number {
+export function feedKeyboardInset(
+  windowHeight: number,
+  screenY: number,
+  keyboardHeight: number,
+): number {
   // iOS may report a zero-height frame at y=0 when cross-fade is enabled.
-  if (keyboardHeight <= 0 || !Number.isFinite(keyboardHeight) || !Number.isFinite(screenY) || !Number.isFinite(windowHeight)) return 0;
+  if (
+    keyboardHeight <= 0 ||
+    !Number.isFinite(keyboardHeight) ||
+    !Number.isFinite(screenY) ||
+    !Number.isFinite(windowHeight)
+  )
+    return 0;
   return Math.max(0, Math.min(keyboardHeight, windowHeight - screenY));
 }
 
@@ -10,7 +20,11 @@ const MASS = 0.9;
 const STIFFNESS = 360;
 const FREQUENCY = Math.sqrt(STIFFNESS / MASS);
 
-export function feedSheetSpring(toValue: number, fromValue: number, gestureVelocity = 0) {
+export function feedSheetSpring(
+  toValue: number,
+  fromValue: number,
+  gestureVelocity = 0,
+) {
   const remaining = toValue - fromValue;
   // PanResponder reports points/ms; the spring expects points/s. Carry only
   // motion towards the chosen stop, and cap it so a short release cannot overshoot.
@@ -19,7 +33,9 @@ export function feedSheetSpring(toValue: number, fromValue: number, gestureVeloc
     : 0;
   return {
     toValue,
-    velocity: Math.sign(remaining) * Math.min(towardsTarget, Math.abs(remaining) * FREQUENCY, 1200) || 0,
+    velocity:
+      Math.sign(remaining) *
+        Math.min(towardsTarget, Math.abs(remaining) * FREQUENCY, 1200) || 0,
     stiffness: STIFFNESS,
     damping: 2 * Math.sqrt(STIFFNESS * MASS),
     mass: MASS,

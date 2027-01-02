@@ -90,55 +90,126 @@ function runIndiGoScript(options: {
 test('IndiGo adapter registry, origin gate, and observed profile route gate fail closed', () => {
   const adapter = getPartnerIntegration('indigo');
   assert.deepEqual(adapter, indigoIntegration);
-  assert.equal(adapter?.loginEntry.officialUrl, `${INDIGO_OFFICIAL_ORIGIN}/loyalty`);
+  assert.equal(
+    adapter?.loginEntry.officialUrl,
+    `${INDIGO_OFFICIAL_ORIGIN}/loyalty`,
+  );
   assert.deepEqual(indigoEntries, [
     INDIGO_DASHBOARD_URL,
     `${INDIGO_OFFICIAL_ORIGIN}/`,
   ]);
   assert.equal(adapter?.loginEntry.officialHost, INDIGO_OFFICIAL_HOST);
   assert.equal(adapter?.automaticSyncAvailable, true);
-  assert.doesNotMatch(adapter?.loginEntry.accountInstructions ?? '', /DOM|markup/i);
+  assert.doesNotMatch(
+    adapter?.loginEntry.accountInstructions ?? '',
+    /DOM|markup/i,
+  );
   assert.deepEqual(getProviderAutoSyncStatus('indigo'), {
     supported: true,
     label: 'Sync supported',
   });
 
-  assert.equal(indigoDestination(`${INDIGO_OFFICIAL_ORIGIN}/loyalty.html`), 'indigo');
-  assert.equal(indigoDestination(`http://${INDIGO_OFFICIAL_HOST}/loyalty.html`), 'blocked');
-  assert.equal(indigoDestination(`https://sub.${INDIGO_OFFICIAL_HOST}/loyalty.html`), 'blocked');
-  assert.equal(indigoDestination(`https://${INDIGO_OFFICIAL_HOST}.evil.example/loyalty.html`), 'blocked');
-  assert.equal(indigoDestination(`https://user:pass@${INDIGO_OFFICIAL_HOST}/loyalty.html`), 'blocked');
-  assert.equal(indigoDestination(`https://${INDIGO_OFFICIAL_HOST}:8443/loyalty.html`), 'blocked');
+  assert.equal(
+    indigoDestination(`${INDIGO_OFFICIAL_ORIGIN}/loyalty.html`),
+    'indigo',
+  );
+  assert.equal(
+    indigoDestination(`http://${INDIGO_OFFICIAL_HOST}/loyalty.html`),
+    'blocked',
+  );
+  assert.equal(
+    indigoDestination(`https://sub.${INDIGO_OFFICIAL_HOST}/loyalty.html`),
+    'blocked',
+  );
+  assert.equal(
+    indigoDestination(
+      `https://${INDIGO_OFFICIAL_HOST}.evil.example/loyalty.html`,
+    ),
+    'blocked',
+  );
+  assert.equal(
+    indigoDestination(`https://user:pass@${INDIGO_OFFICIAL_HOST}/loyalty.html`),
+    'blocked',
+  );
+  assert.equal(
+    indigoDestination(`https://${INDIGO_OFFICIAL_HOST}:8443/loyalty.html`),
+    'blocked',
+  );
 
   // Only the observed first-party profile route is allowed
-  assert.equal(isIndiGoSummaryPath(`${INDIGO_OFFICIAL_ORIGIN}/account/my-profile.html`), true);
-  assert.equal(isIndiGoSummaryPath(`${INDIGO_OFFICIAL_ORIGIN}/loyalty/dashboard.html`), true);
-  assert.equal(isIndiGoSummaryPath(`${INDIGO_OFFICIAL_ORIGIN}/account/my-profile`), false);
-  assert.equal(isIndiGoSummaryPath(`${INDIGO_OFFICIAL_ORIGIN}/loyalty/loyalty-dashboard.html`), false);
-  assert.equal(isIndiGoSummaryPath(`${INDIGO_OFFICIAL_ORIGIN}/bluchip/dashboard`), false);
+  assert.equal(
+    isIndiGoSummaryPath(`${INDIGO_OFFICIAL_ORIGIN}/account/my-profile.html`),
+    true,
+  );
+  assert.equal(
+    isIndiGoSummaryPath(`${INDIGO_OFFICIAL_ORIGIN}/loyalty/dashboard.html`),
+    true,
+  );
+  assert.equal(
+    isIndiGoSummaryPath(`${INDIGO_OFFICIAL_ORIGIN}/account/my-profile`),
+    false,
+  );
+  assert.equal(
+    isIndiGoSummaryPath(
+      `${INDIGO_OFFICIAL_ORIGIN}/loyalty/loyalty-dashboard.html`,
+    ),
+    false,
+  );
+  assert.equal(
+    isIndiGoSummaryPath(`${INDIGO_OFFICIAL_ORIGIN}/bluchip/dashboard`),
+    false,
+  );
   assert.equal(isIndiGoSummaryPath(`${INDIGO_OFFICIAL_ORIGIN}/loyalty`), false);
-  assert.equal(isIndiGoSummaryPath(`${INDIGO_OFFICIAL_ORIGIN}/loyalty.html`), false);
+  assert.equal(
+    isIndiGoSummaryPath(`${INDIGO_OFFICIAL_ORIGIN}/loyalty.html`),
+    false,
+  );
   assert.equal(isIndiGoSummaryPath(`${INDIGO_OFFICIAL_ORIGIN}/`), false);
-  assert.equal(isIndiGoSummaryPath('https://other.example/account/my-profile.html'), false);
-  assert.equal(isIndiGoSummaryPath('https://other.example/loyalty/dashboard.html'), false);
+  assert.equal(
+    isIndiGoSummaryPath('https://other.example/account/my-profile.html'),
+    false,
+  );
+  assert.equal(
+    isIndiGoSummaryPath('https://other.example/loyalty/dashboard.html'),
+    false,
+  );
 });
 
 test('shouldAllowIndiGoNavigation handles benign about:blank iframes without broadening origin gates', () => {
-  assert.deepEqual(shouldAllowIndiGoNavigation('https://myaccount.goindigo.in/', false), {
-    allow: true, blockedTopFrame: false,
-  });
-  assert.equal(shouldAllowIndiGoNavigation('https://myaccount.goindigo.in/', true).allow, false);
-  assert.equal(shouldAllowIndiGoNavigation('https://myaccount.goindigo.in.evil.example/', false).allow, false);
+  assert.deepEqual(
+    shouldAllowIndiGoNavigation('https://myaccount.goindigo.in/', false),
+    {
+      allow: true,
+      blockedTopFrame: false,
+    },
+  );
+  assert.equal(
+    shouldAllowIndiGoNavigation('https://myaccount.goindigo.in/', true).allow,
+    false,
+  );
+  assert.equal(
+    shouldAllowIndiGoNavigation(
+      'https://myaccount.goindigo.in.evil.example/',
+      false,
+    ).allow,
+    false,
+  );
   assert.equal(indigoDestination('https://myaccount.goindigo.in/'), 'blocked');
   // Exact first-party origin remains allowed for top frame and subframes
-  assert.deepEqual(shouldAllowIndiGoNavigation(`${INDIGO_OFFICIAL_ORIGIN}/loyalty`, true), {
-    allow: true,
-    blockedTopFrame: false,
-  });
-  assert.deepEqual(shouldAllowIndiGoNavigation(`${INDIGO_OFFICIAL_ORIGIN}/`, false), {
-    allow: true,
-    blockedTopFrame: false,
-  });
+  assert.deepEqual(
+    shouldAllowIndiGoNavigation(`${INDIGO_OFFICIAL_ORIGIN}/loyalty`, true),
+    {
+      allow: true,
+      blockedTopFrame: false,
+    },
+  );
+  assert.deepEqual(
+    shouldAllowIndiGoNavigation(`${INDIGO_OFFICIAL_ORIGIN}/`, false),
+    {
+      allow: true,
+      blockedTopFrame: false,
+    },
+  );
 
   // Benign about:blank iframe allowed without flagging blocked or granting first-party origin
   assert.deepEqual(shouldAllowIndiGoNavigation('about:blank', false), {
@@ -155,14 +226,23 @@ test('shouldAllowIndiGoNavigation handles benign about:blank iframes without bro
   });
 
   // External / non-HTTPS / lookalike hosts remain blocked in both top frame and subframes
-  assert.deepEqual(shouldAllowIndiGoNavigation('https://auth.third-party.example/login', true), {
-    allow: false,
-    blockedTopFrame: true,
-  });
-  assert.deepEqual(shouldAllowIndiGoNavigation('https://auth.third-party.example/login', false), {
-    allow: false,
-    blockedTopFrame: false,
-  });
+  assert.deepEqual(
+    shouldAllowIndiGoNavigation('https://auth.third-party.example/login', true),
+    {
+      allow: false,
+      blockedTopFrame: true,
+    },
+  );
+  assert.deepEqual(
+    shouldAllowIndiGoNavigation(
+      'https://auth.third-party.example/login',
+      false,
+    ),
+    {
+      allow: false,
+      blockedTopFrame: false,
+    },
+  );
   assert.deepEqual(shouldAllowIndiGoNavigation('about:srcdoc', true), {
     allow: false,
     blockedTopFrame: true,
@@ -201,7 +281,7 @@ test('readIndiGoSummary validates strict schema bounds', () => {
       balance: 24500,
       tier: 'Blu 2',
       pointsExpiry: { amount: 1200, month: 9, year: 2027 },
-    })
+    }),
   );
   assert.deepEqual(valid, {
     memberId: '123456789',
@@ -210,37 +290,94 @@ test('readIndiGoSummary validates strict schema bounds', () => {
     pointsExpiry: { amount: 1200, month: 9, year: 2027 },
   });
 
-  assert.equal(readIndiGoSummary(JSON.stringify({ type: 'air-india-summary', memberId: '123456789', balance: 100 })), null);
-  assert.equal(readIndiGoSummary(JSON.stringify({ type: 'indigo-summary', memberId: '12345', balance: 100 })), null);
-  assert.equal(readIndiGoSummary(JSON.stringify({ type: 'indigo-summary', memberId: '123456789', balance: -1 })), null);
-  assert.equal(readIndiGoSummary(JSON.stringify({ type: 'indigo-summary', memberId: '123456789', balance: 50_000_001 })), null);
-  assert.equal(readIndiGoSummary(JSON.stringify({ type: 'indigo-summary', memberId: '123456789', balance: 12.5 })), null);
+  assert.equal(
+    readIndiGoSummary(
+      JSON.stringify({
+        type: 'air-india-summary',
+        memberId: '123456789',
+        balance: 100,
+      }),
+    ),
+    null,
+  );
+  assert.equal(
+    readIndiGoSummary(
+      JSON.stringify({
+        type: 'indigo-summary',
+        memberId: '12345',
+        balance: 100,
+      }),
+    ),
+    null,
+  );
+  assert.equal(
+    readIndiGoSummary(
+      JSON.stringify({
+        type: 'indigo-summary',
+        memberId: '123456789',
+        balance: -1,
+      }),
+    ),
+    null,
+  );
+  assert.equal(
+    readIndiGoSummary(
+      JSON.stringify({
+        type: 'indigo-summary',
+        memberId: '123456789',
+        balance: 50_000_001,
+      }),
+    ),
+    null,
+  );
+  assert.equal(
+    readIndiGoSummary(
+      JSON.stringify({
+        type: 'indigo-summary',
+        memberId: '123456789',
+        balance: 12.5,
+      }),
+    ),
+    null,
+  );
   assert.equal(readIndiGoSummary('x'.repeat(513)), null);
 });
 
 test('INDIGO_SUMMARY_SCRIPT enforces zero clicks, no storage/network reads, and extracts synthetic public labels on /account/my-profile.html', () => {
-  assert.deepEqual(runIndiGoScript({
-    origin: INDIGO_OFFICIAL_ORIGIN,
-    pathname: '/loyalty',
-    innerText: 'IndiGo BluChip ID:\n123456789\nLog out',
-  }), ['indigo-signed-in']);
-  assert.deepEqual(runIndiGoScript({
-    origin: INDIGO_OFFICIAL_ORIGIN,
-    pathname: '/loyalty',
-    innerText: 'IndiGo BluChip ID:\n123456789\nLog out',
-    hasAuthInput: true,
-  }), ['indigo-verification']);
-  assert.deepEqual(runIndiGoScript({
-    origin: INDIGO_OFFICIAL_ORIGIN,
-    pathname: '/loyalty',
-    innerText: 'Login\nIndiGo BluChip ID:',
-  }), ['indigo-verification']);
+  assert.deepEqual(
+    runIndiGoScript({
+      origin: INDIGO_OFFICIAL_ORIGIN,
+      pathname: '/loyalty',
+      innerText: 'IndiGo BluChip ID:\n123456789\nLog out',
+    }),
+    ['indigo-signed-in'],
+  );
+  assert.deepEqual(
+    runIndiGoScript({
+      origin: INDIGO_OFFICIAL_ORIGIN,
+      pathname: '/loyalty',
+      innerText: 'IndiGo BluChip ID:\n123456789\nLog out',
+      hasAuthInput: true,
+    }),
+    ['indigo-verification'],
+  );
+  assert.deepEqual(
+    runIndiGoScript({
+      origin: INDIGO_OFFICIAL_ORIGIN,
+      pathname: '/loyalty',
+      innerText: 'Login\nIndiGo BluChip ID:',
+    }),
+    ['indigo-verification'],
+  );
   const actualDashboardLayout = runIndiGoScript({
     origin: INDIGO_OFFICIAL_ORIGIN,
     pathname: '/loyalty/dashboard.html',
-    innerText: 'IndiGo BluChip Blu 3 Member\nHi Example Member\nIndiGo BluChip Membership No.:\n123456789\nIndiGo BluChips expiring soon\n0\nLifetime Redemptions\n0\n10,783\nIndiGo BluChips Balance',
+    innerText:
+      'IndiGo BluChip Blu 3 Member\nHi Example Member\nIndiGo BluChip Membership No.:\n123456789\nIndiGo BluChips expiring soon\n0\nLifetime Redemptions\n0\n10,783\nIndiGo BluChips Balance',
   });
-  const saved = actualDashboardLayout.find((message) => message.startsWith('{'));
+  const saved = actualDashboardLayout.find((message) =>
+    message.startsWith('{'),
+  );
   assert.ok(saved);
   const result = JSON.parse(saved);
   assert.equal(result.balance, 10783);
@@ -249,9 +386,12 @@ test('INDIGO_SUMMARY_SCRIPT enforces zero clicks, no storage/network reads, and 
   const dashboard = runIndiGoScript({
     origin: INDIGO_OFFICIAL_ORIGIN,
     pathname: '/loyalty/dashboard.html',
-    innerText: 'Dashboard\nIndiGo BluChip ID: 123456789\nAvailable BluChips: 500',
+    innerText:
+      'Dashboard\nIndiGo BluChip ID: 123456789\nAvailable BluChips: 500',
   });
-  assert.ok(dashboard.some((message) => message.includes('"type":"indigo-summary"')));
+  assert.ok(
+    dashboard.some((message) => message.includes('"type":"indigo-summary"')),
+  );
   assert.equal(INDIGO_SUMMARY_SCRIPT.includes('.click('), false);
   assert.equal(INDIGO_SUMMARY_SCRIPT.includes('document.cookie'), false);
   assert.equal(INDIGO_SUMMARY_SCRIPT.includes('localStorage'), false);
@@ -264,18 +404,20 @@ test('INDIGO_SUMMARY_SCRIPT enforces zero clicks, no storage/network reads, and 
     runIndiGoScript({
       origin: 'https://evil.example',
       pathname: '/account/my-profile.html',
-      innerText: 'My Profile\nIndiGo BluChip ID: 123456789\nAvailable BluChips: 500',
+      innerText:
+        'My Profile\nIndiGo BluChip ID: 123456789\nAvailable BluChips: 500',
     }),
-    []
+    [],
   );
   assert.deepEqual(
     runIndiGoScript({
       origin: INDIGO_OFFICIAL_ORIGIN,
       pathname: '/account/my-profile.html',
-      innerText: 'My Profile\nIndiGo BluChip ID: 123456789\nAvailable BluChips: 500',
+      innerText:
+        'My Profile\nIndiGo BluChip ID: 123456789\nAvailable BluChips: 500',
       isTopFrame: false,
     }),
-    []
+    [],
   );
 
   // Visible auth input -> verification stage, no extraction
@@ -283,10 +425,11 @@ test('INDIGO_SUMMARY_SCRIPT enforces zero clicks, no storage/network reads, and 
     runIndiGoScript({
       origin: INDIGO_OFFICIAL_ORIGIN,
       pathname: '/account/my-profile.html',
-      innerText: 'My Profile\nIndiGo BluChip ID: 123456789\nAvailable BluChips: 500',
+      innerText:
+        'My Profile\nIndiGo BluChip ID: 123456789\nAvailable BluChips: 500',
       hasAuthInput: true,
     }),
-    ['indigo-verification']
+    ['indigo-verification'],
   );
 
   // Unauthenticated IndiGo dashboard skeleton ("undefined" / "undefined:" / "0") -> pause for sign-in
@@ -296,7 +439,7 @@ test('INDIGO_SUMMARY_SCRIPT enforces zero clicks, no storage/network reads, and 
       pathname: '/loyalty/dashboard.html',
       innerText: 'undefined\nundefined:\n0\nExplore\nProfile',
     }),
-    ['indigo-verification']
+    ['indigo-verification'],
   );
 
   // Unauthenticated IndiGo profile screen ("Hello there," / "Login as:" / "Customer") -> pause for sign-in
@@ -304,20 +447,26 @@ test('INDIGO_SUMMARY_SCRIPT enforces zero clicks, no storage/network reads, and 
     runIndiGoScript({
       origin: INDIGO_OFFICIAL_ORIGIN,
       pathname: '/account/my-profile.html',
-      innerText: 'Hello there,\nLog in to save up to 10% on your bookings.\nLogin as:\nCustomer',
+      innerText:
+        'Hello there,\nLog in to save up to 10% on your bookings.\nLogin as:\nCustomer',
     }),
-    ['indigo-verification']
+    ['indigo-verification'],
   );
 
   // Unobserved or landing paths -> verification stage, no extraction
-  for (const rejectedPath of ['/loyalty.html', '/loyalty/loyalty-dashboard.html', '/bluchip/dashboard']) {
+  for (const rejectedPath of [
+    '/loyalty.html',
+    '/loyalty/loyalty-dashboard.html',
+    '/bluchip/dashboard',
+  ]) {
     assert.deepEqual(
       runIndiGoScript({
         origin: INDIGO_OFFICIAL_ORIGIN,
         pathname: rejectedPath,
-        innerText: 'My Profile\nIndiGo BluChip ID: 123456789\nAvailable BluChips: 500',
+        innerText:
+          'My Profile\nIndiGo BluChip ID: 123456789\nAvailable BluChips: 500',
       }),
-      ['indigo-verification']
+      ['indigo-verification'],
     );
   }
 
@@ -328,7 +477,7 @@ test('INDIGO_SUMMARY_SCRIPT enforces zero clicks, no storage/network reads, and 
       pathname: '/account/my-profile.html',
       innerText: 'IndiGo BluChip ID: 123456789\nAvailable BluChips: 18,450',
     }),
-    ['indigo-checking']
+    ['indigo-checking'],
   );
 
   // Ambiguous member IDs -> unavailable
@@ -336,9 +485,10 @@ test('INDIGO_SUMMARY_SCRIPT enforces zero clicks, no storage/network reads, and 
     runIndiGoScript({
       origin: INDIGO_OFFICIAL_ORIGIN,
       pathname: '/account/my-profile.html',
-      innerText: 'My Account\nIndiGo BluChip ID: 123456789\nMembership Number: 987654321\nAvailable BluChips: 18,450',
+      innerText:
+        'My Account\nIndiGo BluChip ID: 123456789\nMembership Number: 987654321\nAvailable BluChips: 18,450',
     }),
-    ['indigo-checking']
+    ['indigo-checking'],
   );
 
   // Ambiguous balances -> unavailable
@@ -346,9 +496,10 @@ test('INDIGO_SUMMARY_SCRIPT enforces zero clicks, no storage/network reads, and 
     runIndiGoScript({
       origin: INDIGO_OFFICIAL_ORIGIN,
       pathname: '/account/my-profile.html',
-      innerText: 'My Account\nIndiGo BluChip ID: 123456789\nAvailable BluChips: 500\nTotal BluChips: 700',
+      innerText:
+        'My Account\nIndiGo BluChip ID: 123456789\nAvailable BluChips: 500\nTotal BluChips: 700',
     }),
-    ['indigo-checking']
+    ['indigo-checking'],
   );
 
   // Synthetic fixture 1: full profile with observed labels, tier, promo exclusion, and explicit expiry
@@ -411,7 +562,7 @@ test('applyIndiGoSync and walletStore preserve legacy Air India, manual accounts
     airIndiaKey,
     { balance: 15000, tier: 'Gold' },
     undefined,
-    '2026-12-01T10:00:00.000Z'
+    '2026-12-01T10:00:00.000Z',
   );
   assert.ok(aiResult);
   state = aiResult.state;
@@ -430,9 +581,13 @@ test('applyIndiGoSync and walletStore preserve legacy Air India, manual accounts
   const firstSync = applyIndiGoSync(
     state,
     indigoKey,
-    { balance: 10000, tier: 'Blu 2', pointsExpiry: { amount: 500, month: 6, year: 2027 } },
+    {
+      balance: 10000,
+      tier: 'Blu 2',
+      pointsExpiry: { amount: 500, month: 6, year: 2027 },
+    },
     undefined,
-    '2026-12-10T08:00:00.000Z'
+    '2026-12-10T08:00:00.000Z',
   );
   assert.ok(firstSync);
   assert.equal(firstSync.account.unit, 'BluChips');
@@ -446,45 +601,88 @@ test('applyIndiGoSync and walletStore preserve legacy Air India, manual accounts
     { balance: 10500 },
     firstSync.account.id,
     '2026-12-11T09:00:00.000Z',
-    { preserveSyncTimestamp: true }
+    { preserveSyncTimestamp: true },
   );
   assert.ok(partialSync);
   assert.equal(partialSync.account.balance, 10500);
   assert.equal(partialSync.account.membershipTier, 'Blu 2');
-  assert.deepEqual(partialSync.account.pointsExpiry, { amount: 500, month: 6, year: 2027 });
+  assert.deepEqual(partialSync.account.pointsExpiry, {
+    amount: 500,
+    month: 6,
+    year: 2027,
+  });
   assert.equal(partialSync.account.lastSyncedAt, '2026-12-10T08:00:00.000Z');
 
   // Mismatched member key or accountId rejected
-  assert.equal(applyIndiGoSync(partialSync.state, otherIndiGoKey, { balance: 100 }), null);
   assert.equal(
-    applyIndiGoSync(partialSync.state, indigoKey, { balance: 100 }, 'wrong-account-id'),
-    null
+    applyIndiGoSync(partialSync.state, otherIndiGoKey, { balance: 100 }),
+    null,
   );
-  assert.equal(applyIndiGoSync(state, 'not-a-sha256-hash', { balance: 100 }), null);
+  assert.equal(
+    applyIndiGoSync(
+      partialSync.state,
+      indigoKey,
+      { balance: 100 },
+      'wrong-account-id',
+    ),
+    null,
+  );
+  assert.equal(
+    applyIndiGoSync(state, 'not-a-sha256-hash', { balance: 100 }),
+    null,
+  );
 
   // Round-trip persistence keeps synced IndiGo, legacy Air India, and manual accounts
   const store = createMemoryStore();
-  const saved = await saveUserWalletStateWithStore(ownerId, partialSync.state, store);
+  const saved = await saveUserWalletStateWithStore(
+    ownerId,
+    partialSync.state,
+    store,
+  );
   assert.equal(saved.ok, true);
 
   const loaded = await loadUserWalletStateWithStore(ownerId, store);
   assert.equal(loaded.ok, true);
   assert.equal(loaded.state.personalAccounts.length, 3);
-  assert.ok(loaded.state.personalAccounts.some((a) => a.providerId === 'air-india' && a.source === 'synced'));
-  assert.ok(loaded.state.personalAccounts.some((a) => a.providerId === 'indigo' && a.source === 'synced' && a.balance === 10500));
-  assert.ok(loaded.state.personalAccounts.some((a) => a.providerId === 'custom' && a.source === 'manual'));
+  assert.ok(
+    loaded.state.personalAccounts.some(
+      (a) => a.providerId === 'air-india' && a.source === 'synced',
+    ),
+  );
+  assert.ok(
+    loaded.state.personalAccounts.some(
+      (a) =>
+        a.providerId === 'indigo' &&
+        a.source === 'synced' &&
+        a.balance === 10500,
+    ),
+  );
+  assert.ok(
+    loaded.state.personalAccounts.some(
+      (a) => a.providerId === 'custom' && a.source === 'manual',
+    ),
+  );
 
   // Invalid syncMemberKey on synced IndiGo account is dropped on load
   const corrupted = {
     ...partialSync.state,
     personalAccounts: partialSync.state.personalAccounts.map((a) =>
-      a.providerId === 'indigo' ? { ...a, syncMemberKey: 'bad-key' } : a
+      a.providerId === 'indigo' ? { ...a, syncMemberKey: 'bad-key' } : a,
     ),
   };
-  await store.setItem(`libremiles.wallet.user.v1:${ownerId}`, JSON.stringify(corrupted));
+  await store.setItem(
+    `libremiles.wallet.user.v1:${ownerId}`,
+    JSON.stringify(corrupted),
+  );
   const reloaded = await loadUserWalletStateWithStore(ownerId, store);
-  assert.equal(reloaded.state.personalAccounts.some((a) => a.providerId === 'indigo'), false);
-  assert.equal(reloaded.state.personalAccounts.some((a) => a.providerId === 'air-india'), true);
+  assert.equal(
+    reloaded.state.personalAccounts.some((a) => a.providerId === 'indigo'),
+    false,
+  );
+  assert.equal(
+    reloaded.state.personalAccounts.some((a) => a.providerId === 'air-india'),
+    true,
+  );
 
   const cloudCopyState = {
     ...partialSync.state,
@@ -506,11 +704,18 @@ test('applyIndiGoSync and walletStore preserve legacy Air India, manual accounts
       },
     ],
   };
-  const savedCloudCopy = await saveUserWalletStateWithStore(ownerId, cloudCopyState, store);
+  const savedCloudCopy = await saveUserWalletStateWithStore(
+    ownerId,
+    cloudCopyState,
+    store,
+  );
   assert.equal(savedCloudCopy.ok, true);
   const loadedCloudCopy = await loadUserWalletStateWithStore(ownerId, store);
   assert.equal(loadedCloudCopy.ok, true);
   assert.equal(loadedCloudCopy.state.personalAccounts.length, 1);
-  assert.equal(loadedCloudCopy.state.personalAccounts[0]?.id, 'cloud-aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa');
+  assert.equal(
+    loadedCloudCopy.state.personalAccounts[0]?.id,
+    'cloud-aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
+  );
   assert.equal(loadedCloudCopy.state.personalAccounts[0]?.balance, 10783);
 });

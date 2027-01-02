@@ -1,0 +1,18 @@
+name: Bug report
+description: Something is broken
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes: {label: What, description: Describe it clearly}
+    validations: {required: true}
+  - type: input
+    id: lip
+    attributes: {label: Related LIP (if any), description: "e.g. LIP-8, or 'none'"}
+    validations: {required: true}
+  - type: dropdown
+    id: release
+    attributes:
+      label: Does this gate the next release?
+      options: ["No", "Yes - needs milestone"]
+    validations: {required: true}

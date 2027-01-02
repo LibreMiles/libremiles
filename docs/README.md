@@ -75,7 +75,8 @@ Use these labels throughout:
 | Page | What you will find |
 | --- | --- |
 | [Operations and releases](operations.md) | Which workflow owns each deploy, and what is still planned. |
-| [Android APK releases](android-release.md) | Planned APK build, signing and attachment steps. |
+| [Android APK releases](android-release.md) | Manual signed candidate build, verification and installation. |
+| [Android beta QA and release record](android-beta-checklist.md) | Physical staging / production / public gates and draft release notes. |
 | [Documentation site](documentation-site.md) | Preview, build, and handbook publishing. |
 
 [Join LibreMiles on Discord](https://discord.gg/juvyAdwPMd) · [Design notes and decisions on the wiki](https://github.com/LibreMiles/libremiles/wiki) · [Security reports](../SECURITY.md)

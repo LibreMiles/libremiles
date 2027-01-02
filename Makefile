@@ -27,6 +27,7 @@ help:
 	@echo "make mobile-android    Build and open LibreMiles native dev app on an Android emulator"
 	@echo "make mobile-android-go Open the lightweight Expo Go preview (no partner sync)"
 	@echo "make mobile-android-install Install standalone QA app on a USB Android phone using .env.android"
+	@echo "make android-beta-apk  Build a signed candidate from a verified release tag (see docs/android-release.md)"
 	@echo "make mobile-simulators Build and open both native simulators in parallel"
 	@echo "make mobile-two-device-sync Verify Wallet sync across fresh synthetic iOS and Android devices"
 	@echo "Set ANDROID_SERIAL to select a specific device from adb devices -l."
@@ -191,3 +192,7 @@ sb-reset: ## Reset the local database and reapply migrations plus configured see
 
 sb-login: ## Log in to the Supabase CLI
 	$(SUPABASE) login
+
+.PHONY: android-beta-apk
+android-beta-apk:
+	node apps/mobile/scripts/build-beta-apk.cjs

@@ -8,6 +8,8 @@ A mobile rewards wallet for tracking miles, points and upcoming expiries across 
 
 ## Start here
 
+- [Contributing](CONTRIBUTING.md) · [Android beta build and install guide](docs/android-release.md) (pre-release; no download announcement)
+- [Privacy and account deletion](https://docs.libremiles.com/privacy/#permanently-deleting-your-libremiles-account) · [Community help](https://discord.gg/juvyAdwPMd) · [Report a bug](https://github.com/LibreMiles/libremiles/issues/new?template=bug.yml)
 - [Handbook index](docs/README.md)
 - [Local testing](docs/local-testing.md)
 - [Environment setup](docs/environment.md)
@@ -21,4 +23,4 @@ The Expo app lives in [`apps/mobile`](apps/mobile). Design prototypes use exampl
 
 ## GitHub automation
 
-The [required check](docs/required-gate.md) routes relevant pull requests and merge-queue revisions to Mobile, Design, handbook, and database jobs. Database CI also runs on pushes to `main`. Android native smoke runs nightly, on demand, and on the exact release merge commit before tagging. It is not a pull-request check. Production Supabase deploys only on a published release. See [Operations](docs/operations.md) and [Documentation site](docs/documentation-site.md).
+The [required check](docs/required-gate.md) routes relevant pull requests and merge-queue revisions to Mobile, Design, handbook, and database jobs. Database CI also runs on pushes to `main`. Android native smoke runs nightly, on demand, and on the exact release merge commit before tagging. It is not a pull-request check. Stable release publication can deploy Supabase. For the GitHub APK beta, the owner approves a manual exact-tag deployment before publication; publishing a prerelease does not deploy. See [Operations](docs/operations.md) and [Documentation site](docs/documentation-site.md).

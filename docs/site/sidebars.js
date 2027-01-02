@@ -34,7 +34,7 @@ module.exports = {
     {
       type: 'category',
       label: 'Deployment and releases',
-      items: ['operations', 'documentation-site'],
+      items: ['android-release', 'android-beta-checklist', 'operations', 'documentation-site'],
     },
   ],
 };

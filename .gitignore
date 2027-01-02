@@ -10,4 +10,4 @@ apps/mobile/android/
 __pycache__/
 design/brand/dist/
 design/brand/*.zip
-node_modules
+node_moduleshidden_files/

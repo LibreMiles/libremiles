@@ -1,4 +1,4 @@
-import { AccountCategory, PointsExpiryMonthYear, BalanceHistoryEntry, ProviderId, RewardAccount } from '../types/wallet';
+import type { AccountCategory, PointsExpiryMonthYear, BalanceHistoryEntry, ProviderId, RewardAccount } from '../types/wallet';
 import {
   daysBetweenCalendarDates,
   daysUntilMonthYearExpiry,
@@ -73,7 +73,7 @@ export function appendBalanceHistoryEntry(
   if (!prevEntries || prevEntries.length === 0) {
     return [entry];
   }
-  const last = prevEntries[prevEntries.length - 1]!;
+  const last = prevEntries[prevEntries.length - 1] as BalanceHistoryEntry;
   if (!options?.alwaysAppend && last.balance === balance) {
     return prevEntries;
   }
@@ -514,7 +514,7 @@ export function getNextUpcomingExpiry(
 ): NextExpiryItem | null {
   const upcoming = getUpcomingExpiries(accounts, referenceIsoDate);
   if (upcoming.length > 0) {
-    return upcoming[0]!;
+    return upcoming[0] as NextExpiryItem;
   }
   const fallbackDay = extractExpiries(accounts, referenceIsoDate)[0];
   return fallbackDay ? { ...fallbackDay, precision: 'day' } : null;

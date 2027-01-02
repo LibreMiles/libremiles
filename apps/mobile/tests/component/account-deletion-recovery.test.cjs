@@ -60,7 +60,7 @@ const { WalletProvider, useWallet } = require('../../src/state/WalletContext');
 const a = '40000000-0000-4000-8000-000000000001';
 const b = '40000000-0000-4000-8000-000000000002';
 const endpoint = 'http://127.0.0.1:55431';
-const ticket = (id) => 'v1.' + id + '.1800000000.' + 'A'.repeat(43);
+const ticket = (id) => `v1.${id}.1800000000.${'A'.repeat(43)}`;
 const secureValues = new Map();
 const readStatus = new Map();
 const initialSet = storage.setItem.getMockImplementation();
@@ -153,7 +153,7 @@ beforeEach(async () => {
   clearOwnedPartnerStores.mockResolvedValue('cleared');
   hasPartnerSiteData.mockResolvedValue(false);
   global.fetch = jest.fn(async (url, init) => {
-    expect(url).toBe(endpoint + '/functions/v1/delete-account');
+    expect(url).toBe(`${endpoint}/functions/v1/delete-account`);
     const body = JSON.parse(init.body);
     expect(Object.keys(body)).toEqual(['status']);
     expect(init.headers.Authorization).toBeUndefined();

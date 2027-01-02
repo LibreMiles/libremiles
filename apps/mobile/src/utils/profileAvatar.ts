@@ -1,4 +1,4 @@
-import { AuthSessionUser } from '../types/wallet';
+import type { AuthSessionUser } from '../types/wallet';
 
 export type ProfileAvatarDisplay =
   | { kind: 'guest' }

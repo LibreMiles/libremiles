@@ -9,7 +9,7 @@ const config = { url: 'http://127.0.0.1:55731', publishableKey: 'synthetic-publi
 
 test('permanent deletion authenticates only with the captured token and explicitly confirms', async () => {
   const send: typeof fetch = async (input, options) => {
-    assert.equal(input, config.url + '/functions/v1/delete-account');
+    assert.equal(input, `${config.url}/functions/v1/delete-account`);
     assert.equal(options?.method, 'POST');
     assert.equal(new Headers(options?.headers).get('Authorization'), 'Bearer synthetic-owner-token');
     assert.equal(new Headers(options?.headers).get('apikey'), config.publishableKey);
@@ -90,7 +90,7 @@ test('device erasure fences writes only for the old UID, leaving a different UID
 test('a prepared status ticket is bound to the original UID; checking never resends deletion or sends the new user’s bearer', async () => {
   const original = '10600000-0000-4000-b000-000000000001';
   const recreated = '10600000-0000-4000-b000-000000000002';
-  const ticket = 'v1.' + original + '.1798000000.' + 'X'.repeat(43);
+  const ticket = `v1.${original}.1798000000.${'X'.repeat(43)}`;
   const prepared = await prepareAccountDeletion(config, 'fresh-original-token', original, async (_, init) => {
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fresh-original-token');
     assert.deepEqual(JSON.parse(String(init?.body)), { prepare: true });

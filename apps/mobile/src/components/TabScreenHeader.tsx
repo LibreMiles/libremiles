@@ -1,4 +1,5 @@
-import React, { useMemo } from 'react';
+import type React from 'react';
+import { useMemo } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BRAND_HEADER_ICON } from '../data/assets';
 import { useWallet } from '../state/WalletContext';

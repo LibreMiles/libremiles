@@ -63,9 +63,9 @@ test('Emirates adapter declares iOS automatic sync without an env opt-in', () =>
 test('only the initial official sign-in may switch the saved WebView to a fresh session', () => {
   const entry = 'https://accounts.emirates.com/in/english/sso/v2/login';
   const shouldSwitch = (url: string) => shouldStartPrivateEmiratesSignIn(url, 'automatic', false, false);
-  assert.equal(shouldSwitch(entry + '/?example=1'), true);
+  assert.equal(shouldSwitch(`${entry}/?example=1`), true);
   assert.equal(shouldSwitch(EMIRATES_PROFILE_URL), false); // keep the saved session if it works
-  for (const url of [entry + '/otp', entry + '-help', 'https://accounts.emirates.com/verify',
+  for (const url of [`${entry}/otp`, `${entry}-help`, 'https://accounts.emirates.com/verify',
     entry.replace('accounts.emirates.com', 'accounts.emirates.com.example.test'),
     entry.replace('https://', 'https://name@'), entry.replace('https:', 'http:'),
     entry.replace('.com/', '.com:8443/'), 'about:blank', 'not a URL']) {
@@ -99,7 +99,7 @@ test('limits extraction to the profile top frame and leaves sign-in under member
   assert.deepEqual(observe(profile, EMIRATES_PROFILE_URL, 'paused'), []);
   assert.deepEqual(observe(profile, EMIRATES_PROFILE_URL, 'active', false), []);
   assert.deepEqual(observe(profile, 'https://accounts.emirates.com/in/english/sso/v2/login'), []);
-  assert.deepEqual(observe(profile, EMIRATES_PROFILE_URL + 'extra'), []);
+  assert.deepEqual(observe(profile, `${EMIRATES_PROFILE_URL}extra`), []);
 });
 
 test('shouldAllowEmiratesNavigation lets official SSO hops continue and rejects lookalikes', () => {

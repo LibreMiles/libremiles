@@ -1,5 +1,6 @@
 import { partnerPilotStyles as styles } from '../partnerPilotStyles';
-import React, { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -12,9 +13,9 @@ import { useWallet } from '../../state/WalletContext';
 import {
   createPartnerAuthHandoff,
   PARTNER_SIGN_IN_CONTINUE_LABEL,
-  PartnerAuthHandoffState,
-  PartnerAuthHandoffStatus,
-  PartnerHandoffSignal,
+  type PartnerAuthHandoffState,
+  type PartnerAuthHandoffStatus,
+  type PartnerHandoffSignal,
   partnerContinueLoadScript,
   partnerHandoffDocumentScript,
   partnerMaySaveSummary,
@@ -41,7 +42,7 @@ import {
 } from './index';
 import { buildKrisFlyerRememberMeScript } from './rememberMeScript';
 import { buildKrisFlyerPilotScript } from './summaryScript';
-import { KrisFlyerSummary, readKrisFlyerSummary } from './sync';
+import { type KrisFlyerSummary, readKrisFlyerSummary } from './sync';
 
 export const krisflyerBrowserPilotEnabled = supportsPartnerBrowser('singapore-airlines');
 

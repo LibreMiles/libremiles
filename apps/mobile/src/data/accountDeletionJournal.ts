@@ -5,7 +5,7 @@ import { ticketMatchesOwner } from '../auth/accountDeletion';
 import { isErasablePartner, type DeviceErasure } from './accountDeletionLocal';
 
 const prefix = 'libremiles.wallet.deletion-check.v1:';
-const secureKey = (ownerId: string) => 'libremiles.delete-check.' + ownerId;
+const secureKey = (ownerId: string) => `libremiles.delete-check.${ownerId}`;
 const secureOptions = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 const validId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 

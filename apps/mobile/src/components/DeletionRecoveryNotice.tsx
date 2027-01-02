@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useWallet } from '../state/WalletContext';
 
@@ -9,9 +9,9 @@ export function DeletionRecoveryNotice() {
   if (!notice) return null;
   const subject = authUser ? 'The LibreMiles account from the deletion request' : 'Your LibreMiles account';
   const messages = {
-    deleted: subject + ' was deleted. Its saved wallet data was removed from this device.',
-    shared_signins_retained: subject + ' was deleted and its saved wallet data was removed from this device. Old shared partner sign-ins may remain. Clearing them in Profile affects everyone who used those old sign-ins on this device.',
-    cleanup_pending: subject + ' was deleted, but some saved data on this device may remain. Retry local cleanup to finish removing it.',
+    deleted: `${subject} was deleted. Its saved wallet data was removed from this device.`,
+    shared_signins_retained: `${subject} was deleted and its saved wallet data was removed from this device. Old shared partner sign-ins may remain. Clearing them in Profile affects everyone who used those old sign-ins on this device.`,
+    cleanup_pending: `${subject} was deleted, but some saved data on this device may remain. Retry local cleanup to finish removing it.`,
     storage_unavailable: 'This device couldn’t read its saved cleanup records. Retry before signing in. No account data has been cleared.',
     unconfirmed: 'This device couldn’t confirm whether the requested account was deleted. Check its status without sending another deletion request.',
     still_exists: 'At the last check, the account from the deletion request still existed. Its wallet was not cleared. Check again or start a new request from that account.',

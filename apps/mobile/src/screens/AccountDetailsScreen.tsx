@@ -73,7 +73,7 @@ import {
 import {
   getPartnerInrRate,
   PARTNER_INR_VALUATIONS,
-  PortfolioInrSummary,
+  type PortfolioInrSummary,
 } from '../data/valuations';
 import type { PartnerSyncAttempt } from '../observability/syncStatusEmit';
 import { useWalletRefreshControl } from '../components/useWalletRefreshControl';
@@ -90,7 +90,7 @@ import {
   getMonthChip,
   parseSyncTimestamp,
 } from '../utils/dates';
-import { formatBalance, formatHistoryChange, formatWalletAccountStatus, type HistoryChangeDisplay, NextExpiryItem, sortHistoryEntries, undatedPartnerExpiryLabel } from '../utils/format';
+import { formatBalance, formatHistoryChange, formatWalletAccountStatus, type HistoryChangeDisplay, type NextExpiryItem, sortHistoryEntries, undatedPartnerExpiryLabel } from '../utils/format';
 import {
   CLOUD_COPY_LEGACY_NOTICE,
   CLOUD_COPY_VIEW_ONLY_NOTICE,

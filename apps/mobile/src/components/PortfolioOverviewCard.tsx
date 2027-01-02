@@ -1,11 +1,11 @@
-import React from 'react';
+
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
 import { useWallet } from '../state/WalletContext';
 import {
   formatInrValue,
   formatSignedInrDelta,
-  PortfolioInrSummary,
+  type PortfolioInrSummary,
 } from '../data/valuations';
 import { FONT_FAMILY } from '../theme/tokens';
 import { formatDayMonth, formatDisplayDate } from '../utils/dates';

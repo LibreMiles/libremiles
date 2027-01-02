@@ -1,4 +1,4 @@
-import { AuthSessionUser } from '../types/wallet';
+import type { AuthSessionUser } from '../types/wallet';
 import { AUTH_REDIRECT_URL } from './config';
 
 export type OAuthCallbackParseResult =

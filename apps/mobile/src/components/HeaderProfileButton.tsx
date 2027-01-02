@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { GOOGLE_MARK_ICON } from '../data/assets';
 import { useWallet } from '../state/WalletContext';

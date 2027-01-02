@@ -1,4 +1,4 @@
-import React from 'react';
+
 import { DeletionRecoveryNotice } from '../components/DeletionRecoveryNotice';
 import {
   ActivityIndicator,
@@ -16,7 +16,7 @@ import { ProviderMark } from '../components/ProviderMark';
 import { CompassIcon, ShieldCheckIcon } from '../components/Icons';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
-import { ProviderId } from '../types/wallet';
+import type { ProviderId } from '../types/wallet';
 
 const FEATURED_PROVIDERS: Exclude<ProviderId, 'custom'>[] = [
   'air-india',

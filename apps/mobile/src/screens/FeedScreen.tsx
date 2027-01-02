@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
@@ -23,7 +24,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { WING_HERO_IMAGE } from '../data/assets';
 import { FEED_ITEMS } from '../data/fixtures';
-import { FEED_CATEGORIES, FEED_METADATA, FeedCategory, FeedImage, filterFeed, imageChoices, resolveFeedImage } from '../data/feedCatalog';
+import { FEED_CATEGORIES, FEED_METADATA, type FeedCategory, type FeedImage, filterFeed, imageChoices, resolveFeedImage } from '../data/feedCatalog';
 import { floatingTabBarClearance } from '../components/BottomTabBar';
 import { TabScreenHeader } from '../components/TabScreenHeader';
 import {
@@ -36,11 +37,11 @@ import { ProviderMark } from '../components/ProviderMark';
 import { useSwipeBack } from '../components/useSwipeBack';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
-import { FeedItem } from '../types/wallet';
-import { matchedStories, ReadStory } from '../data/curatedFeed';
+import type { FeedItem } from '../types/wallet';
+import { matchedStories, type ReadStory } from '../data/curatedFeed';
 import { liveConnection } from '../data/feedConnection';
 import { POPULAR_PROVIDERS } from '../data/providers';
-import { FeedDetent, feedKeyboardInset, feedSheetSpring, nextFeedDetent } from '../utils/feedSheet';
+import { type FeedDetent, feedKeyboardInset, feedSheetSpring, nextFeedDetent } from '../utils/feedSheet';
 import { needsTextReflow } from '../utils/readableText';
 
 const TOPICS = { all: 'All', transfers: 'Transfers', hotels: 'Hotels', cards: 'Cards', guides: 'Guides' };
@@ -634,7 +635,7 @@ export function ReaderArticle({
 
           {openArticle.curated && <View style={[styles.calcBox, {backgroundColor:palette.surfaceSoft}]}>
             {openArticle.curated.deadline && <Text style={[styles.calcTitle,{color:palette.ink}]}>{openArticle.curated.deadline}</Text>}
-            <Text style={[styles.byText,{color:palette.dim}]}>{openArticle.curated.sourceVerifiedAt ? 'Official source · verified ' + new Date(openArticle.curated.sourceVerifiedAt).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'}) : 'Official source · awaiting verification'}</Text>
+            <Text style={[styles.byText,{color:palette.dim}]}>{openArticle.curated.sourceVerifiedAt ? `Official source · verified ${new Date(openArticle.curated.sourceVerifiedAt).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})}` : 'Official source · awaiting verification'}</Text>
             <Pressable accessibilityRole="link" style={styles.draftEntry} onPress={()=>{ setLinkFailed(false); void Linking.openURL(openArticle.curated!.sourceUrl).catch(()=>setLinkFailed(true)); }}><Text style={[styles.calcTitle,{color:palette.accent}]}>{openArticle.curated.sourceName} ↗</Text><Text style={[styles.byText,{color:palette.dim}]}>{openArticle.curated.sourceUrl}</Text></Pressable>
             {linkFailed && <Text style={{color:palette.warning}}>Couldn’t open the source link. Try again.</Text>}
           </View>}

@@ -1,6 +1,6 @@
 import type { PartnerSyncDisplayStatus } from '../observability/partnerSyncStatus';
 import type { SyncPartner } from '../observability/syncStatusPayload';
-import { FeedItem, RewardAccount } from '../types/wallet';
+import type { FeedItem, RewardAccount } from '../types/wallet';
 
 export const DEMO_REFERENCE_TODAY = '2026-12-17';
 export const DEMO_WALLET_NOW_MS = Date.parse(`${DEMO_REFERENCE_TODAY}T10:47:00Z`);

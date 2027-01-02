@@ -1,4 +1,4 @@
-import { ProviderId, RewardAccount } from '../types/wallet';
+import type { ProviderId, RewardAccount } from '../types/wallet';
 
 export interface PartnerValuation {
   /** Conservative estimated redemption value in Indian Rupees (₹) per 1 point/mile */

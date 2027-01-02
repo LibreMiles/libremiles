@@ -1,4 +1,4 @@
-import { PartnerIntegrationAdapter } from '../types';
+import type { PartnerIntegrationAdapter } from '../types';
 import { VIRGIN_ATLANTIC_TIER_BADGES } from './tiers';
 
 export const VIRGIN_ATLANTIC_OFFICIAL_HOST = 'www.virginatlantic.com';

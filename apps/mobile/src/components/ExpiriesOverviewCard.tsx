@@ -1,4 +1,4 @@
-import React from 'react';
+
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line, Rect } from 'react-native-svg';
 import { formatInrValue, getPartnerInrRate } from '../data/valuations';
@@ -9,7 +9,7 @@ import {
   formatRelativeDays,
   parseCalendarDate,
 } from '../utils/dates';
-import { expiryCountdownDays, NextExpiryItem, partnerExpiryWindow } from '../utils/format';
+import { expiryCountdownDays, type NextExpiryItem, partnerExpiryWindow } from '../utils/format';
 import { InfoIcon } from './Icons';
 
 interface ExpiriesOverviewCardProps {

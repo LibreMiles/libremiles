@@ -1,5 +1,5 @@
-import { ThemeMode } from '../theme/tokens';
-import { ProviderId } from '../types/wallet';
+import type { ThemeMode } from '../theme/tokens';
+import type { ProviderId } from '../types/wallet';
 import { accorIntegration } from './accor';
 import { airIndiaIntegration } from './air-india';
 import { britishAirwaysIntegration } from './british-airways';
@@ -9,7 +9,7 @@ import { marriottIntegration } from './marriott';
 import { qatarIntegration } from './qatar-airways';
 import { krisflyerIntegration } from './singapore-airlines';
 import { virginAtlanticIntegration } from './virgin-atlantic';
-import {
+import type {
   PartnerIntegrationAdapter,
   PartnerTierBadgeMeta,
   PartnerTierIconKind,

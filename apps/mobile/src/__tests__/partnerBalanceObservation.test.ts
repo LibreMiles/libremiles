@@ -10,9 +10,9 @@ import {
   reconcileCloudWalletIntoLocal,
   reconcileLocalPartnerAccount,
   resolvePartnerBalanceObservation,
-  PartnerBalanceAccount,
+  type PartnerBalanceAccount,
 } from '../data/partnerBalanceObservation';
-import { PersistedWalletState, RewardAccount } from '../types/wallet';
+import type { PersistedWalletState, RewardAccount } from '../types/wallet';
 
 const NOW = Date.parse('2026-12-19T12:00:00.000Z');
 const T1 = '2026-12-17T10:00:00.000Z';

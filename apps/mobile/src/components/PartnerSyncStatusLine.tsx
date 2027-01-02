@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { getSupabaseClient } from '../auth/supabase';
 import {
@@ -6,8 +6,8 @@ import {
   parsePartnerSyncStatusRows,
   partnerSyncCacheIsFresh,
   partnerSyncStatusLabel,
-  PartnerSyncStatusRow,
-  PartnerSyncDisplayStatus,
+  type PartnerSyncStatusRow,
+  type PartnerSyncDisplayStatus,
 } from '../observability/partnerSyncStatus';
 import { DEMO_PARTNER_HEALTH, DEMO_WALLET_NOW_MS } from '../data/fixtures';
 import { isSyncPartner } from '../observability/syncStatusPayload';

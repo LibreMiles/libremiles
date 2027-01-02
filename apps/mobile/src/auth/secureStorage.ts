@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
-import { AuthStorageAdapter, createChunkedSecureStorage } from './chunkedStorage';
+import { type AuthStorageAdapter, createChunkedSecureStorage } from './chunkedStorage';
 
 function createWebStorageAdapter(): AuthStorageAdapter {
   const memoryFallback = new Map<string, string>();

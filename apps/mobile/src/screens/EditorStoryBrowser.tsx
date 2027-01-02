@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated, Image, PanResponder, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
@@ -7,11 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { floatingTabBarClearance } from '../components/BottomTabBar';
 import { ChevronLeftIcon, FilterIcon, RefreshIcon, SearchIcon } from '../components/Icons';
 import { WING_HERO_IMAGE } from '../data/assets';
-import { Draft, matchedStories } from '../data/curatedFeed';
-import { FEED_CATEGORIES, FeedCategory, resolveFeedImage } from '../data/feedCatalog';
+import { type Draft, matchedStories } from '../data/curatedFeed';
+import { FEED_CATEGORIES, type FeedCategory, resolveFeedImage } from '../data/feedCatalog';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
-import { FeedDetent, nextFeedDetent } from '../utils/feedSheet';
+import { type FeedDetent, nextFeedDetent } from '../utils/feedSheet';
 import { FeedIllustration } from './FeedScreen';
 
 const TOPICS: Record<FeedCategory | 'all', string> = {

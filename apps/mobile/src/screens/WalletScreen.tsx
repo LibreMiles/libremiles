@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Platform,
   Animated,
@@ -33,7 +33,7 @@ import { RouteMapHero } from '../components/RouteMapHero';
 import { TabScreenHeader } from '../components/TabScreenHeader';
 import { TierBadge } from '../components/TierBadge';
 import {
-  ProviderCatalogEntry,
+  type ProviderCatalogEntry,
   unmatchedCatalogProvidersForSearch,
 } from '../data/providers';
 import { manualEntryForProvider, supportsManualWallet } from '../data/addAccountDirectory';
@@ -42,7 +42,7 @@ import { supportsPartnerSetup } from '../loyalty-accounts/registry';
 import { useWalletRefreshControl } from '../components/useWalletRefreshControl';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
-import { AccountCategory, RewardAccount } from '../types/wallet';
+import type { AccountCategory, RewardAccount } from '../types/wallet';
 import {
   formatBalance,
   formatPersonalGreeting,

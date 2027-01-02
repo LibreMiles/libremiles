@@ -268,7 +268,7 @@ test('one older locally removed receipt does not prevent a different unconfirmed
   storage.setItem.mockImplementation((key, value) => {
     if (
       failMarker &&
-      key.endsWith('deletion-check.v1:' + b) &&
+      key.endsWith(`deletion-check.v1:${b}`) &&
       JSON.parse(value).localWalletRemoved
     ) {
       return Promise.reject(new Error('Synthetic marker write failure'));

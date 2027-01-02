@@ -1,14 +1,14 @@
-import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { useWallet } from '../state/WalletContext';
-import { FONT_FAMILY, ThemePalette } from '../theme/tokens';
+import { FONT_FAMILY, type ThemePalette } from '../theme/tokens';
 import {
   formatDisplayDate,
   formatMonthYear,
   getMonthChip,
   getMonthYearChip,
 } from '../utils/dates';
-import { expiryCountdownDays, formatBalance, NextExpiryItem, partnerExpiryWindow } from '../utils/format';
+import { expiryCountdownDays, formatBalance, type NextExpiryItem, partnerExpiryWindow } from '../utils/format';
 import { ExpiryDetailsModal } from './ExpiryDetailsModal';
 import { needsTextReflow, wrapGroupedNumber } from '../utils/readableText';
 

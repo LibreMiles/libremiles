@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -16,7 +16,7 @@ import { UNIT_OPTIONS } from '../data/providers';
 import { useWallet } from '../state/WalletContext';
 import { WALLET_REMOVAL_NOTICE } from '../utils/walletMessages';
 import { FONT_FAMILY } from '../theme/tokens';
-import { AccountCategory, ProviderId } from '../types/wallet';
+import type { AccountCategory, ProviderId } from '../types/wallet';
 import { validateManualEntry } from '../utils/format';
 
 interface ManualEntryScreenProps {

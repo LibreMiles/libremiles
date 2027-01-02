@@ -1,11 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAndroidBack } from '../components/useAndroidBack';
 import { ContinuousHeader } from '../components/ContinuousHeader';
 import { FloatingTabBar, floatingTabBarClearance } from '../components/BottomTabBar';
 import { ClockIcon, FeedTabIcon, PlusIcon } from '../components/Icons';
-import { DEADLINE_KINDS, Draft, DraftInput, EDITOR_PAGE_SIZE, ReadStory, previewCorrection, slug } from '../data/curatedFeed';
+import { DEADLINE_KINDS, type Draft, type DraftInput, EDITOR_PAGE_SIZE, type ReadStory, previewCorrection, slug } from '../data/curatedFeed';
 import { liveConnection } from '../data/feedConnection';
 import { FEED_CATEGORIES, imageChoices, resolveFeedImage } from '../data/feedCatalog';
 import { POPULAR_PROVIDERS } from '../data/providers';
@@ -545,7 +546,7 @@ export function FeedEditorScreen({ owner, onClose }: { owner: string; onClose: (
             )}
             <Action
               primary
-              label={'Approve and publish revision ' + selected.revision}
+              label={`Approve and publish revision ${selected.revision}`}
               disabled={busy || !checked || !previewed}
               onPress={approve}
             />

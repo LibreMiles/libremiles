@@ -21,7 +21,7 @@ ${body}
 // Stay on the recognised login route until the native Continue button
 // navigates to the dashboard. No inputs, forms, or bridge calls in these pages.
 function signIn(title: string, probe?: ReturnType<typeof frameProbe>, extraButtons = ''): string {
-  return page(title, '<button id="sign-in" aria-label="Start synthetic sign-in">Start synthetic sign-in</button>' + extraButtons + (probe?.controls ?? ''), `
+  return page(title, `<button id="sign-in" aria-label="Start synthetic sign-in">Start synthetic sign-in</button>${extraButtons}${probe?.controls ?? ''}`, `
     ${probe?.connect ?? ''}
     const finish = (member) => {
       localStorage.setItem(${JSON.stringify(sessionKey)}, 'yes');

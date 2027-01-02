@@ -86,6 +86,6 @@ export function emiratesPage(url: string): 'profile' | 'login' | 'website' | 'bl
   if (EMIRATES_LOGIN_ORIGINS.has(target.origin)) return 'login';
   if (!isEmiratesDomainUrl(url)) return 'blocked';
   if (target.origin !== EMIRATES_ORIGIN) return 'website';
-  const path = target.pathname.endsWith('/') ? target.pathname : target.pathname + '/';
+  const path = target.pathname.endsWith('/') ? target.pathname : `${target.pathname}/`;
   return path === EMIRATES_PROFILE_PATH ? 'profile' : 'website';
 }

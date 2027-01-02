@@ -6,7 +6,7 @@ import test from 'node:test';
 import {
   createChunkedSecureStorage,
   normalizeSecureStoreKey,
-  RawSecureStore,
+  type RawSecureStore,
   splitIntoUtf8Chunks,
 } from '../auth/chunkedStorage';
 import {
@@ -85,7 +85,7 @@ test('createChunkedSecureStorage splits oversized UTF-8 payloads, cleans stale c
   const adapter = createChunkedSecureStorage(store, 40);
 
   const largePayload = JSON.stringify({
-    access_token: 'tok_' + 'a'.repeat(110),
+    access_token: `tok_${'a'.repeat(110)}`,
     user: { name: 'Asha ✈️🌍', email: 'asha@example.com' },
   });
 

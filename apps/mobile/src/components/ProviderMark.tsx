@@ -1,7 +1,7 @@
-import React from 'react';
+
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { PROVIDER_ICONS, PROVIDER_MARK_PADDED } from '../data/assets';
-import { ProviderId } from '../types/wallet';
+import type { ProviderId } from '../types/wallet';
 
 interface ProviderMarkProps {
   providerId: ProviderId;

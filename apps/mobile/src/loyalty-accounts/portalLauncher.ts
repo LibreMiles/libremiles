@@ -1,6 +1,6 @@
-import { ProviderId, SessionKind } from '../types/wallet';
+import type { ProviderId, SessionKind } from '../types/wallet';
 import { getPartnerIntegration } from './registry';
-import { PartnerPortalLaunchResult } from './types';
+import type { PartnerPortalLaunchResult } from './types';
 
 export function isAllowedOfficialPortalUrl(url: string, officialHost: string): boolean {
   if (!url.startsWith('https://')) return false;

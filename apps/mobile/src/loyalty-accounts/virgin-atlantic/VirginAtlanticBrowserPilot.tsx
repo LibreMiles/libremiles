@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -11,9 +12,9 @@ import { useWallet } from '../../state/WalletContext';
 import {
   createPartnerAuthHandoff,
   PARTNER_SIGN_IN_CONTINUE_LABEL,
-  PartnerAuthHandoffState,
-  PartnerAuthHandoffStatus,
-  PartnerHandoffSignal,
+  type PartnerAuthHandoffState,
+  type PartnerAuthHandoffStatus,
+  type PartnerHandoffSignal,
   partnerContinueLoadScript,
   partnerHandoffDocumentScript,
   partnerMaySaveSummary,
@@ -39,7 +40,7 @@ import {
   shouldAllowVirginAtlanticNavigation,
 } from './index';
 import { buildVirginAtlanticPilotScript } from './summaryScript';
-import { VirginAtlanticSummary, readVirginAtlanticSummary } from './sync';
+import { type VirginAtlanticSummary, readVirginAtlanticSummary } from './sync';
 
 export const virginAtlanticBrowserPilotEnabled = supportsPartnerBrowser('virgin-atlantic');
 

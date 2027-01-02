@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import * as WebBrowser from 'expo-web-browser';
-import { AuthSessionUser } from '../types/wallet';
+import type { AuthSessionUser } from '../types/wallet';
 import { normalizeSupabaseAuthUser, parseOAuthCallbackUrl } from './callback';
 import { AUTH_REDIRECT_URL, isLocalDevAuthEnabled, localDevAuthErrorMessage } from './config';
 import { createIsolatedSupabaseAuthClient, getOwnerBoundAuthStorage, getSupabaseClient } from './supabase';

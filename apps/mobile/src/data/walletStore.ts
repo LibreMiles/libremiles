@@ -1,5 +1,5 @@
 import { originalDeviceEnrollmentRetryAt } from './partnerMembershipEnrollment';
-import { AppSettings, PersistedWalletState, RewardAccount } from '../types/wallet';
+import type { AppSettings, PersistedWalletState, RewardAccount } from '../types/wallet';
 import { formatIsoCalendarDate, isValidIsoTimestamp, parseCalendarDate, sanitizePointsExpiry } from '../utils/dates';
 import { appendBalanceHistoryEntry, inferProviderAndCategory, MAX_BALANCE_HISTORY_ENTRIES, sanitizeHistoryEntries } from '../utils/format';
 import { CLOUD_COPY_VIEW_ONLY_STATUS } from '../utils/walletMessages';

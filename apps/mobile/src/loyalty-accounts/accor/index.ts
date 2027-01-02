@@ -1,4 +1,4 @@
-import { PartnerIntegrationAdapter } from '../types';
+import type { PartnerIntegrationAdapter } from '../types';
 import { ACCOR_TIER_BADGES } from './tiers';
 
 export const ACCOR_OFFICIAL_HOST = 'all.accor.com';

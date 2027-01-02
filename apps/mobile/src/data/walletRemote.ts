@@ -1,10 +1,10 @@
 import { getSupabaseClient } from '../auth/supabase';
-import { RewardAccount } from '../types/wallet';
-import { CloudWalletTransport } from './cloudWallet';
+import type { RewardAccount } from '../types/wallet';
+import type { CloudWalletTransport } from './cloudWallet';
 import {
   mapInitialAccountArgs,
   mapPartnerObservationArgs,
-  ObservationReason,
+  type ObservationReason,
   reconcileLocalPartnerAccount,
   uuidFromSha256Hex,
 } from './partnerBalanceObservation';

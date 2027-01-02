@@ -1,6 +1,6 @@
-import { FEED_CATEGORIES, FeedCategory } from './feedCatalog';
+import { FEED_CATEGORIES, type FeedCategory } from './feedCatalog';
 import { POPULAR_PROVIDERS } from './providers';
-import { ProviderId } from '../types/wallet';
+import type { ProviderId } from '../types/wallet';
 
 export type ReadStory = {
   id: string;
@@ -101,14 +101,14 @@ function decode(raw: unknown, published: boolean): ReadStory {
     const label =
       r.deadline_kind === 'other'
         ? 'Deadline'
-        : r.deadline_kind[0]!.toUpperCase() + r.deadline_kind.slice(1) + ' deadline';
+        : `${r.deadline_kind[0]!.toUpperCase() + r.deadline_kind.slice(1)} deadline`;
     if (
       text(r.deadline_on) &&
       /^\d{4}-\d{2}-\d{2}$/.test(r.deadline_on) &&
       r.deadline_at === null &&
       r.deadline_zone === null
     ) {
-      deadline = label + ': ' + r.deadline_on;
+      deadline = `${label}: ${r.deadline_on}`;
     } else if (r.deadline_on === null && instant(r.deadline_at) && text(r.deadline_zone)) {
       deadline =
         label +

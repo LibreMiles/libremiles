@@ -1,4 +1,4 @@
-import React from 'react';
+
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { listPartnerTiers, resolvePartnerTierBadge } from '../loyalty-accounts/registry';
 import { useWallet } from '../state/WalletContext';

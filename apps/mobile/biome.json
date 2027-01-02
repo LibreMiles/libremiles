@@ -10,29 +10,19 @@
   },
   "linter": {
     "rules": {
-      "preset": "recommended",
+      "preset": "none",
       "correctness": {
-        "noUnusedVariables": "error"
+        "noUnusedVariables": "error",
+        "noUnusedImports": "error"
+      },
+      "style": {
+        "useImportType": "error",
+        "useTemplate": "error"
       },
       "suspicious": {
         "noDebugger": "error",
         "noExplicitAny": "error"
       }
     }
-  },
-  "overrides": [
-    {
-      "includes": [
-        "src/__tests__/**",
-        "tests/**"
-      ],
-      "linter": {
-        "rules": {
-          "style": {
-            "noNonNullAssertion": "off"
-          }
-        }
-      }
-    }
-  ]
+  }
 }

@@ -16,11 +16,12 @@ import {
 } from '../auth/accountDeletion';
 import { type DeletionReauthGrant, reauthenticateForAccountDeletion } from '../auth/accountDeletionReauth';
 import type { Session } from '@supabase/supabase-js';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { supportsManualWallet } from '../data/addAccountDirectory';
 import { AppState, Platform, useColorScheme } from 'react-native';
-import { DARK_THEME, LIGHT_THEME, ThemeMode, ThemePalette } from '../theme/tokens';
-import {
+import { DARK_THEME, LIGHT_THEME, type ThemeMode, type ThemePalette } from '../theme/tokens';
+import type {
   ActiveModalScreen,
   AppSettings,
   AuthSessionUser,
@@ -35,7 +36,7 @@ import { CryptoDigestAlgorithm, digestStringAsync, randomUUID } from 'expo-crypt
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   acceptCloudWalletNotice,
-  CloudConflict,
+  type CloudConflict,
   dismissCloudConflict,
   enqueueCloudAccountUpsert,
   enqueueCloudBalanceObservation,
@@ -57,24 +58,24 @@ import {
   type DeletionCheck, rememberDeletionCheck, rememberLocalWalletRemoval, readDeletionChecks, readDeletionTicket, forgetDeletionCheck,
 } from '../data/accountDeletionJournal';
 import { installDebugErrorHandler, recordDebugError, recordDebugEvent } from '../utils/debugLog';
-import { AccorSummary, applyAccorSync, ApplyAccorSyncOptions } from '../loyalty-accounts/accor/sync';
-import { AirIndiaSummary, applyAirIndiaSync, ApplyAirIndiaSyncOptions } from '../loyalty-accounts/air-india/sync';
-import { IndiGoSummary, applyIndiGoSync, ApplyIndiGoSyncOptions } from '../loyalty-accounts/indigo/sync';
-import { ApplyMarriottSyncOptions, applyMarriottSync, MarriottSummary } from '../loyalty-accounts/marriott/sync';
+import { type AccorSummary, applyAccorSync, type ApplyAccorSyncOptions } from '../loyalty-accounts/accor/sync';
+import { type AirIndiaSummary, applyAirIndiaSync, type ApplyAirIndiaSyncOptions } from '../loyalty-accounts/air-india/sync';
+import { type IndiGoSummary, applyIndiGoSync, type ApplyIndiGoSyncOptions } from '../loyalty-accounts/indigo/sync';
+import { type ApplyMarriottSyncOptions, applyMarriottSync, type MarriottSummary } from '../loyalty-accounts/marriott/sync';
 import {
-  ApplyKrisFlyerSyncOptions,
+  type ApplyKrisFlyerSyncOptions,
   applyKrisFlyerSync,
-  KrisFlyerSummary,
+  type KrisFlyerSummary,
 } from '../loyalty-accounts/singapore-airlines/sync';
 import {
-  ApplyQatarSyncOptions,
+  type ApplyQatarSyncOptions,
   applyQatarSync,
-  QatarSummary,
+  type QatarSummary,
 } from '../loyalty-accounts/qatar-airways/sync';
 import {
-  ApplyVirginAtlanticSyncOptions,
+  type ApplyVirginAtlanticSyncOptions,
   applyVirginAtlanticSync,
-  VirginAtlanticSummary,
+  type VirginAtlanticSummary,
 } from '../loyalty-accounts/virgin-atlantic/sync';
 import {
   restoreGoogleSession,
@@ -95,7 +96,7 @@ import {
   createDeviceWalletCoordinator,
   DEFAULT_SETTINGS,
   deletePersonalAccount,
-  ManualAccountInput,
+  type ManualAccountInput,
 } from '../data/storage';
 
 export interface CloudSyncContextValue {

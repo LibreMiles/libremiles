@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   acceptCloudWalletNotice,
-  CloudWalletTransport,
+  type CloudWalletTransport,
   dismissCloudConflict,
   enqueueCloudAccountDelete,
   enqueueCloudAccountUpsert,
@@ -16,8 +16,8 @@ import {
   runCloudWallet,
   WALLET_CLOUD_NOTICE,
 } from '../data/cloudWallet';
-import { RewardAccount } from '../types/wallet';
-import { createDefaultUserWalletState, KeyValueStore, sanitizeUserWalletState } from '../data/walletStore';
+import type { RewardAccount } from '../types/wallet';
+import { createDefaultUserWalletState, type KeyValueStore, sanitizeUserWalletState } from '../data/walletStore';
 import { reconcileCloudWalletIntoLocal } from '../data/partnerBalanceObservation';
 
 const OWNER_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';

@@ -1,4 +1,4 @@
-import React from 'react';
+
 import type { ThemePalette } from '../theme/tokens';
 import type { WalletSyncStatusDisplay } from '../utils/format';
 import { CheckCircleIcon, ClockIcon, FlaskIcon, WarningIcon } from './Icons';

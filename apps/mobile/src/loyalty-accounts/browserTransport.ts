@@ -1,8 +1,8 @@
 import * as WebBrowser from 'expo-web-browser';
-import { ProviderId, SessionKind } from '../types/wallet';
+import type { ProviderId, SessionKind } from '../types/wallet';
 import { isAndroidPartnerSmokeBuild } from './partnerSession';
 import { launchPartnerPortal } from './portalLauncher';
-import { PartnerPortalLaunchResult } from './types';
+import type { PartnerPortalLaunchResult } from './types';
 
 export async function openPartnerPortalInAppBrowser(
   providerId: ProviderId,

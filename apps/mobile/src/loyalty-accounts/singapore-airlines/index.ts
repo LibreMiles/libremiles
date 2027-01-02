@@ -1,4 +1,4 @@
-import { PartnerIntegrationAdapter } from '../types';
+import type { PartnerIntegrationAdapter } from '../types';
 import { KRISFLYER_TIER_BADGES } from './tiers';
 
 export const KRISFLYER_OFFICIAL_HOST = 'www.singaporeair.com';

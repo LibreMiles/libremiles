@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { InfoIcon, RefreshIcon } from './Icons';
 import { WALLET_CLOUD_NOTICE } from '../data/cloudWallet';

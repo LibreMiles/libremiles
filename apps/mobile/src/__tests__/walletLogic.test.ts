@@ -37,7 +37,6 @@ import {
   resolveAutoSyncStatus,
   resolvePartnerTierBadge,
 } from '../loyalty-accounts/registry';
-import { PartnerIntegrationAdapter } from '../loyalty-accounts/types';
 
 test('Air India retries only initial connection drops and stops after the public homepage fallback', () => {
   assert.equal(airIndiaRetryDelay(-1005, 0, true), 1000);
@@ -169,15 +168,15 @@ test('Air India summary sends only the linked member, redeemable balance and opt
     return messages.slice(1).map(readAirIndiaSummary);
   };
   const card = 'Account Summary\nTest Member\n123456789\nGOLD\nDownload Card';
-  assert.deepEqual(run(card + '\n0 Maharaja Points\n9,999 Tier Points'), [
+  assert.deepEqual(run(`${card}\n0 Maharaja Points\n9,999 Tier Points`), [
     { memberId: '123456789', balance: 0, tier: 'Gold' },
   ]);
   assert.deepEqual(run('Account Summary\nMaharaja Club ID: 123456789\n5 Maharaja Points'), [
     { memberId: '123456789', balance: 5, tier: undefined },
   ]);
-  assert.deepEqual(run(card + '\n1,234 Tier Points'), []);
-  assert.deepEqual(run(card + '\n2 Maharaja Points\n3 Maharaja Points'), []);
-  assert.deepEqual(run(card + '\n5 Maharaja Points', true), []);
+  assert.deepEqual(run(`${card}\n1,234 Tier Points`), []);
+  assert.deepEqual(run(`${card}\n2 Maharaja Points\n3 Maharaja Points`), []);
+  assert.deepEqual(run(`${card}\n5 Maharaja Points`, true), []);
 });
 
 test('removing a synced account preserves other balances and allows a fresh connection', () => {
@@ -541,7 +540,7 @@ import {
   createScopedPersistenceQueue,
   deletePersonalAccount,
   getUserWalletStorageKey,
-  KeyValueStore,
+  type KeyValueStore,
   LEGACY_UNOWNED_STORAGE_KEY,
   loadUserWalletStateWithStore,
   sanitizeUserWalletState,

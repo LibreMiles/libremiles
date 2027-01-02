@@ -27,10 +27,10 @@ async function call(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await send(endpoint.url + '/functions/v1/delete-account', {
+    const response = await send(`${endpoint.url}/functions/v1/delete-account`, {
       method: 'POST',
       headers: {
-        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         apikey: endpoint.publishableKey,
         'Content-Type': 'application/json',
       },

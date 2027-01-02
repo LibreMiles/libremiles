@@ -106,7 +106,7 @@ test('limits extraction to the Your account top frame and leaves sign-in under m
     'login'
   );
   assert.equal(britishAirwaysPage(BRITISH_AIRWAYS_ACCOUNT_URL), 'account');
-  assert.equal(britishAirwaysPage(BRITISH_AIRWAYS_ACCOUNT_URL + '?tab=membership'), 'account');
+  assert.equal(britishAirwaysPage(`${BRITISH_AIRWAYS_ACCOUNT_URL}?tab=membership`), 'account');
   assert.equal(britishAirwaysPage('https://www.britishairways.com.example.test'), 'blocked');
   assert.equal(britishAirwaysPage('https://www.britishairways.com:444'), 'blocked');
   assert.deepEqual(observe(accountText, BRITISH_AIRWAYS_ACCOUNT_URL, 'paused'), []);

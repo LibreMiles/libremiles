@@ -1,5 +1,5 @@
-import { ImageSourcePropType } from 'react-native';
-import { ProviderId } from '../types/wallet';
+import type { ImageSourcePropType } from 'react-native';
+import type { ProviderId } from '../types/wallet';
 
 export const BRAND_HEADER_ICON = require('../../assets/brand/header.png') as ImageSourcePropType;
 export const WING_HERO_IMAGE = require('../../assets/wing.jpg') as ImageSourcePropType;

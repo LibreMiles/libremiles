@@ -1,10 +1,10 @@
-import { KeyValueStore } from './walletStore';
+import type { KeyValueStore } from './walletStore';
 import {
-  CloudAccountRow,
-  CloudBalanceHistoryRow,
-  CloudExpiryRow,
-  CloudProfileRow,
-  CloudSnapshot,
+  type CloudAccountRow,
+  type CloudBalanceHistoryRow,
+  type CloudExpiryRow,
+  type CloudProfileRow,
+  type CloudSnapshot,
   mapFullAccountWriteArgs,
   mapInitialAccountArgs,
   mapPartnerObservationArgs,
@@ -12,7 +12,7 @@ import {
   parseCloudSnapshot,
   resolvePartnerBalanceObservation,
 } from './partnerBalanceObservation';
-import { AppSettings, PendingWalletRemoval, RewardAccount } from '../types/wallet';
+import type { AppSettings, PendingWalletRemoval, RewardAccount } from '../types/wallet';
 import { parseCalendarDate } from '../utils/dates';
 
 export const WALLET_CLOUD_NOTICE =

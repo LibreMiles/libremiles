@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DraftInput, feedService, matchedStories, sourceLink } from '../data/curatedFeed';
+import { type DraftInput, feedService, matchedStories, sourceLink } from '../data/curatedFeed';
 import { anonymousFeedRpc, editorialFeedRpc } from '../data/feedTransport';
 
 const cfg = { url: 'http://localhost:54321', publishableKey: 'local-public-test' };
@@ -47,7 +47,7 @@ test('both readers use same anonymous HTTP request, local queries and program ma
   const captured: RequestInit[] = [];
   const service = feedService(
     anonymousFeedRpc(cfg, async (url, options) => {
-      assert.equal(String(url), cfg.url + '/rest/v1/rpc/feed_list_published_v1');
+      assert.equal(String(url), `${cfg.url}/rest/v1/rpc/feed_list_published_v1`);
       captured.push(options!);
       return Response.json([row]);
     }),

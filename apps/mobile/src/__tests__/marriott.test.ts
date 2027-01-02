@@ -4,7 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import {
   createDefaultUserWalletState,
-  KeyValueStore,
+  type KeyValueStore,
   loadUserWalletStateWithStore,
   saveUserWalletStateWithStore,
   upsertPersonalAccount,

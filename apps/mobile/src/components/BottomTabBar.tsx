@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import {
   AccessibilityInfo,
   Platform,
@@ -6,7 +7,7 @@ import {
   StyleSheet,
   Text,
   View,
-  ViewStyle,
+  type ViewStyle,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import {
@@ -16,7 +17,7 @@ import {
 } from 'expo-glass-effect';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
-import { TabRoute } from '../types/wallet';
+import type { TabRoute } from '../types/wallet';
 import {
   ExpiriesTabIcon,
   FeedTabIcon,

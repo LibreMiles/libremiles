@@ -20,13 +20,13 @@ test('retiring a deleted UID never revokes a concurrent login or its PKCE verifi
     const { store, entries } = fixture();
     const replacement = session('new-uid-same-email');
     await store.setItem(key, session('old-uid'));
-    await store.setItem(key + '-code-verifier', 'new-login');
+    await store.setItem(`${key}-code-verifier`, 'new-login');
     const signIn = () => store.setItem(key, replacement);
     const erase = () => store.retireOwner('old-uid', () => true);
     await Promise.all(recoveryFirst ? [erase(), signIn()] : [signIn(), erase()]);
     await store.setItem(key, session('old-uid', 'late-refresh'));
     assert.equal(entries.get(key), replacement);
-    assert.equal(entries.get(key + '-code-verifier'), 'new-login');
+    assert.equal(entries.get(`${key}-code-verifier`), 'new-login');
   }
 });
 

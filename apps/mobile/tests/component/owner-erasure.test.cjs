@@ -69,14 +69,14 @@ test('an explicitly local-only wipe removes only the requested UID without retir
   const other = 'other-live-owner';
   const mark = '2026-12-25T08:00:00Z';
   for (const id of [owner, other]) {
-    await storage.setItem(getUserWalletStorageKey(id), 'saved-' + id);
+    await storage.setItem(getUserWalletStorageKey(id), `saved-${id}`);
     expect((await acceptCloudWalletNotice(storage, id, mark)).ok).toBe(true);
     await setSyncReportingEnabled(id, true);
   }
   await eraseUnconfirmedDeviceWallet(owner);
   expect(await storage.getItem(getUserWalletStorageKey(owner))).toBeNull();
   expect(await storage.getItem(getUserWalletStorageKey(other))).toBe(
-    'saved-' + other,
+    `saved-${other}`,
   );
   expect(
     (await getCloudWalletStatus(storage, other)).status.noticeAcceptedAt,

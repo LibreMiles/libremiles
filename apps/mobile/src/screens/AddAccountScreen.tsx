@@ -6,7 +6,8 @@ import {
   BritishAirwaysBrowserPilot,
   britishAirwaysBrowserPilotEnabled,
 } from '../loyalty-accounts/british-airways/BritishAirwaysBrowserPilot';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Platform,
   ActivityIndicator,
@@ -31,7 +32,7 @@ import { TierBadge } from '../components/TierBadge';
 import { PartnerSyncStatusLine } from '../components/PartnerSyncStatusLine';
 import {
   POPULAR_PROVIDERS,
-  ProviderCatalogEntry,
+  type ProviderCatalogEntry,
   resolveProviderAccountTarget,
 } from '../data/providers';
 import { manualEntryForProvider, supportsManualWallet, addAccountDirectory, type SetupFilter } from '../data/addAccountDirectory';

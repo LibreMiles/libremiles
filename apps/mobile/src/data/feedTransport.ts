@@ -11,7 +11,7 @@ async function post(
   const cancel = new AbortController();
   const timer = setTimeout(() => cancel.abort(), 12000);
   try {
-    const response = await request(config.url + '/rest/v1/rpc/' + name, {
+    const response = await request(`${config.url}/rest/v1/rpc/${name}`, {
       method: 'POST',
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
@@ -20,7 +20,7 @@ async function post(
         apikey: config.publishableKey,
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        ...(accessToken ? { Authorization: 'Bearer ' + accessToken } : {}),
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       },
       body: JSON.stringify(args),
     });

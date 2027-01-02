@@ -81,17 +81,17 @@ const observeAirIndiaKeyboard = `
   window.addEventListener('resize', reportKeyboardLayout);
 `;
 const airSummary = '<h1>Account Summary</h1><p>Maharaja Club ID: 000000101</p><p>Current Tier: Gold</p><p>__BALANCE__ Maharaja Points</p>';
-const airExpiry = airSummary + '<div id="points-cards"><div class="pointsExpiry"><span class="expiry">Points expiry</span><div class="pointsExpiry-inner"><div>400 Points</div><div>in November 2030</div></div></div></div>';
+const airExpiry = `${airSummary}<div id="points-cards"><div class="pointsExpiry"><span class="expiry">Points expiry</span><div class="pointsExpiry-inner"><div>400 Points</div><div>in November 2030</div></div></div></div>`;
 const indiFrame = frameProbe('myaccount.goindigo.in', 'https://www.goindigo.in');
-const indiLogin = '<p>Synthetic IndiGo test</p><p>Login as:</p>' + button + indiFrame.controls;
+const indiLogin = `<p>Synthetic IndiGo test</p><p>Login as:</p>${button}${indiFrame.controls}`;
 const indiSummary = '<h1>IndiGo BluChip Dashboard</h1><p>BluChip ID: 000000102</p><p>Current Tier: Blu 2</p><p>__BALANCE__ BluChips</p><p>BluChips expiring</p><p>400 BluChips</p><p>In November 2030</p>';
-const accorLogin = '<p>Synthetic ALL Accor test</p><p>Sign in</p>' + button;
+const accorLogin = `<p>Synthetic ALL Accor test</p><p>Sign in</p>${button}`;
 const accorSummary = '<h1>My information</h1><p class="member-number-field__number">0000000000000103</p><p class="user-card-b2c__tier-value">Gold</p><div data-testid="reward-card"><div class="reward-card-block__title">Reward points</div><strong>__BALANCE__</strong><em>Valid until 07/11/2030</em></div>';
 
 function airIndiaPages(keyboardFixture: boolean): Readonly<Record<string, string>> {
   const airLogin = keyboardFixture
     ? airLoginWithKeyboard
-    : '<p>Synthetic Air India test</p><div id="loginModal" class="show">' + button + '</div>';
+    : `<p>Synthetic Air India test</p><div id="loginModal" class="show">${button}</div>`;
   const initializeLogin = keyboardFixture ? observeAirIndiaKeyboard : undefined;
   return {
     'https://www.airindia.com/in/en/maharaja-club.html': page('Air India', airLogin, airSummary, false, 'https://www.airindia.com/in/en/maharaja-club/account-summary.html', initializeLogin),

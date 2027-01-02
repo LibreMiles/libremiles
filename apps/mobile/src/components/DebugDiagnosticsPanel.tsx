@@ -1,11 +1,12 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import type React from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
 import {
   clearDebugEntries,
-  DebugLogEntry,
+  type DebugLogEntry,
   getDebugEntries,
   isDebugModeEnabled,
   subscribeDebugLog,

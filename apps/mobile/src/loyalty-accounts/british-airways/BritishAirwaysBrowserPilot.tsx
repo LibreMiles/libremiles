@@ -1,6 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import { partnerPilotStyles as styles } from '../partnerPilotStyles';
-import React, { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { WebView } from 'react-native-webview';

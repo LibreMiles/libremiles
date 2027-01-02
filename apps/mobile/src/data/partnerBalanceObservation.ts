@@ -1,5 +1,5 @@
 import { CLOUD_COPY_VIEW_ONLY_STATUS } from '../utils/walletMessages';
-import {
+import type {
   AccountCategory,
   AppSettings,
   BalanceHistoryEntry,

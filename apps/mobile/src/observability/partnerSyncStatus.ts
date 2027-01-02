@@ -1,4 +1,4 @@
-import { isSyncPartner, SyncPartner } from './syncStatusPayload';
+import { isSyncPartner, type SyncPartner } from './syncStatusPayload';
 
 /** Community aggregate partner sync status from sync_status_v1 (issue #39). */
 export type PartnerSyncHealth = 'operational' | 'degraded' | 'down' | 'unknown';

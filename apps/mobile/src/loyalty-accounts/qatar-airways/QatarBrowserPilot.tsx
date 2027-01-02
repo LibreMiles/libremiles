@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -12,9 +13,9 @@ import { formatDisplayDate } from '../../utils/dates';
 import {
   createPartnerAuthHandoff,
   PARTNER_SIGN_IN_CONTINUE_LABEL,
-  PartnerAuthHandoffState,
-  PartnerAuthHandoffStatus,
-  PartnerHandoffSignal,
+  type PartnerAuthHandoffState,
+  type PartnerAuthHandoffStatus,
+  type PartnerHandoffSignal,
   partnerContinueLoadScript,
   partnerHandoffDocumentScript,
   partnerMaySaveSummary,
@@ -41,7 +42,7 @@ import {
   shouldAllowQatarNavigation,
 } from './index';
 import { buildQatarPilotScript } from './summaryScript';
-import { QatarBalanceIdentity, QatarSummary, readQatarBalanceIdentity, readQatarSummary } from './sync';
+import { type QatarBalanceIdentity, type QatarSummary, readQatarBalanceIdentity, readQatarSummary } from './sync';
 
 export const qatarBrowserPilotEnabled = supportsPartnerBrowser('qatar-airways');
 

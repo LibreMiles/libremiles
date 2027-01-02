@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -38,7 +38,7 @@ import { liveConnection } from '../data/feedConnection';
 import { useWalletRefreshControl } from '../components/useWalletRefreshControl';
 import { useWallet } from '../state/WalletContext';
 import { FONT_FAMILY } from '../theme/tokens';
-import { ThemePreference } from '../types/wallet';
+import type { ThemePreference } from '../types/wallet';
 
 interface ProfileScreenProps {
   onOpenFeedEditor: () => void;

@@ -1,5 +1,6 @@
 import { partnerPilotStyles as styles } from '../partnerPilotStyles';
-import React, { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -12,9 +13,9 @@ import { useWallet } from '../../state/WalletContext';
 import {
   createPartnerAuthHandoff,
   PARTNER_SIGN_IN_CONTINUE_LABEL,
-  PartnerAuthHandoffState,
-  PartnerAuthHandoffStatus,
-  PartnerHandoffSignal,
+  type PartnerAuthHandoffState,
+  type PartnerAuthHandoffStatus,
+  type PartnerHandoffSignal,
   partnerContinueLoadScript,
   partnerHandoffDocumentScript,
   partnerMayFinishWithFallback,
@@ -32,7 +33,6 @@ import {
   type PartnerSyncResult,
 } from '../partnerSyncResult';
 import {
-  airIndiaAccountSummaryUrl,
   airIndiaDestination,
   airIndiaHandoffResumeUrl,
   isAirIndiaHandoffResumeUrl,
@@ -41,8 +41,8 @@ import {
   airIndiaRetryDelay,
   airIndiaTierStatusUrl,
 } from './index';
-import { AirIndiaPilotPhase, buildAirIndiaPilotScript } from './summaryScript';
-import { AirIndiaSummary, ApplyAirIndiaSyncOptions, readAirIndiaEnrichment, readAirIndiaSummary } from './sync';
+import { type AirIndiaPilotPhase, buildAirIndiaPilotScript } from './summaryScript';
+import { type AirIndiaSummary, type ApplyAirIndiaSyncOptions, readAirIndiaEnrichment, readAirIndiaSummary } from './sync';
 
 export const airIndiaBrowserPilotEnabled = supportsPartnerBrowser('air-india');
 
@@ -255,7 +255,7 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
     }
     reportSyncError(code === -1005
       ? 'The connection to Air India dropped. Check your connection and try again.'
-      : 'Air India couldn’t load (error ' + code + ').');
+      : `Air India couldn’t load (error ${code}).`);
   };
 
   const close = () => {
@@ -473,7 +473,7 @@ export function AirIndiaBrowserPilot({ ownerId, syncAttempt, accountId, onClose,
                   ? 'Connection lost. Reconnecting to Air India…'
                   : handoffStatus === 'paused'
                     ? progressText.verification
-                    : progressText[stage] + ' Keep LibreMiles open.')}
+                    : `${progressText[stage]} Keep LibreMiles open.`)}
             </Text>
           </View>
         </View>

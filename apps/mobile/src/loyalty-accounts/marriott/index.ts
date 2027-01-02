@@ -1,4 +1,4 @@
-import { PartnerIntegrationAdapter } from '../types';
+import type { PartnerIntegrationAdapter } from '../types';
 import { MARRIOTT_TIER_BADGES } from './tiers';
 
 export const MARRIOTT_OFFICIAL_HOST = 'www.marriott.com';

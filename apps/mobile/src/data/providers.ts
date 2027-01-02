@@ -1,4 +1,4 @@
-import { AccountCategory, ProviderId, RewardAccount } from '../types/wallet';
+import type { AccountCategory, ProviderId, RewardAccount } from '../types/wallet';
 
 export interface ProviderCatalogEntry {
   id: Exclude<ProviderId, 'custom'>;

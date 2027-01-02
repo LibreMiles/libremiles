@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { PersistedWalletState } from '../types/wallet';
+import type { PersistedWalletState } from '../types/wallet';
 import {
   applySaveManualAccount,
   createDefaultUserWalletState,
@@ -7,10 +7,10 @@ import {
   DEFAULT_SETTINGS,
   deletePersonalAccount,
   getUserWalletStorageKey,
-  LoadWalletResult,
+  type LoadWalletResult,
   loadUserWalletStateWithStore,
-  ManualAccountInput,
-  SaveWalletResult,
+  type ManualAccountInput,
+  type SaveWalletResult,
   saveUserWalletStateWithStore,
   ScopedWalletSessionCoordinator,
   upsertPersonalAccount,

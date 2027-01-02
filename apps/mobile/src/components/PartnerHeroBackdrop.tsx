@@ -1,8 +1,8 @@
-import React from 'react';
+
 import { StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, Line, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { ProviderId } from '../types/wallet';
+import type { ProviderId } from '../types/wallet';
 
 interface PartnerTheme {
   gradient: [string, string, string];

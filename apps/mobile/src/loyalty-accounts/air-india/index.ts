@@ -1,4 +1,4 @@
-import { PartnerIntegrationAdapter } from '../types';
+import type { PartnerIntegrationAdapter } from '../types';
 import { AIR_INDIA_TIER_BADGES } from './tiers';
 
 export const airIndiaIntegration: PartnerIntegrationAdapter = {

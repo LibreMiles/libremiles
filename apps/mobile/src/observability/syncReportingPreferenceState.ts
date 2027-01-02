@@ -14,7 +14,7 @@ interface PreferenceStorage {
 
 export function createSyncReportingPreference(storage: PreferenceStorage) {
   const states = new Map<string, PreferenceState>();
-  const keyFor = (ownerId: string) => 'libremiles:community-sync:v1:' + ownerId;
+  const keyFor = (ownerId: string) => `libremiles:community-sync:v1:${ownerId}`;
 
   function stateFor(ownerId: string): PreferenceState {
     let state = states.get(ownerId);
